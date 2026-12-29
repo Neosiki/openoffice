@@ -34,6 +34,10 @@ export const hi = {
   appPageBreakPreviewOn: 'पेज ब्रेक पूर्वावलोकन चालू।',
   appPageBreakPreviewOff: 'पेज ब्रेक पूर्वावलोकन बंद।',
   appPageWatermark: 'पृष्ठ {page}',
+  appPageBreakDragRow: 'पंक्ति {row}',
+  appPageBreakDragCol: 'स्तंभ {col}',
+  appPageBreakMoved: 'पृष्ठ विराम {target} पर ले जाया गया',
+  appPageBreakFitScale: 'पृष्ठ में फिट करने के लिए स्केल {scale}% किया गया',
   appUnprotectWorkbook: 'वर्कबुक की सुरक्षा हटाएँ',
   appProtectWorkbookTitle: 'वर्कबुक संरचना लॉक करें (बिना पासवर्ड)',
   appWorkbookProtectionWillWrite: 'सहेजते समय वर्कबुक संरचना सुरक्षा लिखी जाएगी (बिना पासवर्ड)।',
@@ -127,7 +131,6 @@ export const hi = {
   appDeleteChart: 'चार्ट हटाएँ',
   appMoreSeries: '+{count} और शृंखलाएँ…',
   appMoreItems: '+{count} और…',
-  appTruncationNote: '{total} में से पहले {shown}',
   appGoToButtonTitle: 'इस पर जाएँ (⌘G)',
   appPivotChartHintIn: 'वर्तमान पिवट टेबल से पिवट चार्ट बनाएँ',
   appPivotChartHintOut: 'पहले पिवट टेबल आउटपुट के भीतर एक सेल चुनें, फिर चार्ट प्रकार चुनें',
@@ -287,6 +290,10 @@ export const hi = {
   appSaveSecondCanceled:
     'दूसरा सहेजन चरण रद्द किया गया — संरचना सहेजी गई; पिवट टेबल/तालिकाएँ/परिभाषित नाम अभी नहीं लिखे गए।',
   appSavedTwoPhase: 'सहेजा गया।',
+  appFormulaKeptOldResult:
+    'कुछ सूत्रों की दोबारा गणना नहीं हो सकी और वे अब भी पिछले परिणाम दिखा रहे हैं ({cells})। इस फ़ाइल को प्रिंट करने या भेजने से पहले उन्हें जाँच लें।',
+  appSavedFormulasStale:
+    'सहेजा गया। कुछ सूत्रों की पुनर्गणना नहीं हो सकी और उनमें पिछले परिणाम बने हुए हैं; फ़ाइल खोलने पर Excel उनकी पुनर्गणना करेगा।',
   appSaveSecondFailed:
     'संरचना सहेजी गई, लेकिन दूसरा चरण (पिवट टेबल/तालिकाएँ/परिभाषित नाम) विफल रहा: {reason}',
   appReadyInitial: 'स्थानीय, नियतात्मक AI कमांड के लिए तैयार।',
@@ -327,6 +334,8 @@ export const hi = {
   appSortRangeTooLarge:
     'यह श्रेणी एक बार में क्रमबद्ध या स्थानांतरित करने के लिए बहुत बड़ी है — कम सेल चुनें।',
   appDialogCancel: 'रद्द करें',
+  appArrayFormulaStays:
+    'ऐरे सूत्र से जुड़े सेल को न तो स्थानांतरित किया जा सकता है और न ही क्रमबद्ध किया जा सकता है।',
   appPivotSheetNoMove: 'इस शीट में पिवट टेबल है — श्रेणियाँ स्थानांतरित करना अभी समर्थित नहीं है।',
   appMergeOverTable:
     'चयन Excel तालिका से ओवरलैप करता है — तालिका के भीतर सेल मर्ज करना अभी समर्थित नहीं है।',
@@ -389,16 +398,17 @@ export const hi = {
   appTableCreateFailed: 'तालिका नहीं बनाई जा सकी।',
   appPivotOnAddedSheet: 'इस सत्र में जोड़ी गई शीट पर पिवट टेबल अभी समर्थित नहीं हैं — पहले सहेजें।',
   appPivotSourceNeedsRows: 'पिवट स्रोत के लिए एक शीर्ष पंक्ति और डेटा पंक्तियाँ चाहिए।',
-  appPivotSourceRowLimit: 'पिवट स्रोत 10,000 डेटा पंक्तियों तक सीमित है।',
+  appPivotSourceRowLimit: 'पिवट स्रोत 1,048,575 डेटा पंक्तियों तक सीमित है।',
+  appPivotNoRoom: 'पिवट तालिका शीट में उस जगह नहीं समाती। ऊपर का कोई सेल या दूसरी शीट चुनें।',
   appPivotSourceColLimit: 'पिवट स्रोत 200 स्तंभों तक सीमित है।',
   appPivotHeaderBlank: 'स्रोत का हर शीर्ष सेल रिक्त नहीं होना चाहिए।',
   appPivotHeaderDuplicate: 'स्रोत शीर्ष नाम अद्वितीय होने चाहिए।',
   appPivotFieldNotHeader: 'फ़ील्ड "{label}" स्रोत शीर्ष नहीं है।',
-  appPivotTooManyRowItems: 'पिवट में 10,000 से अधिक पंक्ति आइटम हैं।',
+  appPivotTooManyRowItems: 'पिवट में 1,048,575 से अधिक पंक्ति आइटम हैं।',
   appPivotTooManyColItems: 'पिवट में 1,000 से अधिक स्तंभ आइटम हैं।',
   appPivotTooManyColLines: 'पिवट में 1,000 से अधिक स्तंभ लेआउट पंक्तियाँ हैं।',
   appPivotNeedsValues: 'पिवट को एक मान फ़ील्ड चाहिए।',
-  appPivotTooManyRowLines: 'पिवट में 20,000 से अधिक पंक्ति लेआउट पंक्तियाँ हैं।',
+  appPivotTooManyRowLines: 'पिवट में 1,048,575 से अधिक पंक्ति लेआउट पंक्तियाँ हैं।',
   appPivotOverlapSource:
     'पिवट का आउटपुट उसके स्रोत श्रेणी से अतिव्याप्त होगा — कोई अन्य लक्ष्य सेल चुनें।',
   appPivotOverlapExisting: 'पिवट का आउटपुट लक्ष्य शीट पर मौजूद पिवट से अतिव्याप्त होगा।',
@@ -492,6 +502,7 @@ export const hi = {
   appRowBelowStreaming:
     'नीचे की पंक्ति अभी स्ट्रीम होकर लोड हो रही है — थोड़ी देर बाद फिर प्रयास करें।',
   appAutofnInserted: 'चयन के नीचे {fn} सम्मिलित किया गया।',
+  appAutofnNoRoom: 'परिणाम के लिए डेटा के नीचे कोई खाली पंक्ति नहीं है।',
   appSortedCustom: 'आपके कस्टम स्तरों के अनुसार क्रमबद्ध किया गया।',
   appDedupeNeedsFullLoad:
     'डुप्लिकेट निकालने के लिए पूर्ण-लोड मोड चाहिए — यह कार्यपुस्तिका बहुत बड़ी है और आंशिक रूप से स्ट्रीम होती है।',
@@ -542,6 +553,7 @@ export const hi = {
   appPdfNeedsFullLoad:
     'PDF निर्यात के लिए पूरी तरह लोड की गई कार्यपुस्तिका चाहिए — लोडिंग पूरी होने तक प्रतीक्षा करें।',
   appPdfRendering: 'PDF रेंडर हो रहा है…',
+  appPdfPages: 'PDF बनाया जा रहा है… {total} में से {done} पृष्ठ',
   appPdfCanceled: 'PDF निर्यात रद्द किया गया।',
   appPdfExported: '{path} निर्यात किया गया।',
   appPdfExportFailed: 'PDF निर्यात नहीं किया जा सका।',
@@ -573,6 +585,13 @@ export const hi = {
   appSavingEdits: '{count} संपादन सहेजे जा रहे हैं…',
   appSaveCanceled: 'सहेजना रद्द किया गया।',
   appSaved: 'सहेजा गया।',
+  appEditWhileSaving: 'सहेजा जा रहा है। पूरा होने के बाद फिर से कोशिश करें।',
+  appTypedWhileSaving: 'सहेजने के दौरान लिखे गए सेल अभी सहेजे नहीं गए हैं।',
+  appChangeWhileSavingLost:
+    'सहेजने के दौरान किया गया एक बदलाव नहीं रखा जा सका। कृपया उसे फिर से करें।',
+  appSaveOtherWorkbook:
+    'यह सहेजना ऐसी वर्कबुक के लिए था जो अब खुली नहीं है, इसलिए रद्द कर दिया गया।',
+  appPictureSheetGone: 'जिस शीट पर चित्र छोड़ा गया था, वह अब मौजूद नहीं है।',
   appSaveFailed: 'कार्यपुस्तिका सहेजी नहीं जा सकी।',
   appCfRuleUnsaveable:
     'यह सशर्त स्वरूपण नियम xlsx में सहेजा नहीं जा सकता — कृपया दूसरा नियम प्रकार चुनें।',
@@ -591,6 +610,10 @@ export const hi = {
     'फ़ाइल को डिस्क पर किसी अन्य प्रोग्राम ने बदल दिया — सहेजना रोक दिया गया; फ़ाइल फिर से खोलकर पुनः प्रयास करें।',
   appSaveErrTargetLocked:
     'फ़ाइल बदली नहीं जा सकी — यह किसी अन्य प्रोग्राम द्वारा लॉक लगती है (Excel में खुली, या स्कैन/सिंक हो रही है)। उसे बंद करके फिर से सहेजें।',
+  appSaveErrProcessEnded:
+    'कार्यपुस्तिका लिखने वाला प्रोग्राम पूरा होने से पहले बंद हो गया, शायद मेमोरी कम होने से। फ़ाइल नहीं बदली है: दूसरे प्रोग्राम बंद करके फिर से सहेजें।',
+  appSheetTooLargeToSave:
+    'इस कार्यपुस्तिका की एक शीट खोलने पर {limit} MB से बड़ी है। उस पर किए गए बदलाव सहेजे नहीं जा सकते।',
   appSaveErrStylesheetLimited:
     'इस कार्यपुस्तिका की स्टाइलशीट में बुनियादी संरचना नहीं है, इसलिए शैली बदलाव सहेजे नहीं जा सकते।',
   appSaveErrPackageGuard:
@@ -603,11 +626,13 @@ export const hi = {
     'यह चार्ट प्रकार उस संपादन का समर्थन नहीं करता; सहेजना रोक दिया गया — चार्ट बदलाव को पूर्ववत करें।',
   appSaveErrMoveOverlap:
     'कोई सूत्र, स्वरूपित श्रेणी, आकृति या तालिका स्थानांतरित पंक्तियों पर फैली है; सहेजना रोक दिया गया — उस स्थानांतरण को पूर्ववत करें।',
+  appSaveErrPushedOff:
+    'डाली गई पंक्तियाँ या स्तंभ उपयोग में आ रहे सेल को शीट के अंत से बाहर धकेल रहे हैं; सहेजना रोक दिया गया — उस सम्मिलन को पूर्ववत करें।',
   appFromTextCsvTitle: 'CSV/पाठ फ़ाइल को वर्तमान चयन में आयात करें',
   appCsvImported: 'फ़ाइल से {rows} पंक्तियाँ × {columns} स्तंभ {cell} में आयात किए गए।',
   appCsvEmpty: 'CSV फ़ाइल में कोई डेटा नहीं है।',
   appCsvTooLarge:
-    'CSV बहुत बड़ी है — 50,000 सेल से अधिक के लिए "खोलें" से नई कार्यपुस्तिका के रूप में खोलें।',
+    'यह CSV इस शीट में पूरी नहीं आती। इसे नई वर्कबुक के रूप में खोलने के लिए "खोलें" का उपयोग करें।',
   appCsvImportFailed: 'CSV आयात विफल रहा।',
   appNoNotesOnSheet: 'वर्तमान शीट में कोई टिप्पणी नहीं है।',
   appNotePrevTitle: 'पिछली टिप्पणी पर जाएँ',
@@ -661,9 +686,12 @@ export const hi = {
   appCopyLoadingRange: 'कॉपी के लिए {range} लोड हो रहा है…',
   appCopyValuesOnly:
     '{range} केवल मानों के रूप में कॉपी किया गया ({cells} सेल): शैलियाँ केवल {max} सेल तक ही रखी जाती हैं।',
+  appCopyPlainElsewhere:
+    '{cells} सेल कॉपी किए गए: दूसरे प्रोग्राम में केवल मान आते हैं, फ़ॉर्मैट नहीं। इस वर्कबुक में फ़ॉर्मैट और सूत्र भी पेस्ट होते हैं।',
   appSheetStillIndexing: 'शीट अभी अनुक्रमित हो रही है — थोड़ी देर बाद फिर प्रयास करें।',
   appPrintNothing: 'शीट में मुद्रित करने के लिए कुछ नहीं है।',
-  appPrintTooLarge: 'मुद्रण श्रेणी बहुत बड़ी है — पृष्ठ लेआउट टैब पर छोटा मुद्रण क्षेत्र सेट करें।',
+  appPrintTooLarge:
+    'एक बार में छापने के लिए पृष्ठ बहुत ज़्यादा हैं। पृष्ठों की सीमा तय करके छापें या PDF में निर्यात करें।',
   appPrintBadArea: 'अमान्य मुद्रण क्षेत्र "{area}"।',
   appPrintBadTitles: 'अमान्य मुद्रण शीर्षक "{titles}"।',
   appPrintTitlesLimit: 'मुद्रण शीर्षक अधिकतम 21 पंक्तियाँ दोहराते हैं।',
@@ -1165,6 +1193,11 @@ export const hi = {
   appCalcManualOn: 'मैन्युअल गणना चालू — अपडेट के लिए अभी गणना करें दबाएँ।',
   appCalcAutoOn: 'स्वचालित गणना चालू।',
   appRecalculated: 'पुनर्गणना की गई।',
+  appCalculating: 'गणना की जा रही है… {count} सूत्र शेष।',
+  appWaitsForLoad: 'पूरी वर्कबुक लोड होते ही यह किया जाएगा।',
+  appWaitsForResults: 'गणना पूरी होते ही यह किया जाएगा।',
+  appFormulaNotHere:
+    'यह कार्यपुस्तिका पूरी तरह मेमोरी में नहीं आ सकती, इसलिए यह सूत्र यहाँ नहीं निकाला जा सकता। Excel फ़ाइल खोलने पर इसे निकाल देगा।',
   appCalculateNowTitle: 'पूरी वर्कबुक की पुनर्गणना करें',
   appCalculateSheetTitle: 'केवल सक्रिय शीट की पुनर्गणना करें',
   appCalculateNow: 'अभी गणना करें',
@@ -1325,6 +1358,8 @@ export const hi = {
   appBorderBottom: 'निचला बॉर्डर',
   appBorderLeft: 'बायाँ बॉर्डर',
   appBorderRight: 'दायाँ बॉर्डर',
+  appBorderDiagonalDown: '＼ नीचे की ओर विकर्ण',
+  appBorderDiagonalUp: '／ ऊपर की ओर विकर्ण',
   appBorderNone: 'कोई बॉर्डर नहीं',
   appBorderColor: 'बॉर्डर रंग',
   appGroupAlignment: 'संरेखण',
@@ -1576,4 +1611,11 @@ export const hi = {
   // ── ODS import ──
   appOdsImportNotice: 'ODS को xlsx प्रति के रूप में खोला गया। सहेजने पर xlsx फ़ाइल लिखी जाएगी।',
   appOdsFormulasDropped: '{count} सूत्रों में केवल मान रखे गए।',
+  appWorkbookLoadFailedTitle: 'नई कार्यपुस्तिका नहीं खोली जा सकी',
+  appWorkbookLoadFailedBody:
+    'कार्यपुस्तिका फ़ाइल बनाना या लोड करना विफल रहा। डेटा हानि रोकने के लिए संपादन रोका गया है।',
+  appWorkbookLoadRetry: 'फिर से कोशिश करें',
+  appChartFilterApplied: 'फ़िल्टर लागू: {value}',
+  appChartFilterCleared: 'फ़िल्टर साफ़ किया गया: {value}',
+  appChartFilterBroken: 'लिंक किया गया फ़िल्टर सेल नहीं मिला; क्लिक फ़िल्टर साफ़ कर दिया गया।',
 } satisfies Record<keyof typeof zh, string>

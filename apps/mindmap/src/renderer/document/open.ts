@@ -11,7 +11,7 @@ import {
   openXmind,
   type XmindOpenStatus,
 } from '@genoffice/xmind-engine'
-import type { MindmapCopySeed, MindmapOutlineSeed } from '../../shared/ipc'
+import type { MindmapCopySeed, MindmapOutlineSeed, OpenFileResult } from '../../shared/ipc'
 import { freeMindToXmind, parseFreeMind } from './freemind'
 import { DocumentSession } from './session'
 
@@ -23,8 +23,7 @@ export interface OpenNotices {
   preserved: number
   /** a sheet carries a theme this app did not write and is drawn with the default look */
   unknownTheme: boolean
-  /** the map was made from another program's file (a `.mm`), which stays as it was */
-  imported?: boolean
+  imported?: 'freemind' | 'thinkwise'
 }
 
 export type OpenedMap =
@@ -109,6 +108,16 @@ export async function importedMap(
   return {
     status: 'ok',
     session: new DocumentSession(document, baseline),
-    notices: { preserved: 0, unknownTheme: false, imported: true },
+    notices: { preserved: 0, unknownTheme: false, imported: 'freemind' },
   }
+}
+
+export async function openImportedMap(
+  file: Extract<OpenFileResult, { status: 'import' }>,
+  pictureTitle: string,
+): Promise<OpenedMap> {
+  if (file.importer === 'freemind') return importedMap(file.bytes, file.title, pictureTitle)
+  const opened = await openCopiedMap({ bytes: file.bytes })
+  if (opened.status === 'ok') opened.notices.imported = file.importer
+  return opened
 }

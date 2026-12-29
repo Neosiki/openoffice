@@ -37,7 +37,7 @@ function Modal(p: { title: string; onCancel(): void; children: ReactNode; kind: 
 }
 
 export interface ConfirmRequest {
-  kind: 'delete-sheet' | 'delete-hidden'
+  kind: 'delete-sheet' | 'delete-hidden' | 'change-hidden-link'
   title: string
   body: string
   confirmLabel: string
@@ -103,6 +103,7 @@ export function TopicFieldDialog(p: {
   linkKind?(value: string): LinkInputKind
   /** for a link: whether "fetch a preview" starts ticked */
   previewDefault?: boolean
+  hasHiddenLink?: boolean
   onClose(): void
 }) {
   const { t } = useI18n()
@@ -180,7 +181,7 @@ export function TopicFieldDialog(p: {
         </label>
       )}
       <div className="mm-modal-actions">
-        {p.request.value !== '' && (
+        {(p.request.value !== '' || p.hasHiddenLink) && (
           <button
             type="button"
             className="mm-btn mm-btn-start"

@@ -7,6 +7,7 @@ import type {
   AgentMessage,
 } from './types'
 import { contextWarningFor, type ContextWarning } from './context-budget'
+import { IPC_STREAM_SILENCE_TIMEOUT_MS, receiveStreamTurn } from './stream-turn'
 
 /**
  * Machine-readable cause of a failed turn. The one definition of the union:
@@ -16,6 +17,12 @@ export type IpcStreamErrorKind =
   | 'timeout'
   | 'credits'
   | 'network'
+  /** proxy authentication or proxy connection failure */
+  | 'proxy-error'
+  /** TLS / SSL certificate verification failure */
+  | 'cert-error'
+  /** DNS or host unreachable / offline network failure */
+  | 'network-unreachable'
   | 'overloaded'
   /** no usable provider */
   | 'not-connected'
@@ -41,9 +48,14 @@ export type IpcStreamErrorKind =
   | 'context-limit'
   /** the person turned the subscription CLI off in this app (decision 0114) */
   | 'off-in-app'
+  /** the provider answers only in the AI chat and this was a one-off text request (decision 0192) */
+  | 'chat-only'
+  /** the free AI with no sign-in stopped; `freeCode` says why (ai-provider's FreePartnerStopCode) */
+  | 'free-ai'
 
-/** Subscription providers (ai-provider's AiSubscriptionProviderId): the two vendor CLIs, and ChatGPT reached directly */
-export type IpcSubscriptionProviderId = 'claude-code' | 'codex' | 'chatgpt'
+/** Subscription providers (ai-provider's AiSubscriptionProviderId): vendor CLIs and ChatGPT reached directly */
+export type IpcSubscriptionProviderId =
+  'claude-code' | 'codex' | 'chatgpt' | 'antigravity' | 'copilot'
 
 /** What an error chunk says about its cause, without the message */
 export interface IpcStreamErrorCause {
@@ -52,6 +64,8 @@ export interface IpcStreamErrorCause {
   provider?: IpcSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit', 'free-limit') or calls are allowed again ('headless-limit') */
   resetsAt?: number
+  /** why the free AI stopped, on kind 'free-ai' (ai-provider's FreePartnerStopCode) */
+  freeCode?: string
 }
 
 /** One failed turn as the app sees it; `kind` is absent when the failure has no machine-readable cause */
@@ -85,6 +99,7 @@ export interface IpcStreamChunk {
     | 'delta'
     | 'reasoning'
     | 'tool-call'
+    | 'acp-tool-call'
     | 'usage'
     | 'subscription-usage'
     | 'input-truncated'
@@ -93,6 +108,10 @@ export interface IpcStreamChunk {
     | 'ping'
   text?: string
   toolCall?: AgentToolCall
+  /** correlation id for an ACP-native live tool call ('acp-tool-call') */
+  callId?: string
+  /** true on 'done' when an ACP-native agent drove its own tool loop for this run */
+  acpNative?: boolean
   error?: string
   /** machine-readable error cause; maps to a localized message (see errorText) */
   errorCode?: IpcStreamErrorKind
@@ -100,6 +119,10 @@ export interface IpcStreamChunk {
   errorProvider?: IpcSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit') or calls are allowed again ('headless-limit') */
   errorResetsAt?: number
+  /** why the free AI stopped, on errorCode 'free-ai' */
+  errorFreeCode?: string
+  /** the shell's check that refused the run, by its name ('drive', 'ai-off') */
+  refusedBy?: string
   /** normalized stop reason on 'done' ('max_tokens' = cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */
@@ -118,15 +141,11 @@ export interface IpcStreamStart<S> {
   system: string
   messages: AgentMessage[]
   tools: AgentToolDef[]
+  /** a turn of the person's conversation (see AgentStreamRequest.interactive) */
+  interactive?: true
 }
 
-/**
- * Renderer-side silence watchdog: the main process re-arms it with keepalive
- * pings on wire activity, so firing means the turn is dead (main-process stall,
- * lost chunks) and the run must fail instead of leaving the UI busy forever.
- * Longer than the main-process idle timeout (180s) so that one (localized) wins.
- */
-export const IPC_STREAM_SILENCE_TIMEOUT_MS = 240_000
+export { IPC_STREAM_SILENCE_TIMEOUT_MS }
 
 /**
  * Remembers which runs the person already confirmed for a large prompt. The app
@@ -182,6 +201,17 @@ export interface IpcTransportOptions<S> {
   confirmContext?(warning: ContextWarning): boolean
   /** confirmation memory shared across transports (see IpcContextGate) */
   contextGate?: IpcContextGate
+  /**
+   * Optional override for returning an ACP-native live tool result to the main
+   * process. When omitted, reads `window.aiOfficeAcpTool.sendResult` exposed
+   * by the shared preload bridge.
+   */
+  sendAcpToolResult?(payload: {
+    requestId: string
+    callId: string
+    output: string
+    isError?: boolean
+  }): void | Promise<unknown>
 }
 
 /**
@@ -189,10 +219,29 @@ export interface IpcTransportOptions<S> {
  * LLM providers (avoids renderer CORS) and streams chunks back per requestId.
  * Each app wires in its own preload bridge and i18n via the options.
  */
+/** what Electron puts in front of an error thrown by an `ipcMain.handle` handler */
+const IPC_INVOKE_PREFIX = /^Error invoking remote method '[^']*': (?:Error: )?/
+/** a JavaScript runtime error: a bug, not something the person can act on */
+const RUNTIME_ERROR = /^(?:ReferenceError|TypeError|RangeError|SyntaxError|EvalError|URIError):/
+
+/**
+ * The text for a run whose start was rejected. Electron's IPC wrapper
+ * ("Error invoking remote method 'ai:stream': …") is noise in a chat panel, so
+ * it is dropped. A message the main process wrote on purpose is shown as it
+ * is; a runtime error leads with the editor's own "unknown error" sentence and
+ * keeps the original in brackets, so a screenshot still says what broke.
+ */
+export function startFailureText(err: unknown, unknownErrorText: () => string): string {
+  if (!(err instanceof Error) || !err.message) return unknownErrorText()
+  const message = err.message.replace(IPC_INVOKE_PREFIX, '').trim()
+  if (!message) return unknownErrorText()
+  return RUNTIME_ERROR.test(message) ? `${unknownErrorText()} (${message})` : message
+}
+
 export function createIpcTransport<S>(options: IpcTransportOptions<S>): AgentTransport {
   const timeoutText = () =>
-    options.errorText?.({ kind: 'timeout' }) ??
     options.timeoutErrorText?.() ??
+    options.errorText?.({ kind: 'timeout' }) ??
     options.unknownErrorText()
   const causeText = (cause: IpcStreamErrorCause, carried: string | undefined): string => {
     if (cause.kind === 'timeout') return timeoutText()
@@ -259,73 +308,56 @@ export function createIpcTransport<S>(options: IpcTransportOptions<S>): AgentTra
         }
         if (request.runId) gate().markConfirmed(request.runId)
       }
-      let settled = false
-      let silenceTimer: ReturnType<typeof setTimeout> | undefined
-      const settle = () => {
-        settled = true
-        clearTimeout(silenceTimer)
-        unsubscribe()
-      }
-      const fail = (error: string, cause?: IpcStreamErrorCause) => {
-        if (settled) return
-        settle()
-        try {
-          options.onStreamError?.({ ...cause, message: error })
-        } catch {
-          // a broken listener must not leave the run without its error
+      const turn = receiveStreamTurn(cb, {
+        cancel: () => options.cancel(requestId),
+        onSettled: () => unsubscribe(),
+        onFailure: (message, cause) => {
+          // a summary the provider does not take is no failed run: the loop folds
+          // the history without the model, and the person's own turn goes on
+          if (request.skipContextGate && cause?.kind === 'chat-only') return
+          options.onStreamError?.({ ...cause, message })
+        },
+        unknownErrorText: () => options.unknownErrorText(),
+        timeoutText,
+        causeText,
+        sendLiveToolResult: (callId, result) =>
+          sendLiveToolResult({
+            requestId,
+            callId,
+            output: result.output,
+            ...(result.isError ? { isError: true } : {}),
+          }),
+        onSubscriptionUsage: (usage) => options.onSubscriptionUsage?.(usage),
+        onInputTruncated: () => options.onInputTruncated?.(),
+      })
+      const sendLiveToolResult = (payload: {
+        requestId: string
+        callId: string
+        output: string
+        isError?: boolean
+      }) => {
+        if (options.sendAcpToolResult) {
+          return Promise.resolve(options.sendAcpToolResult(payload))
         }
-        cb.onError(error)
-      }
-      const armSilence = () => {
-        clearTimeout(silenceTimer)
-        silenceTimer = setTimeout(() => {
-          options.cancel(requestId)
-          fail(timeoutText(), { kind: 'timeout' })
-        }, IPC_STREAM_SILENCE_TIMEOUT_MS)
+        const bridge = (
+          globalThis as {
+            aiOfficeAcpTool?: {
+              sendResult(p: {
+                requestId: string
+                callId: string
+                output: string
+                isError?: boolean
+              }): Promise<void>
+            }
+          }
+        ).aiOfficeAcpTool
+        if (!bridge) return Promise.resolve()
+        return bridge.sendResult(payload)
       }
       const unsubscribe = options.onStream((chunk) => {
-        if (chunk.requestId !== requestId || settled) return
-        if (chunk.type === 'ping') {
-          armSilence()
-        } else if (chunk.type === 'delta') {
-          armSilence()
-          cb.onDelta(chunk.text ?? '')
-        } else if (chunk.type === 'reasoning') {
-          armSilence()
-          if (chunk.text) cb.onReasoning?.(chunk.text)
-        } else if (chunk.type === 'tool-call') {
-          armSilence()
-          if (chunk.toolCall) cb.onToolCall(chunk.toolCall)
-        } else if (chunk.type === 'usage') {
-          armSilence()
-          if (chunk.usage) cb.onUsage?.(chunk.usage)
-        } else if (chunk.type === 'subscription-usage') {
-          armSilence()
-          if (chunk.subscriptionUsage) options.onSubscriptionUsage?.(chunk.subscriptionUsage)
-        } else if (chunk.type === 'input-truncated') {
-          armSilence()
-          options.onInputTruncated?.()
-        } else if (chunk.type === 'done') {
-          settle()
-          if (chunk.stopReason) cb.onStopReason?.(chunk.stopReason)
-          cb.onDone()
-        } else if (chunk.type === 'error') {
-          if (!chunk.errorCode) {
-            fail(chunk.error ?? options.unknownErrorText())
-            return
-          }
-          const cause: IpcStreamErrorCause = {
-            kind: chunk.errorCode,
-            ...(chunk.errorProvider ? { provider: chunk.errorProvider } : {}),
-            ...(chunk.errorResetsAt !== undefined ? { resetsAt: chunk.errorResetsAt } : {}),
-          }
-          fail(causeText(cause, chunk.error), cause)
-        } else {
-          // A chunk kind this build predates must not kill the run; traffic proves it is alive.
-          armSilence()
-        }
+        if (chunk.requestId === requestId) turn.receive(chunk)
       })
-      armSilence()
+      turn.arm()
       try {
         // a rejected/thrown start would otherwise leave the run pending until the watchdog
         Promise.resolve(
@@ -336,12 +368,13 @@ export function createIpcTransport<S>(options: IpcTransportOptions<S>): AgentTra
             system: request.system,
             messages: request.messages,
             tools: request.tools,
+            ...(request.interactive ? { interactive: true as const } : {}),
           }),
         ).catch((err: unknown) => {
-          fail(err instanceof Error ? err.message : options.unknownErrorText())
+          turn.fail(startFailureText(err, options.unknownErrorText))
         })
       } catch (err) {
-        fail(err instanceof Error ? err.message : options.unknownErrorText())
+        turn.fail(startFailureText(err, options.unknownErrorText))
       }
       return { cancel: () => options.cancel(requestId) }
     },

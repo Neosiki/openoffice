@@ -69,6 +69,9 @@ export const fr = {
   zoomReset: 'Taille réelle',
   tbExport: 'Exporter',
   exportPng: 'Exporter en image (PNG)…',
+  copyAsImage: 'Copier en tant qu’image',
+  copyImageDone: 'Image copiée',
+  copyImageFailed: 'Impossible de copier l’image',
   exportSvg: 'Exporter en image (SVG)…',
   exportPdf: 'Exporter en PDF…',
   exportMarkdown: 'Exporter en plan Markdown…',
@@ -104,6 +107,8 @@ export const fr = {
     "Ce fichier contient {count} éléments qui ne sont pas affichés ici. L'enregistrement ne les supprime pas. Seuls ceux rattachés à un sujet que vous supprimez vous-même sont supprimés avec lui.",
   noticeTheme:
     "Cette carte est affichée ici avec l'apparence par défaut. Le thème du fichier n'est pas modifié.",
+  noticeThinkWiseImport:
+    'Les titres des sujets et leur hiérarchie ont été importés du fichier ThinkWise (.twd). La carte s’enregistre au format {ext}.',
   noticeImported:
     "Ceci est une nouvelle carte importée d'un fichier FreeMind ou Freeplane (.mm). L'enregistrement crée un nouveau fichier ; le fichier .mm reste inchangé. Les images, icônes, couleurs et polices ne sont pas importées.",
   importedPicture: '(image)',
@@ -112,6 +117,8 @@ export const fr = {
   openUnreadable: 'Ce fichier est illisible',
   openRejected: 'Ce fichier ne peut pas être ouvert en raison de sa taille ou de sa structure',
   labelHint: 'Séparez plusieurs étiquettes par des virgules',
+  hiddenLinkChangeBody:
+    'Si vous continuez, le lien masqué vers un autre sujet ou une pièce jointe sera perdu. Voulez-vous continuer ?',
   linkHint: 'Saisissez une adresse web (http, https) ou une adresse e-mail (mailto)',
   linkPreviewOption: 'Récupérer l’image d’aperçu et le titre',
   linkPreviewNote:

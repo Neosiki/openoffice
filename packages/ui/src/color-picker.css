@@ -11,7 +11,7 @@
   display: block;
   box-sizing: border-box;
   width: 260px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -31,7 +31,7 @@
   border-radius: 0;
   background: var(--surface);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-family: inherit;
   cursor: pointer;
 }
@@ -49,7 +49,7 @@
 .gcp-section-title {
   margin: 12px 0 6px;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -100,14 +100,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 12px -12px -10px;
-  padding: 9px 14px;
+  margin: 12px -12px -8px;
+  padding: 8px 12px;
   border: none;
   border-top: 1px solid var(--border);
   border-radius: 0 0 8px 8px;
   background: none;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
   cursor: pointer;
 }
@@ -134,14 +134,14 @@
   gap: 8px;
   width: calc(100% + 24px);
   margin: 12px -12px 0;
-  padding: 9px 14px;
+  padding: 8px 12px;
   border: none;
   border-top: 1px solid var(--border);
   border-radius: 0;
   background: none;
   color: var(--text);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 400;
   text-align: left;
   cursor: pointer;
@@ -152,7 +152,7 @@
 }
 
 .gcp-palette.gcp-palette .gcp-eyedropper:last-child {
-  margin-bottom: -10px;
+  margin-bottom: -8px;
   border-radius: 0 0 8px 8px;
 }
 

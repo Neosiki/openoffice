@@ -276,8 +276,17 @@ const PROXY_DISPATCHER_SYMBOLS: ReadonlySet<string> = new Set([
   'tunnel proxy',
 ])
 
-function globalDispatcherRoutesThroughProxy(dispatcher: unknown): boolean {
+const PROXY_ROUTING_DISPATCHER_ROUTE_SYMBOL = Symbol.for(
+  'genoffice.proxyRoutingDispatcher.routeFor',
+)
+
+function globalDispatcherRoutesThroughProxy(dispatcher: unknown, url?: string): boolean {
   if (dispatcher === null || typeof dispatcher !== 'object') return false
+  const routeFor = (dispatcher as Record<symbol, unknown>)[PROXY_ROUTING_DISPATCHER_ROUTE_SYMBOL]
+  if (typeof routeFor === 'function') {
+    if (url === undefined) return true
+    return (routeFor as (target: string) => unknown)(url) === 'proxy'
+  }
   return Object.getOwnPropertySymbols(dispatcher).some((s) =>
     PROXY_DISPATCHER_SYMBOLS.has(s.description ?? ''),
   )
@@ -340,7 +349,10 @@ export async function fetchWithSsrfGuard(
     // The hop is about to be requested, so the transport (and the Agent that
     // pins the validated addresses) is needed from here on.
     const undici = await loadUndici()
-    if (!target.literal && !globalDispatcherRoutesThroughProxy(undici.getGlobalDispatcher())) {
+    if (
+      !target.literal &&
+      !globalDispatcherRoutesThroughProxy(undici.getGlobalDispatcher(), current)
+    ) {
       // A forward proxy resolves at its own exit, so pinning is neither
       // possible (the proxy owns the connection) nor meaningful — when the
       // shell has installed one via setGlobalDispatcher, let the hop ride it

@@ -35,7 +35,10 @@
  */
 import { IUndoRedoService } from '@univerjs/core'
 
-import type { UniverRuntime } from './univer-state'
+import { restoresJournalEntries, undoStepAfterSave } from './undo-journal'
+import { undoItemHook, type UniverRuntime } from './univer-state'
+import { boundToSession, placesCells, wideStepAfterSave } from './wide-undo'
+import { workbookData } from './workbook-data'
 
 /// Custom mutation id used by pushVisualUndo (univer-sync.ts) for chart /
 /// visual edit steps; its params are registry tokens resolving to closures.
@@ -56,22 +59,33 @@ export interface UndoCarry {
   unitId: string
   items: readonly unknown[]
   redoItems: readonly unknown[]
+  /// Whether Univer's engine had the formulas (`LazyWorkbookState.formulaMode`).
+  formulaMode?: boolean | undefined
 }
 
 /// Entries at or below the newest visual-edit step are not replayable after
-/// the session swap (closure-based); keep only the newer, pure suffix.
+/// the session swap (closure-based); keep only the newer, pure suffix. So are
+/// changes of cells the grid did not hold: only the old journal knows how to
+/// take those back.
 /// Applies to both stacks: they pop from the end, so entries below a visual
 /// step are unreachable without replaying it first.
 export function carriableSuffix<T extends CarriedUndoItem>(items: readonly T[]): T[] {
-  let cut = 0
-  for (let index = 0; index < items.length; index += 1) {
-    const item = items[index]!
-    const visual = [...item.undoMutations, ...item.redoMutations].some(
-      (mutation) => mutation.id === VISUAL_UNDO_COMMAND_ID,
-    )
-    if (visual) cut = index + 1
-  }
-  return items.slice(cut)
+  return suffixWithout(
+    items,
+    (mutation) =>
+      mutation.id === VISUAL_UNDO_COMMAND_ID ||
+      restoresJournalEntries(mutation) === 'only-there' ||
+      boundToSession(mutation),
+  )
+}
+
+/// The entries above the newest one with a step that `isBound`.
+function suffixWithout<T extends CarriedUndoItem>(
+  items: readonly T[],
+  isBound: (mutation: CarriedMutation) => boolean,
+): T[] {
+  const bound = items.map((item) => [...item.undoMutations, ...item.redoMutations].some(isBound))
+  return items.slice(bound.lastIndexOf(true) + 1)
 }
 
 /// Deep plain-data clone that (a) rewrites every string equal to the old
@@ -113,6 +127,8 @@ const DECORATION_MUTATIONS = new Set([
   'sheet.mutation.delete-table',
   'sheet.mutation.set-sheet-table',
   'sheet.mutation.set-table-filter',
+  'sheet.mutation.add-range-theme',
+  'sheet.mutation.remove-range-theme',
   'sheet.mutation.update-note',
   'sheet.mutation.update-note-position',
   'sheet.mutation.remove-note',
@@ -164,10 +180,33 @@ export function undoStackItems(runtime: UniverRuntime | null): readonly unknown[
   }
 }
 
+/// The rest of a workbook came into the grid: steps from before that, over
+/// cells it did not have, would empty them now, and are given up with those
+/// below them.
+export function forgetStepsOverMissingCells(runtime: UniverRuntime): void {
+  const isLost = ({ undoMutations }: CarriedUndoItem): boolean =>
+    undoMutations.some((step) => restoresJournalEntries(step) === 'only-there')
+  try {
+    const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
+    if (!unitId) return
+    const service = undoRedoService(runtime)
+    for (const stack of [service._undoStacks?.get(unitId), service._redoStacks?.get(unitId)]) {
+      stack?.splice(0, stack.map(isLost).lastIndexOf(true) + 1)
+    }
+    service._updateStatus?.()
+  } catch {
+    // The workbook is loaded all the same.
+  }
+}
+
 /// Snapshot the active unit's undo stack, rewritten against the saved file's
 /// unitId. Must run while the pre-save unit is still alive (style pool).
 /// Returns null when there is nothing carriable; never throws.
-export function captureUndoCarry(runtime: UniverRuntime | null, newSha: string): UndoCarry | null {
+export function captureUndoCarry(
+  runtime: UniverRuntime | null,
+  newSha: string,
+  formulaMode?: boolean,
+): UndoCarry | null {
   try {
     const workbook = runtime?.univerAPI.getActiveWorkbook()
     if (!runtime || !workbook) return null
@@ -177,18 +216,42 @@ export function captureUndoCarry(runtime: UniverRuntime | null, newSha: string):
     const undoable = carriableSuffix(service._undoStacks?.get(oldUnitId) ?? [])
     const redoable = carriableSuffix(service._redoStacks?.get(oldUnitId) ?? [])
     if (undoable.length === 0 && redoable.length === 0) return null
-    const styles = (workbook.getSnapshot().styles ?? {}) as Record<string, unknown>
-    const rewrite = (item: CarriedUndoItem): unknown =>
-      rewriteCarriedValue(item, oldUnitId, newUnitId, styles)
+    const styles = (workbookData(workbook).styles ?? {}) as Record<string, unknown>
+    const rewritten = (value: unknown): unknown =>
+      rewriteCarriedValue(value, oldUnitId, newUnitId, styles)
+    // The new session's journal starts empty, and the saved file has the edit:
+    // there, taking it back is an edit of its own.
+    const wide = new Map<object, unknown>()
+    const rewrite = (item: CarriedUndoItem): unknown => ({
+      ...item,
+      unitID: rewritten(item.unitID),
+      undoMutations: item.undoMutations.flatMap((step) => {
+        const after = undoStepAfterSave(step)
+        if (after === undefined) return []
+        if (after !== 'as-is') return [after]
+        return [wideStepAfterSave(step, newUnitId, styles, wide) ?? rewritten(step)]
+      }),
+      redoMutations: item.redoMutations.map(
+        (step) => wideStepAfterSave(step, newUnitId, styles, wide) ?? rewritten(step),
+      ),
+    })
     return {
       unitId: newUnitId,
       items: undoable.map(rewrite),
       redoItems: redoable.map(rewrite),
+      formulaMode,
     }
   } catch {
     // Fall back to today's behavior: the reopen clears the history.
     return null
   }
+}
+
+function withoutPlacedCells(carry: UndoCarry | null): UndoCarry | null {
+  if (!carry) return null
+  const rest = (items: readonly unknown[]) =>
+    suffixWithout(items as readonly CarriedUndoItem[], placesCells)
+  return { ...carry, items: rest(carry.items), redoItems: rest(carry.redoItems) }
 }
 
 let pending: UndoCarry | null = null
@@ -215,10 +278,17 @@ export function hasPendingUndoCarry(): boolean {
 /// strip its filter dropdowns. Anything else on the stack is an edit the
 /// user made while the async part of the decoration settled; those are
 /// re-pushed on top of the carried history (they are chronologically newest).
-/// A stale stash for another unit is dropped either way.
-export function consumePendingUndoCarry(runtime: UniverRuntime, unitId: string): void {
-  const carry = pending !== null && pending.unitId === unitId ? pending : null
+/// A stale stash for another unit is dropped either way. Where the save took the
+/// workbook over the limit up to which Univer's engine has the formulas, sorts
+/// and moves stay behind, with the steps below them.
+export function consumePendingUndoCarry(
+  runtime: UniverRuntime,
+  unitId: string,
+  formulaMode?: boolean,
+): void {
+  const stashed = pending !== null && pending.unitId === unitId ? pending : null
   pending = null
+  const carry = stashed?.formulaMode === formulaMode ? stashed : withoutPlacedCells(stashed)
   let service: UndoRedoServiceInternals
   try {
     service = undoRedoService(runtime)
@@ -232,8 +302,13 @@ export function consumePendingUndoCarry(runtime: UniverRuntime, unitId: string):
     // survive the artifact cleanup just like its still-undoable siblings.
     const racedRedo = (service._redoStacks?.get(unitId) ?? []).filter(notArtifact)
     service.clearUndoRedo(unitId)
-    for (const item of carry?.items ?? []) service.pushUndoRedo(item)
-    for (const item of racedUndo) service.pushUndoRedo(item)
+    undoItemHook.paused = true
+    try {
+      for (const item of carry?.items ?? []) service.pushUndoRedo(item)
+      for (const item of racedUndo) service.pushUndoRedo(item)
+    } finally {
+      undoItemHook.paused = false
+    }
     // Any edit made in the window invalidates the carried redos, exactly as
     // a normal edit clears the redo stack — even one that was undone again
     // (its own push cleared them at the time). Its undone entries become the

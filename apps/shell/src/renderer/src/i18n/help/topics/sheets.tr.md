@@ -2,6 +2,8 @@
 
 Sheets elektronik tablo düzenleyicisidir; hesaplama ayrı bir Rust motoru sürecinde çalışır (orada bir çökme uygulamayı asla düşürmez). .xlsx dosyalarını açar ve kaydeder; .csv ve .tsv tablo olarak açılır.
 
+**Gözden Geçir → Açma parolası** (`.xlsx`, `.xlsm`). Değişiklikler kaydedince uygulanır. Önceden kaydedilen kopyaların parolası değişmez.
+
 ## Arayüz
 
 - **Şerit**: sekiz sekme, aşağıda tek tek sıralanmıştır.

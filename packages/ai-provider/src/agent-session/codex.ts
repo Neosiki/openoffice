@@ -50,6 +50,7 @@ import {
 import { codexAccountInfo } from '../subscription/status'
 import { APP_MCP_SERVER_NAME, agentUsableRelays, isAgentAppMcpTool } from './claude'
 import { probeCodexSandbox, type CodexSandboxProbeResult } from './codex-sandbox-probe'
+import { agentCommandReadablePathValue, agentCommandSpawnEnv } from './command-env'
 import { agentPolicyVerdict, comparablePath, isInsidePath } from './policy'
 import { AgentProgramError } from './program-problem'
 import type {
@@ -405,9 +406,13 @@ function itemAction(item: Record<string, unknown>): AgentAction | undefined {
   }
   if (item.type === 'fileChange') {
     const changes = Array.isArray(item.changes) ? item.changes : []
-    const paths = changes.flatMap((change) =>
-      isPlainObject(change) && text(change.path) ? [change.path as string] : [],
-    )
+    const paths = changes.flatMap((change) => {
+      if (!isPlainObject(change)) return []
+      const kind = isPlainObject(change.kind) ? change.kind : {}
+      return [text(change.path), text(kind.movePath) ?? text(kind.move_path)].filter(
+        (path): path is string => path !== undefined,
+      )
+    })
     return { kind: 'write', tool: 'fileChange', paths }
   }
   if (item.type === 'webSearch') {
@@ -473,8 +478,14 @@ export async function startCodexAgentSession(
     deps.resolveProgram ??
     ((configuredPath) => resolveSubscriptionProgram(PROVIDER, { configuredPath }))
   )(options.cliPath)
+  // the folders on the program's PATH, the app's runtime and install folder in front: what the
+  // commands run from, so the sandbox lets them read it
   const readableDirs = codexAgentReadableDirs(
-    (deps.baseEnv ?? process.env).PATH ?? (deps.baseEnv ?? process.env).Path,
+    agentCommandReadablePathValue(
+      options.commandEnv,
+      (deps.baseEnv ?? process.env).PATH ?? (deps.baseEnv ?? process.env).Path,
+      platform,
+    ),
     options,
     platform,
   )
@@ -519,6 +530,7 @@ export async function startCodexAgentSession(
       cwd: options.sessionDir,
       stdio: ['pipe', 'pipe', 'pipe'],
       baseEnv: deps.baseEnv,
+      ...agentCommandSpawnEnv(options.commandEnv),
       spawn: deps.spawn,
       registry: deps.registry,
       platform,
@@ -552,7 +564,19 @@ export async function startCodexAgentSession(
     }
   >()
   /** approval requests waiting for the person, by the id shown to them */
-  const pending = new Map<string, { rpcId: number | string; declineAs: string }>()
+  const pending = new Map<
+    string,
+    { rpcId: number | string; declineAs: string; action: AgentAction }
+  >()
+  const policyFor = (action: AgentAction) =>
+    agentPolicyVerdict(action, {
+      mode: options.mode,
+      projectRoot: options.projectRoot,
+      openDocuments: options.getOpenDocuments?.() ?? openDocuments,
+      protectedPaths: options.protectedPaths,
+      skillBundleDir: options.skillBundleDir,
+      platform,
+    })
   const fileChangePaths = new Map<string, string[]>()
 
   const emit = (event: AgentSessionEvent): void => {
@@ -629,14 +653,7 @@ export async function startCodexAgentSession(
     ) {
       const action = codexAgentAction(method, params, fileChangePaths)
       const declineAs = codexDeclineDecision(params)
-      const verdict = agentPolicyVerdict(action, {
-        mode: options.mode,
-        projectRoot: options.projectRoot,
-        openDocuments,
-        protectedPaths: options.protectedPaths,
-        skillBundleDir: options.skillBundleDir,
-        platform,
-      })
+      const verdict = policyFor(action)
       if (verdict.decision === 'allow') {
         answerApproval(rpcId, true, declineAs)
         return
@@ -647,7 +664,7 @@ export async function startCodexAgentSession(
         return
       }
       const id = randomUUID()
-      pending.set(id, { rpcId, declineAs })
+      pending.set(id, { rpcId, declineAs, action })
       emit({ type: 'permission', request: { ...action, id, provider: PROVIDER } })
       return
     }
@@ -920,7 +937,8 @@ export async function startCodexAgentSession(
       const waiting = pending.get(id)
       if (!waiting) return
       pending.delete(id)
-      answerApproval(waiting.rpcId, answer.allow, waiting.declineAs)
+      const allow = answer.allow && policyFor(waiting.action).decision !== 'deny'
+      answerApproval(waiting.rpcId, allow, waiting.declineAs)
     },
     setOpenDocuments(paths: string[]): void {
       openDocuments = [...paths]

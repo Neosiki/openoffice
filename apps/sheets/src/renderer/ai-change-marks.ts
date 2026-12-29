@@ -1,6 +1,6 @@
 /**
- * Marks over the cells the last AI run changed, in the one mark look every
- * editor shares (`--color-ai-changed-bg` with a `--color-ai-changed-line`
+ * Marks over the cells the last AI run changed (or an alignment, `alignMarkRanges`), in the
+ * one mark look every editor shares (`--color-ai-changed-bg` with a `--color-ai-changed-line`
  * underline, @genoffice/ui tokens). Like the cross highlight, a canvas
  * extension paints them inside the grid: nothing is written to the workbook
  * model (no style, no conditional format, no undo entry), so the marks never
@@ -24,6 +24,7 @@ import {
 } from '@univerjs/engine-render'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
 
 import { journalSuppression, type UniverRuntime } from './univer-state'
 
@@ -110,6 +111,28 @@ export function joinCells(cells: readonly { row: number; column: number }[]): IR
     }
   }
   return blocks
+}
+
+/** The cells an alignment changed (`useAlignMarks` of @genoffice/ui), which it names by address */
+export function alignMarkRanges(
+  sheets: readonly { readonly id: string; readonly name: string }[],
+  marks: readonly AlignMark[],
+): Map<string, IRange[]> {
+  const ids = new Map(sheets.map(({ id, name }) => [name, id]))
+  const cells = new Map<string, { row: number; column: number }[]>()
+  for (const { sheet, cell } of marks) {
+    const id = sheet === undefined ? undefined : ids.get(sheet)
+    if (id === undefined || cell === undefined) continue
+    try {
+      const place = parseAddress(cell)
+      const own = cells.get(id)
+      if (own) own.push(place)
+      else cells.set(id, [place])
+    } catch {
+      // an address the parser does not read gets no mark
+    }
+  }
+  return new Map([...cells].map(([id, own]) => [id, joinCells(own)]))
 }
 
 /** Two mark sets as one (a run that applied several plans) */
@@ -223,10 +246,13 @@ export class AiChangeMarksExtension extends SheetExtension {
     const { scaleX, scaleY } = ctx.getScale()
     // the inset 2px underline of .ai-changed-mark, in canvas units
     const line = 2 / Math.max(scaleX, scaleY, 1)
+    // The tokens are the theme's own colours already. Univer's context inverts every colour
+    // of a dark grid, and it paints the tokens' "rgb(r g b / a)" form as solid black.
+    const canvas = ctx._context
     ctx.save()
-    ctx.fillStyle = colors.fill
+    canvas.fillStyle = colors.fill
     for (const rect of rects) ctx.fillRect(rect.left, rect.top, rect.width, rect.height)
-    ctx.fillStyle = colors.line
+    canvas.fillStyle = colors.line
     for (const rect of rects) {
       ctx.fillRect(rect.left, rect.top + rect.height - line, rect.width, line)
     }

@@ -40,6 +40,7 @@ export const ar = {
   cvOpenFolder: 'فتح المجلد',
   cvClose: 'إغلاق',
   cvWarnPageAsImage: 'صفحات أُدرجت صورًا لتعذّر قراءة نصها: {pages}',
+  cvWarnPageLost: 'صفحات لم تُضمَّن لأنها غير موجودة في ملف PDF: {pages}',
   cvWarnScannedHint:
     'يمكن تحويل الصفحات الممسوحة ضوئيًا إلى نص إذا قرأتها بالذكاء الاصطناعي أولًا.',
   cvWarnAllPagesAsImages:

@@ -1,0 +1,70 @@
+import type { en } from './en'
+
+export const hi = {
+  title: 'साझा सामग्री',
+  lead: 'वह सामग्री जो कई दस्तावेज़ों में एक जैसी है। इसे यहाँ बदलें, तो ऐप अपडेट करने की जगहें ढूँढ देगा।',
+  pickTwo:
+    'कम से कम दो ऐसे दस्तावेज़ चुनें जिन्हें एक जैसा रखना है। फिर तारीख़ या स्थान जैसी साझा सामग्री सबमें एक साथ अपडेट की जा सकती है।',
+  pickDocuments: 'दस्तावेज़ चुनें',
+  suggestions:
+    '{count, plural, one {कई दस्तावेज़ों में दोहराया गया # मान मिला} other {कई दस्तावेज़ों में दोहराए गए # मान मिले}}।',
+  showSuggestions: 'देखें',
+  add: 'साझा सामग्री जोड़ें',
+
+  written: '{documents} दस्तावेज़, {places, plural, one {# जगह} other {# जगहें}}',
+  writtenAria: 'देखें कि “{name}” कहाँ लिखा है: {written}',
+  notWritten: 'किसी दस्तावेज़ में नहीं',
+  counting: 'गिनती हो रही है…',
+  old: '{count, plural, one {# पुरानी जगह} other {# पुरानी जगहें}}',
+  showOld: 'अपडेट करने की जगहें देखें',
+  check: 'जाँचने के लिए {count}',
+  shortForm: 'संक्षेप में: {short}',
+  edit: 'संपादित करें',
+
+  nowhere: 'यह मान अभी किसी दस्तावेज़ में नहीं है। दस्तावेज़ों में अभी क्या लिखा है?',
+  nowhereAria: 'दस्तावेज़ों में अभी लिखा मान: {name}',
+  setWas: 'खोजें',
+  stillNowhere: 'वह मान भी दस्तावेज़ों में नहीं है।',
+  heldBack:
+    'AI को नहीं भेजा जाता: यह मान ऐसे दस्तावेज़ में है जिसके कुछ हिस्से छिपे हैं ({document})।',
+  notSent: 'AI को नहीं भेजा जाता।',
+  sameAs: 'इसी मान वाली चीज़ पहले से है ({names})।',
+
+  linkOk: '{file} में “{label}” से',
+  linkChanged: '{file} में अब {to}',
+  linkDiffers: '{file} में “{label}” से अलग',
+  linkLost: '{file} में लिंक किया गया सेल नहीं मिला।',
+  linkEmpty: '{file} में लिंक किया गया सेल खाली है।',
+  linkNotANumber:
+    '{file} के लिंक किए गए सेल में जो लिखा है, उसे इस मान के रूप में नहीं पढ़ा जा सकता।',
+  linkMissing: '{file} नहीं मिली।',
+  acceptLinked: 'बदलें',
+  unlink: 'लिंक हटाएँ',
+
+  kind: 'प्रकार',
+  kindDate: 'दिनांक',
+  kindTime: 'समय',
+  kindAmount: 'राशि',
+  kindText: 'टेक्स्ट',
+  name: 'नाम',
+  value: 'मान',
+  currency: 'मुद्रा',
+  short: 'संक्षिप्त रूप',
+  shortHint: 'वैकल्पिक। दस्तावेज़ों में इसका छोटा नाम।',
+  sendToAi: 'AI से कुछ कहते समय साथ भेजें',
+  save: 'बदलें',
+  saveNew: 'जोड़ें',
+  cancel: 'रद्द करें',
+  remove: 'सूची से हटाएँ',
+  removeAsk: 'इसे सूची से हटाएँ? दस्तावेज़ जैसे हैं वैसे ही रहेंगे।',
+  removeYes: 'हटाएँ',
+  removeNo: 'रहने दें',
+
+  invalidDate: 'दिनांक चुनें।',
+  invalidTime: 'समय चुनें।',
+  invalidAmount: '0 से बड़ी पूर्ण संख्या लिखें, जैसे 1,250,000।',
+  invalidText: 'ज़्यादा से ज़्यादा 200 अक्षरों की एक पंक्ति लिखें।',
+  invalidName: 'एक पंक्ति में ज़्यादा से ज़्यादा 40 अक्षरों का नाम लिखें।',
+  invalidShort: '2 से 60 अक्षरों का संक्षिप्त रूप लिखें।',
+  invalidCurrency: 'मुद्रा चुनें।',
+} satisfies Record<keyof typeof en, string>

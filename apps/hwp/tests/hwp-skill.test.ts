@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  ASK_QUESTIONS_TOOL,
   coerceArgumentFields,
   missingRequiredFields,
   type AgentToolCall,
@@ -11,7 +12,11 @@ import { EXAM_PAPER, examChoiceStops, examColumnWidthMm } from '../studio-plugin
 import type { AgentBridge } from '../src/renderer/ai/agent-bridge'
 import {
   CONTEXT_MAX_CHARS,
+  ONE_BY_ONE_AFTER,
   IMAGE_GEN_OFF_NOTE,
+  UNCHANGED_EDIT_NOTE,
+  WEB_OFF_NOTE,
+  WEB_TOOLS,
   READ_PAGE_CHARS,
   createHwpSkill,
   type HwpChange,
@@ -21,6 +26,13 @@ import {
   typedTabs,
 } from '../src/renderer/ai/hwp-skill'
 import type { HwpSkillDeps } from '../src/renderer/ai/hwp-skill'
+import {
+  BUILD_DOCUMENT_NOTE,
+  BUILD_DOCUMENT_TOOL,
+  BUILD_DOCUMENT_TOOL_NAME,
+  BUILD_ROUTE_LINES,
+  gosuBuildOffered,
+} from '../src/renderer/ai/gosu-build-tool'
 
 /** where a change is, as the editor hands it back */
 const PLACE = { sec: 0, para: 1, offset: 0, length: 3 }
@@ -131,9 +143,14 @@ function setup(
   attachmentNames?: () => string[],
   pictureAnalysisAvailable?: () => boolean,
   importAttachment?: HwpSkillDeps['importAttachment'],
+  webAvailable?: () => boolean,
+  gosu?: HwpSkillDeps['gosu'],
 ) {
+  // every read finds the document changed, unless a test says otherwise
+  let digests = 0
   const bridge: AgentBridge = {
     foreignChanges: vi.fn(async () => 0),
+    documentDigest: vi.fn(async () => `d${digests++}`),
     readText: vi.fn(async () => '제목\n본문입니다'),
     listPictures: vi.fn(async () => ({ count: 0, limited: false, pictures: [] })),
     readPicture: vi.fn(async () => ({
@@ -224,16 +241,101 @@ function setup(
     formatSelection: vi.fn(async () => ({ ok: true as const, count: 2, place: PLACE })),
     listFields: vi.fn(async () => []),
     fillField: vi.fn(async () => ({ ok: true as const, name: '성명' })),
+    listTocRanges: vi.fn(async () => []),
+    detectLegacyToc: vi.fn(async () => null),
     insertToc: vi.fn(async () => ({
       ok: true as const,
+      kind: 'body' as const,
+      kindId: '본문' as const,
+      layout: 'dotted-tab' as const,
       count: 2,
       pages: [1, 3],
+      pageLabels: ['1', '3'],
+      entries: [],
+      range: { sec: 0, startPara: 1, endPara: 3 },
+      linksApplied: true,
       place: PLACE,
     })),
     refreshToc: vi.fn(async () => ({
       ok: true as const,
-      lines: 2,
-      changed: 1,
+      kind: 'body' as const,
+      kindId: '본문' as const,
+      layout: 'dotted-tab' as const,
+      count: 2,
+      pages: [1, 4],
+      pageLabels: ['1', '4'],
+      entries: [],
+      range: { sec: 0, startPara: 1, endPara: 3 },
+      linksApplied: true,
+      place: PLACE,
+    })),
+    listIndexMarks: vi.fn(async () => []),
+    addIndexMark: vi.fn(async () => ({
+      ok: true as const,
+      id: '1',
+      term: '알고리즘',
+      subTerm: '',
+      sec: 0,
+      para: 1,
+      offset: 0,
+      names: ['색인:알고리즘::1'],
+      place: PLACE,
+    })),
+    addIndexMarksAll: vi.fn(async () => ({
+      ok: true as const,
+      added: 2,
+      includeParticles: true,
+      particleMatches: 0,
+      skippedNonBody: 0,
+      skippedCounts: { tableCell: 0, textBox: 0, footnote: 0, endnote: 0 },
+      marks: [],
+      place: PLACE,
+    })),
+    removeIndexMark: vi.fn(async () => ({
+      ok: true as const,
+      removedMarks: 1,
+      removedBookmarks: 1,
+      names: ['색인:알고리즘::1'],
+    })),
+    buildIndexBlock: vi.fn(async () => ({
+      ok: true as const,
+      sec: 0,
+      startPara: 5,
+      endPara: 8,
+      columns: 2 as const,
+      layout: 'dotted-tab' as const,
+      groupHeadings: true,
+      title: '찾아보기',
+      entryCount: 3,
+      groupCount: 2,
+      lines: ['찾아보기'],
+      range: {
+        startName: '색인블록:기본:시작',
+        endName: '색인블록:기본:끝',
+        start: { sec: 0, para: 5, offset: 0 },
+        end: { sec: 0, para: 8, offset: 0 },
+      },
+      place: PLACE,
+    })),
+    refreshIndexBlock: vi.fn(async () => ({
+      ok: true as const,
+      refreshed: true,
+      sec: 0,
+      startPara: 5,
+      endPara: 8,
+      columns: 2 as const,
+      layout: 'dotted-tab' as const,
+      groupHeadings: true,
+      title: '찾아보기',
+      entryCount: 3,
+      groupCount: 2,
+      lines: ['찾아보기'],
+      range: {
+        startName: '색인블록:기본:시작',
+        endName: '색인블록:기본:끝',
+        start: { sec: 0, para: 5, offset: 0 },
+        end: { sec: 0, para: 8, offset: 0 },
+      },
       place: PLACE,
     })),
     listNotes: vi.fn(async () => ({ count: 0, elsewhere: 0, notes: [] })),
@@ -402,29 +504,135 @@ function setup(
       removed: false,
     })),
     undo: vi.fn(async () => ({ ok: true, undone: 1 })),
+    getCitationStyle: vi.fn(async () => ({ ok: true as const, style: 'apa' as const })),
+    auditCitations: vi.fn(async () => ({
+      ok: true as const,
+      style: 'apa' as const,
+      issues: [],
+      counts: {
+        missing_from_bibliography: 0,
+        uncited_in_bibliography: 0,
+        wrong_sort_order: 0,
+        missing_disambiguation: 0,
+        manual_citation_edit: 0,
+        unverified_citation: 0,
+      },
+    })),
+    insertCitation: vi.fn(async () => ({
+      ok: true as const,
+      marked: true as const,
+      placeKind: 'body' as const,
+      text: '(김철수, 2024)',
+      sec: 0,
+      para: 1,
+      startOffset: 5,
+      endOffset: 15,
+      offset: 5,
+      length: 10,
+      id: 'c1',
+      keys: ['Kim2024'],
+      place: PLACE,
+    })),
+    switchCitationStyle: vi.fn(async (newStyle: 'apa' | 'chicago' | 'mla' | 'ieee') => ({
+      ok: true as const,
+      style: newStyle,
+      updatedCitations: 2,
+      skippedManual: [],
+      missingKeys: [],
+      unverifiedKeys: [],
+      bibliographyRefreshed: true,
+      bibliographyResult: null,
+    })),
+    insertBibliographyBlock: vi.fn(async () => ({
+      ok: true as const,
+      count: 2,
+      style: 'apa' as const,
+      title: '참고문헌',
+      sec: 0,
+      startPara: 5,
+      endPara: 7,
+      keys: ['Kim2024', 'Lee2023'],
+      expectedLines: ['참고문헌', '김철수 (2024). 연구.', '이영희 (2023). 분석.'],
+      preservedMissingKeys: [],
+      range: {
+        startName: '참고문헌:시작',
+        endName: '참고문헌:끝',
+        start: { sec: 0, para: 5, offset: 0 },
+        end: { sec: 0, para: 7, offset: 12 },
+      },
+      place: PLACE,
+    })),
+    refreshBibliographyBlock: vi.fn(async () => ({
+      ok: true as const,
+      count: 2,
+      style: 'apa' as const,
+      title: '참고문헌',
+      sec: 0,
+      startPara: 5,
+      endPara: 7,
+      keys: ['Kim2024', 'Lee2023'],
+      expectedLines: ['참고문헌', '김철수 (2024). 연구.', '이영희 (2023). 분석.'],
+      preservedMissingKeys: [],
+      refreshed: true,
+      range: {
+        startName: '참고문헌:시작',
+        endName: '참고문헌:끝',
+        start: { sec: 0, para: 5, offset: 0 },
+        end: { sec: 0, para: 7, offset: 12 },
+      },
+      place: PLACE,
+    })),
+    detectBibliographyManualEdits: vi.fn(async () => ({
+      hasManualEdits: false,
+      modifiedLines: [],
+      range: null,
+    })),
+    findMatches: vi.fn(async () => ({
+      ok: true as const,
+      total: 1,
+      matches: [
+        {
+          index: 0,
+          kind: 'body' as const,
+          sec: 0,
+          para: 1,
+          offset: 0,
+          length: 5,
+          matchText: '본문입니다',
+          beforeText: '',
+          afterText: '',
+          page: 1,
+        },
+      ],
+    })),
     ...overrides,
   }
   const changes: HwpChange[] = []
-  const { skill, refreshContext, setSelection, beginRun } = createHwpSkill({
-    bridge,
-    // the key and its parameters, so a test can tell which label was asked for
-    label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
-    onChange: (change) => changes.push(change),
-    confirmMemoRemoval,
-    ...(imageGenAvailable ? { imageGenAvailable } : {}),
-    ...(attachmentPath ? { attachmentPath } : {}),
-    ...(attachmentNames ? { attachmentNames } : {}),
-    ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
-    ...(importAttachment ? { importAttachment } : {}),
-  })
-  const call = (name: string, input: Record<string, unknown> = {}) =>
-    skill.executeTool({ id: '1', name, input } satisfies AgentToolCall)
+  const { skill, refreshContext, setSelection, beginRun, resetConversation, documentState } =
+    createHwpSkill({
+      bridge,
+      // the key and its parameters, so a test can tell which label was asked for
+      label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
+      onChange: (change) => changes.push(change),
+      confirmMemoRemoval,
+      ...(imageGenAvailable ? { imageGenAvailable } : {}),
+      ...(attachmentPath ? { attachmentPath } : {}),
+      ...(attachmentNames ? { attachmentNames } : {}),
+      ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
+      ...(importAttachment ? { importAttachment } : {}),
+      ...(webAvailable ? { webAvailable } : {}),
+      ...(gosu ? { gosu } : {}),
+    })
+  const call = (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal) =>
+    skill.executeTool({ id: '1', name, input } satisfies AgentToolCall, signal)
   return {
     bridge,
     skill,
     refreshContext,
     setSelection,
     beginRun,
+    resetConversation,
+    documentState,
     changes,
     call,
     confirmMemoRemoval,
@@ -1253,7 +1461,147 @@ describe('format_text', () => {
   })
 })
 
+describe('replace_text with more_edits', () => {
+  it('changes every place of one call, each a change of its own', async () => {
+    const { call, changes, bridge } = setup()
+    const result = await call('replace_text', {
+      find: '  가. 일시',
+      replace: '가. 일시',
+      more_edits: [
+        { find: '  나. 장소', replace: '나. 장소' },
+        { find: '됬다', replace: '됐다', occurrence: 2 },
+      ],
+    })
+    expect(vi.mocked(bridge.replaceText).mock.calls.map((args) => args.slice(0, 3))).toEqual([
+      ['  가. 일시', '가. 일시', null],
+      ['  나. 장소', '나. 장소', null],
+      ['됬다', '됐다', 2],
+    ])
+    expect(changes).toHaveLength(3)
+    expect(result).toMatchObject({ mutated: true, output: 'Replaced 3 of the 3 places.' })
+  })
+
+  it('makes the replacements it can and names the ones it could not', async () => {
+    const { call, changes } = setup({
+      replaceText: vi.fn(async (find: string) =>
+        find === '없는 말'
+          ? { ok: false as const, reason: 'not_found' as const }
+          : { ok: true as const, count: 1, inTable: false },
+      ) as never,
+    })
+    const result = await call('replace_text', {
+      find: '없는 말',
+      replace: '있는 말',
+      more_edits: [{ find: '됬다', replace: '됐다' }],
+    })
+    expect(result.isError).toBeFalsy()
+    expect(changes).toHaveLength(1)
+    expect(result.output).toContain('Replaced 1 of the 2 places.')
+    expect(result.output).toContain('Not replaced:\n')
+    expect(result.output).toContain('없는 말')
+  })
+
+  it('changes nothing when one of them cannot be read', async () => {
+    const { call, bridge } = setup()
+    for (const more_edits of ['나', [{ find: '나' }], [{ find: '나', replace: '나' }], ['나']]) {
+      const result = await call('replace_text', { find: '가', replace: '다', more_edits })
+      expect(result.isError, JSON.stringify(more_edits)).toBe(true)
+    }
+    expect(bridge.replaceText).not.toHaveBeenCalled()
+  })
+
+  it('says once that the rest go in one call when places are changed one by one', async () => {
+    const { call, beginRun } = setup()
+    beginRun()
+    const one = (n: number) => call('replace_text', { find: `틀린 말 ${n}`, replace: `말 ${n}` })
+    expect((await one(1)).output).not.toContain('more_edits')
+    expect((await one(2)).output).not.toContain('more_edits')
+    expect((await one(3)).output).toContain('more_edits')
+    expect((await one(4)).output).not.toContain('more_edits')
+    beginRun()
+    expect((await one(5)).output).not.toContain('more_edits')
+  })
+})
+
 describe('format_paragraph', () => {
+  it('gives the paragraphs of more_finds the same formatting, one change each', async () => {
+    const { call, changes, bridge } = setup()
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['나. 둘째', '다. 셋째', '나. 둘째'],
+      indent: 'mark',
+    })
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.map((args) => args[0])).toEqual([
+      '가. 첫째',
+      '나. 둘째',
+      '다. 셋째',
+    ])
+    // occurrence belongs to find only
+    expect(vi.mocked(bridge.formatParagraph).mock.calls[1]![1]).toBeNull()
+    expect(changes).toHaveLength(3)
+    expect(result.mutated).toBe(true)
+    expect(result.output).toContain('Formatted 3 of the 3 paragraphs.')
+  })
+
+  it('formats the paragraphs it can find and names the ones it could not', async () => {
+    const { call, changes } = setup({
+      formatParagraph: vi.fn(async (find: string) =>
+        find === '없는 줄'
+          ? { ok: false as const, reason: 'not_found' as const }
+          : { ok: true as const, inTable: false },
+      ) as never,
+    })
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['없는 줄', '나. 둘째'],
+      bold: true,
+    })
+    expect(result.mutated).toBe(true)
+    expect(changes).toHaveLength(2)
+    expect(result.output).toContain('Formatted 2 of the 3 paragraphs.')
+    expect(result.output).toContain('Not formatted:')
+    expect(result.output).toContain('없는 줄')
+  })
+
+  it('refuses more_finds that is not a list of strings', async () => {
+    const { call, bridge } = setup()
+    const result = await call('format_paragraph', { find: '가', more_finds: '나', bold: true })
+    expect(result.isError).toBe(true)
+    expect(bridge.formatParagraph).not.toHaveBeenCalled()
+  })
+
+  it('tells the model to name the rest in one call once it formats paragraphs one by one', async () => {
+    const { call, beginRun, bridge } = setup()
+    beginRun()
+    const one = (find: string) => call('format_paragraph', { find, indent: 'mark' })
+    expect((await one('가. 첫째')).output).not.toContain('more_finds')
+    expect((await one('나. 둘째')).output).not.toContain('more_finds')
+    // another formatting is counted apart
+    expect((await call('format_paragraph', { find: '제목', bold: true })).output).not.toContain(
+      'more_finds',
+    )
+    const third = await one('다. 셋째')
+    expect(third.output).toContain(`${ONE_BY_ONE_AFTER} paragraphs have now been given`)
+    expect(third.output).toContain('more_finds')
+    // one more paragraph alone with that formatting is sent back, unformatted
+    const calls = vi.mocked(bridge.formatParagraph).mock.calls.length
+    const fourth = await one('라. 넷째')
+    expect(fourth.isError).toBe(true)
+    expect(fourth.output).toContain('more_finds')
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.length).toBe(calls)
+    // a call that names several paragraphs is the way out
+    const batch = await call('format_paragraph', {
+      find: '라. 넷째',
+      more_finds: ['마. 다섯째'],
+      indent: 'mark',
+    })
+    expect(batch.mutated).toBe(true)
+    expect(batch.output).not.toContain('one call each')
+    // a new request starts counting again
+    beginRun()
+    expect((await one('바. 여섯째')).output).not.toContain('more_finds')
+  })
+
   it('sends alignment and line spacing with the character formatting', async () => {
     const { call, changes, bridge } = setup()
     const result = await call('format_paragraph', {
@@ -1391,6 +1739,36 @@ describe('styles', () => {
     expect(result.output).not.toMatch(/marginLeft|lineSpacing|spacingBefore|englishName|nextStyle/)
     expect(result.mutated).toBeFalsy()
     expect(changes).toEqual([])
+  })
+
+  it('reads several styles in one call, a name that is not there aside', async () => {
+    const { call, bridge } = setup()
+    bridge.readStyle.mockImplementation(async (name: string) =>
+      name === '없음'
+        ? {
+            ok: false as const,
+            reason: 'no_such_style' as const,
+            kind: 'any' as const,
+            styles: ['바탕글', '본문'],
+          }
+        : {
+            ok: true as const,
+            name,
+            englishName: 'Body',
+            kind: 'paragraph' as const,
+            nextStyle: name,
+            look: { size: 10 },
+          },
+    )
+    const result = await call('read_style', { names: ['본문', '개요 1', '없음'] })
+    expect(result.isError).toBeFalsy()
+    expect(bridge.readStyle).toHaveBeenCalledTimes(3)
+    expect(result.output).toContain('Style "본문"')
+    expect(result.output).toContain('Style "개요 1"')
+    expect(result.output).toContain('"없음": the document has no style by that name.')
+    expect(result.output).toContain('Its styles: 바탕글, 본문.')
+    const none = await call('read_style', {})
+    expect(none.isError).toBe(true)
   })
 
   it('makes a style from what the model passed, and lists it as a change', async () => {
@@ -2419,145 +2797,207 @@ describe('form fields', () => {
 })
 
 describe('a table of contents', () => {
-  it('passes the headings and their levels, and lists the contents as one change', async () => {
+  it('inserts body TOC with 1-based section/paragraph converted to 0-based and records HwpChange kind toc', async () => {
     const { bridge, call, changes } = setup()
     const result = await call('insert_toc', {
-      anchor: '보고서',
-      where: 'after',
+      section: 1,
+      paragraph: 2,
+      layout: 'dotted-tab',
+      max_level: 3,
+      links: true,
       title: '차 례',
-      entries: [
-        { find: 'Ⅰ. 추진 배경', level: 1 },
-        { find: '1. 현황', level: 2, occurrence: 2 },
-      ],
     })
     expect(result.isError).toBeFalsy()
     expect(result.output).toContain('on pages 1, 3')
-    expect(bridge.insertToc).toHaveBeenCalledWith('보고서', null, 'after', '차 례', [
-      { find: 'Ⅰ. 추진 배경', level: 1 },
-      { find: '1. 현황', level: 2, occurrence: 2 },
-    ])
-    expect(changes).toEqual([{ kind: 'table', from: '', to: '차 례 (2)', count: 1, place: PLACE }])
-  })
-
-  it('says which heading could not be used, and why', async () => {
-    const { call } = setup({
-      insertToc: async () => ({
-        ok: false as const,
-        reason: 'no_heading' as const,
-        heading: '현황',
-        why: 'ambiguous',
-        count: 2,
-        matches: [],
-      }),
-    })
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '현황', level: 1 }] })
-    expect(result.isError).toBe(true)
-    expect(result.output).toContain('the heading "현황"')
-    expect(result.output).toContain('occurs 2 times')
-  })
-
-  it('refuses entries without levels', async () => {
-    const { bridge, call } = setup()
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '제목' }] })
-    expect(result.isError).toBe(true)
-    expect(bridge.insertToc).not.toHaveBeenCalled()
-  })
-
-  it('writes the page numbers again and lists the rows that changed', async () => {
-    const { bridge, call, changes } = setup()
-    const result = await call('refresh_toc', { title: '차 례' })
-    expect(bridge.refreshToc).toHaveBeenCalledWith('차 례', null)
-    expect(result.output).toBe('1 of 2 page number(s) changed.')
-    expect(changes[0]).toMatchObject({ kind: 'cells', from: '차 례', count: 1 })
-  })
-
-  it('takes no entries for refresh_toc: it writes page numbers only', () => {
-    const { skill } = setup()
-    const tool = skill.tools.find((offered) => offered.name === 'refresh_toc')
-    expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['title', 'occurrence'])
-    expect(tool?.description).toContain('delete_table the table and call insert_toc again')
-  })
-
-  it('refuses a second table of contents and says how to make it anew', async () => {
-    const { call } = setup({
-      insertToc: async () => ({
-        ok: false as const,
-        reason: 'toc_exists' as const,
-        count: 1,
-        table: 1,
+    expect(result.summary).toContain('aiToolToc')
+    expect(bridge.insertToc).toHaveBeenCalledWith(
+      {
+        kind: 'body',
+        layout: 'dotted-tab',
+        maxLevel: 3,
+        links: true,
         title: '차 례',
-      }),
-    })
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '현황', level: 1 }] })
-    expect(result.isError).toBe(true)
-    expect(result.output).toBe(
-      'Nothing was changed: the document has a table of contents already (table 1, under the line "차 례"), made by insert_toc. refresh_toc with that line writes its page numbers again. For headings added, renamed or removed, and only when the user wants that: delete_table 1, then call insert_toc with anchor "차 례", where after and no title, so that the line stays above it.',
+        sec: 0,
+        para: 1,
+      },
+      { foreign: false },
     )
+    expect(changes).toEqual([
+      { kind: 'toc', from: 'aiTocName', to: '차 례 (2)', count: 1, place: PLACE },
+    ])
   })
 
-  it('refuses a second table of contents at the start of the document', async () => {
+  it('inserts caption TOCs with dedicated activity labels', async () => {
+    for (const [kind, summaryKey, nameKey] of [
+      ['table', 'aiToolTocTable', 'aiTocTableName'],
+      ['figure', 'aiToolTocFigure', 'aiTocFigureName'],
+      ['equation', 'aiToolTocEquation', 'aiTocEquationName'],
+    ] as const) {
+      const { call, changes } = setup({
+        insertToc: vi.fn(async () => ({
+          ok: true as const,
+          kind,
+          kindId: kind === 'table' ? '표' : kind === 'figure' ? '그림' : '수식',
+          layout: 'dotted-tab' as const,
+          count: 4,
+          pages: [1, 2, 3, 4],
+          pageLabels: ['1', '2', '3', '4'],
+          entries: [],
+          range: { sec: 0, startPara: 0, endPara: 4 },
+          linksApplied: true,
+          place: PLACE,
+        })),
+      })
+      const result = await call('insert_toc', { kind, anchor: '제목', where: 'after' })
+      expect(result.isError).toBeFalsy()
+      expect(result.summary).toContain(summaryKey)
+      expect(changes[0]).toMatchObject({ kind: 'toc', from: nameKey })
+    }
+  })
+
+  it('validates max_level, section, paragraph, and occurrence ranges (including 0 and int32+1) in code with no schema min/max', async () => {
+    const { skill, bridge, call } = setup()
+    for (const name of ['insert_toc', 'refresh_toc']) {
+      const def = skill.tools.find((t) => t.name === name)!
+      const raw = JSON.stringify(def.inputSchema)
+      expect(raw, name).not.toContain('"minimum"')
+      expect(raw, name).not.toContain('"maximum"')
+    }
+    const camelRejected = await call('insert_toc', { maxLevel: 2 })
+    expect(camelRejected.isError).toBe(true)
+    expect(camelRejected.output).toContain('max_level')
+    expect((await call('insert_toc', { max_level: 0 })).isError).toBe(true)
+    expect((await call('insert_toc', { max_level: 11 })).isError).toBe(true)
+    expect((await call('insert_toc', { max_level: 999 })).isError).toBe(true)
+    expect((await call('insert_toc', { max_level: 2147483648 })).isError).toBe(true)
+    expect((await call('insert_toc', { section: 0, paragraph: 1 })).isError).toBe(true)
+    expect((await call('insert_toc', { section: 1, paragraph: 0 })).isError).toBe(true)
+    expect((await call('insert_toc', { section: 2147483648, paragraph: 1 })).isError).toBe(true)
+    expect((await call('insert_toc', { section: 1, paragraph: 2147483648 })).isError).toBe(true)
+    expect((await call('insert_toc', { section: 1, paragraph: 1, occurrence: 0 })).isError).toBe(
+      true,
+    )
+    expect(
+      (await call('insert_toc', { section: 1, paragraph: 1, occurrence: 2147483648 })).isError,
+    ).toBe(true)
+    expect((await call('refresh_toc', { max_level: 0 })).isError).toBe(true)
+    expect((await call('refresh_toc', { max_level: 11 })).isError).toBe(true)
+    expect((await call('refresh_toc', { max_level: 999 })).isError).toBe(true)
+    expect((await call('refresh_toc', { max_level: 2147483648 })).isError).toBe(true)
+    expect(bridge.insertToc).not.toHaveBeenCalled()
+    expect(bridge.refreshToc).not.toHaveBeenCalled()
+  })
+
+  it('reports legacy_toc_found with 1-based range and instructs overwrite_legacy only when confirmed', async () => {
+    const { call } = setup({
+      insertToc: async () => ({
+        ok: false as const,
+        reason: 'legacy_toc_found' as const,
+        legacy: {
+          found: true as const,
+          source: 'lines' as const,
+          sec: 0,
+          startPara: 1,
+          endPara: 5,
+          title: '차 례',
+        },
+      }),
+    })
+    const result = await call('insert_toc', { section: 1, paragraph: 1 })
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('section 1, paragraphs 2–6')
+    expect(result.output).toContain('overwrite_legacy: true')
+  })
+
+  it('reports toc_exists with 1-based range and suggests refresh_toc or overwrite_existing', async () => {
     const { call } = setup({
       insertToc: async () => ({
         ok: false as const,
         reason: 'toc_exists' as const,
-        count: 1,
-        table: 1,
+        kind: 'body' as const,
+        kindId: '본문' as const,
+        range: {
+          kind: 'body' as const,
+          kindId: '본문' as const,
+          id: '본문',
+          key: '차례:본문',
+          start: { name: '차례:본문:시작', sec: 0, para: 1, offset: 0, ctrlIdx: 0 },
+          end: { name: '차례:본문:끝', sec: 0, para: 4, offset: 5, ctrlIdx: 1 },
+        },
       }),
     })
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '현황', level: 1 }] })
-    expect(result.output).toBe(
-      'Nothing was changed: the document has a table of contents already (table 1), made by insert_toc. For headings added, renamed or removed, and only when the user wants that: delete_table 1, then call insert_toc again where it was.',
-    )
+    const result = await call('insert_toc', { section: 1, paragraph: 1 })
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('section 1, paragraphs 2–5')
+    expect(result.output).toContain('refresh_toc')
+    expect(result.output).toContain('overwrite_existing: true')
   })
 
-  it('says that an empty first line stays when the contents are made anew at the start', async () => {
+  it('refuses multi_section_range cleanly on insert_toc and refresh_toc', async () => {
+    const multiRange = {
+      kind: 'body' as const,
+      kindId: '본문' as const,
+      id: '본문',
+      key: '차례:본문',
+      start: { name: '차례:본문:시작', sec: 0, para: 1, offset: 0, ctrlIdx: 0 },
+      end: { name: '차례:본문:끝', sec: 1, para: 2, offset: 5, ctrlIdx: 1 },
+    }
     const { call } = setup({
       insertToc: async () => ({
         ok: false as const,
-        reason: 'toc_exists' as const,
-        count: 1,
-        table: 1,
-        first: true,
+        reason: 'multi_section_range' as const,
+        kind: 'body' as const,
+        range: multiRange,
       }),
-    })
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '현황', level: 1 }] })
-    expect(result.output).toBe(
-      'Nothing was changed: the document has a table of contents already (table 1), made by insert_toc. For headings added, renamed or removed, and only when the user wants that: delete_table 1, then call insert_toc again where it was. Table 1 is the first paragraph of the document: delete_table leaves an empty first line, which stays above the new contents. No tool here removes it (delete_paragraph needs text to find), so tell the user, who can delete it in the editor.',
-    )
-  })
-
-  it('says that contents made before the document was opened are not known', () => {
-    const { skill } = setup()
-    const tool = skill.tools.find((offered) => offered.name === 'insert_toc')
-    expect(tool?.description).toContain(
-      'Contents made before the document was last opened are not known',
-    )
-  })
-
-  it('refuses contents next to the lines of contents Hangul made', async () => {
-    const { call } = setup({
-      insertToc: async () => ({
+      refreshToc: async () => ({
         ok: false as const,
-        reason: 'toc_exists' as const,
-        count: 1,
-        lines: true as const,
-        title: '목 차',
+        reason: 'multi_section_range' as const,
+        kind: 'body' as const,
+        range: multiRange,
       }),
     })
-    const result = await call('insert_toc', { where: 'end', entries: [{ find: '현황', level: 1 }] })
-    expect(result.isError).toBe(true)
-    expect(result.output).toBe(
-      'Nothing was changed: the document has contents already, made in Hangul as lines ending in a tab and a page number, under the line "목 차". They cannot be written again here; tell the user, who updates them in Hangul.',
-    )
+    const ins = await call('insert_toc', { section: 1, paragraph: 1, overwrite_existing: true })
+    expect(ins.isError).toBe(true)
+    expect(ins.output).toContain('multiple sections')
+    expect(ins.output).toContain('section 1, paragraph 2 to section 2, paragraph 3')
+
+    const ref = await call('refresh_toc', { kind: 'body' })
+    expect(ref.isError).toBe(true)
+    expect(ref.output).toContain('multiple sections')
+    expect(ref.output).toContain('section 1, paragraph 2 to section 2, paragraph 3')
   })
 
-  it('says when no table of contents follows the line', async () => {
-    const { call } = setup({
-      refreshToc: async () => ({ ok: false as const, reason: 'no_toc' as const, count: 0 }),
+  it('refreshes TOC in place and refuses manual_edits with modified line preview until overwrite_manual', async () => {
+    const { bridge, call, changes } = setup()
+    const ok = await call('refresh_toc', { kind: 'body', max_level: 2 })
+    expect(ok.isError).toBeFalsy()
+    expect(ok.summary).toContain('aiToolTocEntriesRefresh')
+    expect(bridge.refreshToc).toHaveBeenCalledWith(
+      { kind: 'body', maxLevel: 2 },
+      { foreign: false },
+    )
+    expect(changes[0]).toMatchObject({ kind: 'toc', from: 'aiTocName', count: 1 })
+
+    const manualEnv = setup({
+      refreshToc: async () => ({
+        ok: false as const,
+        reason: 'manual_edits' as const,
+        modifiedLines: [{ index: 1, expected: '서론\t1', actual: '수정됨\t1' }],
+      }),
     })
-    const result = await call('refresh_toc', { title: '차 례' })
+    const refused = await manualEnv.call('refresh_toc', { kind: 'body' })
+    expect(refused.isError).toBe(true)
+    expect(refused.output).toContain('manual edits')
+    expect(refused.output).toContain('overwrite_manual: true')
+  })
+
+  it('returns read_outline guidance on out-of-range section/paragraph not_found', async () => {
+    const { call } = setup({
+      insertToc: async () => ({ ok: false as const, reason: 'not_found' as const }),
+    })
+    const result = await call('insert_toc', { section: 1, paragraph: 999 })
     expect(result.isError).toBe(true)
-    expect(result.output).toContain('no table of contents follows')
+    expect(result.output).toContain('read_outline')
   })
 })
 
@@ -3122,6 +3562,31 @@ describe('the look of a document', () => {
     expect(changes[0]).toMatchObject({ kind: 'format', to: '중제목 ×2 · 본문항목 ×3', count: 5 })
   })
 
+  it('names a style once on the card however many rules gave it', async () => {
+    const said = async (rules: Array<{ style: string; paragraphs: number }>) => {
+      const { call, changes } = setup({
+        styleParagraphs: vi.fn(async () => ({
+          ok: true as const,
+          made: 0,
+          changed: 0,
+          madeStyles: [],
+          changedStyles: [],
+          paragraphs: rules.length,
+          rules,
+        })),
+      })
+      await call('style_paragraphs', { apply: [{ style: '개요 1', starts_with: '1.' }] })
+      return changes[0]
+    }
+    const one = { style: '개요 1', paragraphs: 1 }
+    const two = { style: '개요 2', paragraphs: 1 }
+    expect(await said([one, one, two, two, two])).toMatchObject({
+      to: '개요 1 ×2 · 개요 2 ×3',
+      count: 5,
+    })
+    expect(await said([one, one])).toMatchObject({ to: '개요 1', count: 2 })
+  })
+
   it('tells the model which rule matched nothing and which font stood in', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({
@@ -3142,6 +3607,27 @@ describe('the look of a document', () => {
     })
     expect(result.output).toContain('No paragraph matched the rule(s) for 중제목')
     expect(result.output).toContain('맑은 고딕 was written for HY헤드라인M')
+  })
+
+  it('says when lines with a mark of their own took a numbering style without its number', async () => {
+    const { call } = setup({
+      styleParagraphs: vi.fn(async () => ({
+        ok: true as const,
+        made: 0,
+        changed: 0,
+        madeStyles: [],
+        changedStyles: [],
+        paragraphs: 5,
+        rules: [{ style: '개요 1', paragraphs: 5 }],
+        numberOff: [{ style: '개요 1', paragraphs: 5 }],
+      })),
+    })
+    const result = await call('style_paragraphs', {
+      apply: [{ style: '개요 1', starts_with: '□' }],
+    })
+    expect(result.output).toContain(
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and lines given it start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+    )
   })
 
   it('names the styles it made and changed, what no rule matched and what hangs apart', async () => {
@@ -4190,11 +4676,14 @@ describe('equations, tab stops, a page border, a diagonal and the size of a pict
 describe('the skill as the model sees it', () => {
   it('has every tool the built-in skills for this editor name', () => {
     // apps/shell/resources/builtin-skills: the skills written for Hangul documents
-    const names = new Set(setup().skill.tools.map((tool) => tool.name))
+    // the panel composes the shared question tool next to the Hangul skill
+    const names = new Set([...setup().skill.tools.map((tool) => tool.name), ASK_QUESTIONS_TOOL])
     const dir = join(__dirname, '../../shell/resources/builtin-skills')
     for (const skill of [
       'hwp-document',
       'hwp-exam-paper',
+      'hwp-worksheet',
+      'school-documents',
       'administration-report',
       'administration-report-draft',
     ]) {
@@ -4204,7 +4693,7 @@ describe('the skill as the model sees it', () => {
       expect(words.length, skill).toBeGreaterThan(3)
       for (const word of words) expect(names.has(word!), `${skill}: ${word}`).toBe(true)
     }
-    for (const name of ['hwp-document', 'hwp-exam-paper']) {
+    for (const name of ['hwp-document', 'hwp-exam-paper', 'hwp-worksheet', 'school-documents']) {
       const own = readFileSync(join(dir, name, 'SKILL.md'), 'utf8')
       expect(own.startsWith(`---\nname: ${name}\n`), name).toBe(true)
       expect(own).toMatch(/\nmetadata:\n {2}ieum-editors: hwp\n---\n/)
@@ -4236,7 +4725,7 @@ describe('the skill as the model sees it', () => {
     )
     expect(words.size).toBeGreaterThan(40)
     const loopTools = new Set(['use_skill'])
-    const answerKeys = new Set(['changes_within'])
+    const answerKeys = new Set(['changes_within', 'page_label'])
     expect(
       [...words].filter(
         (word) => !known.has(word) && !loopTools.has(word) && !answerKeys.has(word),
@@ -4248,7 +4737,7 @@ describe('the skill as the model sees it', () => {
     const tools = new Map(setup().skill.tools.map((tool) => [tool.name, JSON.stringify(tool)]))
     expect(tools.get('insert_paragraphs')).toContain('up to 100 a call')
     expect(tools.get('insert_equations')).toContain('all of them in one call (up to 60)')
-    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 40 rules a call.')
+    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 200 rules a call.')
     expect(tools.get('insert_table')).toContain('up to 400 cells')
     expect(tools.get('set_header_footer')).toContain('one line of up to 200 characters')
   })
@@ -4293,12 +4782,28 @@ describe('the skill as the model sees it', () => {
     expect(named).toEqual([])
   })
 
+  it('sends a worksheet and a school office document to their skills', () => {
+    const prompt = setup().skill.systemPrompt
+    expect(prompt).toContain('read the skill hwp-worksheet with use_skill before the first change')
+    expect(prompt).toContain(
+      'read the skill school-documents with use_skill before the first change',
+    )
+    const dir = join(__dirname, '../../shell/resources/builtin-skills')
+    const school = readFileSync(join(dir, 'school-documents', 'SKILL.md'), 'utf8')
+    // an unknown value stays a blank to fill in, never a guess
+    expect(school).toContain('A value you do not have is written `○○`')
+    expect(school).toContain('`금113,560원(금일십일만삼천오백육십원)`')
+    const worksheet = readFileSync(join(dir, 'hwp-worksheet', 'SKILL.md'), 'utf8')
+    expect(worksheet).toContain('only when the user or the material gives it')
+    expect(worksheet).toContain('tabs `[{ "leader": "line" }]`')
+  })
+
   it('sends a test paper to its skill, which gives the numbers of the test-paper look', () => {
     const prompt = setup().skill.systemPrompt
     expect(prompt).toContain('read the skill hwp-exam-paper with use_skill before the first change')
     expect(prompt).not.toContain('two columns (set_columns) before anything else')
     const worksheet =
-      'A worksheet (학습지) or a quiz sheet is an ordinary document: the test-paper form (B4, approval box, points, page border, end mark) only when asked.'
+      'A worksheet (학습지), a formative quiz (형성평가) or a quiz sheet: read the skill hwp-worksheet with use_skill before the first change, and follow it; it gets the test-paper form (B4, approval box, points, page border, end mark) only when asked.'
     expect(prompt).toContain('- A test paper (시험지, 평가, 고사), from scratch')
     expect(prompt).toContain(worksheet)
     expect(prompt).not.toContain('학습지), from scratch')
@@ -4308,7 +4813,7 @@ describe('the skill as the model sees it', () => {
       'utf8',
     )
     expect(skill).toContain(
-      'A worksheet (학습지) or a quiz sheet is written as an ordinary document: it gets this form (B4, the approval box, points, the page border, the end mark) only when the user asks for it.',
+      'A worksheet (학습지), a formative quiz (형성평가) or a quiz sheet has a skill of its own, `hwp-worksheet`: it gets this form (B4, the approval box, points, the page border, the end mark) only when the user asks for it.',
     )
     expect(skill).not.toContain('a quiz or any sheet of numbered questions')
     expect(skill).toContain(
@@ -4342,11 +4847,15 @@ describe('the skill as the model sees it', () => {
     expect(skill.tools.map((tool) => tool.name)).toEqual([
       'read_document',
       'read_memos',
+      'reply_memo',
       'find_text',
       'web_search',
       'read_url',
       'list_pictures',
       'resize_picture',
+      'delete_picture',
+      'replace_picture',
+      'move_picture',
       'analyze_picture',
       'replace_text',
       'replace_all',
@@ -4391,6 +4900,10 @@ describe('the skill as the model sees it', () => {
       'read_page_setup',
       'set_page_setup',
       'read_page_layout',
+      'inspect_page_fit',
+      'fit_pages',
+      'check_form_guard',
+      'lookup_hwp_guide',
       'set_columns',
       'insert_break',
       'set_page_border',
@@ -4402,6 +4915,23 @@ describe('the skill as the model sees it', () => {
       'read_formatting',
       'list_paragraph_looks',
       'format_look',
+      'read_outline',
+      'change_outline_level',
+      'move_outline_section',
+      'find_in_document',
+      'mark_index',
+      'list_index_marks',
+      'remove_index_mark',
+      'insert_index',
+      'refresh_index',
+      'list_references',
+      'audit_citations',
+      'insert_citation',
+      'switch_citation_style',
+      'insert_bibliography',
+      'refresh_bibliography',
+      'search_references',
+      'parse_reference_lines',
     ])
     expect((await call('delete_everything')).isError).toBe(true)
   })
@@ -4444,7 +4974,30 @@ describe('pictures', () => {
     expect(on.systemPrompt).not.toContain(IMAGE_GEN_OFF_NOTE)
   })
 
+  it('offers the web tools unless the host has no way to the web (the mobile app)', () => {
+    const names = (skill: { tools: { name: string }[] }) => skill.tools.map((tool) => tool.name)
+    // the PC passes nothing: everything as before
+    const pc = setup().skill
+    for (const name of WEB_TOOLS) expect(names(pc)).toContain(name)
+    expect(pc.systemPrompt).not.toContain(WEB_OFF_NOTE)
+
+    const off = setup(
+      {},
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => false,
+    ).skill
+    for (const name of WEB_TOOLS) expect(names(off)).not.toContain(name)
+    expect(names(off)).toContain('insert_paragraphs')
+    expect(off.systemPrompt).toContain(WEB_OFF_NOTE)
+  })
+
   it('tells the model how a ChatGPT plan makes pictures when none can be made', () => {
+    expect(IMAGE_GEN_OFF_NOTE).toContain('Google Antigravity')
     expect(IMAGE_GEN_OFF_NOTE).toContain(
       'If the user uses a ChatGPT plan, making pictures needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex).',
     )
@@ -4581,6 +5134,101 @@ describe('pictures', () => {
     expect(result.isError).toBe(true)
     expect(result.output).toContain('there is no file named "probe.png"')
     expect(bridge.insertPicture).not.toHaveBeenCalled()
+  })
+
+  it('reports a deleted picture as one document change', async () => {
+    const place = { sec: 0, para: 2, offset: 0, length: 0 }
+    const deletePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup({ deletePicture })
+    expect(await call('delete_picture', { picture: 2 })).toMatchObject({
+      mutated: true,
+      summary: 'aiToolPictureDelete:{"picture":2}',
+    })
+    expect(deletePicture).toHaveBeenCalledWith(2, undefined)
+    expect(changes).toMatchObject([{ kind: 'delete', count: 1, place }])
+    expect((await call('delete_picture', { picture: 0 })).isError).toBe(true)
+    expect(deletePicture).toHaveBeenCalledOnce()
+  })
+
+  it('asks for memo approval before retrying a picture deletion', async () => {
+    const refusal = memoRefusal()
+    const confirmMemoRemoval = vi.fn(async () => true)
+    const deletePicture = vi
+      .fn()
+      .mockResolvedValueOnce(refusal)
+      .mockResolvedValueOnce({ ok: true, place: { sec: 0, para: 2, offset: 0, length: 0 } })
+    const { call, changes } = setup({ deletePicture }, confirmMemoRemoval)
+    expect((await call('delete_picture', { picture: 1 })).mutated).toBe(true)
+    expect(confirmMemoRemoval).toHaveBeenCalledExactlyOnceWith(refusal)
+    expect(deletePicture).toHaveBeenNthCalledWith(2, 1, {
+      approvedMemoIds: refusal.memos.map(({ id }) => id),
+    })
+    expect(changes).toHaveLength(1)
+  })
+
+  it('replaces a picture using an attachment or a generated image', async () => {
+    const hwpApi = api()
+    const place = { sec: 0, para: 2, offset: 0, length: 0 }
+    const replacePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup(
+      { documentRevision: async () => 7, replacePicture },
+      undefined,
+      undefined,
+      (name) => (name === 'probe.png' ? 'example/probe.png' : null),
+    )
+    expect(await call('replace_picture', { picture: 1, attachment: 'probe.png' })).toMatchObject({
+      mutated: true,
+      summary: 'aiToolPictureReplace:{"picture":1}',
+    })
+    expect(hwpApi.readAttachmentImage).toHaveBeenCalledWith('example/probe.png')
+    expect(replacePicture).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        base64: PNG,
+        extension: 'png',
+        revision: 7,
+      }),
+      undefined,
+    )
+    expect((await call('replace_picture', { picture: 2, prompt: 'a blue kite' })).mutated).toBe(
+      true,
+    )
+    expect(hwpApi.generateImage).toHaveBeenCalledWith({ prompt: 'a blue kite' })
+    expect(changes).toMatchObject([
+      { kind: 'replace', to: 'probe.png', count: 1, place },
+      { kind: 'replace', to: 'a blue kite', count: 1, place },
+    ])
+    expect((await call('replace_picture', { picture: 1, attachment: 'other.png' })).isError).toBe(
+      true,
+    )
+    expect(replacePicture).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes paragraph and floating destinations to move_picture', async () => {
+    const place = { sec: 0, para: 2, offset: 3, length: 0 }
+    const movePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup({ movePicture })
+    expect(
+      (await call('move_picture', { picture: 1, section: 1, paragraph: 3, offset: 3 })).mutated,
+    ).toBe(true)
+    expect(movePicture).toHaveBeenCalledWith(
+      1,
+      { kind: 'inline', section: 1, paragraph: 3, offset: 3 },
+      undefined,
+    )
+    expect((await call('move_picture', { picture: 2, x_mm: 10, y_mm: -2 })).mutated).toBe(true)
+    expect(movePicture).toHaveBeenCalledWith(2, { kind: 'floating', xMm: 10, yMm: -2 }, undefined)
+    expect(changes).toMatchObject([
+      { kind: 'move', count: 1, place },
+      { kind: 'move', count: 1, place },
+    ])
+    expect((await call('move_picture', { picture: 1, section: 0, paragraph: 3 })).isError).toBe(
+      true,
+    )
+    expect(
+      (await call('move_picture', { picture: 1, section: 1, paragraph: 3, y_mm: 0 })).isError,
+    ).toBe(true)
+    expect(movePicture).toHaveBeenCalledTimes(2)
   })
 
   it('lists the pictures of the document with page, table and nearby words', async () => {
@@ -5025,7 +5673,7 @@ describe('what a call gives before its handler sees it', () => {
     expect(border.output).toContain('unknown argument "border.side"; did you mean "sides"?')
     expect(border.output).toContain('unknown argument "border.style"; did you mean "line"?')
     expect(border.output).toContain('unknown argument "border.thickness"; did you mean "width"?')
-    expect(border.output).toContain('Usage: border takes sides, line, width, color.')
+    expect(border.output).toContain('Usage: border takes sides, line, width, color, gap_mm.')
     expect(bridge.formatParagraph).not.toHaveBeenCalled()
 
     const cell = await call('format_cells', {
@@ -5661,7 +6309,7 @@ describe('a number that counts from 1 or has a range', () => {
     expect(checked).toBeGreaterThan(60)
   })
 
-  it('declares a range only where the loop does not reach: the level of a contents entry', () => {
+  it('declares no numeric minimum or maximum in any tool schema', () => {
     const ranged = new Set<string>()
     const walk = (schema: unknown, name: string) => {
       if (typeof schema !== 'object' || schema === null) return
@@ -5673,7 +6321,7 @@ describe('a number that counts from 1 or has a range', () => {
       walk(items, name)
     }
     for (const tool of setup().skill.tools) walk(tool.inputSchema, tool.name)
-    expect([...ranged].sort()).toEqual(['level'])
+    expect([...ranged].sort()).toEqual([])
   })
 
   it('is refused by the selection tools when it is not a whole number from 1', async () => {
@@ -5717,6 +6365,37 @@ describe('what an edit did to the pages and tables, in its answer', () => {
     wrapped: [],
     past,
     measured: 3,
+  })
+
+  it('tells the model an edit that left the document as it was changed nothing', async () => {
+    const { call, documentState } = setup({ documentDigest: vi.fn(async () => 'same') })
+    const again = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(again.mutated).toBe(false)
+    expect(again.output.startsWith(UNCHANGED_EDIT_NOTE)).toBe(true)
+    // what the tool itself said stays, after the note
+    expect(again.output).toContain('What the edit reported: ')
+    expect(documentState()).toBe('same')
+  })
+
+  it('keeps the answer of an edit that changed the document, and its key for the loop', async () => {
+    const keys = ['before', 'after']
+    const { call, documentState } = setup({
+      documentDigest: vi.fn(async () => keys.shift() ?? 'after'),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
+    expect(done.output).not.toContain(UNCHANGED_EDIT_NOTE)
+    expect(documentState()).toBe('after')
+  })
+
+  it('takes an edit as a change when the editor cannot say what the document holds', async () => {
+    const { call } = setup({
+      documentDigest: vi.fn(async () => {
+        throw new Error('gone')
+      }),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
   })
 
   it('ends an edit that changed the page count with the counts, and no other answer', async () => {
@@ -5857,8 +6536,15 @@ describe('what an edit did to the pages and tables, in its answer', () => {
     const { call, bridge } = setup({
       insertToc: vi.fn(async () => ({
         ok: true as const,
+        kind: 'body' as const,
+        kindId: '본문' as const,
+        layout: 'table' as const,
         count: 2,
         pages: [1, 3],
+        pageLabels: ['1', '3'],
+        entries: [],
+        range: { sec: 0, startPara: 0, endPara: 1 },
+        linksApplied: false,
         place: PLACE,
         table: 1,
         tables: 2,
@@ -5867,8 +6553,8 @@ describe('what an edit did to the pages and tables, in its answer', () => {
     const toc = await call('insert_toc', {
       anchor: '□ 추진 배경',
       where: 'before',
+      layout: 'table',
       title: '차 례',
-      entries: [{ find: '□ 추진 배경', level: 1 }],
     })
     expect(toc.output).toMatch(/ It is table 1; tables after it are numbered one higher\.$/)
     expect(bridge.checkLayout).not.toHaveBeenCalled()
@@ -6118,5 +6804,1379 @@ describe('a table inside a cell of another table', () => {
     expect((await look.call('format_cells', { table: 2, background: '#eeeeee' })).output).toContain(
       drawn,
     )
+  })
+})
+
+describe('outline and multi-scope find tools (workpane bundle)', () => {
+  it('marks read_outline and find_in_document as non-editing, and change_outline_level/move_outline_section as editing, with no numeric min/max in schemas', async () => {
+    const { HWP_EDIT_TOOLS } = await import('../src/renderer/ai/hwp-skill')
+    const { skill } = setup()
+    expect(HWP_EDIT_TOOLS.has('read_outline')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('find_in_document')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('change_outline_level')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('move_outline_section')).toBe(true)
+    for (const name of [
+      'read_outline',
+      'change_outline_level',
+      'move_outline_section',
+      'find_in_document',
+      'mark_index',
+      'list_index_marks',
+      'remove_index_mark',
+      'insert_index',
+      'refresh_index',
+    ]) {
+      const def = skill.tools.find((t) => t.name === name)
+      expect(def, name).toBeDefined()
+      const schemaText = JSON.stringify(def!.inputSchema)
+      expect(schemaText, name).not.toContain('"minimum"')
+      expect(schemaText, name).not.toContain('"maximum"')
+    }
+  })
+
+  it('reads outline using app-wide style map and returns 1-based section/paragraph keys matching write tools', async () => {
+    const readOutline = vi.fn(async () => ({
+      items: [
+        {
+          level: 1,
+          number: '1.',
+          title: '서론',
+          page: 1,
+          physicalPage: 1,
+          sec: 0,
+          para: 0,
+          source: 'outline' as const,
+          styleName: '개요 1',
+        },
+        {
+          level: 2,
+          number: '1.1',
+          title: '배경',
+          page: 2,
+          pageLabel: 'ii',
+          physicalPage: 2,
+          sec: 0,
+          para: 3,
+          source: 'style' as const,
+          styleName: '제목 2',
+        },
+      ],
+      effectiveStyleMap: { '제목 2': 2 },
+      hasDocStyleMap: false,
+      docStyleMap: null,
+    }))
+    const env = createHwpSkill({
+      bridge: { ...setup().bridge, readOutline } as AgentBridge,
+      label: (key) => key,
+      onChange: () => {},
+      confirmMemoRemoval: async () => false,
+      getOutlineStyleMap: async () => ({ '제목 2': 2 }),
+    })
+    const res = await env.skill.executeTool({ id: '1', name: 'read_outline', input: {} })
+    expect(res.isError).toBeUndefined()
+    expect(readOutline).toHaveBeenCalledWith({ appStyleMap: { '제목 2': 2 } })
+    const parsed = JSON.parse(res.output.split('\n')[1]!) as Array<Record<string, unknown>>
+    expect(parsed).toEqual([
+      {
+        section: 1,
+        paragraph: 1,
+        level: 1,
+        number: '1.',
+        title: '서론',
+        page: 1,
+        source: 'outline',
+        style: '개요 1',
+      },
+      {
+        section: 1,
+        paragraph: 4,
+        level: 2,
+        number: '1.1',
+        title: '배경',
+        page: 2,
+        page_label: 'ii',
+        source: 'style',
+        style: '제목 2',
+      },
+    ])
+  })
+
+  it('promotes/demotes headings with foreign: false and rejects 0 or out-of-range section/paragraph', async () => {
+    const changeOutlineLevel = vi.fn(async () => ({
+      ok: true as const,
+      changed: [{ sec: 0, para: 1, fromLevel: 2, toLevel: 1, styleName: '개요 1' }],
+      place: PLACE,
+    }))
+    const env = setup({ changeOutlineLevel })
+    expect(
+      (await env.call('change_outline_level', { section: 0, paragraph: 2, direction: 'promote' }))
+        .isError,
+    ).toBe(true)
+    expect(
+      (await env.call('change_outline_level', { section: 1, paragraph: 0, direction: 'promote' }))
+        .isError,
+    ).toBe(true)
+    const ok = await env.call('change_outline_level', {
+      section: 1,
+      paragraph: 2,
+      direction: 'promote',
+      single_only: true,
+    })
+    expect(ok.isError).toBeUndefined()
+    expect(ok.mutated).toBe(true)
+    expect(changeOutlineLevel).toHaveBeenCalledWith(
+      { sec: 0, para: 1, delta: -1, singleOnly: true },
+      { foreign: false },
+    )
+    expect(env.changes).toHaveLength(1)
+  })
+
+  it('moves outline section with foreign: false and surfaces refusals clearly', async () => {
+    const moveOutlineSection = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true as const,
+        movedParagraphs: 3,
+        newStart: { sec: 0, para: 4 },
+        place: PLACE,
+      })
+      .mockResolvedValueOnce({ ok: false as const, reason: 'first_para_layout' })
+    const env = setup({ moveOutlineSection })
+    expect(
+      (
+        await env.call('move_outline_section', {
+          paragraph: 0,
+          target_paragraph: 3,
+          position: 'after',
+        })
+      ).isError,
+    ).toBe(true)
+    expect(
+      (
+        await env.call('move_outline_section', {
+          paragraph: 2,
+          target_paragraph: 0,
+          position: 'after',
+        })
+      ).isError,
+    ).toBe(true)
+    const ok = await env.call('move_outline_section', {
+      section: 1,
+      paragraph: 2,
+      target_paragraph: 5,
+      position: 'after',
+    })
+    expect(ok.isError).toBeUndefined()
+    expect(ok.mutated).toBe(true)
+    expect(ok.summary).toContain('aiToolMoveOutlineSection')
+    expect(env.changes.at(-1)?.kind).toBe('move')
+    expect(moveOutlineSection).toHaveBeenCalledWith(
+      { source: { sec: 0, para: 1 }, target: { sec: 0, para: 4 }, position: 'after' },
+      { foreign: false },
+    )
+    const refused = await env.call('move_outline_section', {
+      paragraph: 1,
+      target_paragraph: 5,
+      position: 'after',
+    })
+    expect(refused.isError).toBe(true)
+    expect(refused.output).toContain('first paragraph')
+  })
+
+  it('runs multi-scope find_in_document with filters, notes unsupported scopes, and rejects non-positive size or empty filters', async () => {
+    const findMatches = vi.fn(async () => ({
+      ok: true as const,
+      total: 1,
+      matches: [
+        {
+          index: 0,
+          kind: 'footnote' as const,
+          sec: 0,
+          para: 2,
+          offset: 3,
+          length: 4,
+          matchText: '논문',
+          beforeText: '참고 ',
+          afterText: ' 인용',
+          page: 3,
+        },
+      ],
+      unsupportedScopes: ['nested_table' as const, 'footnote' as const],
+    }))
+    const env = setup({ findMatches })
+    expect((await env.call('find_in_document', {})).isError).toBe(true)
+    expect((await env.call('find_in_document', { size: 0 })).isError).toBe(true)
+    expect((await env.call('find_in_document', { size: -2 })).isError).toBe(true)
+    const ok = await env.call('find_in_document', {
+      query: '논문',
+      whole_word: true,
+      bold: true,
+      size: 11,
+    })
+    expect(ok.isError).toBeUndefined()
+    expect(findMatches).toHaveBeenCalledWith({
+      query: '논문',
+      wholeWord: true,
+      charFormat: { bold: true, size: 11 },
+      captions: true,
+    })
+    expect(ok.output).toContain('"kind":"footnote"')
+    expect(ok.output).toContain('"page":3')
+    expect(ok.output).toContain('nested tables')
+    expect(ok.output).toContain('footnotes')
+  })
+
+  it('names removed app marks in the AI tool output when an edit deletes them', async () => {
+    const deleteParagraph = vi.fn(async () => ({
+      ok: true as const,
+      text: '지울 문단',
+      emptied: false,
+      inTable: false,
+      removedAppMarks: ['색인:교육학:1', '인용:홍길동2020:1'],
+    }))
+    const env = setup({ deleteParagraph })
+    const res = await env.call('delete_paragraph', { find: '지울 문단' })
+    expect(res.isError).toBeUndefined()
+    expect(res.mutated).toBe(true)
+    expect(res.output).toContain('Removed app mark(s): 색인:교육학:1, 인용:홍길동2020:1.')
+  })
+})
+
+describe('index tools (T15)', () => {
+  it('marks edits flag accurately and has no numeric min/max in index tool schemas', async () => {
+    const { HWP_EDIT_TOOLS } = await import('../src/renderer/ai/hwp-skill')
+    const { skill } = setup()
+    expect(HWP_EDIT_TOOLS.has('list_index_marks')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('mark_index')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('remove_index_mark')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('insert_index')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('refresh_index')).toBe(true)
+    for (const name of [
+      'mark_index',
+      'list_index_marks',
+      'remove_index_mark',
+      'insert_index',
+      'refresh_index',
+    ]) {
+      const def = skill.tools.find((t) => t.name === name)!
+      const raw = JSON.stringify(def.inputSchema)
+      expect(raw, name).not.toContain('"minimum"')
+      expect(raw, name).not.toContain('"maximum"')
+    }
+  })
+
+  it('marks single occurrence by 1-based section/paragraph/offset and bulk mark_all reporting particles and skipped non-body', async () => {
+    const { bridge, call, changes } = setup({
+      addIndexMarksAll: vi.fn(async (params) => ({
+        ok: true as const,
+        added: 3,
+        includeParticles: params.includeParticles !== false,
+        particleMatches: params.includeParticles === false ? 0 : 2,
+        skippedNonBody: 2,
+        skippedCounts: { tableCell: 1, textBox: 0, footnote: 1, endnote: 0 },
+        marks: [],
+        place: PLACE,
+      })),
+    })
+
+    const single = await call('mark_index', {
+      section: 1,
+      paragraph: 2,
+      offset: 4,
+      term: '알고리즘',
+      sub_term: '정렬',
+    })
+    expect(single.isError).toBeUndefined()
+    expect(single.mutated).toBe(true)
+    expect(single.summary).toContain('aiToolIndexMark')
+    expect(bridge.addIndexMark).toHaveBeenCalledWith(
+      { sec: 0, para: 1, offset: 4, term: '알고리즘', subTerm: '정렬' },
+      { foreign: false },
+    )
+    expect(changes[0]).toMatchObject({ kind: 'index', from: 'aiIndexName', count: 1 })
+
+    const bulk = await call('mark_index', { term: '알고리즘', mark_all: true })
+    expect(bulk.isError).toBeUndefined()
+    expect(bulk.mutated).toBe(true)
+    expect(bridge.addIndexMarksAll).toHaveBeenCalledWith(
+      { term: '알고리즘', includeParticles: true },
+      { foreign: false },
+    )
+    expect(bulk.output).toContain('Marked 3 body occurrence(s)')
+    expect(bulk.output).toContain('Korean particle-attached forms included (2 with particle)')
+    expect(bulk.output).toContain('Skipped 2 non-body occurrence(s)')
+    expect(bulk.output).toContain('table cells: 1')
+    expect(bulk.output).toContain('footnotes: 1')
+    expect(bulk.summary).toContain('aiToolIndexMark')
+
+    const exact = await call('mark_index', {
+      term: '알고리즘',
+      mark_all: true,
+      include_particles: false,
+    })
+    expect(exact.isError).toBeUndefined()
+    expect(bridge.addIndexMarksAll).toHaveBeenLastCalledWith(
+      { term: '알고리즘', includeParticles: false },
+      { foreign: false },
+    )
+    expect(exact.output).toContain('Exact whole-word match without Korean particles.')
+  })
+
+  it('lists index marks with 1-based section/paragraph and snake_case fields matching write tools and removes by id or term', async () => {
+    const { bridge, call, changes } = setup({
+      listIndexMarks: vi.fn(async () => [
+        {
+          id: '1',
+          term: '알고리즘',
+          subTerm: '정렬',
+          sec: 0,
+          para: 3,
+          offset: 2,
+          page: 2,
+          pageLabel: 'ii',
+          physicalPage: 2,
+          numberingRun: 0,
+          names: ['색인:알고리즘:정렬:1'],
+        },
+      ]),
+    })
+    const listed = await call('list_index_marks', {})
+    expect(listed.isError).toBeUndefined()
+    expect(listed.summary).toContain('aiToolIndexList')
+    const parsed = JSON.parse(listed.output.split('\n')[1]!) as Array<Record<string, unknown>>
+    expect(parsed).toEqual([
+      {
+        id: '1',
+        term: '알고리즘',
+        sub_term: '정렬',
+        section: 1,
+        paragraph: 4,
+        offset: 2,
+        page: 2,
+        page_label: 'ii',
+      },
+    ])
+
+    const removed = await call('remove_index_mark', { id: '1' })
+    expect(removed.isError).toBeUndefined()
+    expect(removed.mutated).toBe(true)
+    expect(removed.summary).toContain('aiToolIndexRemove')
+    expect(bridge.removeIndexMark).toHaveBeenCalledWith({ id: '1' }, { foreign: false })
+    expect(changes.at(-1)).toMatchObject({ kind: 'index', from: 'aiIndexName', count: 1 })
+  })
+
+  it('inserts and refreshes index blocks, validates bounds, handles page_split_confirm, and refuses manual edits unless overwrite_manual', async () => {
+    const { bridge, call, changes } = setup()
+    expect((await call('insert_index', { columns: 0 })).isError).toBe(true)
+    expect((await call('insert_index', { columns: 4 })).isError).toBe(true)
+    expect((await call('insert_index', { columns: 999 })).isError).toBe(true)
+    expect((await call('insert_index', { columns: 2147483648 })).isError).toBe(true)
+    expect((await call('insert_index', { section: 1, paragraph: 1, occurrence: 0 })).isError).toBe(
+      true,
+    )
+    expect((await call('insert_index', { section: 2147483648, paragraph: 1 })).isError).toBe(true)
+    expect((await call('refresh_index', { columns: 0 })).isError).toBe(true)
+    expect((await call('refresh_index', { columns: 4 })).isError).toBe(true)
+    expect((await call('refresh_index', { columns: 999 })).isError).toBe(true)
+    expect((await call('refresh_index', { columns: 2147483648 })).isError).toBe(true)
+    expect(
+      (await call('mark_index', { section: 1, paragraph: 1, occurrence: 0, term: '특송' })).isError,
+    ).toBe(true)
+    expect(
+      (await call('mark_index', { section: 1, paragraph: 1, offset: 2147483648, term: '특송' }))
+        .isError,
+    ).toBe(true)
+
+    const inserted = await call('insert_index', {
+      where: 'end',
+      title: '찾아보기',
+      columns: 2,
+      group_headings: true,
+      layout: 'dotted-tab',
+    })
+    expect(inserted.isError).toBeUndefined()
+    expect(inserted.mutated).toBe(true)
+    expect(inserted.summary).toContain('aiToolIndexInsert')
+    expect(changes.at(-1)).toMatchObject({ kind: 'index', from: 'aiIndexName', count: 1 })
+    expect(bridge.buildIndexBlock).toHaveBeenCalledWith(
+      { where: 'end', title: '찾아보기', columns: 2, groupHeadings: true, layout: 'dotted-tab' },
+      { foreign: false },
+    )
+
+    const splitEnv = setup({
+      buildIndexBlock: vi.fn(async (params) => {
+        if (params?.allowPageSplit !== true) {
+          return { ok: false as const, reason: 'page_split_confirm' as const, splitsPages: true }
+        }
+        return {
+          ok: true as const,
+          sec: 1,
+          startPara: 0,
+          endPara: 3,
+          columns: 2 as const,
+          layout: 'dotted-tab' as const,
+          groupHeadings: true,
+          title: '찾아보기',
+          entryCount: 3,
+          groupCount: 2,
+          lines: ['찾아보기'],
+          range: {
+            startName: '색인블록:기본:시작',
+            endName: '색인블록:기본:끝',
+            start: { sec: 1, para: 0, offset: 0 },
+            end: { sec: 1, para: 3, offset: 0 },
+          },
+          place: PLACE,
+        }
+      }),
+    })
+    const splitRefused = await splitEnv.call('insert_index', {
+      section: 1,
+      paragraph: 2,
+      columns: 2,
+    })
+    expect(splitRefused.isError).toBe(true)
+    expect(splitRefused.output).toContain('allow_page_split: true')
+    expect(splitRefused.output).toContain('색인 앞뒤가 새 쪽으로 나뉩니다')
+
+    const splitAllowed = await splitEnv.call('insert_index', {
+      section: 1,
+      paragraph: 2,
+      columns: 2,
+      allow_page_split: true,
+    })
+    expect(splitAllowed.isError).toBeUndefined()
+    expect(splitAllowed.mutated).toBe(true)
+    expect(splitEnv.bridge.buildIndexBlock).toHaveBeenLastCalledWith(
+      { sec: 0, para: 1, columns: 2, allowPageSplit: true },
+      { foreign: false },
+    )
+
+    const manualEnv = setup({
+      refreshIndexBlock: async () => ({
+        ok: false as const,
+        reason: 'manual_edits' as const,
+        modifiedLines: [{ lineIndex: 0, expected: '찾아보기', actual: '수동수정' }],
+      }),
+    })
+    const refused = await manualEnv.call('refresh_index', {})
+    expect(refused.isError).toBe(true)
+    expect(refused.output).toContain('manual edits')
+    expect(refused.output).toContain('overwrite_manual: true')
+
+    const refreshed = await call('refresh_index', { columns: 3, overwrite_manual: true })
+    expect(refreshed.isError).toBeUndefined()
+    expect(refreshed.mutated).toBe(true)
+    expect(refreshed.summary).toContain('aiToolIndexRefresh')
+    expect(bridge.refreshIndexBlock).toHaveBeenCalledWith(
+      { columns: 3, allowOverwriteManual: true },
+      { foreign: false },
+    )
+
+    // has_objects surfaced via placeRefusal on refresh_toc and refresh_index
+    const objEnv = setup({
+      refreshToc: async () => ({ ok: false as const, reason: 'has_objects' as const, count: 1 }),
+      refreshIndexBlock: async () => ({
+        ok: false as const,
+        reason: 'has_objects' as const,
+        count: 1,
+      }),
+    })
+    const tocObj = await objEnv.call('refresh_toc', { kind: 'body' })
+    expect(tocObj.isError).toBe(true)
+    expect(tocObj.output).toContain('a table, a picture')
+    const idxObj = await objEnv.call('refresh_index', {})
+    expect(idxObj.isError).toBe(true)
+    expect(idxObj.output).toContain('a table, a picture')
+  })
+})
+
+describe('citations and bibliography tools', () => {
+  const verifiedEntry = {
+    id: 'bib_Kim2024',
+    key: 'Kim2024',
+    oldKeys: [],
+    type: 'article' as const,
+    authors: [{ family: '김철수' }],
+    year: '2024',
+    title: '공공문서 표준화 연구',
+    containerTitle: '행정정보연구',
+    volume: '12',
+    issue: '2',
+    pages: '15-32',
+    doi: '10.1234/kim2024',
+    url: 'https://example.org/kim2024',
+    language: 'ko' as const,
+    tags: ['행정', '표준'],
+    memo: '',
+    verified: true,
+    source: 'manual' as const,
+  }
+  const unverifiedEntry = {
+    id: 'bib_Lee2025',
+    key: 'Lee2025',
+    oldKeys: [],
+    type: 'webpage' as const,
+    authors: [{ family: '이영희' }],
+    year: '2025',
+    title: '인공지능 문서 자동화 동향',
+    url: 'https://example.org/lee2025',
+    language: 'ko' as const,
+    tags: ['AI'],
+    memo: 'https://example.org/lee2025',
+    verified: false,
+    source: 'ai' as const,
+  }
+
+  function setupBib(
+    overrides: Partial<AgentBridge> = {},
+    depsOverrides: Partial<HwpSkillDeps> = {},
+  ) {
+    const base = setup(overrides)
+    const changes: HwpChange[] = []
+    const created = createHwpSkill({
+      bridge: base.bridge,
+      label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
+      onChange: (change) => changes.push(change),
+      confirmMemoRemoval: async () => false,
+      getBibEntries: () => [verifiedEntry, unverifiedEntry],
+      ...depsOverrides,
+    })
+    const call = (name: string, input: Record<string, unknown> = {}) =>
+      created.skill.executeTool({ id: '1', name, input } satisfies AgentToolCall)
+    return { bridge: base.bridge, skill: created.skill, changes, call }
+  }
+
+  it('lists references with filters and strict snake_case fields', async () => {
+    const { HWP_EDIT_TOOLS } = await import('../src/renderer/ai/hwp-skill')
+    expect(HWP_EDIT_TOOLS.has('list_references')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('audit_citations')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('search_references')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('parse_reference_lines')).toBe(false)
+    expect(HWP_EDIT_TOOLS.has('insert_citation')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('switch_citation_style')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('insert_bibliography')).toBe(true)
+    expect(HWP_EDIT_TOOLS.has('refresh_bibliography')).toBe(true)
+
+    const { call, skill } = setupBib()
+    for (const name of [
+      'list_references',
+      'audit_citations',
+      'insert_citation',
+      'switch_citation_style',
+      'insert_bibliography',
+      'refresh_bibliography',
+      'search_references',
+      'parse_reference_lines',
+    ]) {
+      const def = skill.tools.find((t) => t.name === name)
+      expect(def, name).toBeDefined()
+      const raw = JSON.stringify(def!.inputSchema)
+      expect(raw, name).not.toContain('"minimum"')
+      expect(raw, name).not.toContain('"maximum"')
+    }
+    const all = await call('list_references', {})
+    expect(all.isError).toBeUndefined()
+    expect(all.mutated).toBe(false)
+    expect(all.summary).toContain('aiToolBibList')
+    const parsedAll = JSON.parse(all.output)
+    expect(parsedAll.total).toBe(2)
+    expect(parsedAll.offset).toBe(0)
+    expect(parsedAll.limit).toBe(50)
+    expect(parsedAll.returned).toBe(2)
+    expect(parsedAll.has_more).toBe(false)
+    expect(parsedAll.next_offset).toBeNull()
+    expect(parsedAll.references[0]).toMatchObject({
+      key: 'Kim2024',
+      container_title: '행정정보연구',
+      verified: true,
+    })
+    expect(parsedAll.references[0]).not.toHaveProperty('containerTitle')
+
+    const verifiedOnly = await call('list_references', { verified_only: true })
+    expect(JSON.parse(verifiedOnly.output).returned).toBe(1)
+
+    const byTag = await call('list_references', { tag: 'AI' })
+    expect(JSON.parse(byTag.output).references.map((r: { key: string }) => r.key)).toEqual([
+      'Lee2025',
+    ])
+
+    const byQuery = await call('list_references', { query: '표준화' })
+    expect(JSON.parse(byQuery.output).references.map((r: { key: string }) => r.key)).toEqual([
+      'Kim2024',
+    ])
+
+    // Multi-page pagination with 3 entries
+    const thirdEntry = {
+      ...verifiedEntry,
+      id: 'bib_Park2023',
+      key: 'Park2023',
+      title: '세 번째 문헌',
+      year: '2023',
+    }
+    const pagedEnv = setupBib(
+      {},
+      { getBibEntries: () => [verifiedEntry, unverifiedEntry, thirdEntry] },
+    )
+    const page1 = await pagedEnv.call('list_references', { offset: 0, limit: 2 })
+    expect(page1.isError).toBeUndefined()
+    const parsedPage1 = JSON.parse(page1.output)
+    expect(parsedPage1).toMatchObject({
+      total: 3,
+      offset: 0,
+      limit: 2,
+      returned: 2,
+      has_more: true,
+      next_offset: 2,
+    })
+    expect(parsedPage1.references.map((r: { key: string }) => r.key)).toEqual([
+      'Kim2024',
+      'Lee2025',
+    ])
+
+    const page2 = await pagedEnv.call('list_references', { offset: 2, limit: 2 })
+    expect(page2.isError).toBeUndefined()
+    const parsedPage2 = JSON.parse(page2.output)
+    expect(parsedPage2).toMatchObject({
+      total: 3,
+      offset: 2,
+      limit: 2,
+      returned: 1,
+      has_more: false,
+      next_offset: null,
+    })
+    expect(parsedPage2.references.map((r: { key: string }) => r.key)).toEqual(['Park2023'])
+
+    const pastEnd = await pagedEnv.call('list_references', { offset: 10, limit: 2 })
+    expect(pastEnd.isError).toBeUndefined()
+    expect(JSON.parse(pastEnd.output)).toMatchObject({
+      total: 3,
+      offset: 10,
+      limit: 2,
+      returned: 0,
+      has_more: false,
+      next_offset: null,
+      references: [],
+    })
+
+    // Reject out-of-bounds offset and limit values
+    for (const badPage of [
+      { offset: -1 },
+      { offset: 2147483648 },
+      { limit: 0 },
+      { limit: -1 },
+      { limit: 2147483648 },
+    ]) {
+      const r = await pagedEnv.call('list_references', badPage)
+      expect(r.isError, JSON.stringify(badPage)).toBe(true)
+    }
+  })
+
+  it('audits citations and returns 1-based section/paragraph with snake_case keys', async () => {
+    const { call, bridge } = setupBib({
+      auditCitations: vi.fn(async () => ({
+        ok: true as const,
+        style: 'apa' as const,
+        issues: [
+          {
+            type: 'unverified_citation' as const,
+            kind: 'body' as const,
+            sec: 0,
+            para: 2,
+            offset: 4,
+            length: 12,
+            text: '(이영희, 2025)',
+            key: 'Lee2025',
+            inLibrary: true,
+            hasBibliography: false,
+          },
+        ],
+        counts: {
+          missing_from_bibliography: 0,
+          uncited_in_bibliography: 0,
+          wrong_sort_order: 0,
+          missing_disambiguation: 0,
+          manual_citation_edit: 0,
+          unverified_citation: 1,
+        },
+      })),
+    })
+
+    const res = await call('audit_citations', { citation_style: 'apa' })
+    expect(res.isError).toBeUndefined()
+    expect(res.mutated).toBe(false)
+    expect(res.summary).toContain('aiToolBibAudit')
+    expect(bridge.auditCitations).toHaveBeenCalledWith([verifiedEntry, unverifiedEntry], {
+      style: 'apa',
+    })
+    const body = JSON.parse(res.output)
+    expect(body.citation_style).toBe('apa')
+    expect(body.total_issues).toBe(1)
+    expect(body.issues[0]).toMatchObject({
+      type: 'unverified_citation',
+      place_kind: 'body',
+      section: 1,
+      paragraph: 3,
+      in_library: true,
+      has_bibliography: false,
+    })
+  })
+
+  it('inserts citations by coordinates or find and enforces strict bounds, snake_case, and unverified refusal', async () => {
+    const { call, bridge, changes } = setupBib()
+
+    // Coordinate placement
+    const ok = await call('insert_citation', {
+      key: 'Kim2024',
+      locator: '23',
+      mode: 'parenthetical',
+      section: 1,
+      paragraph: 2,
+      offset: 5,
+    })
+    expect(ok.isError).toBeUndefined()
+    expect(ok.mutated).toBe(true)
+    expect(ok.summary).toContain('aiToolCitationInsert')
+    expect(changes.at(-1)).toMatchObject({ kind: 'citation', from: 'aiCitationName', count: 1 })
+    expect(bridge.insertCitation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [{ key: 'Kim2024', locator: '23' }],
+        mode: 'parenthetical',
+        place: { sec: 0, para: 1, offset: 5 },
+        foreign: false,
+      }),
+    )
+
+    // Find placement
+    const byFind = await call('insert_citation', {
+      key: 'Kim2024',
+      find: '본문입니다',
+    })
+    expect(byFind.isError).toBeUndefined()
+    expect(byFind.mutated).toBe(true)
+    expect(bridge.insertCitation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        place: expect.objectContaining({ kind: 'body', sec: 0, para: 1, offset: 5 }),
+      }),
+    )
+
+    // Numeric bounds validation (including occurrence: 0 alongside section/paragraph!)
+    for (const badInput of [
+      { key: 'Kim2024', section: 0, paragraph: 1 },
+      { key: 'Kim2024', section: 1, paragraph: 0 },
+      { key: 'Kim2024', section: 1, paragraph: 1, offset: -1 },
+      { key: 'Kim2024', section: 2147483648, paragraph: 1 },
+      { key: 'Kim2024', section: 1, paragraph: 2, occurrence: 0 },
+      { key: 'Kim2024', section: 1, paragraph: 2, occurrence: 2147483648 },
+    ]) {
+      const r = await call('insert_citation', badInput)
+      expect(r.isError).toBe(true)
+    }
+
+    // Reject camelCase argument with snake_case suggestion
+    const camel = await call('insert_citation', {
+      key: 'Kim2024',
+      citationStyle: 'ieee',
+    })
+    expect(camel.isError).toBe(true)
+    expect(camel.output).toContain('citation_style')
+
+    // Refuses unverified entry cleanly
+    const unverifiedEnv = setupBib({
+      insertCitation: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'unverified_entry' as const,
+        unverifiedKeys: ['Lee2025'],
+      })),
+    })
+    const unv = await unverifiedEnv.call('insert_citation', { key: 'Lee2025' })
+    expect(unv.isError).toBe(true)
+    expect(unv.output).toContain('Lee2025')
+    expect(unv.output).toContain('Verify')
+
+    // Refuses out-of-range section/paragraph with re-read instruction
+    const oorEnv = setupBib({
+      insertCitation: vi.fn(async () => ({ ok: false as const, reason: 'not_found' as const })),
+    })
+    const oor = await oorEnv.call('insert_citation', {
+      key: 'Kim2024',
+      section: 99,
+      paragraph: 99,
+    })
+    expect(oor.isError).toBe(true)
+    expect(oor.output).toContain('read_document')
+
+    // Refuses explicit citation_style mismatching the document active style
+    const mismatchEnv = setupBib({
+      getCitationStyle: vi.fn(async () => ({ ok: true as const, style: 'apa' as const })),
+    })
+    const mismatched = await mismatchEnv.call('insert_citation', {
+      key: 'Kim2024',
+      citation_style: 'ieee',
+      section: 1,
+      paragraph: 1,
+    })
+    expect(mismatched.isError).toBe(true)
+    expect(mismatched.output).toContain('switch_citation_style')
+    expect(mismatched.output).toContain('apa')
+    expect(mismatchEnv.bridge.insertCitation).not.toHaveBeenCalled()
+
+    // Explicit citation_style matching the document active style succeeds
+    const matched = await mismatchEnv.call('insert_citation', {
+      key: 'Kim2024',
+      citation_style: 'apa',
+      section: 1,
+      paragraph: 1,
+    })
+    expect(matched.isError).toBeUndefined()
+    expect(mismatchEnv.bridge.insertCitation).toHaveBeenCalledTimes(1)
+  })
+
+  it('switches citation style and inserts/refreshes bibliography with refusal guards', async () => {
+    const { call, bridge, changes } = setupBib()
+
+    const switched = await call('switch_citation_style', {
+      citation_style: 'ieee',
+      refresh_bibliography: true,
+    })
+    expect(switched.isError).toBeUndefined()
+    expect(switched.mutated).toBe(true)
+    expect(switched.summary).toContain('aiToolCitationStyleSwitch')
+    expect(changes.at(-1)).toMatchObject({ kind: 'citation', from: 'aiCitationName' })
+    expect(switched.output).toContain('Switched citation style to IEEE (2 citation(s) updated).')
+    expect(switched.output).toContain('Bibliography refreshed.')
+
+    const inserted = await call('insert_bibliography', {
+      title: '참고문헌',
+      citation_style: 'apa',
+      section: 1,
+      paragraph: 5,
+    })
+    expect(inserted.isError).toBeUndefined()
+    expect(inserted.mutated).toBe(true)
+    expect(inserted.summary).toContain('aiToolBibInsert')
+    expect(changes.at(-1)).toMatchObject({ kind: 'bibliography', from: 'aiBibliographyName' })
+    expect(bridge.insertBibliographyBlock).toHaveBeenCalledWith(
+      [verifiedEntry, unverifiedEntry],
+      expect.objectContaining({ title: '참고문헌', style: 'apa', place: { sec: 0, para: 4 } }),
+    )
+
+    // Validates occurrence even when section/paragraph provided
+    const badOcc = await call('insert_bibliography', {
+      section: 1,
+      paragraph: 2,
+      occurrence: 0,
+    })
+    expect(badOcc.isError).toBe(true)
+
+    // Legacy bibliography refusal with range info
+    const legacyEnv = setupBib({
+      insertBibliographyBlock: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'legacy_bibliography_found' as const,
+        legacy: {
+          found: true as const,
+          headingPara: { sec: 0, para: 8, text: '참고문헌' },
+          range: { sec: 0, startPara: 8, endPara: 11 },
+          lines: [],
+        },
+      })),
+    })
+    const legacyRefused = await legacyEnv.call('insert_bibliography', {})
+    expect(legacyRefused.isError).toBe(true)
+    expect(legacyRefused.output).toContain('section 1, paragraphs 9–12')
+    expect(legacyRefused.output).toContain('overwrite_legacy: true')
+
+    // Manual edit refusal on refresh_bibliography
+    const manualEnv = setupBib({
+      refreshBibliographyBlock: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'manual_edits' as const,
+        modifiedLines: [
+          { index: 1, expected: '김철수 (2024).', actual: '김철수 (2024) 수정', sec: 0, para: 6 },
+        ],
+      })),
+    })
+    const manualRefused = await manualEnv.call('refresh_bibliography', {})
+    expect(manualRefused.isError).toBe(true)
+    expect(manualRefused.output).toContain('overwrite_manual: true')
+
+    const refreshed = await call('refresh_bibliography', { overwrite_manual: true })
+    expect(refreshed.isError).toBeUndefined()
+    expect(refreshed.mutated).toBe(true)
+    expect(refreshed.summary).toContain('aiToolBibRefresh')
+  })
+
+  it('gates search_references by internetToolsEnabled, stages unverified candidates with source URL, and never exposes verification', async () => {
+    const webSearch = vi.fn(async () => ({
+      results: [
+        {
+          title: 'Public Document Standards 2024',
+          url: 'https://example.org/papers/2024-standards',
+          snippet: 'Published in 2024 with DOI 10.1234/pds.2024.01.',
+        },
+      ],
+      method: 'test',
+    }))
+    const addAiBibCandidates = vi.fn(async (candidates) => ({
+      ok: true as const,
+      added: candidates.map((c, idx) => ({
+        id: `bib_ai_${idx}`,
+        key: `Public2024`,
+        oldKeys: [],
+        type: 'webpage' as const,
+        authors: [],
+        year: c.year ? String(c.year) : undefined,
+        title: c.title ?? '',
+        doi: c.doi,
+        url: c.url,
+        language: 'en' as const,
+        tags: [...(c.tags ?? [])],
+        memo: c.memo,
+        verified: false,
+        source: 'ai' as const,
+      })),
+      duplicates: [],
+      entries: [],
+    }))
+
+    // Blocked when internet tools are OFF
+    const offEnv = setupBib(
+      {},
+      {
+        internetToolsEnabled: () => false,
+        webSearch,
+        addAiBibCandidates,
+      },
+    )
+    const blocked = await offEnv.call('search_references', { query: 'document standards' })
+    expect(blocked.isError).toBe(true)
+    expect(blocked.output).toContain('internet tools')
+    expect(webSearch).not.toHaveBeenCalled()
+    expect(addAiBibCandidates).not.toHaveBeenCalled()
+
+    // Fail-closed when internetToolsEnabled throws (sync or async)
+    const syncThrowEnv = setupBib(
+      {},
+      {
+        internetToolsEnabled: () => {
+          throw new Error('bridge unavailable')
+        },
+        webSearch,
+        addAiBibCandidates,
+      },
+    )
+    const syncThrown = await syncThrowEnv.call('search_references', { query: 'document standards' })
+    expect(syncThrown.isError).toBe(true)
+    expect(webSearch).not.toHaveBeenCalled()
+
+    const asyncThrowEnv = setupBib(
+      {},
+      {
+        internetToolsEnabled: async () => {
+          throw new Error('ipc failed')
+        },
+        webSearch,
+        addAiBibCandidates,
+      },
+    )
+    const asyncThrown = await asyncThrowEnv.call('search_references', {
+      query: 'document standards',
+    })
+    expect(asyncThrown.isError).toBe(true)
+    expect(webSearch).not.toHaveBeenCalled()
+
+    // Fail-closed when internetToolsEnabled is omitted / undefined
+    const omittedEnv = setupBib(
+      {},
+      {
+        webSearch,
+        addAiBibCandidates,
+      },
+    )
+    const omitted = await omittedEnv.call('search_references', { query: 'document standards' })
+    expect(omitted.isError).toBe(true)
+    expect(webSearch).not.toHaveBeenCalled()
+    expect(addAiBibCandidates).not.toHaveBeenCalled()
+
+    // Allowed when internet tools are ON
+    const onEnv = setupBib(
+      {},
+      {
+        internetToolsEnabled: () => true,
+        webSearch,
+        addAiBibCandidates,
+      },
+    )
+    const found = await onEnv.call('search_references', {
+      query: 'document standards',
+      max_results: 3,
+      tags: ['standards'],
+    })
+    expect(found.isError).toBeUndefined()
+    expect(found.mutated).toBe(false)
+    expect(found.summary).toContain('aiToolBibSearch')
+    expect(webSearch).toHaveBeenCalledWith('document standards', 3)
+    expect(addAiBibCandidates).toHaveBeenCalledWith([
+      expect.objectContaining({
+        title: 'Public Document Standards 2024',
+        year: '2024',
+        doi: '10.1234/pds.2024.01',
+        sourceUrl: 'https://example.org/papers/2024-standards',
+        verified: false,
+        source: 'ai',
+      }),
+    ])
+    const stagedCall = addAiBibCandidates.mock.calls[0]![0][0]!
+    expect(stagedCall.memo).toContain('https://example.org/papers/2024-standards')
+    const out = JSON.parse(found.output)
+    expect(out.added_count).toBe(1)
+    expect(out.verification_required).toBe(true)
+    expect(out.added[0].verified).toBe(false)
+    expect(out.added[0].source_url).toBe('https://example.org/papers/2024-standards')
+
+    // Invalid max_results bounds rejected
+    for (const badMax of [0, -1, 11, 2147483648]) {
+      const r = await onEnv.call('search_references', { query: 'test', max_results: badMax })
+      expect(r.isError).toBe(true)
+    }
+
+    // No tool exists in skill.tools that verifies references
+    const toolNames = onEnv.skill.tools.map((t) => t.name)
+    expect(toolNames.some((n) => /verify/i.test(n))).toBe(false)
+
+    // System prompt enforces anti-fabrication & no-AI-verification
+    expect(onEnv.skill.systemPrompt).toContain('NEVER fabricate')
+    expect(onEnv.skill.systemPrompt).toContain('NEVER mark a reference as verified')
+  })
+
+  it('previews parsed reference lines via parse_reference_lines without modifying the library', async () => {
+    const addAiBibCandidates = vi.fn()
+    const { call } = setupBib({}, { addAiBibCandidates })
+    const res = await call('parse_reference_lines', {
+      raw_lines: [
+        '김철수 (2024). 공공문서 표준화 연구. 행정정보연구, 12(2), 15-32.',
+        'unparseable line without year',
+      ],
+    })
+    expect(res.isError).toBeUndefined()
+    expect(res.mutated).toBe(false)
+    expect(res.summary).toContain('aiToolBibParseLines')
+    expect(addAiBibCandidates).not.toHaveBeenCalled()
+    const body = JSON.parse(res.output)
+    expect(body.preview_only).toBe(true)
+    expect(body.parsed_count).toBe(1)
+    expect(body.parsed[0].entry.verified).toBe(false)
+    expect(body.unparsed_count).toBe(1)
+
+    const emptyErr = await call('parse_reference_lines', { raw_lines: [] })
+    expect(emptyErr.isError).toBe(true)
+  })
+})
+
+describe('build_document (hangeul-gosu)', () => {
+  const BUILT = new Uint8Array([0x50, 0x4b, 3, 4])
+  const SUCCESS = {
+    ok: true as const,
+    bytes: BUILT,
+    pages: 2,
+    pages_from: 'renderer' as const,
+    fitted: true,
+    check: { must_fix: 1, to_review: 2 },
+    messages: ['표지 아래가 비었습니다'],
+  }
+
+  /** the panel's side of build_document, with the build and the placement faked */
+  function gosuDeps(overrides: Partial<NonNullable<HwpSkillDeps['gosu']>> = {}) {
+    let earlierSeen: unknown = 'unset'
+    const deps = {
+      offered: vi.fn(() => true),
+      build: vi.fn(async (_request: { token: string; spec: string; images?: object }) => {
+        return SUCCESS as Awaited<ReturnType<NonNullable<HwpSkillDeps['gosu']>['build']>>
+      }),
+      cancel: vi.fn(async () => true),
+      place: vi.fn(async (_bytes: Uint8Array, name: string, earlier: unknown) => {
+        earlierSeen = earlier
+        return {
+          ok: true as const,
+          mode: 'new-tab' as const,
+          spot: { where: 'tab' as const, tab: 7 },
+          name: `${name || '제목 없음'}.hwpx`,
+        }
+      }),
+      ...overrides,
+    }
+    return { deps, earlier: () => earlierSeen }
+  }
+
+  const build = (
+    gosu: HwpSkillDeps['gosu'],
+    names?: () => string[],
+    paths?: (n: string) => string | null,
+  ) => setup({}, undefined, () => true, paths, names, undefined, undefined, undefined, gosu)
+
+  const OLD_ROUTES = [
+    'read the skill hwp-worksheet with use_skill before the first change',
+    'read the skill school-documents with use_skill before the first change',
+  ]
+  const EXAM_ROUTE =
+    '- A test paper (시험지, 평가, 고사), from scratch or in a form that is open: read the skill hwp-exam-paper with use_skill before the first change, and follow it.'
+
+  it('is offered only while the skill is on, the window builds and a tab can take it', () => {
+    expect(gosuBuildOffered({ skillOn: true, canBuild: true, canPlace: true })).toBe(true)
+    expect(gosuBuildOffered({ skillOn: false, canBuild: true, canPlace: true })).toBe(false)
+    expect(gosuBuildOffered({ skillOn: true, canBuild: false, canPlace: true })).toBe(false)
+    expect(gosuBuildOffered({ skillOn: true, canBuild: true, canPlace: false })).toBe(false)
+
+    const names = (skill: { tools: { name: string }[] }) => skill.tools.map((tool) => tool.name)
+    expect(names(setup().skill)).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    const { deps } = gosuDeps({ offered: vi.fn(() => false) })
+    expect(names(build(deps).skill)).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    deps.offered.mockReturnValue(true)
+    expect(names(build(deps).skill)).toContain(BUILD_DOCUMENT_TOOL_NAME)
+  })
+
+  it('refuses a call while it is not offered', async () => {
+    const { deps } = gosuDeps({ offered: vi.fn(() => false) })
+    const result = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [] } })
+    expect(result.isError).toBe(true)
+    expect(deps.build).not.toHaveBeenCalled()
+  })
+
+  it('keeps the old routes while not offered, the exam route in both', () => {
+    for (const prompt of [
+      setup().skill.systemPrompt,
+      build(gosuDeps({ offered: vi.fn(() => false) }).deps).skill.systemPrompt,
+    ]) {
+      for (const route of OLD_ROUTES) expect(prompt).toContain(route)
+      expect(prompt).toContain(EXAM_ROUTE)
+      expect(prompt).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    }
+    const offered = build(gosuDeps().deps).skill.systemPrompt
+    for (const route of OLD_ROUTES) expect(offered).not.toContain(route)
+    expect(offered).toContain(EXAM_ROUTE)
+    expect(offered).toContain('A test paper or an exam draft is never built')
+    expect(offered).toContain('read the skill hangeul-gosu with use_skill')
+    expect(offered).toContain('1. The open document is a form for what is asked')
+    expect(offered).toContain('never write "결재하여 주시기 바랍니다"')
+    expect(offered).toContain('"1. 관련: …"')
+    expect(offered).toContain('lines of running text, not a table')
+    for (const genre of [
+      '보고서',
+      '계획서',
+      '기안문',
+      '공문',
+      '가정통신문',
+      '안내문',
+      '소식지',
+      '활동지',
+      '형성평가지',
+    ]) {
+      expect(BUILD_DOCUMENT_NOTE).toContain(genre)
+    }
+  })
+
+  it('stays within the 6,000 characters of one tool with its instructions (decision 0164)', () => {
+    const total =
+      BUILD_DOCUMENT_TOOL.description.length +
+      JSON.stringify(BUILD_DOCUMENT_TOOL.inputSchema).length +
+      BUILD_DOCUMENT_NOTE.length +
+      BUILD_ROUTE_LINES.length
+    expect(total).toBeLessThanOrEqual(6_000)
+  })
+
+  it('names only tools and arguments there are while offered', () => {
+    const { skill } = build(gosuDeps().deps)
+    const known = new Set<string>(['use_skill'])
+    const walk = (schema: unknown): void => {
+      if (!schema || typeof schema !== 'object') return
+      const { properties, items } = schema as {
+        properties?: Record<string, unknown>
+        items?: unknown
+      }
+      for (const [name, inner] of Object.entries(properties ?? {})) {
+        known.add(name)
+        walk(inner)
+      }
+      walk(items)
+    }
+    for (const tool of skill.tools) {
+      known.add(tool.name)
+      walk(tool.inputSchema)
+    }
+    const text = BUILD_DOCUMENT_NOTE + BUILD_ROUTE_LINES + BUILD_DOCUMENT_TOOL.description
+    const words = [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0])
+    expect(words.filter((word) => !known.has(word))).toEqual([])
+  })
+
+  it('offers the insert option of generate_image only with build_document', () => {
+    const props = (skill: { tools: { name: string; inputSchema: unknown }[] }) =>
+      skill.tools.find((tool) => tool.name === 'generate_image')!.inputSchema as {
+        properties: Record<string, unknown>
+        required: string[]
+      }
+    const plain = props(setup({}, undefined, () => true).skill)
+    expect(plain.properties.insert).toBeUndefined()
+    expect(plain.required).toEqual(['where', 'prompt'])
+    const building = props(build(gosuDeps().deps).skill)
+    expect(building.properties.insert).toMatchObject({ type: 'boolean' })
+    expect(building.required).toEqual(['prompt'])
+  })
+
+  it('builds, answers pages, fit, checks and messages, and remembers where the result went', async () => {
+    const { deps, earlier } = gosuDeps()
+    const { call } = build(deps)
+    const result = await call(BUILD_DOCUMENT_TOOL_NAME, {
+      spec: { preset: 'report-box', blocks: [['para', '본문']] },
+      name: '운영 계획',
+    })
+    expect(result.isError).toBeUndefined()
+    const request = deps.build.mock.calls[0]![0]
+    expect(JSON.parse(request.spec)).toEqual({ preset: 'report-box', blocks: [['para', '본문']] })
+    expect(request.token).toMatch(/^build-/)
+    expect(earlier()).toBeNull()
+    expect(result.output).toContain('Built "운영 계획.hwpx". It opened in a new tab')
+    expect(result.output).toContain('Pages: 2. Pages filled: yes. Check: 1 to fix, 2 to review.')
+    expect(result.output).toContain('- 표지 아래가 비었습니다')
+    expect(result.mutated).toBe(false)
+
+    // a rebuild names the earlier result; a new conversation forgets it
+    await call(BUILD_DOCUMENT_TOOL_NAME, { spec: '{"blocks": []}' })
+    expect(earlier()).toEqual({ where: 'tab', tab: 7 })
+    expect(deps.build.mock.calls[1]![0].spec).toBe('{"blocks": []}')
+    const fresh = build(deps)
+    await fresh.call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    fresh.resetConversation()
+    await fresh.call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(earlier()).toBeNull()
+  })
+
+  it('reports where the result went: this tab, or over the earlier result', async () => {
+    const { deps } = gosuDeps({
+      place: vi.fn(async () => ({
+        ok: true as const,
+        mode: 'current' as const,
+        spot: { where: 'current' as const },
+        name: '안내.hwpx',
+      })),
+    })
+    const here = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(here.output).toContain('It is now the document of this tab, unsaved.')
+    expect(here.mutated).toBe(true)
+    deps.place.mockResolvedValue({
+      ok: true,
+      mode: 'replaced',
+      spot: { where: 'tab', tab: 3 },
+      name: '안내.hwpx',
+    } as never)
+    const over = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(over.output).toContain('It replaced the earlier result in its tab')
+  })
+
+  it('passes the failure reason, its places and the messages back for the next try', async () => {
+    const { deps } = gosuDeps({
+      build: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'unknown-image' as const,
+        messages: ['picture "pic9" is not known'],
+        keys: ['blocks[2][1]'],
+      })),
+    })
+    const { call } = build(
+      deps,
+      () => ['사진.png'],
+      (name) => `C:\\att\\${name}`,
+    )
+    const result = await call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [] } })
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain(
+      'Not built (unknown-image). At: blocks[2][1]. Ids there are: pic1.',
+    )
+    expect(result.output).toContain('picture "pic9" is not known')
+    expect(deps.place).not.toHaveBeenCalled()
+    const bad = await call(BUILD_DOCUMENT_TOOL_NAME, { spec: 42 })
+    expect(bad.isError).toBe(true)
+  })
+
+  it('cancels the build with its own token when the run is stopped', async () => {
+    let release: (value: unknown) => void = () => {}
+    const { deps } = gosuDeps({
+      build: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            release = resolve
+          }) as never,
+      ),
+    })
+    const { call } = build(deps)
+    const stop = new AbortController()
+    const pending = call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} }, stop.signal)
+    await Promise.resolve()
+    stop.abort()
+    expect(deps.cancel).toHaveBeenCalledWith(deps.build.mock.calls[0]![0].token)
+    release({ ok: false, reason: 'cancelled', messages: [] })
+    const result = await pending
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('nothing was built')
+    expect(deps.place).not.toHaveBeenCalled()
+  })
+
+  it('lists attached pictures by id and sends their paths with the build', async () => {
+    const { deps } = gosuDeps()
+    const { skill, call } = build(
+      deps,
+      () => ['교실.jpg', '운동장.png'],
+      (name) => `C:\\att\\${name}`,
+    )
+    const context = skill.buildContext!()
+    expect(context).toContain('## Pictures for build_document (id | picture)')
+    expect(context).toContain('pic1 | 교실.jpg')
+    expect(context).toContain('pic2 | 운동장.png')
+    expect(
+      setup(
+        {},
+        undefined,
+        () => true,
+        (n) => n,
+        () => ['a.png'],
+      ).skill.buildContext!(),
+    ).not.toContain('Pictures for build_document')
+    await call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [['photo', { image: 'pic2' }, 80]] } })
+    expect(deps.build.mock.calls[0]![0].images).toEqual({
+      pic1: 'C:\\att\\교실.jpg',
+      pic2: 'C:\\att\\운동장.png',
+    })
+  })
+
+  it('makes a picture for a build without touching the document, an empty one stays empty', async () => {
+    const hwpApi = {
+      generateImage: vi.fn(async () => ({ url: 'file:///C:/Temp/genoffice-ai-images/abc.png' })),
+      fetchImage: vi.fn(),
+    }
+    ;(globalThis as unknown as { window: { hwpApi: unknown } }).window = { hwpApi }
+    try {
+      const { deps } = gosuDeps()
+      const { bridge, call, changes, skill } = build(deps)
+      const made = await call('generate_image', { prompt: 'a kite over a school', insert: false })
+      expect(made.isError).toBeUndefined()
+      expect(made.mutated).toBe(false)
+      expect(made.output).toContain('Its id is "pic1"')
+      expect(bridge.insertPicture).not.toHaveBeenCalled()
+      expect(hwpApi.fetchImage).not.toHaveBeenCalled()
+      expect(changes).toEqual([])
+      expect(skill.buildContext!()).toContain('pic1 | made: a kite over a school')
+      await call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+      expect(deps.build.mock.calls[0]![0].images).toEqual({
+        pic1: 'C:\\Temp\\genoffice-ai-images\\abc.png',
+      })
+
+      // without build_document the option is refused before anything is made
+      const plain = setup({}, undefined, () => true)
+      const refused = await plain.call('generate_image', { prompt: 'x', insert: false })
+      expect(refused.isError).toBe(true)
+      expect(hwpApi.generateImage).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (globalThis as unknown as { window?: unknown }).window
+    }
   })
 })

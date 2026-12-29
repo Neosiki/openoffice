@@ -75,6 +75,28 @@ describe('one worker per conversion', () => {
     expect(worker.terminate).toHaveBeenCalledTimes(1)
   })
 
+  it('ends the worker when it is stopped, and starts none after that', async () => {
+    const stop = new AbortController()
+    const { worker } = fakeWorker(() => {})
+    const waiting = convertInWorker(job(), () => worker, stop.signal)
+    stop.abort()
+    await expect(waiting).rejects.toThrow('stopped')
+    expect(worker.terminate).toHaveBeenCalledTimes(1)
+    const spawn = vi.fn(() => worker)
+    await expect(convertInWorker(job(), spawn, stop.signal)).rejects.toThrow()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('is over with its answer: a stop after that does nothing', async () => {
+    const stop = new AbortController()
+    const { worker } = fakeWorker((emit) =>
+      emit('message', reply({ ok: true, bytes: new Uint8Array([1]), losses: [] })),
+    )
+    await convertInWorker(job(), () => worker, stop.signal)
+    stop.abort()
+    expect(worker.terminate).toHaveBeenCalledTimes(1)
+  })
+
   it("keeps the package's reason for a refusal", async () => {
     const { worker } = fakeWorker((emit) =>
       emit('message', reply({ ok: false, code: 'hwp-readback', error: 'pages' })),

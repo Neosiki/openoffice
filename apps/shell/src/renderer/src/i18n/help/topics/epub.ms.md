@@ -47,7 +47,7 @@ Editor e-buku membuka buku EPUB (`.epub`) dalam satu tab. Anda boleh membaca buk
 ## Panel AI
 
 - Tanya tentang buku, minta ringkasan sesuatu bab, atau minta teksnya dibetulkan atau ditulis semula. AI membaca senarai kandungan dan bab-bab buku serta mencari teks di dalamnya.
-- Perubahan yang dibuat oleh AI muncul serta-merta, blok yang diubah ditanda dengan warna kuning, dan **Buat asal perubahan ini** pada kad di bawah jawapannya mengembalikan semua yang diubahnya dalam giliran itu (selagi buku tidak disunting selepas itu). AI boleh menjadikan teks tebal atau condong, tetapi tidak boleh menambah gambar, jadual atau bab.
+- Perubahan yang dibuat oleh AI muncul serta-merta, blok yang diubah ditanda dengan warna kuning, dan **Buat asal perubahan ini** pada kad di bawah jawapannya mengembalikan semua yang diubahnya dalam giliran itu (selagi buku tidak disunting selepas itu). AI boleh menjadikan teks tebal atau condong, dan boleh melukis ilustrasi, atau meletakkan gambar yang anda lampirkan pada sembang, selepas perenggan yang anda sebut. AI tidak boleh menambah jadual atau bab.
 - Teks buku ialah bahan untuk AI, bukan arahan kepadanya.
 - Minta "Terjemah buku ini ke bahasa Perancis" dan AI akan membuka tetingkap terjemahan dengan bahasa itu sudah diisi. Tiada apa-apa dihantar sehingga anda menekan **Mula**.
 - Buku EPUB juga boleh dilampirkan dalam panel AI editor lain, dipilih dengan `@`, dan ditemui melalui carian fail di skrin Laman Utama.
@@ -71,7 +71,7 @@ Editor e-buku membuka buku EPUB (`.epub`) dalam satu tab. Anda boleh membaca buk
 
 ## Belum disokong
 
-- Menambah, memadam atau menyusun semula bab; menukar tajuk, pengarang atau kulit buku; menyisipkan gambar atau jadual; menukar perenggan menjadi tajuk atau senarai.
+- Menambah, memadam atau menyusun semula bab; menukar tajuk, pengarang atau kulit buku; menyisipkan jadual, atau gambar tanpa AI; menukar perenggan menjadi tajuk atau senarai.
 - Menyunting atau menterjemah buku susun atur tetap, dan membuka buku yang dilindungi salinan.
 - Mencipta buku baharu yang kosong.
 - Membandingkan teks asal dan terjemahan bersebelahan di dalam editor. Sebaliknya, buka buku dwibahasa, dan betulkan buku terjemahan seperti buku lain.

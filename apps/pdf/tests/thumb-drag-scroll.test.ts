@@ -248,9 +248,14 @@ describe('thumbnail list wiring', () => {
     // dragenter too: entering a new element reports the pointer without a dragover
     const track = /if \(dragFrom !== null\) thumbDragScroll\.track\(e\.clientY\)/
     expect(app).toMatch(new RegExp(`onDragEnter=\\{\\(e\\) => \\{\\s*${track.source}`))
-    expect(app).toMatch(new RegExp(`onDragOver=\\{\\(e\\) => \\{\\s*${track.source}`))
-    expect(app).toContain('onDragLeave={(e) => thumbDragScroll.leave(e.clientX, e.clientY)}')
-    expect(app).toContain('onDrop={thumbDragScroll.stop}')
+    // dragover also takes pictures dropped from the OS, so a page drag returns after tracking
+    expect(app).toMatch(
+      /onDragOver=\{\(e\) => \{\s*if \(dragFrom !== null\) \{\s*thumbDragScroll\.track\(e\.clientY\)\s*return/,
+    )
+    expect(app).toMatch(
+      /onDragLeave=\{\(e\) => \{\s*thumbDragScroll\.leave\(e\.clientX, e\.clientY\)/,
+    )
+    expect(app).toMatch(/onDrop=\{\(e\) => \{\s*thumbDragScroll\.stop\(\)/)
     expect(app).toContain('onDragEnd={thumbDragScroll.stop}')
   })
 })

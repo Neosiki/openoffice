@@ -423,16 +423,15 @@ test.describe('HWP Ctrl+PageUp/PageDown and the status bar character count', () 
     })
     const { app, page } = launched
     try {
-      await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+      await page.locator('.quick-card', { hasText: 'HWP' }).click()
       const hwp = await hwpPage(app)
       const frame = await studioFrame(hwp)
       const canvas = hwp.frameLocator(STUDIO_IFRAME).locator('#scroll-content canvas').first()
       await canvas.waitFor({ timeout: 60_000 })
       await focusInput(frame)
 
-      // a 3×3 table through the editor's Table menu, as a person would
-      await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-      await frame.locator('.md-item[data-cmd="table:create"]').click()
+      // a 3×3 table with the grid under the toolbar's button, as a person would
+      await frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
       const grid = frame.locator('div[data-row="2"][data-col="2"]')
       await grid.hover()
       await grid.click()

@@ -6,7 +6,13 @@
  * and never collide with a running install's single-instance lock.
  * Build first: `npm run build:all`.
  */
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -25,7 +31,7 @@ const SHELL_MAIN = join(SHELL_DIR, 'out/main/index.js')
  * one is read as predating the provider settings and falls back to the
  * defaults, which would drop the flag.
  */
-const AI_SETTINGS_NOTICE_SEEN = {
+export const AI_SETTINGS_NOTICE_SEEN = {
   providers: {},
   subscriptionNoticeSeen: true,
   subscriptionNoticeVersion: 2,
@@ -75,6 +81,30 @@ export interface LaunchedApp {
   userDataDir: string
 }
 
+/**
+ * Makes `app.evaluate` keep its answer while the main process is busy.
+ *
+ * The inspector holds the promise of an evaluation weakly. For a callback that returns a plain
+ * value that promise is settled at once, and nothing else holds it until the microtasks run.
+ * Node evaluates in the middle of whatever JavaScript the main process is running (opening a
+ * document, say), so the microtasks wait for that to end; a garbage collection before then fails
+ * the call with "Resulting promise was garbage collected", though the callback has run. An async
+ * function that awaits keeps its promise alive until it answers, so every callback goes in one.
+ */
+export function keepEvaluateAnswers(app: ElectronApplication): ElectronApplication {
+  const evaluate = app.evaluate.bind(app) as (fn: unknown, arg?: unknown) => Promise<unknown>
+  app.evaluate = ((fn: unknown, arg?: unknown) => {
+    const call = typeof fn === 'function' ? `(${String(fn)})(...args)` : `(${String(fn)})`
+    // Playwright sends a function as its source text
+    const source = { toString: () => `async (...args) => await ${call}` }
+    return evaluate(
+      Object.assign(() => undefined, source),
+      arg,
+    )
+  }) as typeof app.evaluate
+  return app
+}
+
 export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> {
   if (!existsSync(SHELL_MAIN)) {
     throw new Error(`Missing build output at ${SHELL_MAIN} — run \`npm run build:all\` first`)
@@ -119,15 +149,20 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
       ...hostEnv,
       GENOFFICE_USER_DATA: userDataDir,
       GENOFFICE_NO_SPARE_VIEW: '1',
+      // e2e drives open-path channels with fixture paths that were never
+      // picked or listed: production read/open checks key off this flag
+      GENOFFICE_E2E: '1',
       GENOFFICE_LANG: options.lang ?? 'en',
       ...(options.env ?? {}),
       ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
     },
-    // Playwright's Electron screencast wedges the page CDP session on Linux
-    // (page.url() stays empty, no lifecycle events, evaluate hangs) — record
-    // only where it works
+    // Playwright's Electron screencast wedges the page CDP session on Linux,
+    // and since Playwright 1.62 on macOS too (page.url() stays empty, no
+    // lifecycle events, evaluate hangs, so every spec times out at launch) —
+    // record only where it works
     recordVideo:
       process.platform === 'linux' ||
+      process.platform === 'darwin' ||
       options.recordVideo === false ||
       process.env.E2E_NO_VIDEO === '1'
         ? undefined
@@ -136,6 +171,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
             size: { width: 1280, height: 800 },
           },
   })
+  keepEvaluateAnswers(app)
   const page = await app.firstWindow()
   await waitForDocumentReady(app, page)
   return { app, page, userDataDir }
@@ -296,4 +332,33 @@ export async function freeMcpPort(): Promise<number> {
     if (free) return port
   }
   throw new Error('no free port found below the ephemeral range')
+}
+
+/**
+ * End the app the way a power cut or Task Manager would: the main process,
+ * by the PID this test started, with its child processes. No quit path runs.
+ */
+export async function hardKill(launched: LaunchedApp): Promise<void> {
+  const child = launched.app.process()
+  const pid = child.pid
+  if (pid === undefined) throw new Error('the app has no process id')
+  if (child.exitCode !== null || child.signalCode !== null) {
+    throw new Error(`the app had already ended (exit ${child.exitCode}, ${child.signalCode})`)
+  }
+  const closed = launched.app.waitForEvent('close', { timeout: 30_000 }).catch(() => undefined)
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' })
+    } catch (error) {
+      // a child that ended on its own makes /T report a failure; the main process must be gone
+      if (child.exitCode === null && child.signalCode === null) {
+        await new Promise((r) => setTimeout(r, 2_000))
+        if (child.exitCode === null && child.signalCode === null) throw error
+      }
+    }
+  } else {
+    process.kill(pid, 'SIGKILL')
+  }
+  await closed
+  await expect.poll(() => child.exitCode !== null || child.signalCode !== null).toBe(true)
 }

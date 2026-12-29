@@ -307,6 +307,8 @@ export interface SubscriptionSpawnOptions {
   baseEnv?: NodeJS.ProcessEnv | undefined
   /** variables for this run, applied after the sanitising */
   env?: Record<string, string> | undefined
+  /** folders put first on PATH for this run (see `subscriptionChildEnv`) */
+  pathPrepend?: readonly string[] | undefined
   platform?: NodeJS.Platform | undefined
   /** where the child is registered; the shared registry when absent, null for none */
   registry?: SubscriptionChildRegistry | null | undefined
@@ -332,6 +334,7 @@ export function spawnSubscriptionProgram(
       platform,
       command: program.command,
       extra: { ...program.env, ...options.env },
+      pathPrepend: options.pathPrepend,
     }),
     stdio: options.stdio ?? ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

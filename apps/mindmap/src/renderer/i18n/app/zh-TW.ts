@@ -67,6 +67,9 @@ export const zhTW = {
   zoomReset: '實際大小',
   tbExport: '匯出',
   exportPng: '匯出為圖片 (PNG)…',
+  copyAsImage: '複製為圖片',
+  copyImageDone: '已複製圖片',
+  copyImageFailed: '無法複製圖片',
   exportSvg: '匯出為圖片 (SVG)…',
   exportPdf: '匯出為 PDF…',
   exportMarkdown: '匯出為 Markdown 大綱…',
@@ -100,6 +103,8 @@ export const zhTW = {
   noticePreserved:
     '此檔案包含 {count} 個此處未顯示的元素。儲存不會刪除它們，但您親自刪除的主題所附帶的元素會一併刪除。',
   noticeTheme: '此心智圖在這裡以預設外觀顯示。檔案中的佈景主題不會變更。',
+  noticeThinkWiseImport:
+    '已從 ThinkWise 檔案（.twd）匯入主題標題及階層。心智圖會儲存為 {ext} 檔案。',
   noticeImported:
     '這是從 FreeMind 或 Freeplane 檔案（.mm）匯入的新心智圖。儲存時會寫入新檔案，原本的 .mm 檔案維持不變。圖片、圖示、色彩與字型不會匯入。',
   importedPicture: '（圖片）',
@@ -108,6 +113,7 @@ export const zhTW = {
   openUnreadable: '無法讀取此檔案',
   openRejected: '由於檔案大小或結構問題，無法開啟',
   labelHint: '多個標籤請以逗號分隔',
+  hiddenLinkChangeBody: '繼續後，指向其他主題或附件的隱藏連結將遺失。要繼續嗎？',
   linkHint: '請輸入網址（http、https）或電子郵件地址（mailto）',
   linkPreviewOption: '取得預覽圖片和標題',
   linkPreviewNote: '按下「確定」會連線到此網站一次。圖片會儲存在心智圖檔案中',

@@ -2,9 +2,9 @@
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
  * @genoffice/ui/tokens.css; nothing here may shadow those names. */
 :root {
-  --accent: #185abd;
-  --accent-dark: #124a9e;
-  --accent-soft: #e8f1fb;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
   --word-blue: var(--accent);
 
   --md-link: #0a69da;
@@ -13,7 +13,7 @@
   --md-table-header-bg: #f6f8fa;
   --md-ai-anchor-bg: rgb(80 128 220 / 14%);
   --md-ai-anchor-line: #5080dc;
-  --md-on-accent: #ffffff;
+  --md-on-accent: var(--brand-on-accent);
   --md-selection: color-mix(in srgb, var(--accent) 10%, transparent);
   --md-text-selection: color-mix(in srgb, var(--accent) 32%, transparent);
   --md-focus: var(--accent);
@@ -45,9 +45,12 @@
 }
 
 [data-theme='dark'] {
-  --accent: #4a9eff;
-  --accent-dark: #3a8eef;
-  --accent-soft: #1e3a5f;
+  --accent: var(--brand-accent);
+  /* the dark accent is light: white on it does not read */
+  --md-on-accent: var(--brand-on-accent);
+  --image-host-on-accent: #141414;
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
 
   --md-link: #4a9eff;
   --md-code-bg: #23272e;
@@ -55,7 +58,7 @@
   --md-table-header-bg: #282c32;
   --md-ai-anchor-bg: rgb(96 148 240 / 22%);
   --md-ai-anchor-line: #6a9aec;
-  --md-on-accent: #ffffff;
+  --md-on-accent: var(--brand-on-accent);
   --md-selection: color-mix(in srgb, var(--accent) 20%, transparent);
   --md-text-selection: color-mix(in srgb, var(--accent) 40%, transparent);
   --md-focus: var(--accent);
@@ -81,9 +84,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --accent: #4a9eff;
-    --accent-dark: #3a8eef;
-    --accent-soft: #1e3a5f;
+    --accent: var(--brand-accent);
+    --md-on-accent: var(--brand-on-accent);
+    --image-host-on-accent: #141414;
+    --accent-dark: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
 
     --md-link: #4a9eff;
     --md-code-bg: #23272e;
@@ -91,7 +96,7 @@
     --md-table-header-bg: #282c32;
     --md-ai-anchor-bg: rgb(96 148 240 / 22%);
     --md-ai-anchor-line: #6a9aec;
-    --md-on-accent: #ffffff;
+    --md-on-accent: var(--brand-on-accent);
     --md-selection: color-mix(in srgb, var(--accent) 20%, transparent);
     --md-text-selection: color-mix(in srgb, var(--accent) 40%, transparent);
     --md-focus: var(--accent);
@@ -131,7 +136,7 @@
 }
 
 :root:lang(ko) {
-  --ui-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic';
+  --ui-cjk: 'UI Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic';
 }
 
 :root:lang(zh-TW) {
@@ -215,21 +220,21 @@ button {
    theme re-scopes the paper's ink to the light values, so body copy, code,
    tables and links read as on the light theme. Dark behaves as Follow. */
 html[data-doc-theme='light'] .doc-page {
-  --accent: #185abd;
-  --accent-dark: #124a9e;
-  --accent-soft: #e8f1fb;
+  --accent: #4338ca;
+  --accent-dark: #3730a3;
+  --accent-soft: #eef0ff;
   --surface: #ffffff;
   --border: #e3e6ea;
-  --border-strong: #d9d9d9;
+  --border-strong: #d7dbe0;
   --text: #242424;
   --text-secondary: #606366;
   --text-muted: #616870;
   --text-primary: #232425;
-  --text-tertiary: #909499;
-  --text-dim: #605e5c;
+  --text-tertiary: #6b7079;
+  --text-dim: #5c6066;
   --surface-subtle: #f6f7f9;
   --bg-content: #fafafa;
-  --border-subtle: #efefef;
+  --border-subtle: #eef0f2;
   --hover: #f5f5f5;
   --pressed: #edebe9;
   --active-bg: #eaeaea;
@@ -540,7 +545,7 @@ html[data-md-font] .doc-page .doc-editor :is(h1, h2, h3, h4, h5, h6) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
@@ -601,7 +606,7 @@ html[data-md-font] .doc-page .doc-editor :is(h1, h2, h3, h4, h5, h6) {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 10px 0;
+  padding: 4px 12px 0;
   /* docs/slides size this row with their menu tabs (13px semibold labels,
      7/6 padding + 2.5px underline ⇒ 39px measured); markdown has no menu
      tabs, so pin the row so the toolbar bottom edge lines up across tabs */
@@ -654,11 +659,11 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .ribbon-body.tight > .ribbon-group {
-  padding-inline: 1px;
+  padding-inline: 2px;
 }
 
 .ribbon-body.tight > .rb-sep {
-  margin-inline: 3px;
+  margin-inline: 2px;
 }
 
 .ribbon-body::-webkit-scrollbar {
@@ -716,7 +721,7 @@ html.markdown-graph-open .ribbon-tabs {
 .autosave-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   margin-left: 4px;
   margin-right: 4px;
@@ -771,7 +776,7 @@ html.markdown-graph-open .ribbon-tabs {
   align-items: center;
   justify-content: center;
   min-width: 28px;
-  height: 30px;
+  height: 28px;
   padding: 0 4px;
   white-space: nowrap;
   border: none;
@@ -822,7 +827,7 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: none;
   border-radius: 4px;
-  padding: 4px 7px 6px;
+  padding: 4px 8px 6px;
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
@@ -839,7 +844,7 @@ html.markdown-graph-open .ribbon-tabs {
   /* same icon-row box as docs: full button width with horizontal bleed */
   align-self: stretch;
   border-radius: 4px;
-  padding: 3px 4px;
+  padding: 4px 4px;
   margin: 0 -4px;
 }
 
@@ -862,10 +867,15 @@ html.markdown-graph-open .ribbon-tabs {
   white-space: nowrap;
 }
 
-/* neutral gray open state, same control across docs/sheets/slides ribbons */
+/* indigo AI group: glyphs in the accent; open/selected = soft indigo plate
+   + indigo label, same across every editor ribbon */
+.rb-big.ai-entry .rb-big-icon {
+  color: var(--accent);
+}
+
 .rb-big.ai-entry.active {
-  background: var(--active-bg);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .ai-feature-icon {
@@ -873,7 +883,7 @@ html.markdown-graph-open .ribbon-tabs {
   place-items: center;
   width: 28px;
   height: 28px;
-  color: var(--color-brand-secondary);
+  color: var(--accent);
 }
 
 .ai-feature-icon svg {
@@ -884,7 +894,7 @@ html.markdown-graph-open .ribbon-tabs {
 /* typographic letterform glyphs (B/I/U/S): 15px/600 like the docs inline row */
 .rb-mono {
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* block-style picker (shared @genoffice/ui gs-dd dropdown): same box as the
@@ -896,7 +906,7 @@ html.markdown-graph-open .ribbon-tabs {
 
 .rb-style .gs-dd-btn {
   height: 28px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-color: var(--color-border-strong);
   color: var(--text-primary);
   font-size: 13px;
@@ -915,7 +925,7 @@ html.markdown-graph-open .ribbon-tabs {
 
 .rb-font .gs-dd-btn {
   height: 28px;
-  padding: 0 7px;
+  padding: 0 8px;
   border-color: var(--color-border-strong);
   color: var(--text-primary);
   font-size: 13px;
@@ -977,22 +987,22 @@ html.markdown-graph-open .ribbon-tabs {
 
 .rb-link-pop input {
   width: 240px;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
 }
 
 .rb-link-pop button {
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 5px;
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
-  font-size: 12.5px;
-  padding: 0 10px;
+  font-size: 13px;
+  padding: 0 12px;
   cursor: pointer;
 }
 
@@ -1008,7 +1018,7 @@ html.markdown-graph-open .ribbon-tabs {
   min-width: 180px;
   max-height: 320px;
   overflow-y: auto;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -1022,8 +1032,8 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: transparent;
   border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 13.5px;
+  padding: 6px 12px;
+  font-size: 14px;
   color: var(--text);
   cursor: pointer;
 }
@@ -1033,7 +1043,7 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .slash-empty {
-  padding: 8px 10px;
+  padding: 8px 12px;
   color: var(--text-muted);
   font-size: 13px;
 }
@@ -1121,7 +1131,7 @@ html.markdown-graph-open .ribbon-tabs {
 /* ---- frontmatter panel ---- */
 
 .fm-panel {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-content);
@@ -1141,9 +1151,9 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: transparent;
   resize: vertical;
-  padding: 6px 12px 10px;
+  padding: 6px 12px 8px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   color: var(--text);
   outline: none;
@@ -1167,7 +1177,7 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 8px;
   width: 100%;
   max-width: 860px;
   margin: 0 auto;
@@ -1182,7 +1192,7 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .source-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1196,7 +1206,7 @@ html.markdown-graph-open .ribbon-tabs {
   background: var(--surface);
   color: var(--text);
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.65;
   outline: none;
   resize: none;
@@ -1316,7 +1326,7 @@ html.markdown-graph-open .ribbon-tabs {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--color-border-default);
   font-weight: 600;
   font-size: 14px;
@@ -1326,7 +1336,7 @@ html.markdown-graph-open .ribbon-tabs {
 .ai-panel-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -1340,8 +1350,8 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border: none;
   background: none;
@@ -1398,8 +1408,8 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .ai-chat-empty {
-  margin-top: 36px;
-  padding: 0 10px;
+  margin-top: 32px;
+  padding: 0 12px;
   text-align: center;
   font-family: var(--gs-font-sans);
 }
@@ -1455,7 +1465,7 @@ html.markdown-graph-open .ribbon-tabs {
 .ai-msg {
   position: relative;
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -1505,7 +1515,7 @@ html.markdown-graph-open .ribbon-tabs {
 .ai-md .ai-md-h {
   font-weight: 700;
   line-height: 1.3;
-  margin: 20px 0 8px;
+  margin: 16px 0 8px;
 }
 
 .ai-md .ai-md-h:first-child {
@@ -1514,19 +1524,19 @@ html.markdown-graph-open .ribbon-tabs {
 
 .ai-md ul,
 .ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
+  margin-bottom: 16px;
+  padding-left: 24px;
 }
 
 .ai-md li {
-  margin-left: 20px;
+  margin-left: 16px;
   line-height: 28px;
 }
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
   border-radius: 4px;
-  padding: 1px 6px;
+  padding: 2px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
@@ -1763,8 +1773,8 @@ html.markdown-graph-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -2146,10 +2156,10 @@ html.markdown-graph-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: 30px;
-  min-width: 30px;
-  padding: 5px;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 4px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -2206,8 +2216,8 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: none;
   border-radius: var(--radius-16) var(--radius-16) 0 0;
-  padding: 12px 14px 4px;
-  font-size: 16px;
+  padding: 12px 16px 4px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 24px;
   outline: none;
@@ -2225,7 +2235,7 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 8px 10px;
+  padding: 4px 8px 8px 12px;
 }
 
 .ai-input-hint {
@@ -2243,8 +2253,8 @@ html.markdown-graph-open .ribbon-tabs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   margin-left: auto;
   flex-shrink: 0;
@@ -2364,7 +2374,7 @@ html.markdown-graph-open .ribbon-tabs {
   border: 1px solid var(--md-error-border);
   border-radius: 4px;
   background: none;
-  padding: 1px 8px;
+  padding: 2px 8px;
   font-size: 12px;
   color: var(--md-error);
   cursor: pointer;
@@ -2383,7 +2393,7 @@ html.markdown-graph-open .ribbon-tabs {
   align-items: center;
   padding: 0 12px;
   height: 24px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
   background: var(--surface-subtle);
   border-top: 1px solid var(--border);
@@ -2398,7 +2408,7 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .status-item {
-  margin-right: 14px;
+  margin-right: 12px;
   flex-shrink: 0;
 }
 
@@ -2465,6 +2475,35 @@ html.markdown-graph-open .ribbon-tabs {
   min-width: 0;
 }
 
+/* the editor's box, and while split (창 나누기, decision 0228) its live copy and the divider */
+.editor-panes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.live-split-mirror {
+  cursor: default;
+  user-select: none;
+}
+
+/* the copy only takes presses as a whole; nothing in it reacts on its own */
+.live-split-mirror * {
+  pointer-events: none !important;
+}
+
+.live-split-divider {
+  background: var(--border);
+  touch-action: none;
+}
+
+.live-split-divider:hover,
+.live-split-divider.dragging {
+  background: var(--accent);
+}
+
 /* ---- document outline sidebar (PDF bookmark parity) ---- */
 
 .md-outline {
@@ -2493,15 +2532,15 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .md-outline-title {
-  padding: 2px 10px 8px;
+  padding: 2px 12px 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
 .md-outline-empty {
-  padding: 2px 10px;
-  font-size: 12.5px;
+  padding: 2px 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -2516,10 +2555,10 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: none;
   text-align: left;
-  padding-top: 5px;
-  padding-bottom: 5px;
+  padding-top: 4px;
+  padding-bottom: 4px;
   padding-right: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text);
   border-radius: 4px;
@@ -2566,7 +2605,7 @@ html.markdown-graph-open .ribbon-tabs {
   height: 22px;
   border-radius: 5px;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 0 4px;
 }
 
@@ -2576,7 +2615,7 @@ html.markdown-graph-open .ribbon-tabs {
   border-radius: 5px;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 0 8px;
   cursor: pointer;
   outline: none;
@@ -2628,12 +2667,12 @@ html.markdown-graph-open .ribbon-tabs {
 
 .md-diagram-error {
   margin-top: 6px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--md-error-border);
   border-radius: 6px;
   background: var(--md-error-bg);
   color: var(--md-error);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: pre-wrap;
 }
 
@@ -2675,7 +2714,7 @@ html.markdown-graph-open .ribbon-tabs {
 
 .md-format-style .gs-dd-btn,
 .md-format-btn {
-  height: 30px;
+  height: 28px;
 }
 
 .md-format-style .gs-dd-value kbd {
@@ -2744,8 +2783,8 @@ html.markdown-graph-open .ribbon-tabs {
 .md-format-link {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 2px 2px;
+  gap: 6px;
+  padding: 4px 2px 2px;
   margin-block-start: 4px;
   border-block-start: 1px solid var(--border);
 }
@@ -2799,8 +2838,8 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 5px;
   background: transparent;
@@ -2826,7 +2865,7 @@ html.markdown-graph-open .ribbon-tabs {
   width: 1px;
   height: 16px;
   background: var(--border);
-  margin: 0 3px;
+  margin: 0 2px;
 }
 
 /* ---- block gutter (+ and grip) & block menu ---- */
@@ -2867,7 +2906,7 @@ html.markdown-graph-open .ribbon-tabs {
   position: absolute;
   z-index: 30;
   min-width: 150px;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -2881,7 +2920,7 @@ html.markdown-graph-open .ribbon-tabs {
   border: none;
   background: transparent;
   border-radius: 6px;
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -2946,7 +2985,7 @@ div.tiptap-mathematics-render {
   flex-direction: column;
   gap: 8px;
   width: 400px;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -2961,7 +3000,7 @@ div.tiptap-mathematics-render {
   color: var(--text);
   padding: 6px 8px;
   font-family: 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   outline: none;
 }
@@ -2994,11 +3033,11 @@ div.tiptap-mathematics-render {
 }
 
 .md-math-actions button {
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 5px;
-  font-size: 12.5px;
-  padding: 0 10px;
+  font-size: 13px;
+  padding: 0 12px;
   cursor: pointer;
 }
 
@@ -3019,17 +3058,17 @@ div.tiptap-mathematics-render {
 /* ---- selection scope chip in the AI composer header ---- */
 
 .ai-scope-row {
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .ai-scope-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border-radius: var(--radius-30);
   background: var(--accent-soft);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--accent-dark);
   font-weight: 500;
 }
@@ -3064,11 +3103,11 @@ div.tiptap-mathematics-render {
 
 .ai-scope-preview {
   margin-top: 6px;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--color-text-secondary);
   max-height: 96px;
@@ -3111,8 +3150,8 @@ div.tiptap-mathematics-render {
   z-index: 59;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
@@ -3170,14 +3209,14 @@ div.tiptap-mathematics-render {
 
 .ai-ask-pop-title {
   padding-right: 24px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 
 .ai-ask-pop-sub {
   margin-top: -4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3187,7 +3226,7 @@ div.tiptap-mathematics-render {
 .ai-ask-pop-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
@@ -3208,12 +3247,12 @@ div.tiptap-mathematics-render {
 }
 
 .ai-ask-chip {
-  padding: 3px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3230,7 +3269,7 @@ div.tiptap-mathematics-render {
 
 .ai-ask-cancel,
 .ai-ask-confirm {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: var(--radius-6);
   font-size: 12px;
   cursor: pointer;
@@ -3280,7 +3319,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
 }
 
 .ai-queue-title {
@@ -3310,7 +3349,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-queue-hint {
-  padding: 0 10px 6px;
+  padding: 0 12px 6px;
   font-size: 11px;
   color: var(--text-dim);
 }
@@ -3360,7 +3399,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-queue-target {
-  margin-right: 5px;
+  margin-right: 4px;
   color: var(--text-dim);
 }
 
@@ -3411,23 +3450,23 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 8px;
+  padding: 6px 12px 8px;
 }
 
 .ai-queue-confirm {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
 .ai-queue-discard {
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-6);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3442,7 +3481,7 @@ div.tiptap-mathematics-render {
   border-radius: var(--radius-6);
   background: var(--accent);
   color: var(--md-on-accent);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -3500,7 +3539,7 @@ div.tiptap-mathematics-render {
 }
 
 .ai-partial-card .ai-queue-hint {
-  padding: 0 10px 4px;
+  padding: 0 12px 4px;
   font-size: 12px;
   color: var(--color-text-secondary);
 }
@@ -3564,7 +3603,7 @@ div.tiptap-mathematics-render {
 
 .image-host-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   color: var(--text);
 }
 
@@ -3590,7 +3629,7 @@ div.tiptap-mathematics-render {
 .image-host-input {
   flex: 1;
   box-sizing: border-box;
-  height: 26px;
+  height: 28px;
   min-width: 0;
   padding: 0 6px;
   border: 1px solid var(--border-strong);
@@ -3618,7 +3657,7 @@ div.tiptap-mathematics-render {
 }
 
 .image-host-btn {
-  height: 26px;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
@@ -3684,7 +3723,7 @@ div.tiptap-mathematics-render {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 7px 10px;
+  padding: 6px 12px;
   font-size: 13px;
   border: 0;
   border-radius: 5px;
@@ -3708,7 +3747,7 @@ div.tiptap-mathematics-render {
 
 .redact-dialog-card {
   width: min(420px, 92vw);
-  padding: 20px;
+  padding: 16px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -3716,7 +3755,7 @@ div.tiptap-mathematics-render {
 }
 
 .redact-dialog-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -3724,7 +3763,7 @@ div.tiptap-mathematics-render {
 .redact-dialog-desc {
   font-size: 12px;
   color: var(--text-muted);
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   line-height: 1.5;
 }
 
@@ -3736,14 +3775,14 @@ div.tiptap-mathematics-render {
   border-bottom: 2px solid var(--redact-rule);
   border-radius: 2px;
   padding: 4px 6px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   word-break: break-all;
 }
 
 .redact-dialog-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 9px;
+  padding: 6px 8px;
   font-size: 14px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -3755,11 +3794,11 @@ div.tiptap-mathematics-render {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .redact-dialog-btn {
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 13px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -3797,7 +3836,7 @@ div.tiptap-mathematics-render {
   position-try-fallbacks: flip-inline;
   z-index: 30;
   min-width: 190px;
-  padding: 5px;
+  padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -3810,7 +3849,7 @@ div.tiptap-mathematics-render {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -3853,7 +3892,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 10px 8px;
+  padding: 2px 12px 8px;
 }
 
 .md-backlinks-title {
@@ -3876,8 +3915,8 @@ div.tiptap-mathematics-render {
 }
 
 .md-backlinks-empty {
-  padding: 2px 10px;
-  font-size: 12.5px;
+  padding: 2px 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -3892,8 +3931,8 @@ div.tiptap-mathematics-render {
   border: none;
   background: none;
   text-align: left;
-  padding: 5px 8px;
-  font-size: 12.5px;
+  padding: 4px 8px;
+  font-size: 13px;
   line-height: 1.35;
   color: var(--text);
   border-radius: 4px;
@@ -3916,14 +3955,14 @@ div.tiptap-mathematics-render {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 /* a tag's notes hang under the tag row: indent + a hairline rail, no bullets */
 .md-tags-notes {
   list-style: none;
-  margin: 0 0 4px 10px;
+  margin: 0 0 4px 8px;
   padding: 0 0 0 8px;
   border-left: 1px solid var(--border);
 }
@@ -3942,7 +3981,7 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -3957,7 +3996,7 @@ div.tiptap-mathematics-render {
 .graph-truncated {
   font-size: 12px;
   color: var(--text-secondary);
-  margin-left: 10px;
+  margin-left: 8px;
 }
 
 .graph-close {
@@ -4033,7 +4072,7 @@ div.tiptap-mathematics-render {
 
 .md-print-header {
   flex: none;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
   font-size: 15px;
   font-weight: 600;
@@ -4095,7 +4134,7 @@ div.tiptap-mathematics-render {
 .md-print-options {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   flex: none;
   width: 280px;
   overflow-y: auto;
@@ -4118,7 +4157,7 @@ div.tiptap-mathematics-render {
 
 .md-print-button {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 5px;
   background: var(--surface);
@@ -4226,7 +4265,7 @@ div.tiptap-mathematics-render {
   justify-content: flex-end;
   gap: 8px;
   flex: none;
-  padding: 12px 18px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
 }
 

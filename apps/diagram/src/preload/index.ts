@@ -11,14 +11,18 @@ import type { ProjectApi } from '@genoffice/project-store'
 import type { AiPanelPrefs } from '@genoffice/ui'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import {
   PROJECT_FOLDER_BRIDGE_KEY,
   projectFolderBridge,
 } from '@genoffice/electron-utils/project-folder-bridge'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
+import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
 import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
 import { outboundBridge } from '@genoffice/electron-utils/outbound-bridge'
+import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
+import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
 import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-channels'
 import { docAttachBridge } from '@genoffice/electron-utils/doc-attach-bridge'
@@ -199,8 +203,15 @@ const ai: DiagramAiApi = {
   aiStream: (request) => ipcRenderer.invoke(AI_CHANNELS.stream, request),
   aiStreamCancel: (requestId) => ipcRenderer.invoke(AI_CHANNELS.streamCancel, requestId),
   onAiStream: (handler) => listen<[AiStreamChunk]>(AI_CHANNELS.streamChunk, handler),
-  webSearch: (query, maxResults) => ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
-  readUrl: (url, offset) => ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  webSearch: (query, maxResults, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
+  readUrl: (url, offset, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  cancelToolCall: (callId) => ipcRenderer.invoke(AI_CHANNELS.toolCancel, callId),
 }
 
 const api: DiagramApi = { ...core, ...exporting, ...recovery, ...queries, ...headless, ...ai }
@@ -216,6 +227,8 @@ const projectApi: Pick<ProjectApi, 'resolveChat' | 'appendChat' | 'loadChat' | '
 contextBridge.exposeInMainWorld('diagramApi', api)
 // Whether AI is on (Settings › Editors and AI): this screen only reads and follows it
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,
@@ -223,7 +236,9 @@ contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 // Google Drive for this editor's AI: search and read only (decision 0033)
 contextBridge.exposeInMainWorld('aiOfficeDriveAi', driveAiBridge())
+contextBridge.exposeInMainWorld('aiOfficeGenerateEditor', generateEditorBridge())
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())
+contextBridge.exposeInMainWorld(ACP_TOOL_BRIDGE_KEY, acpToolBridge())
 // the person's MCP servers for this editor's AI: list and call approved tools (the shell checks each)
 contextBridge.exposeInMainWorld('aiOfficeMcpTools', mcpToolsBridge())
 // the person's skills: the AI panel's `/` list and skill reads, skill cards (shell main checks each)

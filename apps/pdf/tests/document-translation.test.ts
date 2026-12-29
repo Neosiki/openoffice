@@ -42,6 +42,7 @@ import {
   languageName,
   mergeTranslationReport,
   pdfFormatBlock,
+  sourceProtection,
   translationOutputName,
   untranslatedLines,
   writableFormats,
@@ -424,7 +425,7 @@ async function mount(
     settings?: Partial<AiSettings>
     statuses?: SubscriptionStatusMap
     channels?: ReturnType<typeof fakeChannels>
-    encrypted?: boolean
+    protection?: DocumentTranslationProps['protection']
     lang?: DocumentTranslationProps['lang']
     /** mount AI page reading beside it (the resume offer lives there) */
     withAiRead?: boolean
@@ -448,7 +449,7 @@ async function mount(
     pageCount: 2,
     lang,
     t,
-    encrypted: o.encrypted ?? false,
+    protection: o.protection ?? 'none',
     api: channels.api,
     session,
     docInfo: { title: 'Report' },
@@ -555,14 +556,33 @@ describe('translation window: choices', () => {
     expect(q(m.el, '[data-units]')?.dataset.units).toBe('1')
   })
 
-  it('an encrypted document cannot have the translated PDF, with the reason shown', async () => {
-    const m = await mount({ encrypted: true, lang: 'ko' })
+  it('a protected document can have the translated PDF, told first that it keeps the protection', async () => {
+    const m = await mount({ protection: 'kept', lang: 'ko' })
+    await openWindow(m)
+    expect(disabled(m.el, '[data-field="format-pdf"]')).toBe(false)
+    expect(checked(m.el, 'format-pdf')).toBe(true)
+    expect(q(m.el, '[data-pdf-blocked]')).toBeNull()
+    expect(q(m.el, '[data-pdf-protection]')?.textContent).toBe(strings.en.trPdfKeepsLock)
+    // the line is about the PDF: gone where the PDF cannot be had
+    await choose(m.el, '[data-field="language"]', 'ar')
+    expect(q(m.el, '[data-pdf-protection]')).toBeNull()
+    expect(bridge.api.aiStream).not.toHaveBeenCalled()
+  })
+
+  it('an unprotected document shows no word about protection', async () => {
+    const m = await mount({ lang: 'ko' })
+    await openWindow(m)
+    expect(q(m.el, '[data-pdf-protection]')).toBeNull()
+  })
+
+  it('a protection the result cannot carry blocks the translated PDF, with the reason shown', async () => {
+    const m = await mount({ protection: 'lost', lang: 'ko' })
     await openWindow(m)
     expect(disabled(m.el, '[data-field="format-pdf"]')).toBe(true)
     expect(checked(m.el, 'format-pdf')).toBe(false)
     expect(checked(m.el, 'format-md')).toBe(true)
-    expect(q(m.el, '[data-pdf-blocked]')?.dataset.pdfBlocked).toBe('encrypted')
-    expect(q(m.el, '[data-pdf-blocked]')?.textContent).toBe(strings.en.trPdfEncrypted)
+    expect(q(m.el, '[data-pdf-blocked]')?.dataset.pdfBlocked).toBe('protection')
+    expect(q(m.el, '[data-pdf-blocked]')?.textContent).toBe(strings.en.trPdfCannotLock)
   })
 
   it.each(['ar', 'he', 'hi'])('the translated PDF is not offered for %s', async (code) => {
@@ -985,12 +1005,13 @@ describe('start_document_translation tool', () => {
     expect(result.output).not.toContain('encrypted')
   })
 
-  it('opens on an encrypted document and says the window offers no translated PDF', async () => {
+  it('opens on an encrypted document and says the translated PDF keeps its protection', async () => {
     const open = vi.fn(() => ({ opened: true as const }))
     const result = await executePdfTool(depsWith(open, true), call({ language: 'ko' }))
     expect(open).toHaveBeenCalledWith({ lang: 'ko', pages: null })
     expect(result.isError).toBeUndefined()
-    expect(result.output).toContain('Markdown and EPUB output only')
+    expect(result.output).toContain('locked with the same password and restrictions')
+    expect(result.output).not.toContain('cannot be written')
   })
 
   it('works through the editor: the window opens with the language, nothing is sent', async () => {
@@ -1029,10 +1050,14 @@ describe('start_document_translation tool', () => {
 })
 
 describe('translation: formats and the report', () => {
-  it('the PDF is blocked for an encrypted document and for ar, he, hi', () => {
-    expect(pdfFormatBlock(true, 'en')).toBe('encrypted')
-    for (const code of ['ar', 'he', 'hi']) expect(pdfFormatBlock(false, code)).toBe('script')
-    expect(pdfFormatBlock(false, 'ko')).toBeNull()
+  it('the PDF is blocked for a protection it cannot carry and for ar, he, hi', () => {
+    expect(sourceProtection(false, false)).toBe('none')
+    expect(sourceProtection(true, true)).toBe('kept')
+    expect(sourceProtection(true, false)).toBe('lost')
+    expect(pdfFormatBlock('lost', 'en')).toBe('protection')
+    expect(pdfFormatBlock('kept', 'en')).toBeNull()
+    for (const code of ['ar', 'he', 'hi']) expect(pdfFormatBlock('none', code)).toBe('script')
+    expect(pdfFormatBlock('none', 'ko')).toBeNull()
     expect(writableFormats(new Set(['pdf', 'epub']), 'script')).toEqual(['epub'])
     expect(writableFormats(new Set(['epub', 'pdf', 'md']), null)).toEqual(['pdf', 'md', 'epub'])
     expect(translationOutputName('Report.PDF', 'zh-TW')).toBe('Report.zh-TW')
@@ -1416,8 +1441,8 @@ describe('easy explanation: the document window', () => {
     expect(translationOutputName('Report.PDF', 'de', 'plain language')).not.toBe(
       translationOutputName('Report.PDF', 'de'),
     )
-    expect(pdfFormatBlock(false, 'ko', 'easy')).toBe('easy')
-    expect(pdfFormatBlock(false, 'ko', 'translate')).toBeNull()
+    expect(pdfFormatBlock('none', 'ko', 'easy')).toBe('easy')
+    expect(pdfFormatBlock('none', 'ko', 'translate')).toBeNull()
   })
 })
 

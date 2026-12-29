@@ -48,6 +48,8 @@ export interface CliRunOptions {
   input?: string
   /** abort the child after this long; default 120s (the CLI lazily loads jsdom) */
   timeoutMs?: number
+  /** ends the child at once; the outcome is `ok:false` */
+  signal?: AbortSignal
 }
 
 export interface CliRunner {
@@ -89,6 +91,9 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
       const timeoutMs = Number.isFinite(options.timeoutMs)
         ? Math.min(Math.max(1000, Math.floor(options.timeoutMs as number)), 600_000)
         : 120_000
+      const { signal } = options
+      if (signal?.aborted)
+        return Promise.resolve({ ok: false, code: -1, stdout: '', stderr: 'genoffice stopped' })
       return new Promise<CliRunOutcome>((resolve) => {
         const child = spawn(paths.executable, [paths.entry, ...args, '--json'], {
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ...paths.env },
@@ -110,6 +115,7 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
           if (settled) return
           settled = true
           clearTimeout(timer)
+          signal?.removeEventListener('abort', onAbort)
           resolve(outcome)
         }
         // Unbounded child output would OOM the shell main process: cap the
@@ -135,16 +141,19 @@ export function createCliRunner(paths: CliRunnerPaths): CliRunner {
             })
           }
         }
-        const timer = setTimeout(() => {
+        const end = (why: string): void => {
           child.kill()
           const text = snapshot()
           finish({
             ok: false,
             code: -1,
             stdout: text.stdout,
-            stderr: `${text.stderr}\ngenoffice timed out`,
+            stderr: `${text.stderr}\ngenoffice ${why}`,
           })
-        }, timeoutMs)
+        }
+        const onAbort = (): void => end('stopped')
+        const timer = setTimeout(() => end('timed out'), timeoutMs)
+        signal?.addEventListener('abort', onAbort)
         child.stdout?.on('data', (chunk: Buffer) => onChunk(chunk, 'out'))
         child.stderr?.on('data', (chunk: Buffer) => onChunk(chunk, 'err'))
         child.on('error', (err) => {

@@ -498,6 +498,34 @@ function replaceStrings(node: unknown, transform: (data: Uint8Array) => Uint8Arr
   walk(node)
 }
 
+/**
+ * Copy every dictionary and array that sits directly under more than one holder. pdf-lib puts
+ * the /Resources a page inherits onto the page as the same object once the page is drawn on;
+ * the file then holds it once per holder, and each copy needs its strings encrypted once,
+ * under its own object's key.
+ */
+function separateShared(context: PDFDocument['context']): void {
+  const stack: unknown[] = context
+    .enumerateIndirectObjects()
+    .map(([, obj]) => (obj instanceof PDFStream ? obj.dict : obj))
+  const held = new Set(stack)
+  while (stack.length > 0) {
+    const holder = stack.pop()
+    const own = (value: unknown, put: (copy: PDFDict | PDFArray) => void): void => {
+      if (!(value instanceof PDFDict) && !(value instanceof PDFArray)) return
+      const mine = held.has(value) ? value.clone() : value
+      if (mine !== value) put(mine)
+      held.add(mine)
+      stack.push(mine)
+    }
+    if (holder instanceof PDFDict) {
+      for (const [key, value] of holder.entries()) own(value, (copy) => holder.set(key, copy))
+    } else if (holder instanceof PDFArray) {
+      holder.asArray().forEach((value, i) => own(value, (copy) => holder.set(i, copy)))
+    }
+  }
+}
+
 /** Every string and stream of the document, except the /Encrypt dict's own */
 function transformPayloads(
   doc: PDFDocument,
@@ -507,6 +535,7 @@ function transformPayloads(
   encryptMetadata = true,
 ): void {
   const context = doc.context
+  separateShared(context)
   for (const [ref, obj] of context.enumerateIndirectObjects()) {
     if (skip && ref.toString() === skip.toString()) continue
     const strings = (data: Uint8Array): Uint8Array => transform(ref, data, true)
@@ -981,6 +1010,31 @@ export async function decryptDocument(bytes: Uint8Array, password: string): Prom
     // the save path re-protects an unchanged document under these entries
     protection: { derived, entries, fileId: rawFileId(text) },
   }
+}
+
+/**
+ * The protection a file declares, read off its raw bytes without a password;
+ * null when none is found. Two files with the same entries (and, up to
+ * revision 4, the same file ID) open with the same passwords under the same limits.
+ */
+export function declaredProtection(
+  bytes: Uint8Array,
+): Pick<OriginalProtection, 'entries' | 'fileId'> | null {
+  const text = Buffer.from(bytes).toString('latin1')
+  const encrypt = rawEncryptDict(text)
+  if (encrypt === null) return null
+  return { entries: readEncryptEntries(encrypt.body), fileId: rawFileId(text) }
+}
+
+/**
+ * Whether encryptDocumentWithOriginalProtection can lock new bytes so the
+ * source's passwords still open them. A revision 2-4 key is derived from the
+ * file ID, so without the ID entries to write back the answer is no.
+ */
+export function canRelock(opened: DecryptedPdf): boolean {
+  const protection = opened.protection
+  if (protection === undefined) return false
+  return protection.derived.revision > 4 || protection.fileId.length > 0
 }
 
 export interface PdfProtection {

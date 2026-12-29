@@ -1,6 +1,6 @@
 /**
  * Editor choice spec 8.1: with AI features off the home window shows none of
- * its AI parts. These are the rules Home and the project screen draw with.
+ * its AI parts. These are the rules Home and a project's settings draw with.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -17,21 +17,11 @@ describe('the first-connection notice on home', () => {
     noticeDue: true,
     settingsVisited: false,
     askMode: true,
-    projectsMode: false,
-    projectsNoticeAsked: false,
   }
 
   it('comes up where a connection is used, as before', () => {
     expect(firstConnectionNoticeShown(due)).toBe(true)
     expect(firstConnectionNoticeShown({ ...due, askMode: false, settingsVisited: true })).toBe(true)
-    expect(
-      firstConnectionNoticeShown({
-        ...due,
-        askMode: false,
-        projectsMode: true,
-        projectsNoticeAsked: true,
-      }),
-    ).toBe(true)
     expect(firstConnectionNoticeShown({ ...due, askMode: false })).toBe(false)
     expect(firstConnectionNoticeShown({ ...due, noticeDue: false })).toBe(false)
   })
@@ -42,14 +32,12 @@ describe('the first-connection notice on home', () => {
         ...due,
         aiOn: false,
         settingsVisited: true,
-        projectsMode: true,
-        projectsNoticeAsked: true,
       }),
     ).toBe(false)
   })
 })
 
-describe('the project screen tabs', () => {
+describe('the sections of a project’s settings', () => {
   it('keep every tab while AI is on', () => {
     expect(projectTabsShown(TABS, true)).toEqual([...TABS])
     expect(projectTabShown('chats', TABS, true)).toBe('chats')

@@ -210,12 +210,12 @@ const drawnTitles = (): string[] =>
   )
 
 describe('the AI button and panel', () => {
-  it('sits at the far end of the toolbar and opens the panel beside the map', async () => {
+  it('sits first in the toolbar and opens the panel beside the map', async () => {
     const bytes = await (await documentOf(plainSheet())).save()
     await mountApp(
       fakeApi({ pending: 'C:/maps/a.xmind', bytes, statuses: statusMap('ready', 'ready') }),
     )
-    const button = container.querySelector<HTMLButtonElement>('.mm-tools-end [data-action="ai"]')
+    const button = container.querySelector<HTMLButtonElement>('.mm-tools-ai [data-action="ai"]')
     expect(button).not.toBeNull()
     expect(button!.textContent).toContain('AI')
     const stage = container.querySelector('.mm-stage')!
@@ -302,6 +302,7 @@ describe('a run', () => {
     }
     expect(request.tools.map((tool) => tool.name).sort()).toEqual(
       [
+        'ask_questions',
         'edit_map',
         'image_search',
         'insert_image',
@@ -620,5 +621,51 @@ describe('a run asked for from outside the panel', () => {
     // the files went with the run: the composer is empty again, the model sees the list
     expect(container.querySelector('.ai-attachments')).toBeNull()
     expect(JSON.stringify(fake.requests[0]!.messages)).toContain('b.xmind')
+  })
+})
+
+describe('generate_image follows the connection', () => {
+  async function connecting() {
+    const options: FakeOptions = {
+      pending: 'C:/maps/a.xmind',
+      bytes: await (await documentOf(plainSheet())).save(),
+      statuses: statusMap('checking', 'checking'),
+    }
+    const fake = fakeApi(options)
+    const listeners = new Set<(statuses: SubscriptionStatusMap) => void>()
+    let available = false
+    Object.assign(fake.api, {
+      aiToolCapabilities: async () => ({ imageGeneration: { available } }),
+    })
+    Object.assign(fake.api.subscription, {
+      onChanged: (listener: (statuses: SubscriptionStatusMap) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    })
+    await mountApp(fake)
+    const connect = async () => {
+      available = true
+      options.statuses = statusMap('ready', 'ready')
+      await act(async () => listeners.forEach((listener) => listener(options.statuses)))
+      await settle(16)
+    }
+    return { fake, connect }
+  }
+
+  it('is offered when the check ends after the panel opened, with no focus change', async () => {
+    const { fake, connect } = await connecting()
+    await connect()
+    await sendMessage('draw a cat')
+    expect(fake.requests[0]!.tools!.map((tool) => tool.name)).toContain('generate_image')
+  })
+
+  it('is offered to a request that was held for the check', async () => {
+    const { fake, connect } = await connecting()
+    await sendMessage('draw a cat')
+    expect(fake.requests).toHaveLength(0)
+    await connect()
+    expect(fake.requests).toHaveLength(1)
+    expect(fake.requests[0]!.tools!.map((tool) => tool.name)).toContain('generate_image')
   })
 })

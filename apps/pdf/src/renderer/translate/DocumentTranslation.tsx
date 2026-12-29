@@ -76,6 +76,7 @@ import {
   mergeTranslationReport,
   translationOutputName,
   type EasyResult,
+  type SourceProtection,
   type TranslationFormat,
   type TranslationResultReport,
 } from './translate-model'
@@ -105,8 +106,8 @@ export interface DocumentTranslationProps {
   pageCount: number
   lang: Lang
   t: TFunc
-  /** opened with a password, or owner-protected: no translated PDF */
-  encrypted: boolean
+  /** what a translated PDF does with the document's password and restrictions */
+  protection: SourceProtection
   /** the structure and store channels; null where the shell has none (standalone) */
   api: DocumentTranslationApi | null
   session: DocumentJobSession
@@ -187,7 +188,7 @@ const newJobId = (): string => `translate-out-${Date.now().toString(36)}-${(++jo
 
 export const DocumentTranslation = forwardRef<DocumentTranslationHandle, DocumentTranslationProps>(
   function DocumentTranslation(props, ref): ReactElement | null {
-    const { filePath, password, pageCount, lang, t, api, session, encrypted } = props
+    const { filePath, password, pageCount, lang, t, api, session, protection } = props
     const [docHash, setDocHash] = useState<string | null>(null)
     const [dialog, setDialog] = useState<DialogState | null>(null)
     const [writing, setWriting] = useState<Writing | null>(null)
@@ -638,7 +639,7 @@ export const DocumentTranslation = forwardRef<DocumentTranslationHandle, Documen
             pageCount={pageCount}
             lang={lang}
             t={t}
-            encrypted={encrypted}
+            protection={protection}
             api={api}
             initialLang={dialog.lang}
             initialPages={dialog.pages}

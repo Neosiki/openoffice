@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const hwpx_without_tracked_changes: (a: number, b: number) => [number, number];
 export const inspect_hwp5: (a: number, b: number) => [number, number];
 export const parse_records: (a: number, b: number) => [number, number];
 export const read_stream: (a: number, b: number, c: number, d: number, e: number) => [number, number];

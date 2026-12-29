@@ -318,6 +318,7 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   webSearch: 'ai:web-search',
   readUrl: 'ai:read-url',
   imageSearch: 'ai:image-search',
@@ -638,6 +639,8 @@ export interface MarkdownApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** press on the shell chrome (tab strip is a sibling WebContentsView whose
@@ -657,9 +660,11 @@ export interface MarkdownApi {
   aiStreamCancel(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
   /** Main-process web search (Serper/DuckDuckGo via the shared ai:web-search handler) */
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   /** Main-process image search (shared ai:image-search handler) */
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResult>
   /** Download an image URL in the main process (CORS-free, scheme/target validated) */

@@ -32,12 +32,11 @@ vi.mock('react-konva', () => {
 
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import { strings } from '../src/renderer/i18n/strings'
-import { TemplateGallery, TemplateStartGallery } from '../src/renderer/ai/TemplateGallery'
-import { TemplatePicker } from '../src/renderer/ai/TemplatePicker'
+import { TemplateGallery } from '../src/renderer/ai/TemplateGallery'
+import { templateDescription } from '../src/renderer/i18n/ai/template-descriptions'
 import { clearTemplateCoverCache, templateCoverLang } from '../src/renderer/ai/template-cover'
 import {
   createTemplateSelectionState,
-  templateSelectionState,
   type TemplateSelectionState,
 } from '../src/renderer/ai/template-selection-state'
 import {
@@ -70,7 +69,7 @@ const PICKER_CALLS = new Set([
   'setTemplateSelection',
   'loadStyleTemplate',
   'listStyleTemplates',
-  'renderTemplateCover',
+  'renderTemplatePreview',
   'openTemplateFontsFolder',
   'privateFontFaces',
   'privateFontData',
@@ -109,7 +108,7 @@ function installSlidesApi(opts: { saved?: Fake['saved'] } = {}): Fake {
       ok: saved.some((s) => s.name === name),
     })),
     listStyleTemplates: vi.fn(async () => saved),
-    renderTemplateCover: vi.fn(async () => null),
+    renderTemplatePreview: vi.fn(async () => null),
     openTemplateFontsFolder: vi.fn(async () => true),
     privateFontFaces: vi.fn(async () => []),
     privateFontData: vi.fn(async () => null),
@@ -181,6 +180,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   clearTemplateCoverCache()
   fake = installSlidesApi()
   Object.defineProperty(window, 'projectApi', { configurable: true, value: undefined })
@@ -195,324 +195,322 @@ afterEach(() => {
     act(() => root.unmount())
     container.remove()
   }
+  vi.unstubAllGlobals()
 })
 
 // ── gallery ──────────────────────────────────────────────────────────────
 
+const gallery = (root: ParentNode = document) => root.querySelector<HTMLElement>('[role="dialog"]')
+const apply = (root: ParentNode) => root.querySelector<HTMLButtonElement>('[data-template-apply]')
+const search = (root: ParentNode) => root.querySelector<HTMLInputElement>('[data-template-search]')!
+const focusedCandidate = (root: ParentNode) =>
+  root.querySelector<HTMLElement>('[data-preview-template]')!
+const roleButton = (root: ParentNode, role: string) =>
+  root.querySelector('[data-template-role="' + role + '"]')
+const preview = (root: ParentNode) => root.querySelector<HTMLElement>('.ai-tpl-active-preview')!
+const selectFilter = (root: ParentNode, filter: string) =>
+  click(root.querySelector('[data-template-filter="' + filter + '"]'))
+
+async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const prototype =
+    input instanceof HTMLTextAreaElement
+      ? HTMLTextAreaElement.prototype
+      : HTMLInputElement.prototype
+  const setValue = Object.getOwnPropertyDescriptor(prototype, 'value')!.set!
+  await act(async () => {
+    setValue.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await flush()
+}
+
+async function key(el: Element, key: string, shiftKey = false, ctrlKey = false) {
+  await act(async () => {
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', { key, shiftKey, ctrlKey, bubbles: true, cancelable: true }),
+    )
+  })
+  await flush()
+}
+
+function pickGallery(state = freshState(), lang: Lang = 'en') {
+  return mount(createElement(TemplateGallery, { state }), lang)
+}
+
+const readySlide = { id: 'page', widthPx: 1600, heightPx: 900, nodes: [] }
+
 describe('template gallery', () => {
-  it('lists the 12 built-in templates in catalog order, names as is, descriptions and brightness from the strings', async () => {
-    const state = freshState()
-    const root = mount(createElement(TemplateGallery, { state }), 'ko')
+  it('lists all built-in styles in catalog order and retains localized legacy labels', async () => {
+    const root = pickGallery(undefined, 'ko')
     await flush()
-    const group = root.querySelector('.ai-tpl-group-builtin')!
-    expect(group.textContent).toContain(str('ko', 'aiTplSectionBuiltin'))
     const cards = builtinCards(root)
-    expect(TEMPLATES).toHaveLength(12)
-    expect(cards.map((c) => c.dataset.templateId)).toEqual(TEMPLATES.map((t) => t.id))
-    cards.forEach((card, i) => {
-      const tpl = TEMPLATES[i]!
-      expect(card.querySelector('.ai-tpl-card-name')!.textContent).toBe(tpl.name)
-      expect(card.querySelector('.ai-tpl-card-desc')!.textContent).toBe(str('ko', descKey(tpl.id)))
-      expect(card.querySelector('.ai-tpl-card-scheme')!.textContent).toBe(
-        str('ko', schemeKey(tpl.scheme)),
+    expect(cards).toHaveLength(63)
+    expect(cards.map((card) => card.dataset.templateId)).toEqual(TEMPLATES.map(({ id }) => id))
+    expect(root.querySelector('.ai-tpl-result-count')?.textContent).toBe('템플릿 63개')
+    cards.forEach((card, index) => {
+      const template = TEMPLATES[index]!
+      const name = document.getElementById(card.getAttribute('aria-labelledby')!)!
+      const [description, brightness] = card.getAttribute('aria-describedby')!.split(' ')
+      expect(name.textContent).toBe(template.name)
+      expect(card.type).toBe('button')
+      expect(document.getElementById(brightness!)!.textContent).toBe(
+        str('ko', schemeKey(template.scheme)),
       )
+      expect(card.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe(
+        str('ko', 'aiTplPreviewAlt', { name: template.name }),
+      )
+      const key = descKey(template.id)
+      if (Object.hasOwn(strings.zh, key))
+        expect(document.getElementById(description!)!.textContent).toBe(str('ko', key))
+      else expect(document.getElementById(description!)!.textContent).not.toBe(template.description)
     })
   })
 
-  it('hides the saved group without saved styles', async () => {
-    const root = mount(createElement(TemplateGallery, { state: freshState() }))
-    await flush()
-    expect(fake.api.listStyleTemplates).toHaveBeenCalled()
-    expect(root.querySelector('.ai-tpl-group-saved')).toBeNull()
-  })
-
-  it('shows saved styles by name and saved date, without a preview', async () => {
-    const createdAt = '2026-03-05T10:00:00.000Z'
-    fake = installSlidesApi({ saved: [{ name: 'Quarterly look', topic: 'q3', createdAt }] })
-    const state = freshState()
-    const root = mount(createElement(TemplateGallery, { state }))
-    await flush()
-    const group = root.querySelector('.ai-tpl-group-saved')!
-    expect(group.textContent).toContain(str('en', 'aiTplSectionSaved'))
-    const [card] = savedCards(root)
-    expect(card!.querySelector('.ai-tpl-card-name')!.textContent).toBe('Quarterly look')
-    expect(card!.textContent).toContain(
-      str('en', 'aiTplSavedOn', { date: new Date(createdAt).toLocaleDateString('en-US') }),
-    )
-    expect(card!.querySelector('[role="img"]')).toBeNull()
-    await click(card)
-    expect(state.current()).toMatchObject({ kind: 'saved', key: 'Quarterly look' })
-  })
-
-  it('cards are buttons named by the template, with the preview named by aiTplPreviewAlt', async () => {
-    const root = mount(createElement(TemplateGallery, { state: freshState() }))
-    await flush()
-    for (const [i, card] of builtinCards(root).entries()) {
-      const tpl = TEMPLATES[i]!
-      expect(card.tagName).toBe('BUTTON')
-      expect(card.type).toBe('button')
-      expect(card.tabIndex).toBeGreaterThanOrEqual(0)
-      const labelled = card.getAttribute('aria-labelledby')!
-      expect(document.getElementById(labelled)!.textContent).toBe(tpl.name)
-      const described = card.getAttribute('aria-describedby')!.split(' ')
-      expect(described.map((id) => document.getElementById(id)!.textContent)).toEqual([
-        str('en', descKey(tpl.id)),
-        str('en', schemeKey(tpl.scheme)),
-      ])
-      expect(card.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe(
-        str('en', 'aiTplPreviewAlt', { name: tpl.name }),
+  it('provides localized non-fallback descriptions for all 63 styles in each supported language', () => {
+    for (const lang of Object.keys(strings) as Lang[]) {
+      const descriptions = TEMPLATES.map((template) =>
+        templateDescription(template, lang, (key, params) =>
+          str(lang, key, params as Record<string, string>),
+        ),
       )
+      expect(new Set(descriptions).size).toBe(63)
+      expect(descriptions.every((description) => !!description)).toBe(true)
+      if (lang !== 'en')
+        descriptions.forEach((description, i) =>
+          expect(description).not.toBe(TEMPLATES[i]!.description),
+        )
     }
   })
 
-  it('clicking a card selects it, and it shows as selected', async () => {
-    const state = freshState()
-    const root = mount(createElement(TemplateGallery, { state }))
+  it('combines search and single-purpose filtering and clears an empty result', async () => {
+    fake = installSlidesApi({
+      saved: [{ name: 'Coral Field Notes', topic: 'Autumn', createdAt: '' }],
+    })
+    const root = pickGallery()
     await flush()
-    const card = builtinCards(root)[3]!
-    expect(card.getAttribute('aria-pressed')).toBe('false')
-    await click(card)
-    expect(state.current()).toMatchObject({ kind: 'builtin', key: TEMPLATES[3]!.id })
-    expect(fake.stored()).toMatchObject({ kind: 'builtin', key: TEMPLATES[3]!.id })
-    expect(builtinCards(root)[3]!.getAttribute('aria-pressed')).toBe('true')
+    await type(search(root), 'coral')
+    expect(builtinCards(root).map((card) => card.dataset.templateId)).toContain('coral')
+    expect(savedCards(root)).toHaveLength(1)
+    await selectFilter(root, 'report')
+    expect(savedCards(root)).toHaveLength(0)
+    expect(
+      builtinCards(root).every((card) =>
+        TEMPLATES.find((template) => template.id === card.dataset.templateId)?.useCases?.includes(
+          'report',
+        ),
+      ),
+    ).toBe(true)
+    await type(search(root), '___no such style___')
+    expect(builtinCards(root)).toHaveLength(0)
+    expect(root.querySelector('.ai-tpl-detail')?.hasAttribute('data-preview-template')).toBe(false)
+    expect(apply(root)?.disabled).toBe(true)
+    await click(
+      [...root.querySelectorAll('button')].find(
+        (item) => item.textContent === str('en', 'aiTplClearSearch'),
+      ),
+    )
+    expect(search(root).value).toBe('')
+    expect(builtinCards(root)).toHaveLength(63)
+    expect(savedCards(root)).toHaveLength(1)
   })
 
-  it('a card is reachable and activated from the keyboard', async () => {
-    const state = freshState()
-    const root = mount(createElement(TemplateGallery, { state }))
+  it('searches localized descriptions and moves the preview to the first remaining candidate', async () => {
+    const root = pickGallery(undefined, 'ko')
     await flush()
-    const card = builtinCards(root)[1]!
+    await click(builtinCards(root)[1])
+    const expected = TEMPLATES.find(({ id }) => id === 'design-diversity-ppt-glassmorphism')!
+    await type(search(root), '투명한 렌즈')
+    expect(builtinCards(root).map((card) => card.dataset.templateId)).toEqual([expected.id])
+    expect(focusedCandidate(root).dataset.previewTemplate).toBe(expected.id)
+    await selectFilter(root, 'all')
+    await type(search(root), '')
+    expect(focusedCandidate(root).dataset.previewTemplate).toBe(expected.id)
+  })
+
+  it('browses a keyboard-activated candidate without remembering it until confirmation', async () => {
+    const state = freshState()
+    const root = pickGallery(state)
+    await flush()
+    const card = builtinCards(root)[4]!
     card.focus()
     expect(document.activeElement).toBe(card)
-    // a native button: Enter and Space activate it by dispatching a click
-    await act(async () => {
-      card.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
-    })
-    await flush()
-    expect(state.current()).toMatchObject({ kind: 'builtin', key: TEMPLATES[1]!.id })
-  })
-
-  it('the preview cover follows the UI language: ko for Korean, en for the other 20', async () => {
-    mount(createElement(TemplateGallery, { state: freshState() }), 'ko')
-    await flush()
-    const calls = () => fake.api.renderTemplateCover.mock.calls as Array<[string, string]>
-    expect(
-      calls()
-        .map(([id]) => id)
-        .sort(),
-    ).toEqual(TEMPLATES.map((t) => t.id).sort())
-    expect(new Set(calls().map(([, lang]) => lang))).toEqual(new Set(['ko']))
-
-    fake.api.renderTemplateCover.mockClear()
-    clearTemplateCoverCache()
-    mount(createElement(TemplateGallery, { state: freshState() }), 'ja')
-    await flush()
-    expect(calls()).toHaveLength(12)
-    expect(new Set(calls().map(([, lang]) => lang))).toEqual(new Set(['en']))
-
-    for (const lang of Object.keys(strings) as Lang[]) {
-      expect(templateCoverLang(lang)).toBe(lang === 'ko' ? 'ko' : 'en')
-    }
-  })
-
-  it('browsing and picking reach neither the AI nor the document', async () => {
-    const state = freshState()
-    const root = mount(createElement(TemplateGallery, { state }))
-    await flush()
-    await click(builtinCards(root)[0])
-    await click(builtinCards(root)[5])
-    const outside = [...fake.touched].filter((key) => !PICKER_CALLS.has(key))
-    expect(outside).toEqual([])
-  })
-
-  it('ends with the fonts notice and a button that opens the fonts folder', async () => {
-    const root = mount(createElement(TemplateGallery, { state: freshState() }))
-    await flush()
-    const foot = root.querySelector('.ai-tpl-foot')!
-    expect(foot.textContent).toContain(str('en', 'aiTplFontsNotice'))
-    const button = [...foot.querySelectorAll('button')].find(
-      (b) => b.textContent === str('en', 'aiTplOpenFonts'),
-    )
-    await click(button)
-    expect(fake.api.openTemplateFontsFolder).toHaveBeenCalledTimes(1)
-  })
-
-  describe('the default fonts line (Settings › General)', () => {
-    const fontsLine = (root: ParentNode) =>
-      root.querySelector<HTMLElement>('[data-testid="ai-tpl-default-fonts"]')
-
-    const withFonts = (fonts: { mode: string; sans: string; serif: string }) => {
-      fake.api.getAiDefaultFonts = vi.fn(async () => fonts)
-      fake.api.openFontSettings = vi.fn(async () => undefined)
-    }
-
-    it('names the one family, the title and body families, or the AI', async () => {
-      withFonts({ mode: 'sans', sans: 'Pretendard', serif: 'Noto Serif KR' })
-      let root = mount(createElement(TemplateGallery, { state: freshState() }))
-      await flush()
-      expect(fontsLine(root)?.textContent).toContain(
-        str('en', 'aiTplFontsOne', { font: 'Pretendard' }),
-      )
-      expect(fake.api.getAiDefaultFonts).toHaveBeenCalledWith('en')
-
-      withFonts({ mode: 'serifTitle', sans: 'Pretendard', serif: 'Batang' })
-      root = mount(createElement(TemplateGallery, { state: freshState() }))
-      await flush()
-      expect(fontsLine(root)?.textContent).toContain(
-        str('en', 'aiTplFontsTwo', { title: 'Batang', body: 'Pretendard' }),
-      )
-
-      withFonts({ mode: 'auto', sans: 'Pretendard', serif: 'Batang' })
-      root = mount(createElement(TemplateGallery, { state: freshState() }))
-      await flush()
-      expect(fontsLine(root)?.textContent).toContain(str('en', 'aiTplFontsAuto'))
-    })
-
-    it('says the template decides once one is chosen, and "Change" opens Settings', async () => {
-      withFonts({ mode: 'sans', sans: 'Pretendard', serif: 'Noto Serif KR' })
-      const root = mount(createElement(TemplateGallery, { state: freshState() }))
-      await flush()
-      await click(builtinCards(root)[0])
-      expect(fontsLine(root)?.textContent).toContain(str('en', 'aiTplFontsTemplate'))
-      const change = [...fontsLine(root)!.querySelectorAll('button')].find(
-        (b) => b.textContent === str('en', 'aiTplFontsChange'),
-      )
-      await click(change)
-      expect(fake.api.openFontSettings).toHaveBeenCalledTimes(1)
-    })
-
-    it('is not shown where the main process does not answer', async () => {
-      const root = mount(createElement(TemplateGallery, { state: freshState() }))
-      await flush()
-      expect(fontsLine(root)).toBeNull()
-    })
-  })
-})
-
-// ── selection display ────────────────────────────────────────────────────
-
-describe('selection display', () => {
-  it('reads "Template" without a selection and the selected name with one', async () => {
-    fake = installSlidesApi({ saved: [{ name: 'Mine', topic: '', createdAt: '' }] })
-    const state = freshState()
-    const root = mount(createElement(TemplatePicker, { state, deckEmpty: false }))
-    await flush()
-    expect(chip(root)!.textContent).toBe(str('en', 'aiTplChipPick'))
-    await act(async () => {
-      await state.select('builtin', TEMPLATES[2]!.id)
-    })
-    expect(chip(root)!.textContent).toBe(TEMPLATES[2]!.name)
-    expect(chip(root)!.getAttribute('aria-label')).toContain(str('en', 'aiTplChipChange'))
-    await act(async () => {
-      await state.select('saved', 'Mine')
-    })
-    expect(chip(root)!.textContent).toBe('Mine')
-  })
-
-  it('the chip opens the gallery to change the selection; a pick closes it', async () => {
-    const state = freshState()
-    await state.select('builtin', TEMPLATES[0]!.id)
-    const root = mount(createElement(TemplatePicker, { state, deckEmpty: true }))
-    await flush()
-    expect(root.querySelector('.ai-tpl-gallery')).toBeNull()
-    await click(chip(root))
-    expect(chip(root)!.getAttribute('aria-expanded')).toBe('true')
-    expect(root.querySelector('.ai-tpl-gallery')).not.toBeNull()
-    await click(builtinCards(root)[4])
-    expect(state.current()).toMatchObject({ kind: 'builtin', key: TEMPLATES[4]!.id })
-    expect(root.querySelector('.ai-tpl-gallery')).toBeNull()
-  })
-
-  it('Escape closes the opened gallery', async () => {
-    const root = mount(createElement(TemplatePicker, { state: freshState(), deckEmpty: false }))
-    await flush()
-    await click(chip(root))
-    const gallery = root.querySelector('.ai-tpl-gallery')!
-    await act(async () => {
-      gallery.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    })
-    expect(root.querySelector('.ai-tpl-gallery')).toBeNull()
-  })
-
-  it('"Remove template" removes the selection', async () => {
-    const state = freshState()
-    await state.select('builtin', TEMPLATES[0]!.id)
-    const root = mount(createElement(TemplatePicker, { state, deckEmpty: false }))
-    await flush()
-    const remove = root.querySelector(`[aria-label="${str('en', 'aiTplChipRemove')}"]`)
-    await click(remove)
+    await click(card)
+    expect(card.getAttribute('aria-pressed')).toBe('true')
+    expect(focusedCandidate(root).dataset.previewTemplate).toBe(TEMPLATES[4]!.id)
+    expect(fake.api.setTemplateSelection).not.toHaveBeenCalled()
     expect(state.current()).toBeNull()
-    expect(chip(root)!.textContent).toBe(str('en', 'aiTplChipPick'))
-    expect(root.querySelector(`[aria-label="${str('en', 'aiTplChipRemove')}"]`)).toBeNull()
+    await click(apply(root))
+    expect(fake.stored()?.key).toBe(TEMPLATES[4]!.id)
+    expect([...fake.touched].filter((method) => !PICKER_CALLS.has(method))).toEqual([])
   })
 
-  it('added requests show a mark; clearing them keeps the selection', async () => {
+  it('disambiguates a saved style from a built-in style with the same name', async () => {
+    const name = TEMPLATES[0]!.name
+    const createdAt = '2026-03-05T10:00:00.000Z'
+    fake = installSlidesApi({ saved: [{ name, topic: 'Review notes', createdAt }] })
+    const state = freshState()
+    await state.select('saved', name)
+    const root = pickGallery(state)
+    await flush()
+    expect(focusedCandidate(root).dataset.previewKind).toBe('saved')
+    expect(focusedCandidate(root).textContent).toContain('Review notes')
+    expect(focusedCandidate(root).textContent).toContain(
+      str('en', 'aiTplSavedOn', { date: new Date(createdAt).toLocaleDateString('en-US') }),
+    )
+    expect(focusedCandidate(root).querySelector('[role="img"]')).toBeNull()
+    await type(search(root), name)
+    expect(savedCards(root)).toHaveLength(1)
+    await click(builtinCards(root).find((card) => card.dataset.templateId === TEMPLATES[0]!.id))
+    await click(apply(root))
+    expect(state.current()).toMatchObject({ kind: 'builtin', key: TEMPLATES[0]!.id })
+    await click(savedCards(root)[0])
+    await click(apply(root))
+    expect(state.current()).toMatchObject({ kind: 'saved', key: name })
+  })
+
+  it('waits for a remembered saved style row before allowing confirmation', async () => {
+    const entry = { name: 'My pending style', topic: 'Quarterly numbers', createdAt: '' }
+    fake = installSlidesApi({ saved: [entry] })
+    const state = freshState()
+    await state.select('saved', entry.name)
+    let release = (_value: (typeof entry)[]) => {}
+    fake.api.listStyleTemplates.mockImplementation(
+      () => new Promise((resolve) => (release = resolve)),
+    )
+    const root = pickGallery(state)
+    await flush()
+    expect(apply(root)?.disabled).toBe(true)
+    expect(root.querySelector('.ai-tpl-detail')?.hasAttribute('data-preview-template')).toBe(false)
+    await act(async () => release([entry]))
+    await flush()
+    expect(focusedCandidate(root).dataset.previewKind).toBe('saved')
+    expect(focusedCandidate(root).dataset.previewTemplate).toBe(entry.name)
+    expect(apply(root)?.disabled).toBe(false)
+  })
+
+  it('requests only the current detail samples and visible covers in the sample language', async () => {
+    let showCard = () => {}
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(element: HTMLElement) {
+          if (element.querySelector('[data-template-id="' + TEMPLATES[5]!.id + '"]')) {
+            showCard = () =>
+              this.callback(
+                [{ isIntersecting: true }] as IntersectionObserverEntry[],
+                this as unknown as IntersectionObserver,
+              )
+          }
+        }
+        disconnect() {}
+      },
+    )
+    fake.api.renderTemplatePreview.mockResolvedValue(readySlide)
+    const root = pickGallery(undefined, 'ko')
+    await flush()
+    expect(fake.api.renderTemplatePreview.mock.calls).toEqual(
+      ['cover', 'body', 'analysis'].map((role) => [TEMPLATES[0]!.id, 'ko', role]),
+    )
+    await act(async () => showCard())
+    expect(fake.api.renderTemplatePreview).toHaveBeenCalledWith(TEMPLATES[5]!.id, 'ko', 'cover')
+    expect(fake.api.renderTemplatePreview).toHaveBeenCalledTimes(4)
+    await click(roleButton(root, 'analysis'))
+    expect(preview(root).dataset.previewRole).toBe('analysis')
+    expect(roleButton(root, 'analysis')?.textContent).toContain(
+      TEMPLATES[0]!.sampleAnalysis?.kind === 'diagram'
+        ? str('ko', 'aiTplRoleDiagram')
+        : str('ko', 'aiTplRoleTable'),
+    )
+    expect(fake.api.renderTemplatePreview).toHaveBeenCalledTimes(4)
+    expect(
+      (Object.keys(strings) as Lang[]).every(
+        (lang) => templateCoverLang(lang) === (lang === 'ko' ? 'ko' : 'en'),
+      ),
+    ).toBe(true)
+  })
+
+  it('keeps the latest candidate when an old render finishes and retries failures for the active sample', async () => {
+    let release = (_value: unknown) => {}
+    fake.api.renderTemplatePreview.mockImplementation((id, _lang, role) =>
+      id === TEMPLATES[0]!.id && role === 'cover'
+        ? new Promise((resolve) => (release = resolve))
+        : Promise.resolve(null),
+    )
+    const root = pickGallery()
+    await flush()
+    await click(builtinCards(root)[1])
+    await click(roleButton(root, 'body'))
+    expect(preview(root).querySelector('[data-preview-state="error"]')).not.toBeNull()
+    await act(async () => release(readySlide))
+    await flush()
+    expect(focusedCandidate(root).dataset.previewTemplate).toBe(TEMPLATES[1]!.id)
+    expect(preview(root).dataset.previewRole).toBe('body')
+    expect(preview(root).querySelector('[data-preview-state="error"]')).not.toBeNull()
+    fake.api.renderTemplatePreview.mockResolvedValue(readySlide)
+    await click(preview(root).querySelector('button'))
+    expect(fake.api.renderTemplatePreview).toHaveBeenLastCalledWith(TEMPLATES[1]!.id, 'en', 'body')
+    expect(preview(root).querySelector('[data-preview-state="ready"]')).not.toBeNull()
+    expect(roleButton(root, 'body')?.querySelector('[data-preview-state="ready"]')).not.toBeNull()
+  })
+
+  it('shows and retries a null or rejected save without replacing the applied style', async () => {
     const state = freshState()
     await state.select('builtin', TEMPLATES[0]!.id)
-    const root = mount(createElement(TemplatePicker, { state, deckEmpty: false }))
+    await state.addRequest('keep the requests')
+    const before = state.current()
+    const onPicked = vi.fn()
+    const root = mount(createElement(TemplateGallery, { state, onPicked }))
     await flush()
-    expect(root.textContent).not.toContain(str('en', 'aiTplAdjustMark'))
-    await act(async () => {
-      await state.addRequest('mostly blue')
-    })
-    expect(root.textContent).toContain(str('en', 'aiTplAdjustMark'))
-    const clear = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent === str('en', 'aiTplAdjustClear'),
-    )
-    await click(clear)
-    expect(state.current()).toMatchObject({
-      kind: 'builtin',
-      key: TEMPLATES[0]!.id,
-      adjustments: [],
-    })
-    expect(root.textContent).not.toContain(str('en', 'aiTplAdjustMark'))
+    await click(builtinCards(root)[1])
+    fake.api.setTemplateSelection
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('unavailable'))
+    for (let i = 0; i < 2; i++) {
+      await click(apply(root))
+      expect(state.current()).toBe(before)
+      expect(focusedCandidate(root).dataset.previewTemplate).toBe(TEMPLATES[1]!.id)
+      expect(root.querySelector('[role="alert"]')?.textContent).toBe(str('en', 'aiTplApplyError'))
+      expect(onPicked).not.toHaveBeenCalled()
+    }
+    await click(apply(root))
+    expect(state.current()).toMatchObject({ key: TEMPLATES[1]!.id, adjustments: [] })
+    expect(onPicked).toHaveBeenCalledWith(true)
   })
 
-  it('in a deck with slides, a pick tells once that existing slides stay as they are', async () => {
+  it('keeps the selected design adjustments on reconfirmation and supports both font tools', async () => {
+    fake.api.getAiDefaultFonts = vi.fn(async () => ({
+      mode: 'sans',
+      sans: 'Pretendard',
+      serif: 'Noto Serif KR',
+    }))
+    fake.api.openFontSettings = vi.fn(async () => undefined)
     const state = freshState()
-    const root = mount(createElement(TemplatePicker, { state, deckEmpty: false }))
+    await state.select('builtin', TEMPLATES[0]!.id)
+    await state.addRequest('keep the requests')
+    fake.api.setTemplateSelection.mockClear()
+    const root = pickGallery(state)
     await flush()
-    const notices = () =>
-      [...root.querySelectorAll('.ai-tpl-notice')].filter(
-        (n) => n.textContent === str('en', 'aiTplAppliesToNew'),
-      )
-    expect(notices()).toHaveLength(0)
-    await click(chip(root))
-    await click(builtinCards(root)[1])
-    expect(notices()).toHaveLength(1)
-    // picking what is already selected is no new pick
-    await click(chip(root))
-    await click(builtinCards(root)[1])
-    expect(notices()).toHaveLength(1)
-    await click(chip(root))
-    await click(builtinCards(root)[2])
-    expect(notices()).toHaveLength(1)
-  })
-
-  it('in an empty deck a pick shows no such notice', async () => {
-    const root = mount(createElement(TemplatePicker, { state: freshState(), deckEmpty: true }))
-    await flush()
-    await click(chip(root))
-    await click(builtinCards(root)[1])
-    expect(root.querySelector('.ai-tpl-notice')).toBeNull()
-  })
-
-  it('with the gallery already on the start screen, the chip moves to it instead of opening another', async () => {
-    const state = freshState()
-    const root = mount(
-      createElement('div', null, [
-        createElement(TemplateStartGallery, { key: 'g', state }),
-        createElement(TemplatePicker, { key: 'p', state, deckEmpty: true, galleryShown: true }),
-      ]),
+    const footer = root.querySelector('.ai-tpl-foot')!
+    expect(footer.textContent).toContain(str('en', 'aiTplFontsNotice'))
+    expect(footer.textContent).toContain(str('en', 'aiTplFontsTemplate'))
+    await click(
+      [...footer.querySelectorAll('button')].find(
+        (button) => button.textContent === str('en', 'aiTplFontsChange'),
+      ),
     )
-    await flush()
-    await click(chip(root))
-    expect(root.querySelectorAll('.ai-tpl-gallery')).toHaveLength(1)
-    expect(document.activeElement?.classList.contains('ai-tpl-card')).toBe(true)
+    await click(
+      [...footer.querySelectorAll('button')].find(
+        (button) => button.textContent === str('en', 'aiTplOpenFonts'),
+      ),
+    )
+    await click(apply(root))
+    expect(fake.api.openFontSettings).toHaveBeenCalledOnce()
+    expect(fake.api.openTemplateFontsFolder).toHaveBeenCalledOnce()
+    expect(fake.api.setTemplateSelection).not.toHaveBeenCalled()
+    expect(state.current()?.adjustments).toEqual(['keep the requests'])
   })
 })
-
-// ── in the AI panel ──────────────────────────────────────────────────────
 
 const settings: AiSettings = {
   provider: 'anthropic',
@@ -538,37 +536,190 @@ function panelProps(overrides: Record<string, unknown> = {}) {
   }
 }
 
-describe('in the AI panel', () => {
-  beforeEach(async () => {
-    await templateSelectionState.remove()
-  })
-
-  it('an empty deck shows the gallery expanded on the start screen, guidance and examples kept', async () => {
+describe('AI panel template entry points', () => {
+  it('shows four representative designs and opens the same modal from all templates, card and chip', async () => {
     const root = mount(createElement(AiPanel, panelProps({ deckEmpty: true })))
     await flush()
     const empty = root.querySelector('.ai-chat-empty')!
     expect(empty.textContent).toContain(str('en', 'aiEmptyGenTitle'))
     expect(empty.querySelectorAll('.ai-starter').length).toBeGreaterThan(0)
-    expect(empty.querySelector('.ai-tpl-gallery')).not.toBeNull()
-    expect(builtinCards(empty)).toHaveLength(12)
-    // the selection display sits in the composer, above the input
-    const composer = root.querySelector('.ai-composer')!
-    expect(chip(composer)!.textContent).toBe(str('en', 'aiTplChipPick'))
-    const bar = composer.querySelector('.ai-tpl-bar')!
-    const input = composer.querySelector('.ai-input-box')!
-    expect(bar.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(builtinCards(empty)).toHaveLength(4)
+    expect(builtinCards(empty)[0]!.dataset.templateId).toBe('research-talk')
+    const browse = empty.querySelector<HTMLButtonElement>('[data-template-browse]')!
+    await click(browse)
+    const modal = gallery()!
+    expect(builtinCards(modal)).toHaveLength(63)
+    expect(document.activeElement).toBe(search(modal))
+    const close = modal.querySelector<HTMLButtonElement>('.ai-tpl-dialog-close')!
+    const useStyle = apply(modal)!
+    await key(search(modal), 'Escape')
+    expect(gallery()).toBeNull()
+    expect(document.activeElement).toBe(browse)
+    await click(builtinCards(empty)[1])
+    expect(focusedCandidate(gallery()!).dataset.previewTemplate).toBe(
+      builtinCards(empty)[1]!.dataset.templateId,
+    )
+    await click(gallery()!.querySelector('.ai-tpl-dialog-close'))
+    expect(document.activeElement).toBe(builtinCards(empty)[1])
+    await click(chip(root))
+    const reopened = gallery()!
+    expect(reopened).not.toBe(modal)
+    expect(chip(root)!.getAttribute('aria-expanded')).toBe('true')
+    const reopenedClose = reopened.querySelector<HTMLButtonElement>('.ai-tpl-dialog-close')!
+    const reopenedApply = apply(reopened)!
+    reopenedApply.focus()
+    await key(reopenedApply, 'Tab')
+    expect(document.activeElement).toBe(reopenedClose)
+    await key(reopenedClose, 'Tab', true)
+    expect(document.activeElement).toBe(reopenedApply)
+    expect(close.isConnected).toBe(false)
+    expect(useStyle.isConnected).toBe(false)
+    expect(fake.api.setTemplateSelection).not.toHaveBeenCalled()
   })
 
-  it('a deck with slides keeps the gallery behind the chip; a pick leaves the document alone', async () => {
+  it('keeps gallery keyboard events out of the deck shortcuts while Escape closes the dialog', async () => {
+    const root = mount(createElement(AiPanel, panelProps({ deckEmpty: false })))
+    await flush()
+    await click(chip(root))
+    const active = builtinCards(gallery()!)[0]!
+    active.focus()
+    const shortcuts = vi.fn()
+    window.addEventListener('keydown', shortcuts)
+    try {
+      await key(active, 'Delete')
+      await key(search(gallery()!), 'm', false, true)
+      await key(active, 'z', false, true)
+      expect(shortcuts).not.toHaveBeenCalled()
+      await key(active, 'Escape')
+      expect(gallery()).toBeNull()
+    } finally {
+      window.removeEventListener('keydown', shortcuts)
+    }
+  })
+
+  it('applies from the chip, returns to the same draft and attachment, and does not edit the deck', async () => {
+    const pickAttachments = vi.fn(async () => ({
+      accepted: [{ path: 'F:/test/notes.txt', name: 'notes.txt', ext: 'txt', sizeBytes: 6 }],
+      rejected: [],
+    }))
+    Object.defineProperty(window, 'desktop', {
+      configurable: true,
+      value: { ...window.desktop, pickAttachments },
+    })
     const props = panelProps({ deckEmpty: false })
     const root = mount(createElement(AiPanel, props))
     await flush()
-    expect(root.querySelector('.ai-tpl-gallery')).toBeNull()
+    expect(root.querySelector('.ai-tpl-gallery-start')).toBeNull()
+    expect(gallery()).toBeNull()
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-slides-ai-input]')!
+    await type(draft, 'A draft question')
+    await click(root.querySelector('.ai-attach-menu-btn'))
+    await click(root.querySelector('[data-source="pc"]'))
+    expect(root.querySelector('.ai-attachments')?.textContent).toContain('notes.txt')
     await click(chip(root))
-    await click(builtinCards(root)[0])
-    expect(templateSelectionState.current()).toMatchObject({ key: TEMPLATES[0]!.id })
+    const modal = gallery()!
+    await click(builtinCards(modal)[4])
+    expect(chip(root)!.textContent).toBe(str('en', 'aiTplChipPick'))
+    await click(apply(modal))
+    expect(gallery()).toBeNull()
+    expect(chip(root)!.textContent).toBe(TEMPLATES[4]!.name)
+    expect(draft.value).toBe('A draft question')
+    expect(root.querySelector('.ai-attachments')?.textContent).toContain('notes.txt')
+    expect(document.activeElement).toBe(draft)
     expect(root.textContent).toContain(str('en', 'aiTplAppliesToNew'))
     expect(props.applyDeck).not.toHaveBeenCalled()
     expect(props.applySlide).not.toHaveBeenCalled()
+    await click(root.querySelector('[aria-label="' + str('en', 'aiTplChipRemove') + '"]'))
+    expect(fake.stored()).toBeNull()
+    expect(chip(root)!.textContent).toBe(str('en', 'aiTplChipPick'))
+  })
+
+  it.each([false, true])(
+    'hydrates an applied style without replacing a deliberate browse (%s)',
+    async (browse) => {
+      let release = (_value: TemplateSelection) => {}
+      fake.api.getTemplateSelection.mockImplementationOnce(
+        () => new Promise((resolve) => (release = resolve)),
+      )
+      const root = mount(createElement(AiPanel, panelProps({ deckEmpty: false })))
+      await flush()
+      const draft = root.querySelector<HTMLTextAreaElement>('[data-slides-ai-input]')!
+      await type(draft, 'Draft while loading')
+      await click(chip(root))
+      const modal = gallery()!
+      if (browse) await click(builtinCards(modal)[4])
+      expect(apply(modal)?.disabled).toBe(true)
+      if (!browse)
+        expect(modal.querySelector('.ai-tpl-detail')?.hasAttribute('data-preview-template')).toBe(
+          false,
+        )
+      await act(async () =>
+        release({
+          kind: 'builtin',
+          key: TEMPLATES[2]!.id,
+          adjustments: ['existing adjustment'],
+          updatedAt: 1,
+        }),
+      )
+      await flush()
+      expect(apply(modal)?.disabled).toBe(false)
+      expect(focusedCandidate(modal).dataset.previewTemplate).toBe(TEMPLATES[browse ? 4 : 2]!.id)
+      expect(chip(root)?.textContent).toBe(TEMPLATES[2]!.name)
+      expect(root.textContent).toContain(str('en', 'aiTplAdjustMark'))
+      expect(draft.value).toBe('Draft while loading')
+      expect(fake.api.setTemplateSelection).not.toHaveBeenCalled()
+      if (!browse) {
+        await click(apply(modal))
+        expect(fake.api.setTemplateSelection).not.toHaveBeenCalled()
+        expect(root.textContent).toContain(str('en', 'aiTplAdjustMark'))
+      }
+    },
+  )
+
+  it('returns a drifting keyboard focus to the modal', async () => {
+    const root = mount(createElement(AiPanel, panelProps({ deckEmpty: false })))
+    await flush()
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-slides-ai-input]')!
+    await click(chip(root))
+    const modal = gallery()!
+    draft.focus()
+    expect(document.activeElement).toBe(draft)
+    await key(draft, 'Tab')
+    expect(document.activeElement).toBe(modal.querySelector('.ai-tpl-dialog-close'))
+  })
+
+  it('ignores a late confirmation from the previous document when the panel remounts', async () => {
+    const root = mount(createElement(AiPanel, panelProps({ deckEmpty: false })))
+    await flush()
+    const harness = mounted[mounted.length - 1]!
+    let complete = (_value: TemplateSelection) => {}
+    fake.api.setTemplateSelection.mockImplementationOnce(
+      () => new Promise((resolve) => (complete = resolve)),
+    )
+    await click(chip(root))
+    await click(builtinCards(gallery()!)[1])
+    await click(apply(gallery()!))
+    const next = installSlidesApi()
+    next.api.getTemplateSelection.mockResolvedValue({
+      kind: 'builtin',
+      key: TEMPLATES[2]!.id,
+      adjustments: [],
+      updatedAt: 1,
+    })
+    act(() =>
+      harness.root.render(
+        createElement(LocaleProvider, {
+          initial: 'en',
+          children: createElement(AiPanel, { ...panelProps({ deckEmpty: false }), key: 'second' }),
+        }),
+      ),
+    )
+    await flush()
+    expect(chip(root)!.textContent).toBe(TEMPLATES[2]!.name)
+    await act(async () =>
+      complete({ kind: 'builtin', key: TEMPLATES[1]!.id, adjustments: [], updatedAt: 2 }),
+    )
+    expect(chip(root)!.textContent).toBe(TEMPLATES[2]!.name)
+    expect(gallery()).toBeNull()
   })
 })

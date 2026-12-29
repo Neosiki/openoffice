@@ -8,10 +8,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./doc-zoom-pref": "./src/doc-zoom-pref.ts",
     "./icons": "./src/icons.tsx",
+    "./ai-send-gate": "./src/ai-send-gate.ts",
+    "./project-skill": "./src/project-skill.ts",
+    "./measurement": "./src/measurement.ts",
+    "./korean-markdown": "./src/korean-markdown.ts",
     "./clipboard-picture": "./src/clipboard-picture.ts",
     "./ai-subscription-login-window": "./src/ai-subscription-login-window.ts",
     "./template-fonts": "./src/template-fonts.ts",
+    "./ui-fonts": "./src/ui-fonts.ts",
     "./slides-ai-fonts": "./src/slides-ai-fonts.ts",
     "./tokens.css": "./src/tokens.css",
     "./screentip.css": "./src/screentip.css",
@@ -27,10 +33,13 @@
     "./ai-changes.css": "./src/ai-changes.css",
     "./ai-usage.css": "./src/ai-usage.css",
     "./image-dialogs.css": "./src/image-dialogs.css",
+    "./document-password.css": "./src/document-password.css",
+    "./document-password-strings": "./src/document-password-strings.ts",
     "./image-viewer.css": "./src/image-viewer.css",
     "./fonts/*": "./src/fonts/*",
     "./ai-model-picker.css": "./src/ai-model-picker.css",
-    "./print-layout.css": "./src/print-layout/print-layout.css"
+    "./print-layout.css": "./src/print-layout/print-layout.css",
+    "./tweaks-panel.css": "./src/tweaks-panel.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -50,6 +59,7 @@
     "@genoffice/agent-core": "*",
     "@genoffice/ai-provider": "*",
     "@genoffice/print-layout": "*",
-    "@genoffice/project-store": "*"
+    "@genoffice/project-store": "*",
+    "katex": "^0.18.2"
   }
 }

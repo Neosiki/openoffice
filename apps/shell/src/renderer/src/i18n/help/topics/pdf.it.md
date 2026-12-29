@@ -7,10 +7,12 @@ L'editor PDF ha cinque schede nella barra multifunzione: **Home / Annota / Modif
 - Barra laterale sinistra: ** miniature** (fai clic per saltare, con l'intervallo visibile evidenziato) oppure **struttura** (segnalibri, quando presenti).
 - Zoom: il controllo del rapporto in basso a destra; ctrl+rotellina cambia lo zoom a scatti.
 - Zoom all’apertura: **All’apertura**, nella scheda Visualizza, sceglie la vista iniziale di un PDF appena aperto: adatta alla larghezza, adatta alla pagina oppure uno zoom dal 50% al 200%. Un PDF di cui hai cambiato lo zoom si riapre con quello zoom.
-- Spostare la vista: attiva lo **Strumento Mano** (schede Home e Visualizza) e trascina per spostare la pagina in ogni direzione. Finché è attivo, il trascinamento non seleziona testo e un semplice clic apre comunque i link. Trascinare tenendo premuto il tasto centrale (rotellina) sposta la vista anche senza lo strumento. Esc o un altro strumento lo disattiva. Senza testo selezionato, H lo attiva o lo disattiva.
+- Spostare la vista: attiva lo **Strumento Mano** (schede Home e Visualizza) e trascina per spostare la pagina in ogni direzione. Finché è attivo, il trascinamento non seleziona testo e un semplice clic apre comunque i link. Trascinare tenendo premuto il tasto centrale (rotellina) sposta la vista anche senza lo strumento. Esc o un altro strumento lo disattiva. Senza testo selezionato, H lo attiva o lo disattiva. Un solo clic con il tasto centrale avvia lo scorrimento automatico.
 - Rotazione: per singola pagina o per tutte dal menu Pagine; le rotazioni vengono riscritte al salvataggio.
 - Ricerca: ctrl+F a testo completo con tutte le occorrenze evidenziate.
-- PDF cifrati: una richiesta della password (in una piccola finestra separata) li apre; la password viene usata solo per questa sessione. Puoi modificare e salvare un documento così; il salvataggio mantiene la password. **Annota → Proteggi** imposta, cambia o rimuove la password e ciò che i lettori possono fare.
+- Sostituisci: fare clic sulla freccia a sinistra della barra di ricerca o premere ctrl+H per aprire la riga di sostituzione. **Sostituisci** cambia l’occorrenza corrente e **Sostituisci tutto** l’intero documento; basta un solo annullamento per tornare indietro. Se il nuovo testo ha una lunghezza diversa, il resto della riga si sposta, ma nulla va a capo. Il risultato indica le pagine in cui una riga può uscire dall’area di testo o coprire il testo vicino. Le parole nelle immagini scansionate non vengono sostituite.
+- PDF cifrati: una richiesta della password (in una piccola finestra separata) li apre; la password viene usata solo per questa sessione. Puoi modificare e salvare un documento così; il salvataggio mantiene la password. Un PDF tradotto con **Traduci documento** mantiene la stessa password e le stesse restrizioni; i file Markdown ed EPUB non hanno password. **Annota → Proteggi** imposta, cambia o rimuove la password e ciò che i lettori possono fare.
+- Nella scheda **Visualizza**, scegli **Presenta** o premi F5 per iniziare a schermo intero dalla prima pagina. Ctrl+F5 inizia dalla pagina corrente. Usa Pag Su (Page Up) e Pag Giù (Page Down) per andare alla pagina precedente o successiva. Premi Esc per uscire.
 
 ## Selezione del testo e marcatura (Annota)
 
@@ -32,10 +34,10 @@ Per sapere cosa aspettarti:
 
 ## Strumenti di disegno (Annota)
 
-Sei strumenti: **inchiostro, rettangolo, ellisse, freccia, nota**, più il **riquadro di oscuramento** nella scheda Annota.
+Strumenti di disegno: **inchiostro, rettangolo, ellisse, linea, freccia, nota**, più il **riquadro di oscuramento** nella scheda Annota.
 
 - Ogni strumento è un interruttore: fai clic per attivarlo; **si disattiva da solo una volta posizionata una forma** (per continuare, fai clic di nuovo sullo strumento); fare clic sullo strumento già attivo lo disattiva comunque.
-- L'inchiostro segue lo spessore del tratto; rettangolo, ellisse e freccia si trascinano; i colori vengono dalla tavolozza di disegno.
+- L'inchiostro segue lo spessore del tratto; rettangolo, ellisse, linea e freccia si trascinano; i colori vengono dalla tavolozza di disegno.
 - Le forme posizionate si possono selezionare, eliminare, trascinare e (rettangolo ed ellisse) ridimensionare.
 - **L'oscuramento, il flusso completo** (per nascondere una riga di testo):
 
@@ -45,6 +47,16 @@ Sei strumenti: **inchiostro, rettangolo, ellisse, freccia, nota**, più il **riq
   3. Fai clic su **Applica oscuramenti** e conferma — il risultato è una copia di lavoro in cui il testo e le immagini coperti vengono rimossi fisicamente (non semplicemente coperti) e l'operazione non è annullabile; il documento originale resta intatto.
 
   Hai sbagliato? Il pulsante cancella contrassegni elimina i segni attuali, così puoi ridisegnare.
+
+## Penna e scrittura a mano (Annota)
+
+La scheda Annota ha quattro strumenti per scrivere a mano: **Penna ▾**, **Evidenziatore a mano**, **Casella di testo di annotazione** e **Gomma**. La penna e le impostazioni scelte restano su questo PC, e ciò che scrivi entra nel file al salvataggio.
+
+- **Penna**: da ▾ scegli **Stilografica** o **Biro**, lo spessore e il colore. La stilografica cambia spessore con la pressione su una tavoletta grafica; la biro scrive sempre con lo stesso spessore.
+- **Evidenziatore a mano**: traccia a mano una linea trasparente non legata al testo. Fermati un attimo alla fine per renderla dritta. Con il clic destro scegli colore e spessore.
+- **Casella di testo di annotazione**: fai clic sulla pagina per posizionare una casella e scrivi. Puoi scegliere carattere, dimensione, colore del testo e grassetto. Trascinala per spostarla, trascina il bordo destro per cambiarne la larghezza e fai doppio clic per modificare il testo. Le altre app PDF la mostrano come annotazione e il testo del documento non cambia. È uno strumento diverso da **Aggiungi testo**, che inserisce testo nel documento. Una casella con risposte si può solo spostare o eliminare. Se un'altra app modifica una casella e la ridisegna con il proprio carattere, il testo in alfabeti non latini, come il coreano o il cinese, può diventare illeggibile.
+- **Gomma**: toglie per intero i tratti che tocca, anche scrittura, forme ed evidenziazioni già salvate nel file. Non cancella mai le firme e salta le evidenziazioni con una nota; fai clic su di esse per eliminarle.
+- Se cancelli solo alcuni tratti di una scrittura fatta in un'altra app, il resto viene ridisegnato nel modo di questa app e può sembrare un po' diverso.
 
 ## Post-it e fili di commenti
 
@@ -65,13 +77,15 @@ Sei strumenti: **inchiostro, rettangolo, ellisse, freccia, nota**, più il **riq
 - **Firma come immagine**: posiziona un'immagine come firma.
 - Le firme salvate si possono riutilizzare.
 - **Firma con certificato** (scheda Annota): firma con un certificato dall'archivio di sistema o da un file .p12/.pfx; mostra facoltativamente la firma sulla pagina e certifica facoltativamente il documento contro modifiche successive.
-- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco.
+- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco. Modificare un PDF firmato e salvarlo rende non valida la firma. Prima viene chiesta conferma e il salvataggio automatico non tocca il file. Usa **Salva con nome** per conservare il file firmato.
 - Un banner sopra il documento elenca le firme esistenti; **Visualizza firme** mostra validità, copertura e catena di certificati di ciascuna. La revoca (CRL/OCSP) non è verificata.
 
 ## Operazioni sulle pagine (Pagine)
 
 - **Ruota / elimina / riordina**: trascina le miniature per riordinarle; l'eliminazione chiede conferma.
 - **Più pagine insieme**: fai clic sulle miniature tenendo premuto Ctrl o Maiusc per selezionare più pagine. Canc le elimina; Ctrl+C, Ctrl+X e Ctrl+V le copiano, le tagliano e le incollano. Le pagine copiate si possono incollare anche in un’altra scheda PDF, e l’incolla viene salvato subito nel file. Se le miniature sono chiuse, il pulsante sul bordo sinistro dell’area delle pagine le riapre.
+- **Immagini come pagine**: trascina file immagine (JPG, PNG, WebP, GIF, BMP) dal gestore file. Rilasciati tra le miniature, entrano in quel punto; rilasciati su una pagina della vista principale, entrano prima di essa dalla metà superiore o dopo dalla metà inferiore. Ogni immagine diventa una pagina grande quanto quella accanto, orizzontale se l’immagine è larga. Il risultato viene salvato subito nel file.
+- **PDF come pagine**: trascina file PDF dal gestore file e rilasciali tra le miniature; tutte le pagine di ogni PDF entrano in quel punto con le loro dimensioni originali. Più file insieme, anche PDF e immagini mescolati, entrano nell’ordine in cui sono stati rilasciati (un PDF con tutte le sue pagine, un’immagine come una pagina). Un PDF protetto da password chiede la password; Annulla salta solo quel file e gli altri entrano comunque. Se alcuni file non si sono potuti aggiungere, un avviso dice quanti. Un PDF rilasciato sulla vista principale si apre in una nuova scheda come prima; rilasciato insieme a immagini, le immagini diventano pagine e i PDF si aprono in nuove schede. Se il documento aperto è di sola lettura o protetto da password, non viene aggiunto nulla e un avviso spiega perché. Il risultato viene salvato subito nel file, e un solo Annulla (Ctrl+Z) toglie tutto ciò che quel rilascio ha aggiunto.
 - **Importa pagine**: porta pagine da un altro PDF nel documento. **Inserisci pagina vuota** aggiunge una pagina vuota.
 - **Sostituisci pagine** scambia un intervallo con pagine provenienti da altrove; **Ritaglia pagine** ritaglia i bordi, con l'opzione di applicarlo a tutte le pagine.
 - **Dimensioni pagina** ridimensiona ogni pagina a un unico formato carta; **Inverti ordine** capovolge il documento da fine a inizio.

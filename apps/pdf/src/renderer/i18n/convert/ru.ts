@@ -41,6 +41,7 @@ export const ru = {
   cvClose: 'Закрыть',
   cvWarnPageAsImage:
     'Страницы, вставленные как изображения, потому что текст не удалось прочитать: {pages}',
+  cvWarnPageLost: 'Страницы, пропущенные, потому что их нет в PDF-файле: {pages}',
   cvWarnScannedHint:
     'Отсканированные страницы можно превратить в текст, если сначала прочитать их с помощью ИИ.',
   cvWarnAllPagesAsImages:

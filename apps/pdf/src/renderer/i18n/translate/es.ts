@@ -13,8 +13,10 @@ export const es = {
   trFormatEpub: 'EPUB traducido',
   trBilingual:
     'Bilingüe: en Markdown y EPUB cada párrafo original va seguido de su traducción; en el PDF cada página traducida va junto a su página original',
-  trPdfEncrypted:
-    'Este documento está cifrado, así que no se puede escribir un PDF traducido. Markdown y EPUB siguen disponibles.',
+  trPdfKeepsLock:
+    'El PDF traducido conserva la contraseña y las restricciones del original. Los archivos Markdown y EPUB no llevan contraseña.',
+  trPdfCannotLock:
+    'La protección de este documento no se puede volver a aplicar al resultado, así que no se crea un PDF traducido. Markdown y EPUB siguen disponibles.',
   trPdfScript:
     'No se puede crear un PDF traducido al {language}: el componente que escribe el PDF no sabe maquetar esta escritura. Markdown y EPUB siguen disponibles.',
   trFormatRequired: 'Elige al menos un formato.',

@@ -52,7 +52,11 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { configureEpubRuntime, createEpubView } from '../src/main/epub-main'
@@ -101,6 +105,7 @@ describe('EPUB main: book translation and the AI switch', () => {
     const sender = view()
     expect(await call(EPUB_CHANNELS.aiJobBegin, sender, 'job-1')).toEqual({ ok: true })
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
     await call(EPUB_CHANNELS.aiJobEnd, sender, 'job-1')
     expect(runningAiJobCount()).toBe(0)
   })

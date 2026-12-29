@@ -5,7 +5,15 @@
  * helpers applied against the live Univer runtime. Extracted from App.tsx;
  * every function receives its runtime and state explicitly.
  */
-import { isDefaultFormat, numfmt } from '@univerjs/core'
+import {
+  isDefaultFormat,
+  numfmt,
+  type ICellData,
+  type IStyleData,
+  type Nullable,
+  type Workbook,
+} from '@univerjs/core'
+import { growGridTo } from './grid-growth'
 import { DATE_1904_OFFSET, isCalendarDatePattern } from './numfmt-fix'
 import type {
   AddPivotOperation,
@@ -41,7 +49,13 @@ import {
   updateTableAdd,
 } from './edit-journal'
 import { planFileTableRegistrations } from './file-tables'
-import { areasIntersect, fileTableArea, liveFileTables, optionsOfTableAdd } from './table-design'
+import {
+  areasIntersect,
+  fileTableArea,
+  liveFileTables,
+  optionsOfTableAdd,
+  tableColumnSuffix,
+} from './table-design'
 import { DEFAULT_TABLE_STYLE, builtinTablePalette, tableThemeJson } from './table-styles'
 import { getLang, t } from './i18n/locale'
 import { numfmtLocaleFor } from './i18n/numfmt-locale'
@@ -54,7 +68,7 @@ export function applyAiTableAdd(
   runtime: UniverRuntime,
   state: LazyWorkbookState,
   op: AddTableOperation,
-): void {
+): Promise<void> {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(op.sheetId)
   if (!worksheet) throw new Error(`Unknown sheet: ${op.sheetId}`)
   const bounds = parseRange(op.range)
@@ -96,7 +110,7 @@ export function applyAiTableAdd(
     const base = raw.length === 0 ? `Column${index + 1}` : raw
     let candidate = base
     for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+      candidate = tableColumnSuffix(base, suffix)
     }
     used.add(candidate.toLowerCase())
     columnNames.push(candidate)
@@ -120,10 +134,11 @@ export function applyAiTableAdd(
   // Rendering is best-effort (the facade call is async); the journal entry
   // is what the save writes, and the gateway re-checks conflicts.
   const tableId = `ai-table-${state.editJournal.tableAdds.length + 1}-${Date.now().toString(36)}`
-  void Promise.resolve(worksheet.addTable(name, entry.area, tableId))
+  const added = Promise.resolve(worksheet.addTable(name, entry.area, tableId))
     .then(() => applySessionTableTheme(worksheet, tableId, entry, state.file.themeColors))
     .catch(() => undefined)
   recordTableAdd(state.editJournal, entry)
+  return added
 }
 
 /// Paints the Excel built-in style over Univer's default table theme.
@@ -132,7 +147,7 @@ export function applySessionTableTheme(
   tableId: string,
   add: WorkbookTableAdd,
   themeColors: readonly string[] | undefined,
-): void {
+): Promise<void> {
   const theme = tableThemeJson(
     `${tableId}-${Date.now().toString(36)}`,
     builtinTablePalette(add.style ?? DEFAULT_TABLE_STYLE, themeColors),
@@ -141,7 +156,10 @@ export function applySessionTableTheme(
   const api = worksheet as unknown as {
     addTableTheme(id: string, theme: unknown): Promise<boolean>
   }
-  void Promise.resolve(api.addTableTheme(tableId, theme)).catch(() => undefined)
+  return Promise.resolve(api.addTableTheme(tableId, theme)).then(
+    () => undefined,
+    () => undefined,
+  )
 }
 
 /// AI add_table_row: inserts one or more rows into a session-added table.
@@ -248,6 +266,48 @@ export function applyAiTableColumnAdd(
   })
 }
 
+export interface PivotSource {
+  getRawValues(): unknown[][]
+  getNumberFormats(): string[][]
+  getFormulas(): string[][]
+}
+
+/// A range as a pivot reads it. The range itself composes the whole look of
+/// every cell to tell its number format: 13 seconds for half a million rows.
+export function pivotSource(
+  workbook: Workbook,
+  worksheet: UniverWorksheet,
+  range: ReturnType<UniverWorksheet['getRange']>,
+): PivotSource {
+  const sheet = worksheet.getSheet()
+  const styles = workbook.getStyles()
+  const { startRow, endRow, startColumn, endColumn } = range.getRange()
+  const patterns = new Map<string, string | undefined>()
+  const patternOf = (style: ICellData['s'] | Nullable<IStyleData>): string | undefined => {
+    if (typeof style !== 'string') return style?.n?.pattern
+    if (!patterns.has(style)) patterns.set(style, styles.get(style)?.n?.pattern)
+    return patterns.get(style)
+  }
+  const columns = Array.from({ length: endColumn - startColumn + 1 }, (_column, at) =>
+    patternOf(sheet.getColumnStyle(startColumn + at)),
+  )
+  const fallback = patternOf(sheet.getDefaultCellStyleInternal()) ?? ''
+  const matrix = sheet.getCellMatrix()
+  return {
+    getRawValues: () => range.getRawValues(),
+    getFormulas: () => range.getFormulas(),
+    getNumberFormats: () =>
+      Array.from({ length: endRow - startRow + 1 }, (_row, down) => {
+        const row = startRow + down
+        const ofRow = patternOf(sheet.getRowStyle(row))
+        return columns.map((ofColumn, across) => {
+          const own = patternOf(matrix.getValue(row, startColumn + across)?.s)
+          return own ?? ofRow ?? ofColumn ?? fallback
+        })
+      }),
+  }
+}
+
 /// Width-independent pivot source read. getValues() goes through the view
 /// interceptors, which clip numbers to the column width (#### fill,
 /// budget-limited General) — lies that must not become pivot labels,
@@ -256,11 +316,7 @@ export function applyAiTableColumnAdd(
 /// values through each cell's own pattern instead; General numbers stay
 /// numeric.
 export function readPivotSourceGrid(
-  range: {
-    getRawValues(): unknown[][]
-    getNumberFormats(): string[][]
-    getFormulas(): string[][]
-  },
+  range: PivotSource,
   date1904: boolean,
   valueFields: readonly string[] = [],
 ): (string | number | boolean | null)[][] {
@@ -275,6 +331,21 @@ export function readPivotSourceGrid(
   // formula results come from the 1900-based engine — same rule as the
   // display interceptor's calendar-date shift.
   const formulas = date1904 ? range.getFormulas() : null
+  const known = new Map<string, Map<number, string>>()
+  const format = (pattern: string, value: number): string => {
+    let texts = known.get(pattern)
+    if (!texts) known.set(pattern, (texts = new Map()))
+    let text = texts.get(value)
+    if (text === undefined) {
+      text = numfmt.format(pattern, value, {
+        nbsp: true,
+        throws: false,
+        locale: numfmtLocaleFor(getLang()),
+      })
+      texts.set(value, text)
+    }
+    return text
+  }
   return rawValues.map((row, rowOffset) =>
     row.map((value, columnOffset) => {
       if (typeof value !== 'number') return value
@@ -289,11 +360,7 @@ export function readPivotSourceGrid(
           ? DATE_1904_OFFSET
           : 0
       try {
-        return numfmt.format(pattern, value + shift, {
-          nbsp: true,
-          throws: false,
-          locale: numfmtLocaleFor(getLang()),
-        })
+        return format(pattern, value + shift)
       } catch {
         return value
       }
@@ -372,7 +439,11 @@ export function applyAiPivotAdd(
   if (sourceColumns > PIVOT_SOURCE_COL_LIMIT) throw new Error(t('appPivotSourceColLimit'))
 
   const grid = readPivotSourceGrid(
-    sourceSheet.getRange(source.startRow, source.startColumn, sourceRows, sourceColumns),
+    pivotSource(
+      workbook!.getWorkbook(),
+      sourceSheet,
+      sourceSheet.getRange(source.startRow, source.startColumn, sourceRows, sourceColumns),
+    ),
     state.file.date1904 === true,
     op.values.filter((value) => value.formula === undefined).map((value) => value.field),
   )
@@ -413,6 +484,9 @@ export function applyAiPivotAdd(
   const block = { ...location, startRow: blockAnchor.row }
   if (targetSheetId === op.sheetId && areasOverlap(block, source)) {
     throw new Error(t('appPivotOverlapSource'))
+  }
+  if (!growGridTo(runtime, targetSheetId, block.endRow + 1, block.endColumn + 1)) {
+    throw new Error(t('appPivotNoRoom'))
   }
   const targetMeta = state.file.sheets.find((sheet) => sheet.id === targetSheetId)
   const sessionTarget =

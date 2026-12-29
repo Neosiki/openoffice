@@ -243,8 +243,6 @@ export const ru = {
   appEncConfirmLabel: 'Подтверждение пароля',
   appEncMismatch: 'Пароли не совпадают',
   appRecentDocs: 'Последние документы',
-  appSplitPaneLabel: 'Разделенная область (просмотр только для чтения, независимая прокрутка)',
-  appRemoveSplit: 'Снять разделение',
   appExitReadMode: 'Выйти из режима чтения (Esc)',
   appExpandAiPanel: 'Развернуть панель редактирования ИИ',
   appAiRail: 'ИИ',
@@ -318,6 +316,9 @@ export const ru = {
   appRulerRightIndent: 'Отступ справа',
   appRulerLeftMargin: 'Левое поле',
   appRulerRightMargin: 'Правое поле',
+  appRulerTopMargin: 'Верхнее поле',
+  appRulerBottomMargin: 'Нижнее поле',
+  appRulerVertical: 'Вертикальная линейка',
   appTabLeft: 'По левому краю',
   appTabCenter: 'По центру',
   appTabRight: 'По правому краю',
@@ -487,6 +488,12 @@ export const ru = {
   appLatexPlaceholder: 'например, x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}',
   appLatexPreviewHint: 'Введите LaTeX, чтобы увидеть предварительный просмотр',
   appPreviewUnavailable: 'Не удалось создать предварительный просмотр',
+  appMathTypeConvertNote:
+    'Уравнение MathType — сохранение преобразует его во встроенное уравнение Word (OMML).',
+  appMathTypeConvertOnlyNote:
+    'Это уравнение MathType содержит конструкции вне подмножества LaTeX. Его можно напрямую преобразовать в уравнение Word (OMML) с сохранением структуры.',
+  appMathTypeConvertAction: 'Преобразовать и обновить',
+  appMathTypeEditHint: 'Уравнение MathType (дважды щелкните для изменения или преобразования)',
   appInlineEquationToggle:
     'Встроенное уравнение (вставляется у курсора и перемещается вместе с текстом)',
   appInsertNewEquation: 'π Вставить новое уравнение (LaTeX)…',

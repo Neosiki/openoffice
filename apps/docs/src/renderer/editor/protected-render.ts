@@ -418,7 +418,9 @@ interface ChartGeom {
 }
 
 export function chartPlotWidth(chart: ChartDisplay): number {
-  return Math.min(chart.widthPx ?? 560, CHART_MAX_WIDTH_PX)
+  // an authored wp:extent is kept as-is: Word renders the drawn width even when
+  // it exceeds the column (the cap bounds only the default and the resize UI)
+  return chart.widthPx ?? Math.min(560, CHART_MAX_WIDTH_PX)
 }
 
 /** c:marker/c:size default (5pt) in px */
@@ -1816,8 +1818,7 @@ export type RunNeighbours = { prev?: string; next?: string }
 /**
  * static-DOM counterpart of the editor's autospace pad and hangul-space
  * decorations: the character after each CJK-Latin boundary (and the first one
- * when leadPad) carries the pad margin; a space with a hangul neighbour gets
- * the half-width space face
+ * when leadPad) carries the pad margin. Balanced spaces use the half-em face.
  */
 function padSegments(
   text: string,
@@ -2094,7 +2095,7 @@ export function renderTextboxSpec(box: TextboxDisplay, opts?: { inCell?: boolean
     const pAttrs: Record<string, string> = {
       class: `doc-textbox-para${spans.length === 0 ? ' doc-textbox-para-empty' : ''}${
         fixedLh ? ' doc-lh-fixed' : ''
-      }${para.snapToGrid === false ? ' doc-nosnap' : ''}`,
+      }${para.lineRule === 'exact' && para.lineRawTwips ? ' doc-lh-exact' : ''}${para.snapToGrid === false ? ' doc-nosnap' : ''}`,
     }
     if (para.styleId) pAttrs['data-style'] = para.styleId
     if (pStyles) pAttrs.style = pStyles

@@ -8,7 +8,6 @@ export const ko = {
   newNameLabel: '새 프로젝트 이름',
   create: '만들기',
   cancel: '취소',
-  backToList: '모든 프로젝트',
   projectNameLabel: '프로젝트 이름',
   saveName: '이름 저장',
   renameHint: '폴더 이름은 그대로입니다.',
@@ -71,7 +70,8 @@ export const ko = {
   ignoredDesc: '이 화면에서만 보이는 목록입니다. 되돌리면 AI가 다시 봅니다.',
   ignoredEmpty: '없습니다.',
   restoreAria: '되돌리기: {name}',
-  chatsDesc: '이 프로젝트에서 나눈 대화입니다. 누르면 마지막으로 쓴 문서의 AI 창에서 이어 갑니다.',
+  chatsDesc:
+    '이 프로젝트에서 나눈 대화입니다. 누르면 마지막으로 쓴 문서의 AI 창에서 이어 갑니다. 문서 없이 나눈 대화는 프로젝트 탭에서 이어 갑니다.',
   actionFailed: '하지 못했습니다. 다시 시도하세요.',
   loadFailed: '프로젝트를 읽지 못했습니다.',
   addExistingFolder: '기존 폴더를 프로젝트로',

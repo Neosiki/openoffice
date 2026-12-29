@@ -36,6 +36,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   complexScriptOf: () => null,
   initShapedMetrics: () => {},
   gtMeasure: (t: string) => ({ width: t.length * 8 }),
+  gtVersion: () => 0,
   shapedFamily: () => null,
   shapedMeasure: () => ({ width: 0 }),
 }))
@@ -65,7 +66,11 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
 }))
 
 import { defaultAiSettings } from '@genoffice/ai-provider'
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { registerAiIpc, registerSlidesOnlyAiIpc } from '../src/main/ai-ipc'
 
@@ -117,9 +122,11 @@ describe.each(MEDIA_CALLS)('$channel while AI is turned off', ({ channel, tool, 
   it('runs while AI is on, counted as one AI job that turning AI off stops', async () => {
     let answer!: (value: unknown) => void
     tool.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
-    const result = handlers.get(channel)!({ sender: new FakeContents() }, op)
+    const sender = new FakeContents()
+    const result = handlers.get(channel)!({ sender }, op)
     const { signal } = tool.mock.calls.at(-1)![2] as { signal: AbortSignal }
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
 
     const stopping = stopAllAiJobs()
     expect(signal.aborted).toBe(true)
@@ -152,10 +159,12 @@ describe('ai:stream (the standalone app) and AI turned off', () => {
   })
 
   it('counts a running turn as one AI job, which "stop all" ends', async () => {
-    const turn = handlers.get('ai:stream')!({ sender: new FakeContents() }, request('r-on'))
+    const sender = new FakeContents()
+    const turn = handlers.get('ai:stream')!({ sender }, request('r-on'))
     expect(runAiStream).toHaveBeenCalledTimes(1)
     const { signal } = runAiStream.mock.calls[0]![0]
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
 
     expect(await stopAllAiJobs()).toBe(1)
     expect(signal.aborted).toBe(true)

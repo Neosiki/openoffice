@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AiConnectGuide,
-  AiMark,
   aiSubscriptionProviderName,
   aiSubscriptionText,
+  freeSolarStopText,
 } from '@genoffice/ui'
-import { FREE_AI_PROVIDERS, freeAiConnected } from '@genoffice/ai-provider/browser'
-import appIcon from './assets/app-icon.png'
+import {
+  AI_PROVIDERS,
+  FREE_PARTNER_ID,
+  FREE_PARTNER_OFF_STATUS,
+  freePartnerEnableResultOf,
+  freePartnerStatusOf,
+  isKeyProviderConfigured,
+} from '@genoffice/ai-provider/browser'
+import type { FreePartnerStatus, FreePartnerStopCode } from '@genoffice/ai-provider/browser'
 import { FirstConnectionDialog } from './FirstConnectionNotice'
-import { FreeAiCards, useAiSettings as useFreeAiSettings } from './FreeAiCards'
-import { FREE_AI_PROVIDER_NAMES } from './free-ai-cards'
+import { useAiSettings } from './FreeAiCards'
 import { useI18n } from './locale'
+import { OnboardingArt } from './OnboardingArt'
 import {
   leavesPickStep,
   isLastOnboardingStep,
@@ -43,50 +50,6 @@ interface OnboardingProps {
   editorChoice?: Pick<EditorChoiceApi, 'set' | 'markPickSeen'>
 }
 
-/* exact vectors from the design spec:
- * 60px canvas, 4px strokes — same visual mass as the 60px app icon */
-function SlideArt({ step }: { step: OnboardingStepId }) {
-  if (step === 'welcome') {
-    return <img className="onb-art onb-art-logo" src={appIcon} alt="" />
-  }
-  if (step === 'pick') {
-    // four tiles: the editors to choose from
-    return (
-      <span className="onb-art onb-art-badge onb-art-pick" aria-hidden="true">
-        <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="4">
-          <rect x="8" y="8" width="18" height="18" rx="4" />
-          <rect x="34" y="8" width="18" height="18" rx="4" />
-          <rect x="8" y="34" width="18" height="18" rx="4" />
-          <rect x="34" y="34" width="18" height="18" rx="4" />
-        </svg>
-      </span>
-    )
-  }
-  if (step === 'connect') {
-    // the neutral AI glyph: no vendor mark stands for the connection
-    return (
-      <span className="onb-art onb-art-badge onb-art-ai" aria-hidden="true">
-        <AiMark size={58} />
-      </span>
-    )
-  }
-  return (
-    <span className="onb-art onb-art-badge onb-art-check" aria-hidden="true">
-      <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="4">
-        <path
-          d="M29.9883 5.5C43.5194 5.5 54.4883 16.469 54.4883 30C54.4883 43.5311 43.5194 54.5 29.9883 54.5C16.4573 54.5 5.48828 43.5311 5.48828 30C5.48828 16.469 16.4573 5.5 29.9883 5.5Z"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M18.125 33.75L24.7764 40.4014C25.8727 41.4977 27.6924 41.342 28.5865 40.0753L41.875 21.25"
-          strokeLinecap="round"
-        />
-      </svg>
-    </span>
-  )
-}
-
 export function Onboarding({
   onDone,
   connection,
@@ -108,16 +71,16 @@ export function Onboarding({
   // the notice waits for the step that is about the connection (none with AI off)
   const connectStep = onboardingConnectStep(aiOn)
   const noticeOpen = noticeDue && connectStep >= 0 && index >= connectStep
-  const freeSettings = useFreeAiSettings()
-  const freeConnected = FREE_AI_PROVIDERS.some(
-    (provider) => freeSettings !== null && freeAiConnected(freeSettings, provider),
-  )
+  const aiSettings = useAiSettings()
+  const keyConnections = aiSettings
+    ? AI_PROVIDERS.filter(({ id }) => isKeyProviderConfigured(aiSettings, id))
+    : []
   const connected = [
     ...usableSubscriptionProviders(connection.statuses).map(aiSubscriptionProviderName),
-    ...FREE_AI_PROVIDERS.filter(
-      (provider) => freeSettings && freeAiConnected(freeSettings, provider),
-    ).map((provider) => FREE_AI_PROVIDER_NAMES[provider]),
+    ...keyConnections.map(({ label }) => label),
   ]
+  // Solar Free is the first answer of the connect step; it is turned on only when picked
+  const solar = useFreeSolarAnswer(lang)
 
   const titles: Record<OnboardingStepId, string> = {
     welcome: t('onbTitle1'),
@@ -276,9 +239,10 @@ export function Onboarding({
               onAcceptMetered={(id) => void connection.acceptMetered(id)}
               onOpenInstallHelp={connection.openInstallHelp}
               onOpenConnectHelp={connection.openConnectHelp}
-              // no subscription: the free connections open right here
-              freeContent={<FreeAiCards t={t} compact />}
-              freeConnected={freeConnected}
+              onChooseFree={() => void window.aiOffice.openAiModelSettings()}
+              // Solar Free has its own answer: only the other free connections open the free path
+              freeConnected={keyConnections.some(({ id }) => id !== FREE_PARTNER_ID)}
+              solar={solar}
               codexNotice
               renderAfterCard={(provider) =>
                 connection.failed[provider] && (
@@ -302,7 +266,7 @@ export function Onboarding({
       return (
         <>
           <p className="onb-subtitle">{editorPickText(lang, 'pickDoneAiOff')}</p>
-          <p className="onb-body onb-body-dim">{t('onbBody3')}</p>
+          <p className="onb-body">{t('onbBody3')}</p>
         </>
       )
     }
@@ -315,7 +279,7 @@ export function Onboarding({
               })
             : t('onbDoneNotConnected')}
         </p>
-        <p className="onb-body onb-body-dim">{t('onbBody3')}</p>
+        <p className="onb-body">{t('onbBody3')}</p>
       </>
     )
   }
@@ -339,7 +303,7 @@ export function Onboarding({
               data-step={step}
               inert={i !== index}
             >
-              <SlideArt step={step} />
+              <OnboardingArt step={step} />
               <h2 className="onb-title">{titles[step]}</h2>
               {renderStep(step)}
             </div>
@@ -381,4 +345,50 @@ export function Onboarding({
       {noticeOpen && <FirstConnectionDialog onAcknowledge={onNoticeAcknowledge} />}
     </div>
   )
+}
+
+/**
+ * The connect step's Solar Free answer: where it stands, and turning it on
+ * when the person picks it (design 1, with the owner's change: it is not on
+ * before that). The main process asks for the install token then.
+ */
+function useFreeSolarAnswer(lang: Parameters<typeof freeSolarStopText>[0]) {
+  const [status, setStatus] = useState<FreePartnerStatus>(FREE_PARTNER_OFF_STATUS)
+  const [failed, setFailed] = useState<FreePartnerStopCode | null>(null)
+  const [pressing, setPressing] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void window.aiOffice
+      ?.getFreeSolarStatus?.()
+      ?.then((next) => {
+        if (alive) setStatus(freePartnerStatusOf(next))
+      })
+      .catch(() => {})
+    const off = window.aiOffice?.onFreeSolarChanged?.((next) => {
+      if (alive) setStatus(freePartnerStatusOf(next))
+    })
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [])
+  const onStart = () => {
+    if (pressing) return
+    setFailed(null)
+    setPressing(true)
+    void Promise.resolve(window.aiOffice?.enableFreeSolar?.())
+      .then((raw) => {
+        const result = freePartnerEnableResultOf(raw)
+        setStatus(result.status)
+        if (!result.ok) setFailed(result.code)
+      })
+      .catch(() => setFailed('network'))
+      .finally(() => setPressing(false))
+  }
+  return {
+    on: status.on,
+    busy: pressing || status.busy,
+    ...(failed ? { problem: freeSolarStopText(lang, failed) } : {}),
+    onStart,
+  }
 }

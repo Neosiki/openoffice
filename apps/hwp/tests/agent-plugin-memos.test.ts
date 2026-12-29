@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
 
@@ -665,7 +665,10 @@ describe('the anchors on the pages', () => {
     editor.plugin.showMemoAnchors(true)
     const before = anchorsOnPage()[0]!.rect
 
+    const readMemos = vi.spyOn(doc, 'getMemoList')
     editor.userEdit((current) => current.insertText(0, 0, 0, 'XX'))
+    expect(readMemos).toHaveBeenCalledOnce()
+    readMemos.mockRestore()
     const moved = anchorsOnPage()[0]!.rect
     expect(moved.x).toBeGreaterThan(before.x)
     expect(moved).toEqual(rectsOf(editor.doc(), editor.plugin.listMemos().memos[0]!)[0])
@@ -702,6 +705,40 @@ describe('the lock a memo modal holds', () => {
     document.body.dispatchEvent(event)
     return event
   }
+
+  it('keeps other owners locked when one owner releases or repeats a request', () => {
+    const { plugin } = openEditor(blank(['본문']))
+    const setLock = plugin.setMemoLock
+    setLock(true, 'local')
+    setLock(true, 'foreign')
+    setLock(true, 'foreign')
+    expect(setLock(false, 'local').locked).toBe(true)
+    expect(fire('keydown').defaultPrevented).toBe(true)
+    expect(setLock(false, 'foreign').locked).toBe(false)
+    expect(fire('keydown').defaultPrevented).toBe(false)
+  })
+
+  it('allows the local modal to insert and change a memo when it is the only owner', () => {
+    const { plugin } = openEditor(blank(['본문']))
+    const owner = { memoLockOwner: 'local' }
+    const anchor = {
+      place: 'body' as const,
+      sectionIndex: 0,
+      paraIndex: 0,
+      startCharIdx: 0,
+      endCharIdx: 2,
+      path: null,
+    }
+    plugin.setMemoLock(true, 'local')
+    plugin.setMemoLock(true, 'foreign')
+    expect(() => plugin.insertMemo(anchor, 'Mina', 'draft', owner)).toThrow(/memo editor is open/i)
+    plugin.setMemoLock(false, 'foreign')
+    const inserted = plugin.insertMemo(anchor, 'Mina', 'draft', owner)
+    if (!inserted.ok) throw new Error(inserted.reason)
+    expect(() => plugin.setMemo(inserted.id, 'AI reply')).toThrow(/memo editor is open/i)
+    expect(plugin.setMemo(inserted.id, 'revised', owner).ok).toBe(true)
+    expect(plugin.listMemos().memos[0].text).toBe('revised')
+  })
 
   it('blocks keys, pointer, paste, drop and typing while locked, and lets them through after', () => {
     const { plugin } = openEditor(blank(['본문']))
@@ -751,5 +788,33 @@ describe('the lock a memo modal holds', () => {
     expect(plugin.listMemos().count).toBe(1)
     commands.get('ext:ieum-memo-remove')!(null, { id: plugin.listMemos().memos[0]!.id })
     expect(plugin.listMemos().count).toBe(0)
+  })
+
+  it('skips redundant memo anchor redraw commands during user edits while anchors are hidden', () => {
+    const { plugin, commands, userEdit } = openEditor(blank(['본문 입력']))
+    const markFn = commands.get('ext:ieum-memo-anchors')!
+    let markCalls = 0
+    commands.set('ext:ieum-memo-anchors', (services, params) => {
+      markCalls += 1
+      return markFn(services, params)
+    })
+
+    // While memo overlay is hidden, typing must not execute MEMO_MARK_COMMAND.
+    userEdit((doc) => doc.insertText(0, 0, 5, 'a'))
+    userEdit((doc) => doc.insertText(0, 0, 6, 'b'))
+    expect(markCalls).toBe(0)
+
+    // Once memo anchors are shown, user edits refresh the anchor layer as before.
+    plugin.showMemoAnchors(true)
+    const afterShow = markCalls
+    expect(afterShow).toBeGreaterThan(0)
+    userEdit((doc) => doc.insertText(0, 0, 7, 'c'))
+    expect(markCalls).toBeGreaterThan(afterShow)
+
+    // Closing the overlay clears the layer and stops further edit redraws.
+    plugin.showMemoAnchors(false)
+    const afterHide = markCalls
+    userEdit((doc) => doc.insertText(0, 0, 8, 'd'))
+    expect(markCalls).toBe(afterHide)
   })
 })

@@ -13,7 +13,10 @@ export const ko = {
   trFormatEpub: '번역 EPUB',
   trBilingual:
     '대역: Markdown·EPUB은 원문 문단 다음에 번역 문단을 두고, PDF는 원문 쪽 옆에 번역한 쪽을 둡니다',
-  trPdfEncrypted: '암호가 걸린 문서라 번역 PDF를 만들 수 없습니다. Markdown·EPUB은 됩니다.',
+  trPdfKeepsLock:
+    '번역 PDF에는 원본의 암호와 제한이 그대로 걸립니다. Markdown·EPUB에는 암호가 걸리지 않습니다.',
+  trPdfCannotLock:
+    '이 문서에 걸린 암호 방식은 결과에 다시 걸 수 없어서 번역 PDF를 만들지 않습니다. Markdown·EPUB은 됩니다.',
   trPdfScript:
     '{language}로는 번역 PDF를 만들 수 없습니다. PDF에 글을 쓰는 부품이 이 문자를 배치하지 못합니다. Markdown·EPUB은 됩니다.',
   trFormatRequired: '형식을 하나 이상 고르세요.',

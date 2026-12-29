@@ -32,10 +32,10 @@ describe('reading the homeKinds setting', () => {
   })
 
   it('puts a kind missing from a saved order beside the kind before it', () => {
-    // a saved order from a version without `hwp`: it lands right after `whiteboard`
+    // a saved order from a version without `hwp`: it lands right after `voice`
     const saved = HOME_KINDS.filter((kind) => kind !== 'hwp').reverse()
     const { order } = normalizeHomeKinds({ order: saved })
-    expect(order[order.indexOf('whiteboard') + 1]).toBe('hwp')
+    expect(order[order.indexOf('voice') + 1]).toBe('hwp')
     // a saved order from before the whiteboard editor: `whiteboard` lands right after `drawio`
     const beforeWhiteboard = HOME_KINDS.filter((kind) => kind !== 'whiteboard').reverse()
     const { order: withWhiteboard } = normalizeHomeKinds({ order: beforeWhiteboard })
@@ -136,7 +136,10 @@ describe('where the setting applies', () => {
   it('draws home cards from the setting', () => {
     const home = src('../src/renderer/src/Home.tsx')
     expect(home).toMatch(/visibleHomeKinds\(homeKinds\)/)
-    expect(home).toMatch(/shownKinds\.map\(/)
+    // the format tiles come from the shown kinds; PDF tools is a text button beside [Open file]
+    expect(home).toMatch(/shownKinds\.filter\(/)
+    expect(home).toMatch(/tileKinds\.map\(/)
+    expect(home).toMatch(/shownKinds\.includes\('pdfTools'\)/)
     expect(home).not.toMatch(/NEW_ITEMS/)
   })
 })

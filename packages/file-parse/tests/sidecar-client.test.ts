@@ -197,7 +197,7 @@ const rl = createInterface({ input: process.stdin })
 rl.on('line', (line) => {
   const req = JSON.parse(line)
   process.stdout.write(JSON.stringify({
-    version: 1,
+    version: req.version,
     requestId: req.requestId,
     ok: true,
     result: { status: 'ok', mime: 'image/png' },
@@ -228,7 +228,7 @@ rl.on('line', (line) => {
   const delay = req.text === 'slow' ? 120 : 10
   setTimeout(() => {
     process.stdout.write(JSON.stringify({
-      version: 1,
+      version: req.version,
       requestId: req.requestId,
       ok: true,
       result: { bi: req.text + '-bi', uni: req.text + '-uni' },
@@ -289,7 +289,7 @@ rl.on('line', (line) => {
     return
   }
   process.stdout.write(JSON.stringify({
-    version: 1,
+    version: req.version,
     requestId: req.requestId,
     ok: true,
     result: { bi: String(process.pid), uni: req.text },
@@ -354,7 +354,7 @@ const rl = createInterface({ input: process.stdin })
 rl.on('line', (line) => {
   const req = JSON.parse(line)
   process.stdout.write(JSON.stringify({
-    version: 99,
+    version: 1,
     requestId: req.requestId,
     ok: true,
     result: { bi: 'x', uni: 'x' },

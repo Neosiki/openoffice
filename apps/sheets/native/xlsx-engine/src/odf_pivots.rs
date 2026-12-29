@@ -122,24 +122,24 @@ impl PivotReader {
         self.active
     }
 
-    pub(crate) fn start(&mut self, name: &[u8], attributes: &[(Vec<u8>, String)], empty: bool) {
-        let get = |key: &[u8]| {
+    pub(crate) fn start(&mut self, name: &str, attributes: &[(Vec<u8>, String)], empty: bool) {
+        let get = |key: &str| {
             attributes
                 .iter()
-                .find(|(name, _)| name.as_slice() == key)
+                .find(|(name, _)| name.as_slice() == key.as_bytes())
                 .map(|(_, value)| value.as_str())
         };
         match name {
-            b"data-pilot-tables" => self.active = !empty,
-            b"data-pilot-table" => {
+            "data-pilot-tables" => self.active = !empty,
+            "data-pilot-table" => {
                 let mut pivot = OdfPivot {
-                    name: get(b"name").unwrap_or_default().to_owned(),
-                    target: get(b"target-range-address").unwrap_or_default().to_owned(),
-                    buttons: get(b"buttons").unwrap_or_default().to_owned(),
-                    grand_total: get(b"grand-total").map(str::to_owned),
+                    name: get("name").unwrap_or_default().to_owned(),
+                    target: get("target-range-address").unwrap_or_default().to_owned(),
+                    buttons: get("buttons").unwrap_or_default().to_owned(),
+                    grand_total: get("grand-total").map(str::to_owned),
                     ..OdfPivot::default()
                 };
-                if let Some(value) = get(b"show-filter-button") {
+                if let Some(value) = get("show-filter-button") {
                     pivot.filter_button = value != "false";
                 }
                 if empty {
@@ -148,52 +148,52 @@ impl PivotReader {
                     self.pivot = Some(pivot);
                 }
             }
-            b"source-cell-range" => {
+            "source-cell-range" => {
                 if let Some(pivot) = &mut self.pivot {
                     // A named range is a source the header row cannot be
                     // read from here.
-                    if get(b"name").is_some_and(|name| !name.is_empty()) {
+                    if get("name").is_some_and(|name| !name.is_empty()) {
                         pivot.unsupported = true;
                     }
-                    pivot.source = get(b"cell-range-address").map(str::to_owned);
+                    pivot.source = get("cell-range-address").map(str::to_owned);
                 }
                 self.in_source = !empty;
             }
             // The source is narrowed before the table sees it; a workbook's
             // pivot table has no place for that.
-            b"filter" | b"filter-and" | b"filter-or" | b"filter-condition" if self.in_source => {
+            "filter" | "filter-and" | "filter-or" | "filter-condition" if self.in_source => {
                 self.unsupported();
             }
-            b"database-source-sql"
-            | b"database-source-table"
-            | b"database-source-query"
-            | b"source-service"
-            | b"data-pilot-groups"
-            | b"data-pilot-group" => self.unsupported(),
-            b"data-pilot-display-info" => {
+            "database-source-sql"
+            | "database-source-table"
+            | "database-source-query"
+            | "source-service"
+            | "data-pilot-groups"
+            | "data-pilot-group" => self.unsupported(),
+            "data-pilot-display-info" => {
                 // Showing only the top or bottom members.
-                if get(b"enabled") == Some("true") {
+                if get("enabled") == Some("true") {
                     self.unsupported();
                 }
             }
-            b"data-pilot-field" => {
+            "data-pilot-field" => {
                 let field = PivotField {
-                    name: get(b"source-field-name").unwrap_or_default().to_owned(),
-                    orientation: match get(b"orientation") {
+                    name: get("source-field-name").unwrap_or_default().to_owned(),
+                    orientation: match get("orientation") {
                         Some("row") => Orientation::Row,
                         Some("column") => Orientation::Column,
                         Some("page") => Orientation::Page,
                         Some("data") => Orientation::Data,
                         _ => Orientation::Hidden,
                     },
-                    function: get(b"function").unwrap_or("auto").to_owned(),
-                    data_layout: get(b"is-data-layout-field") == Some("true"),
-                    display_name: get(b"display-name")
+                    function: get("function").unwrap_or("auto").to_owned(),
+                    data_layout: get("is-data-layout-field") == Some("true"),
+                    display_name: get("display-name")
                         .filter(|name| !name.is_empty())
                         .map(str::to_owned),
-                    selected_page: get(b"selected-page")
+                    selected_page: get("selected-page")
                         .filter(|page| {
-                            !page.is_empty() && get(b"ignore-selected-page") != Some("true")
+                            !page.is_empty() && get("ignore-selected-page") != Some("true")
                         })
                         .map(str::to_owned),
                     ..PivotField::default()
@@ -204,33 +204,33 @@ impl PivotReader {
                     self.field = Some(field);
                 }
             }
-            b"data-pilot-field-reference" => {
+            "data-pilot-field-reference" => {
                 if let Some(field) = &mut self.field {
-                    field.reference = get(b"type")
+                    field.reference = get("type")
                         .filter(|kind| *kind != "none")
                         .map(str::to_owned);
                 }
             }
-            b"data-pilot-level" => {
+            "data-pilot-level" => {
                 if let Some(field) = &mut self.field {
-                    field.show_empty = get(b"show-empty") == Some("true");
+                    field.show_empty = get("show-empty") == Some("true");
                 }
             }
-            b"data-pilot-subtotal" => {
+            "data-pilot-subtotal" => {
                 if let Some(field) = &mut self.field {
                     field
                         .subtotals
-                        .push(get(b"function").unwrap_or("auto").to_owned());
+                        .push(get("function").unwrap_or("auto").to_owned());
                 }
             }
-            b"data-pilot-member" => {
+            "data-pilot-member" => {
                 let mut overflow = false;
                 if let Some(field) = &mut self.field {
                     if field.members.len() < MAX_MEMBERS {
                         field.members.push(PivotMember {
-                            name: get(b"name").unwrap_or_default().to_owned(),
-                            display: get(b"display") != Some("false"),
-                            details: get(b"show-details") != Some("false"),
+                            name: get("name").unwrap_or_default().to_owned(),
+                            display: get("display") != Some("false"),
+                            details: get("show-details") != Some("false"),
                         });
                     } else {
                         overflow = true;
@@ -240,14 +240,14 @@ impl PivotReader {
                     self.unsupported();
                 }
             }
-            b"data-pilot-sort-info" => {
+            "data-pilot-sort-info" => {
                 if let Some(field) = &mut self.field {
-                    if get(b"sort-mode") == Some("name") {
-                        field.sort_by_name = Some(get(b"order") == Some("descending"));
+                    if get("sort-mode") == Some("name") {
+                        field.sort_by_name = Some(get("order") == Some("descending"));
                     }
                 }
             }
-            b"data-pilot-layout-info" => {
+            "data-pilot-layout-info" => {
                 if let Some(field) = &mut self.field {
                     // A reader with a layout the standard has no word for
                     // writes the nearest standard one and its own beside it.
@@ -261,25 +261,25 @@ impl PivotReader {
                         .find(|mode| *mode == "compact-layout")
                         .or_else(|| modes().next())
                         .map(str::to_owned);
-                    field.blank_lines = get(b"add-empty-lines") == Some("true");
+                    field.blank_lines = get("add-empty-lines") == Some("true");
                 }
             }
             _ => {}
         }
     }
 
-    pub(crate) fn end(&mut self, name: &[u8]) {
+    pub(crate) fn end(&mut self, name: &str) {
         match name {
-            b"data-pilot-tables" => self.active = false,
-            b"data-pilot-table" => {
+            "data-pilot-tables" => self.active = false,
+            "data-pilot-table" => {
                 if let Some(pivot) = self.pivot.take() {
                     self.push(pivot);
                 }
                 self.field = None;
                 self.in_source = false;
             }
-            b"source-cell-range" => self.in_source = false,
-            b"data-pilot-field" => {
+            "source-cell-range" => self.in_source = false,
+            "data-pilot-field" => {
                 if let Some(field) = self.field.take() {
                     self.push_field(field);
                 }
@@ -1098,14 +1098,14 @@ mod tests {
         // name starting with `/` is an end.
         for (name, attributes, empty) in elements {
             if let Some(name) = name.strip_prefix('/') {
-                reader.end(name.as_bytes());
+                reader.end(name);
                 continue;
             }
             let attributes: Vec<(Vec<u8>, String)> = attributes
                 .iter()
                 .map(|(key, value)| (key.as_bytes().to_vec(), (*value).to_owned()))
                 .collect();
-            reader.start(name.as_bytes(), &attributes, *empty);
+            reader.start(name, &attributes, *empty);
         }
         reader.pivots
     }

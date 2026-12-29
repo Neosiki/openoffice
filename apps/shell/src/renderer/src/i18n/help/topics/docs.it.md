@@ -19,7 +19,7 @@ Le schede: **Home / Inserisci / Disegno / Layout / Progettazione / Riferimenti /
 - **Revisione**: **Editor** controlla l'intero documento per ortografia, grammatica e punteggiatura; **Traduci**; controllo ortografico; commenti (**Commenti con IA** lavora quelli aperti); revisioni con le viste Tutte le modifiche/Revisioni semplici, accetta/rifiuta e **Riepilogo revisioni IA**; conteggio delle parole; **Confronta** con un altro file; **Proteggi documento**.
 - **Visualizza**: cinque modi per guardare il file — **Layout di stampa**, **Layout Web**, **Struttura**, **Modalità di lettura** e **Anteprima pagine**; riduci/ingrandisci/100 %/larghezza pagina/una pagina; **Pannello IA**; **Modalità scura**; righello, griglia e riquadro di spostamento; **Nuova scheda**, **Dividi** e **Cambia scheda**; la finestra di dialogo ricercabile delle **scorciatoie da tastiera**.
   - **Modalità scura** scurisce la pagina e la tela intorno, mai il nastro: è la divisione di Word fra una superficie di modifica scura e una finestra scura. La scelta viene ricordata e in ogni caso prevail sull'aspetto dell'app.
-  - **Dividi** apre un secondo riquadro sotto che scorre in modo indipendente e rispecchia il primo; chiudilo con la × sul suo bordo.
+  - **Dividi** mostra un documento in due riquadri, uno sopra l’altro. Ogni riquadro scorre per conto suo, e una modifica in uno appare subito nell’altro. Fai clic sull’altro riquadro per continuare a modificare lì. Premi di nuovo **Dividi** o spingi la linea tra i riquadri fino al bordo per chiudere.
 
 ## Il riquadro di navigazione
 

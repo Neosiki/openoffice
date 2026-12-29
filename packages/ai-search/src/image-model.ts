@@ -23,10 +23,13 @@ export type ImageModelChoice =
   | { kind: 'use'; model: string }
   /** Codex route with a `gpt-image` name: Codex chooses its image model itself */
   | { kind: 'codex-picks'; note: string }
+  /** Antigravity route with a Nano Banana name: Antigravity chooses its image model itself */
+  | { kind: 'antigravity-picks'; note: string }
   /** no request starts; the sentence is for the model */
   | { kind: 'refuse'; message: string }
 
 const CODEX_ROUTE_LABEL = 'the ChatGPT plan through Codex'
+const ANTIGRAVITY_ROUTE_LABEL = 'the Google AI plan through Antigravity'
 
 export const CODEX_PICKS_IMAGE_MODEL_NOTE =
   'Codex picks its own image model on this route (the ChatGPT plan through Codex), so the named image model was not passed on.'
@@ -120,4 +123,22 @@ export function codexImageModelChoice(name: string, models: readonly string[]): 
   return owner
     ? otherProvider(name, owner, CODEX_ROUTE_LABEL, models)
     : unknownModel(name, CODEX_ROUTE_LABEL, models)
+}
+
+/**
+ * The Antigravity route: the program picks the image model and lists none, so a
+ * Nano Banana name is drawn with a note and every other name is refused.
+ */
+export function antigravityImageModelChoice(name: string): ImageModelChoice {
+  if (!name) return { kind: 'configured' }
+  if (/nano[-_ ]?banana/i.test(name)) {
+    return {
+      kind: 'antigravity-picks',
+      note: `Antigravity picks its own image model on this route (${ANTIGRAVITY_ROUTE_LABEL}), so the named image model was not passed on.`,
+    }
+  }
+  const owner = catalogOwner(name)
+  return owner
+    ? otherProvider(name, owner, ANTIGRAVITY_ROUTE_LABEL, [])
+    : unknownModel(name, ANTIGRAVITY_ROUTE_LABEL, [])
 }

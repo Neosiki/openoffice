@@ -980,9 +980,9 @@ pub fn extract_xlsx<R: Read + Seek>(
     zip: &mut ZipArchive<R>,
     max_chars: Option<usize>,
     cancelled: &AtomicBool,
-) -> Result<String, ZipGateError> {
+) -> Result<Option<String>, ZipGateError> {
     if max_chars == Some(0) {
-        return Ok(String::new());
+        return Ok(Some(String::new()));
     }
 
     let mut workbook_path = "xl/workbook.xml".to_owned();
@@ -1003,6 +1003,11 @@ pub fn extract_xlsx<R: Read + Seek>(
             "Invalid xlsx: missing {workbook_path}"
         )));
     };
+    // Hidden ranges are defined names `IeumHide[<n>]_<label>` (any case): the TypeScript
+    // reader resolves them, so a workbook that mentions one goes back there (fail closed).
+    if workbook_xml.to_ascii_lowercase().contains("ieumhide") {
+        return Ok(None);
+    }
     let wb_roots = parse_xml_tree(&workbook_xml, false).unwrap_or_default();
     let wb_el = wb_roots.iter().find(|r| r.local == "workbook");
     let date1904 = wb_el
@@ -1229,13 +1234,13 @@ pub fn extract_xlsx<R: Read + Seek>(
 
     let body = sections.join("\n\n");
     if sheets_with_data > 0 || image_only_sheets == 0 {
-        return Ok(body);
+        return Ok(Some(body));
     }
     let n = sections.len();
-    Ok(format!(
+    Ok(Some(format!(
         "[No extractable text: none of the {n} sheet{} holds cell data; the content is in embedded images, which this extraction does not read.]\n\n{body}",
         if n == 1 { "" } else { "s" }
-    ))
+    )))
 }
 
 fn extract_cell_text(
@@ -1317,6 +1322,9 @@ fn extract_cell_text(
 
     if cell_type == "b" {
         let token = v_text.trim();
+        if token.is_empty() {
+            return String::new();
+        }
         return if token == "1" || token.eq_ignore_ascii_case("true") {
             "TRUE".to_owned()
         } else {

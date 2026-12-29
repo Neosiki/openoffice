@@ -20,6 +20,7 @@ import type { PlannedLaunch } from '../../src/main/mcp-client/local-launch'
 import { plannedLaunch } from '../../src/main/mcp-client/local-launch'
 import { RemoteMcpError, type RemoteMcpConnection } from '../../src/main/mcp-client/remote'
 import { createMcpRuntimeKit } from '../../src/main/mcp-client/runtimes'
+import { restoreMcpUrlSecrets } from '../../src/main/mcp-client/url-secrets'
 import type { McpSecretCodec } from '../../src/main/mcp-client/secrets'
 import {
   createMcpServersStore,
@@ -283,7 +284,6 @@ function deepTexts(value: unknown): string {
 
 /** the remote fake's default result, as the hub answers it */
 const FOUND = { ok: true, output: 'found it', isError: false }
-const NL2 = String.fromCharCode(10).repeat(2)
 
 // ---- tests --------------------------------------------------------------------
 
@@ -520,7 +520,7 @@ describe('MCP hub: calls', () => {
     })
   })
 
-  it('shapes a remote result in the main process: no picture data reaches a window', async () => {
+  it('shapes a remote result in the main process: validated images cache locally and no raw picture bytes reach a window', async () => {
     const store = await storeWith(remoteServer())
     const { hub, remotes } = rig(store)
     await hub.call('w1', 'law', 'search', {}, 'warm')
@@ -530,15 +530,19 @@ describe('MCP hub: calls', () => {
       content: [
         { type: 'text', text: 'see the chart' },
         { type: 'image', data: picture, mimeType: 'image/png' },
+        { type: 'audio', data: 'AAAA', mimeType: 'audio/wav' },
       ],
       structuredContent: { rows: 2 },
     }
     const answer = await hub.call('w1', 'law', 'search', {}, 'c1')
-    expect(answer).toEqual({
-      ok: true,
-      output: 'see the chart' + NL2 + '{"rows":2}' + NL2 + '[1 non-text item was not passed on.]',
-      isError: false,
-    })
+    expect(answer).toMatchObject({ ok: true, isError: false })
+    const output = (answer as { output: string }).output
+    expect(output).toContain('see the chart')
+    expect(output).toMatch(
+      /\[Image saved locally — insert into the document using url: file:\/\/\/.+?\.png\]/,
+    )
+    expect(output).toContain('{"rows":2}')
+    expect(output).toContain('[1 non-text item was not passed on.]')
     expect(JSON.stringify(answer)).not.toContain(picture)
 
     remotes[0]!.callResult = {
@@ -914,6 +918,38 @@ describe('MCP hub: Settings', () => {
         paste: { token: 'expired', index: 0 },
       }),
     ).toEqual({ ok: false, problem: 'paste-expired' })
+  })
+
+  it('keeps a masked pasted query on the same origin and keeps each duplicate on edit', async () => {
+    const store = await storeWith()
+    const { hub } = rig(store)
+    const url = 'https://maps.example/mcp?token=first-demo&token=second%2fdata'
+    const pasted = hub.parsePaste(JSON.stringify({ mcpServers: { maps: { url } } }))
+    if (!pasted.ok) throw new Error('Expected a paste preview')
+    const masked = pasted.servers[0].url
+    expect(masked).not.toContain('first-demo')
+    expect(masked).not.toContain('second%2fdata')
+    const added = await hub.add({
+      name: 'maps',
+      kind: 'remote',
+      url: masked,
+      paste: { token: pasted.token, index: 0 },
+    })
+    if (!added.ok) throw new Error('Expected a registered server')
+    const connectionUrl = () => {
+      const server = store.server(added.id)!
+      return restoreMcpUrlSecrets(server.url, server.urlQuerySecrets)
+    }
+    expect(connectionUrl()).toBe(url)
+    expect(await hub.edit(added.id, { url: masked })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe(url)
+
+    const withoutFirst = masked.replace(/token=[^&]*&/, '')
+    expect(await hub.edit(added.id, { url: withoutFirst })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe('https://maps.example/mcp?token=second%2fdata')
+    const otherOrigin = store.view().servers[0].url.replace('maps.example', 'other.example')
+    expect(await hub.edit(added.id, { url: otherOrigin })).toEqual({ ok: true })
+    expect(connectionUrl()).toBe('https://other.example/mcp?token=')
   })
 
   it('shows a failed local server with its reason text and the last standard-error lines', async () => {

@@ -65,6 +65,9 @@ export const zh = {
   zoomReset: '实际大小',
   tbExport: '导出',
   exportPng: '导出为图片 (PNG)…',
+  copyAsImage: '复制为图片',
+  copyImageDone: '已复制图片',
+  copyImageFailed: '无法复制图片',
   exportSvg: '导出为图片 (SVG)…',
   exportPdf: '导出为 PDF…',
   exportMarkdown: '导出为 Markdown 大纲…',
@@ -97,6 +100,8 @@ export const zh = {
   noticePreserved:
     '此文件包含 {count} 个此处未显示的元素。保存不会删除它们，但您亲自删除的主题所附带的元素会一并删除。',
   noticeTheme: '此导图在这里以默认外观显示。文件中的主题风格不会被更改。',
+  noticeThinkWiseImport:
+    '已从 ThinkWise 文件（.twd）导入主题标题及层级。思维导图将保存为 {ext} 文件。',
   noticeImported:
     '这是从 FreeMind 或 Freeplane 文件（.mm）导入的新导图。保存时会写入新文件，原来的 .mm 文件保持不变。图片、图标、颜色和字体不会导入。',
   importedPicture: '（图片）',
@@ -105,6 +110,7 @@ export const zh = {
   openUnreadable: '无法读取此文件',
   openRejected: '由于文件大小或结构问题，无法打开',
   labelHint: '多个标签请用逗号分隔',
+  hiddenLinkChangeBody: '继续后，指向其他主题或附件的隐藏链接将丢失。要继续吗？',
   linkHint: '请输入网址（http、https）或邮箱地址（mailto）',
   linkPreviewOption: '获取预览图片和标题',
   linkPreviewNote: '点击“确定”会访问此网站一次。图片会保存在思维导图文件中',

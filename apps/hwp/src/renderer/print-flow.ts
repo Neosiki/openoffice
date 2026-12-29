@@ -1,5 +1,11 @@
 import type { AgentBridge } from './ai/agent-bridge'
 import type { PrintJob, PrintMode, PrintPage } from '../shared/ipc'
+import {
+  checkStalenessBeforeAction,
+  type StaleCheckReport,
+  type StalenessGateOptions,
+  type StalenessPromptChoice,
+} from './save-flow'
 
 /**
  * Gathering the pages for a PDF or a print: the plugin draws them a few at a time (each
@@ -180,4 +186,74 @@ export function createJobCache(
       kept = null
     },
   }
+}
+
+/**
+ * Run the shared staleness check before printing or exporting PDF.
+ * Fail-open: errors checking staleness never block printing or PDF export.
+ */
+export async function checkStalenessBeforePrint(
+  mode: PrintMode,
+  checkStale: () => Promise<StaleCheckReport>,
+  promptUser: (report: StaleCheckReport, action: PrintMode) => Promise<StalenessPromptChoice>,
+  options?: StalenessGateOptions,
+): Promise<'continue' | 'cancel'> {
+  return checkStalenessBeforeAction(mode, checkStale, (report) => promptUser(report, mode), options)
+}
+
+/**
+ * Guard a print or PDF action with an optional pre-action staleness check.
+ * Fail-open if `onStaleCheck` throws; returns `{ canceled: true }` if the user cancels.
+ */
+export async function runWithPrintStalenessCheck<T>(
+  onStaleCheck: (() => Promise<'continue' | 'cancel'>) | undefined,
+  run: () => Promise<T>,
+): Promise<{ canceled: true } | { canceled: false; value: T }> {
+  if (typeof onStaleCheck === 'function') {
+    let verdict: 'continue' | 'cancel'
+    try {
+      verdict = await onStaleCheck()
+    } catch {
+      verdict = 'continue'
+    }
+    if (verdict === 'cancel') return { canceled: true }
+  }
+  return { canceled: false, value: await run() }
+}
+
+/**
+ * Determine the 0-based initial page for the print preview (and its "Current page" range).
+ *
+ * Prefers the editor plugin's live caret page (`caretPage`, 0-based, read from the rendered
+ * caret rect so multi-page paragraphs, table cells, text boxes, headers/footers and notes
+ * resolve to the actual page holding the caret or selection focus). Falls back to the embed
+ * bridge's `getSelectionContext().page` (1-based) only when `caretPage` is unavailable, and
+ * finally to page 0 (page 1) when neither yields a valid page.
+ */
+export async function resolveInitialPrintPage(sources: {
+  caretPage?: (() => Promise<number | null>) | undefined
+  getSelectionContext?: (() => Promise<{ page?: number } | null | undefined>) | undefined
+}): Promise<number> {
+  if (typeof sources.caretPage === 'function') {
+    try {
+      const pageIndex = await sources.caretPage()
+      if (typeof pageIndex === 'number' && Number.isInteger(pageIndex) && pageIndex >= 0) {
+        return pageIndex
+      }
+    } catch {
+      // Fall through to getSelectionContext when the plugin call fails.
+    }
+  }
+  if (typeof sources.getSelectionContext === 'function') {
+    try {
+      const context = await sources.getSelectionContext()
+      const page = context?.page
+      if (typeof page === 'number' && Number.isInteger(page) && page > 0) {
+        return page - 1
+      }
+    } catch {
+      // No caret context yet: open at the first page.
+    }
+  }
+  return 0
 }

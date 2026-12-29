@@ -35,6 +35,10 @@ export const tr = {
   appPageBreakPreviewOn: 'Sayfa Sonu Önizleme açık.',
   appPageBreakPreviewOff: 'Sayfa Sonu Önizleme kapalı.',
   appPageWatermark: 'Sayfa {page}',
+  appPageBreakDragRow: 'Satır {row}',
+  appPageBreakDragCol: 'Sütun {col}',
+  appPageBreakMoved: 'sayfa sonu {target} konumuna taşındı',
+  appPageBreakFitScale: 'sayfaya sığdırmak için ölçek %{scale} olarak ayarlandı',
   appUnprotectWorkbook: 'Çalışma Kitabının Korumasını Kaldır',
   appProtectWorkbookTitle: 'Çalışma kitabı yapısını kilitle (parolasız)',
   appWorkbookProtectionWillWrite:
@@ -129,7 +133,6 @@ export const tr = {
   appDeleteChart: 'Grafiği Sil',
   appMoreSeries: '+{count} seri daha…',
   appMoreItems: '+{count} daha…',
-  appTruncationNote: '{total} öğeden ilk {shown}',
   appGoToButtonTitle: 'Git (⌘G)',
   appPivotChartHintIn: 'Geçerli pivot tablodan bir Pivot Grafik oluştur',
   appPivotChartHintOut:
@@ -291,6 +294,10 @@ export const tr = {
   appSaveSecondCanceled:
     'İkinci kaydetme aşaması iptal edildi — yapı kaydedildi; pivot tablolar, tablolar ve tanımlı adlar henüz yazılmadı.',
   appSavedTwoPhase: 'Kaydedildi.',
+  appFormulaKeptOldResult:
+    'Bazı formüller yeniden hesaplanamadı ve hâlâ önceki sonuçlarını gösteriyor ({cells}). Bu dosyayı yazdırmadan veya göndermeden önce bunları denetleyin.',
+  appSavedFormulasStale:
+    'Kaydedildi. Bazı formüller yeniden hesaplanamadı ve önceki sonuçlarını koruyor; Excel dosyayı açtığında bunları yeniden hesaplar.',
   appSaveSecondFailed:
     'Yapı kaydedildi, ancak ikinci aşama (pivot tablolar, tablolar, tanımlı adlar) başarısız oldu: {reason}',
   appReadyInitial: 'Yerel ve deterministik bir AI komutu için hazır.',
@@ -330,6 +337,7 @@ export const tr = {
   appSortRangeTooLarge:
     'Bu aralık tek adımda sıralanamayacak veya taşınamayacak kadar büyük — daha az hücre seçin.',
   appDialogCancel: 'İptal',
+  appArrayFormulaStays: 'Bir dizi formülüne ait hücreler taşınamaz veya sıralanamaz.',
   appPivotSheetNoMove: 'Bu sayfa bir pivot tablo içeriyor — aralık taşıma henüz desteklenmiyor.',
   appMergeOverTable:
     'Seçim bir Excel tablosuyla çakışıyor — tablo içindeki hücreleri birleştirmek henüz desteklenmiyor.',
@@ -393,16 +401,18 @@ export const tr = {
   appPivotOnAddedSheet:
     'Bu oturumda eklenen sayfalardaki pivot tablolar henüz desteklenmiyor — önce kaydedin.',
   appPivotSourceNeedsRows: 'Pivot kaynağı için bir başlık satırı ve veri satırları gerekir.',
-  appPivotSourceRowLimit: 'Pivot kaynağı 10.000 veri satırıyla sınırlıdır.',
+  appPivotSourceRowLimit: 'Pivot kaynağı 1.048.575 veri satırıyla sınırlıdır.',
+  appPivotNoRoom:
+    'Pivot tablo sayfada o konuma sığmıyor. Daha yukarıdaki bir hücreyi ya da başka bir sayfayı seçin.',
   appPivotSourceColLimit: 'Pivot kaynağı 200 sütunla sınırlıdır.',
   appPivotHeaderBlank: 'Her kaynak başlık hücresi dolu olmalıdır.',
   appPivotHeaderDuplicate: 'Kaynak başlık adları benzersiz olmalıdır.',
   appPivotFieldNotHeader: '"{label}" alanı bir kaynak başlığı değil.',
-  appPivotTooManyRowItems: "Pivot tabloda 10.000'den fazla satır öğesi var.",
+  appPivotTooManyRowItems: "Pivot tabloda 1.048.575'den fazla satır öğesi var.",
   appPivotTooManyColItems: "Pivot tabloda 1.000'den fazla sütun öğesi var.",
   appPivotTooManyColLines: "Pivot tabloda 1.000'den fazla sütun çizgisi var.",
   appPivotNeedsValues: 'Pivot tablo için bir değer girişi gerekir.',
-  appPivotTooManyRowLines: "Pivot tabloda 20.000'den fazla satır çizgisi var.",
+  appPivotTooManyRowLines: "Pivot tabloda 1.048.575'den fazla satır çizgisi var.",
   appPivotOverlapSource: 'Pivot çıktısı kaynak aralığıyla çakışacak — başka bir targetCell seçin.',
   appPivotOverlapExisting: 'Pivot çıktısı hedef sayfadaki mevcut bir pivotla çakışacak.',
   appPivotOverlapSession: 'Pivot çıktısı bu oturumda oluşturulan "{name}" pivotuyla çakışacak.',
@@ -494,6 +504,7 @@ export const tr = {
   appAutofnSelectCells: 'Toplanacak hücreleri seçin — {fn} alt satıra yerleştirilir.',
   appRowBelowStreaming: 'Alt satır hâlâ akışla yükleniyor — birazdan yeniden deneyin.',
   appAutofnInserted: '{fn} seçimin altına eklendi.',
+  appAutofnNoRoom: 'Verilerin altında sonuç için boş satır yok.',
   appSortedCustom: 'Özel düzeylerinize göre sıralandı.',
   appDedupeNeedsFullLoad:
     'Yinelenenleri kaldırmak tam yükleme modunu gerektirir — bu çalışma kitabı çok büyük ve kısmen akışla yükleniyor.',
@@ -545,6 +556,7 @@ export const tr = {
   appPdfNeedsFullLoad:
     'PDF dışa aktarma tam yüklenmiş çalışma kitabını gerektirir — yüklemenin bitmesini bekleyin.',
   appPdfRendering: 'PDF işleniyor…',
+  appPdfPages: 'PDF oluşturuluyor… {total} sayfadan {done} tanesi',
   appPdfCanceled: 'PDF dışa aktarma iptal edildi.',
   appPdfExported: '{path} dışa aktarıldı.',
   appPdfExportFailed: 'PDF dışa aktarılamadı.',
@@ -575,6 +587,13 @@ export const tr = {
   appSavingEdits: '{count} düzenleme kaydediliyor…',
   appSaveCanceled: 'Kaydetme iptal edildi.',
   appSaved: 'Kaydedildi.',
+  appEditWhileSaving: 'Kaydetme sürüyor. Bitince yeniden deneyin.',
+  appTypedWhileSaving: 'Kaydetme sırasında yazılan hücreler henüz kaydedilmedi.',
+  appChangeWhileSavingLost:
+    'Kaydetme sırasında yapılan bir değişiklik korunamadı. Lütfen yeniden yapın.',
+  appSaveOtherWorkbook:
+    'Bu kaydetme artık açık olmayan bir çalışma kitabına aitti, bu yüzden iptal edildi.',
+  appPictureSheetGone: 'Resmin bırakıldığı sayfa artık yok.',
   appSaveFailed: 'Çalışma kitabı kaydedilemedi.',
   appCfRuleUnsaveable:
     'Bu koşullu biçimlendirme kuralı xlsx biçimine kaydedilemiyor — başka bir kural türüne geçin.',
@@ -594,6 +613,10 @@ export const tr = {
     'Dosya başka bir program tarafından diskte değiştirildi — kaydetme durduruldu; dosyayı yeniden açıp tekrar deneyin.',
   appSaveErrTargetLocked:
     "Dosya değiştirilemedi — başka bir program tarafından kilitlenmiş görünüyor (Excel'de açık veya taranıyor/eşitleniyor olabilir). Orada kapatıp yeniden kaydedin.",
+  appSaveErrProcessEnded:
+    'Çalışma kitabını yazan program, belki bellek yetersizliğinden, işini bitirmeden kapandı. Dosya değişmedi: diğer programları kapatıp yeniden kaydedin.',
+  appSheetTooLargeToSave:
+    'Bu çalışma kitabında açılmış boyutu {limit} MB’tan büyük bir sayfa var. O sayfadaki değişiklikler kaydedilemez.',
   appSaveErrStylesheetLimited:
     'Bu çalışma kitabının stil sayfasında temel yapı eksik, bu yüzden stil değişiklikleri kaydedilemiyor.',
   appSaveErrPackageGuard:
@@ -606,11 +629,13 @@ export const tr = {
     'Bu grafik türü bu düzenlemeyi desteklemiyor; kaydetme durduruldu — grafik değişikliğini geri alın.',
   appSaveErrMoveOverlap:
     'Bir formül, biçimlendirilmiş aralık, çizim veya tablo taşınan satırları kapsıyor; kaydetme durduruldu — taşımayı geri alın.',
+  appSaveErrPushedOff:
+    'Eklenen satırlar veya sütunlar kullanılan hücreleri sayfanın sonundan dışarı itiyor; kaydetme durduruldu — eklemeyi geri alın.',
   appFromTextCsvTitle: 'Bir CSV/metin dosyasını geçerli seçime içe aktar',
   appCsvImported: 'Dosyadan {rows} satır × {columns} sütun {cell} hücresine içe aktarıldı.',
   appCsvEmpty: 'CSV dosyasında veri yok.',
   appCsvTooLarge:
-    "CSV çok büyük — 50.000'den fazla hücre; yeni çalışma kitabı olarak yüklemek için Aç'ı kullanın.",
+    'CSV bu sayfaya sığmıyor. Yeni bir çalışma kitabı olarak yüklemek için Aç komutunu kullanın.',
   appCsvImportFailed: 'CSV içe aktarma başarısız oldu.',
   appNoNotesOnSheet: 'Bu sayfada not yok.',
   appNotePrevTitle: 'Önceki nota git',
@@ -663,10 +688,12 @@ export const tr = {
   appCopyLoadingRange: 'Kopyalamak için {range} yükleniyor…',
   appCopyValuesOnly:
     '{range} yalnızca değer olarak kopyalandı ({cells} hücre): stiller yalnızca {max} hücreye kadar korunur.',
+  appCopyPlainElsewhere:
+    '{cells} hücre kopyalandı: diğer programlara biçimler olmadan yalnızca değerler yapıştırılır. Bu çalışma kitabında biçimler ve formüller de yapıştırılır.',
   appSheetStillIndexing: 'Sayfa hâlâ dizinleniyor — birazdan yeniden deneyin.',
   appPrintNothing: 'Sayfada yazdırılacak bir şey yok.',
   appPrintTooLarge:
-    'Yazdırma aralığı çok büyük — Sayfa Düzeni sekmesinde daha küçük bir yazdırma alanı belirleyin.',
+    'Tek seferde yazdırmak için çok fazla sayfa var. Her seferinde bir sayfa aralığı yazdırın veya PDF olarak dışa aktarın.',
   appPrintBadArea: 'Geçersiz yazdırma alanı "{area}".',
   appPrintBadTitles: 'Geçersiz yazdırma başlıkları "{titles}".',
   appPrintTitlesLimit: 'Yazdırma başlıkları en fazla 21 satır yineler.',
@@ -1171,6 +1198,11 @@ export const tr = {
   appCalcManualOn: "El ile hesaplama açık — güncellemek için Şimdi Hesapla'yı kullanın.",
   appCalcAutoOn: 'Otomatik hesaplama açık.',
   appRecalculated: 'Yeniden hesaplandı.',
+  appCalculating: 'Hesaplanıyor… {count} formül kaldı.',
+  appWaitsForLoad: 'Çalışma kitabının tamamı yüklenince yapılacak.',
+  appWaitsForResults: 'Hesaplama bitince yapılacak.',
+  appFormulaNotHere:
+    'Bu çalışma kitabı tamamı belleğe sığmayacak kadar büyük, bu yüzden bu formül burada hesaplanamıyor. Excel dosyayı açtığında hesaplar.',
   appCalculateNowTitle: 'Tüm çalışma kitabını yeniden hesapla',
   appCalculateSheetTitle: 'Yalnızca etkin sayfayı yeniden hesapla',
   appCalculateNow: 'Şimdi Hesapla',
@@ -1332,6 +1364,8 @@ export const tr = {
   appBorderBottom: 'Alt kenarlık',
   appBorderLeft: 'Sol kenarlık',
   appBorderRight: 'Sağ kenarlık',
+  appBorderDiagonalDown: '＼ Aşağı çapraz kenarlık',
+  appBorderDiagonalUp: '／ Yukarı çapraz kenarlık',
   appBorderNone: 'Kenarlık yok',
   appBorderColor: 'Kenarlık rengi',
   appGroupAlignment: 'Hizalama',
@@ -1579,4 +1613,11 @@ export const tr = {
   appSpellChangedAll: '"{word}" içeren {count} hücre düzeltildi.',
   appOdsImportNotice: 'ODS bir xlsx kopyası olarak açıldı. Kaydetmek bir xlsx dosyası yazar.',
   appOdsFormulasDropped: '{count} formül yalnızca değer olarak tutuldu.',
+  appWorkbookLoadFailedTitle: 'Yeni çalışma kitabı açılamadı',
+  appWorkbookLoadFailedBody:
+    'Çalışma kitabı dosyası oluşturulamadı veya yüklenemedi. Veri kaybını önlemek için düzenleme duraklatıldı.',
+  appWorkbookLoadRetry: 'Yeniden dene',
+  appChartFilterApplied: 'Filtre uygulandı: {value}',
+  appChartFilterCleared: 'Filtre temizlendi: {value}',
+  appChartFilterBroken: 'Bağlı filtre hücresi bulunamadı; tıklama filtresi temizlendi.',
 } satisfies Record<keyof typeof zh, string>

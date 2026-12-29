@@ -6,7 +6,7 @@
   flex-direction: column;
   gap: 8px;
   margin: 8px 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   background: var(--surface);
@@ -36,7 +36,7 @@
 .ai-skill-card .ai-skill-card-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   color: var(--text-secondary);
 }
 
@@ -44,7 +44,7 @@
 .ai-skill-card .ai-skill-card-field textarea {
   width: 100%;
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-6);
   background: var(--surface);
@@ -148,7 +148,7 @@
 /* a closed card: saved, or left as an unsaved proposal */
 .ai-skill-card-line {
   margin: 6px 0;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-8);
   background: var(--surface-subtle);
@@ -183,7 +183,7 @@
 }
 
 .ai-skill-used .ai-skill-used-note {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-12);
   background: var(--surface-subtle);

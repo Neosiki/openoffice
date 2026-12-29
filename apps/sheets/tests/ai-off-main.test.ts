@@ -101,7 +101,11 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
 }))
 
 import { defaultAiSettings } from '@genoffice/ai-provider'
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { createSheetsView } from '../src/main/sheets-main'
 
@@ -144,6 +148,7 @@ describe('sheets:ai-generate-image and AI turned off', () => {
     const result = handlers.get(IPC_CHANNELS.aiGenerateImage)!({ sender }, { prompt: 'a red kite' })
     const { signal } = generateImageTool.mock.calls.at(-1)![2] as { signal: AbortSignal }
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
 
     const stopping = stopAllAiJobs()
     expect(signal.aborted).toBe(true)
@@ -181,6 +186,7 @@ describe('ai:stream (the standalone app) and AI turned off', () => {
     await vi.waitFor(() => expect(streamForProvider).toHaveBeenCalledTimes(1))
     const { signal } = streamForProvider.mock.calls[0]![6] as { signal: AbortSignal }
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
 
     expect(await stopAllAiJobs()).toBe(1)
     expect(signal.aborted).toBe(true)

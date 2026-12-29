@@ -434,6 +434,9 @@ function blockTableJson(
   table: Table,
   flow: Extract<TableFlow, { kind: 'block' }>,
 ): Record<string, unknown> {
+  // 1 = split at a row boundary (a row is never cut in two). If a caller ever switches
+  // a block table to pageBreak 0 (keep whole), set keepWithAnchor: true as well so Hangul
+  // does not pull following paragraphs ahead of the table.
   return {
     treatAsChar: false,
     textWrap: 'TopAndBottom',
@@ -441,7 +444,6 @@ function blockTableJson(
     vertAlign: 'Top',
     horzRelTo: 'Column',
     horzAlign: HORZ_ALIGN[table.align],
-    // 1 = at a cell boundary: a row is never cut in two
     pageBreak: 1,
     outerTop: flow.above,
     outerBottom: flow.below,

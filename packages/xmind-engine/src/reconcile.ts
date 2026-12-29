@@ -38,6 +38,8 @@ export interface ReconcileOptions {
    * picture is not taken as a change.
    */
   removedPictures?: readonly string[]
+  /** Ids of topics whose internal link the user explicitly removed. */
+  removedHiddenLinks?: readonly string[]
   /**
    * Ids of topics whose text format the user changed in the editor: the style
    * values for the whole topic or the format of a part of its title. Only for
@@ -99,7 +101,7 @@ export type ReconcileResult =
  * (`removedBoundaries`); the layout; the text format, the line format and the
  * fill of the topics the editor names (`restyledTopics`, `restyledTopicLines`,
  * `refilledTopics`) and the format of the relationships, summaries and
- * boundaries it names, with the text and line format of what the state adds.
+ * boundaries it names, with the text, line and fill format of what the state adds.
  * What is never written from a state: markers, which the editor shows without
  * editing, and the sheet's own title and place, which `renameSheet` and its
  * neighbours change.
@@ -127,6 +129,7 @@ export function reconcileSheet(
     idsInUse: () => idsInUse(document.sheets),
     reshaped: options.reshapedRelationships,
     removedPictures: options.removedPictures,
+    removedHiddenLinks: options.removedHiddenLinks,
     restyledTopics: options.restyledTopics,
     restyledTopicLines: options.restyledTopicLines,
     refilledTopics: options.refilledTopics,

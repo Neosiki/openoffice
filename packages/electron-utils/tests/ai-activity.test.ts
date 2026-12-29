@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  aiRunningIn,
+  forgetAiRun,
+  noteAiRun,
   onAiJobsChanged,
   registerAiJob,
   runningAiJobCount,
@@ -168,5 +171,105 @@ describe('a job stop-all ended', () => {
     expect(await stopAllAiJobs()).toBe(1)
     expect(runningAiJobCount()).toBe(0)
     vi.useRealTimers()
+  })
+})
+
+describe('AI running in one window', () => {
+  afterEach(async () => {
+    vi.useRealTimers()
+    await stopAllAiJobs()
+    forgetAiRun(1)
+    forgetAiRun(2)
+  })
+
+  it('is a job of that window, with or without a group', () => {
+    expect(aiRunningIn(1)).toBe(false)
+    const single = track(registerAiJob({ kind: 'chat', stop: () => undefined, owner: 1 }))
+    expect(aiRunningIn(1)).toBe(true)
+    expect(aiRunningIn(2)).toBe(false)
+    single()
+    expect(aiRunningIn(1)).toBe(false)
+    track(registerAiJob({ kind: 'chat', stop: () => undefined, group: 'tab:2', owner: 2 }))
+    expect(aiRunningIn(1)).toBe(false)
+    expect(aiRunningIn(2)).toBe(true)
+  })
+
+  it('does not take the work of no window for anyone’s', () => {
+    track(registerAiJob({ kind: 'agent', stop: () => undefined }))
+    expect(aiRunningIn(1)).toBe(false)
+    expect(runningAiJobCount()).toBe(1)
+  })
+
+  it('stays true through the pause between two model calls of a turn', () => {
+    vi.useFakeTimers()
+    const call = () =>
+      registerAiJob({
+        kind: 'chat',
+        stop: () => undefined,
+        group: 'tab:1',
+        lingerMs: 3000,
+        owner: 1,
+      })
+    call()()
+    expect(aiRunningIn(1)).toBe(true)
+    expect(aiRunningIn(2)).toBe(false)
+    vi.advanceTimersByTime(2000)
+    call()()
+    vi.advanceTimersByTime(2999)
+    expect(aiRunningIn(1)).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(aiRunningIn(1)).toBe(false)
+  })
+
+  it('is a run its screen noted, however long the pause between two calls', () => {
+    noteAiRun(1, true)
+    registerAiJob({ kind: 'chat', stop: () => undefined, owner: 1 })()
+    expect(aiRunningIn(1)).toBe(true)
+    expect(aiRunningIn(2)).toBe(false)
+    noteAiRun(1, false)
+    expect(aiRunningIn(1)).toBe(false)
+  })
+
+  it('takes a repeated start or end as the one it repeats', () => {
+    noteAiRun(1, true)
+    noteAiRun(1, true)
+    noteAiRun(1, false)
+    expect(aiRunningIn(1)).toBe(false)
+    noteAiRun(1, false)
+    noteAiRun(1, true)
+    expect(aiRunningIn(1)).toBe(true)
+  })
+
+  it('forgets the noted run of a window that went away, not its running job', () => {
+    noteAiRun(1, true)
+    noteAiRun(2, true)
+    const job = track(registerAiJob({ kind: 'chat', stop: () => undefined, owner: 1 }))
+    forgetAiRun(1)
+    expect(aiRunningIn(1)).toBe(true)
+    job()
+    expect(aiRunningIn(1)).toBe(false)
+    expect(aiRunningIn(2)).toBe(true)
+  })
+
+  it('neither counts nor stops a noted run, and tells no listener of it', async () => {
+    const seen = vi.fn()
+    const off = onAiJobsChanged(seen)
+    noteAiRun(1, true)
+    expect(runningAiJobCount()).toBe(0)
+    expect(await stopAllAiJobs()).toBe(0)
+    expect(seen).not.toHaveBeenCalled()
+    off()
+    expect(aiRunningIn(1)).toBe(true)
+  })
+
+  it('answers the same from two copies of this module in one process', async () => {
+    vi.resetModules()
+    const copy = await import('../src/ai-activity')
+    expect(copy.aiRunningIn).not.toBe(aiRunningIn)
+    copy.noteAiRun(1, true)
+    expect(aiRunningIn(1)).toBe(true)
+    track(copy.registerAiJob({ kind: 'chat', stop: () => undefined, owner: 2 }))
+    expect(aiRunningIn(2)).toBe(true)
+    expect(runningAiJobCount()).toBe(1)
   })
 })

@@ -68,6 +68,9 @@ export const en = {
   zoomReset: 'Actual size',
   tbExport: 'Export',
   exportPng: 'Export as Image (PNG)…',
+  copyAsImage: 'Copy as Image',
+  copyImageDone: 'Image copied',
+  copyImageFailed: 'Could not copy image',
   exportSvg: 'Export as Image (SVG)…',
   exportPdf: 'Export as PDF…',
   exportMarkdown: 'Export as Markdown Outline…',
@@ -102,6 +105,8 @@ export const en = {
   noticePreserved:
     'This file has {count} elements that are not shown here. Saving does not delete them. Only those attached to a topic you delete yourself are deleted with it.',
   noticeTheme: "This map is shown here with the default look. The file's theme is not changed.",
+  noticeThinkWiseImport:
+    'Topic titles and their hierarchy were imported from the ThinkWise file (.twd). The map saves as {ext}.',
   noticeImported:
     'This is a new map imported from a FreeMind or Freeplane file (.mm). Saving writes a new file, and the .mm file stays as it is. Pictures, icons, colors and fonts are not imported.',
   importedPicture: '(picture)',
@@ -110,6 +115,8 @@ export const en = {
   openUnreadable: 'This file cannot be read',
   openRejected: 'This file cannot be opened because of its size or structure',
   labelHint: 'Separate several labels with commas',
+  hiddenLinkChangeBody:
+    'If you continue, the hidden link to another topic or attachment will be lost. Continue?',
   linkHint: 'Enter a web address (http, https) or an email address (mailto)',
   linkPreviewOption: 'Fetch the preview picture and title',
   linkPreviewNote: 'Pressing OK visits this site once. The picture is saved inside the map file',

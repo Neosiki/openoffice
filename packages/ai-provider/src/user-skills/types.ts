@@ -1,4 +1,5 @@
 import type { SkillEditorId, SkillEditorsChoice } from '@genoffice/agent-core/skill-editors'
+import type { CraftSlug } from './constants'
 
 /**
  * Shapes of the person's skills: where one comes from, what was read from its
@@ -54,6 +55,20 @@ export interface UserSkill {
   agentOnly: boolean
   /** `metadata.ieum-editors`, known ids only; undefined: every editor */
   fileEditors: SkillEditorId[] | undefined
+  /** `metadata.ieum-craft`, validated craft slugs; undefined when absent */
+  craft?: CraftSlug[] | undefined
+  /** `metadata.ieum-example`, short 1-line example prompt; undefined when absent */
+  example?: string | undefined
+  /**
+   * a builtin's manifest `basicBody`: the file inside the folder the basic AI
+   * window reads in place of SKILL.md's body; undefined: SKILL.md
+   */
+  basicBody?: string | undefined
+  /**
+   * editors this builtin steps aside in for now (manifest `fallbackInEditors`
+   * while the skill it stands in for is available); taken out of its editors
+   */
+  stepsAsideIn?: SkillEditorId[] | undefined
   files: number
   bytes: number
   unreadable: UserSkillUnreadableReason | undefined
@@ -100,4 +115,28 @@ export interface BuiltinSkillManifestEntry {
   agentOnly: boolean
   /** the app changed the original text */
   modified: boolean
+  /**
+   * a file inside the skill folder (path with `/`) the basic AI window's
+   * `use_skill` returns in place of SKILL.md's body; the agent window still
+   * reads SKILL.md
+   */
+  basicBody?: string | undefined
+  /** what the skill needs to be listed at all; unmet: left out of every list */
+  requires?: BuiltinSkillRequirement[] | undefined
+  /**
+   * the builtin this one stands in for: while that one is available, this one
+   * is left out of every list (or only of `fallbackInEditors` when given)
+   */
+  fallbackFor?: string | undefined
+  /** with `fallbackFor`: step aside only in these editors, not everywhere */
+  fallbackInEditors?: SkillEditorId[] | undefined
+}
+
+/** A requirement a builtin skill may name in the manifest's `requires` */
+export type BuiltinSkillRequirement = 'bundled-python'
+
+/** What this run of the app offers the builtin skills' `requires` */
+export interface BuiltinSkillRuntime {
+  /** the bundled Python passed its self-check this run */
+  bundledPython: boolean
 }

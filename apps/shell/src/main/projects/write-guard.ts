@@ -67,6 +67,17 @@ export interface DataUpdateResult {
   text: string | null
 }
 
+/** One file under `.ieumoffice/` while every other write of the app to it waits */
+export interface HeldDataFile {
+  /** Null when the file is absent */
+  stat(): Promise<Stats | null>
+  read(): Promise<string>
+  /** Rename the file to another name in its folder, replacing what has that name */
+  setAside(name: string): Promise<void>
+  /** Replace the file (temporary file, then rename) */
+  write(text: string): Promise<void>
+}
+
 function errorCode(error: unknown): string {
   return (error as NodeJS.ErrnoException | undefined)?.code ?? ''
 }
@@ -140,6 +151,8 @@ export class ProjectWriteGuard {
     const target = this.dataPath(root, relPath)
     return this.serialize(target, async () => {
       const existing = await this.prepareData(root, relPath, false)
+      // the readers take such a file for absent: its text must not come in this way either
+      if (existing && existing.nlink > 1) throw new ProjectWriteRefused('hard-link', target)
       const current = existing ? await readFile(target, 'utf8') : null
       const next = await change(current)
       if (next === null || next === undefined) return { written: false, text: current }
@@ -147,6 +160,38 @@ export class ProjectWriteGuard {
       await atomicWriteFile(target, Buffer.from(next, 'utf8'))
       return { written: true, text: next }
     })
+  }
+
+  /**
+   * Run `task` while no other write to one file under `.ieumoffice/` can come in between:
+   * for what `updateData` cannot say in one new text, such as setting the file aside first.
+   * Every step checks the way to the file again; holding alone touches nothing.
+   */
+  async holdData<T>(
+    root: string,
+    relPath: string,
+    task: (file: HeldDataFile) => Promise<T>,
+  ): Promise<T> {
+    const target = this.dataPath(root, relPath)
+    return this.serialize(target, () =>
+      task({
+        stat: () => this.prepareData(root, relPath, false),
+        read: async () => {
+          await this.prepareData(root, relPath, false)
+          return readFile(target, 'utf8')
+        },
+        setAside: async (name) => {
+          const aside = this.dataPath(root, name)
+          await this.prepareData(root, relPath, false)
+          await this.prepareData(root, name, false)
+          await rename(target, aside)
+        },
+        write: async (text) => {
+          await this.prepareData(root, relPath, true)
+          await atomicWriteFile(target, Buffer.from(text, 'utf8'))
+        },
+      }),
+    )
   }
 
   /** Delete one file under `.ieumoffice/` (old memory backups); a missing file is fine */

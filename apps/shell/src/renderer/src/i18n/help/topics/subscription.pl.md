@@ -46,13 +46,13 @@ Połączenie jest sprawdzane przy uruchomieniu aplikacji, po otwarciu Ustawień 
 
 Jeśli karta Claude lub Codex informuje, że logowanie nie zostało ukończone, wybierz **Otwórz okno logowania**. Kod pokazany w przeglądarce trzeba wkleić w tym oknie; wcześniej pokazany kod nie jest już ważny.
 
-## Bez subskrypcji: darmowe AI
+## Połącz za pomocą klucza API
 
-Nie masz subskrypcji Claude ani ChatGPT? W Ustawienia ▸ AI opcja **Korzystaj za darmo** pozwala zamiast tego połączyć darmowe AI. Wybranie **Jeszcze z żadnego** w kroku łączenia AI na ekranach powitalnych pokazuje te same karty, a wybranie tej odpowiedzi w panelu AI, gdy nic nie jest połączone, daje opcję **Połącz darmowe AI**.
+Otwórz model AI w Ustawienia ▸ AI ▸ Zaawansowane. Odsyłacz **Połącz za pomocą klucza API** na ekranie powitalnym i w panelu AI otwiera tę samą kartę.
 
-- **OpenRouter**: naciśnij **Połącz w przeglądarce**. Przeglądarka otworzy OpenRouter; zarejestruj się lub zaloguj i zezwól na dostęp. Gdy przeglądarka pokaże, że połączono, zamknij tę kartę przeglądarki i wróć. Nie trzeba kopiować żadnego klucza, a karta w GenOffice pokazuje, ile darmowych żądań zostało na dziś.
-- **Google Gemini**: naciśnij **Uzyskaj klucz**, utwórz klucz w Google AI Studio, wklej go na karcie i naciśnij **Połącz**. Tylko dla osób, które mają co najmniej 18 lat. Klucz utworzony w projekcie Google z włączonymi płatnościami może generować opłaty.
-- Po połączeniu to AI zostaje wybrane w polu **Używane AI**. Gdy połączone są oba, przycisk **Użyj tego AI** na karcie przełącza między nimi. **Rozłącz** usuwa klucz z GenOffice.
+- **OpenRouter**: Wklej klucz lub zezwól na połączenie w przeglądarce. Połączenie w przeglądarce zapisuje bezpłatny model. Modele z końcówką :free są bezpłatne. Pozostały limit jest widoczny, jeśli OpenRouter go poda.
+- **Google Gemini**: Utwórz klucz w Google AI Studio, wklej go i wybierz model. Usługa jest dla osób od 18 lat. Projekty z włączonym rozliczaniem mogą generować opłaty.
+- Zapisz klucz i model, a następnie wybierz tę AI.
 - Darmowe modele są słabsze niż modele z subskrypcji, a liczba żądań na dzień jest ograniczona. Jedna edycja dokumentu może zużyć kilka z nich. Gdy dzisiejszy limit się wyczerpie, panel AI o tym poinformuje i poda, kiedy znów będzie można z niego korzystać.
 - Podczas darmowego korzystania to, co wysyłasz, może posłużyć do ulepszania AI tej firmy. Uważaj na dokumenty zawierające dane osobowe.
 
@@ -124,7 +124,7 @@ To, co ukryjesz poleceniem **Ukryj zaznaczenie przed AI**, nie jest wysyłane, n
 
 - **Szybkość.** Odpowiedź przez Claude Code lub Codex zaczyna się kilka sekund później niż przez klucz API, bo najpierw musi się uruchomić program. ChatGPT połączony bezpośrednio nie uruchamia żadnego programu.
 - **Darmowy plan ChatGPT.** Jest pokazywany jako Połączono, ale ma małe limity, więc żądania zatrzymują się szybciej. Wiersz zużycia się dla niego nie pojawia.
-- **Generowanie obrazów.** Niezależnie od tego, z którą AI rozmawiasz, obrazy powstają w ramach Twojego planu ChatGPT (Plus lub wyższy) za pomocą programu Codex i są rozliczane w tym planie. Darmowy plan nie ma narzędzia do obrazów, więc nie może. ChatGPT połączony bezpośrednio nie może tworzyć obrazów, bo OpenAI na to nie pozwala; aby używać planu ChatGPT do obrazów, połącz program Codex z tym samym kontem ChatGPT. Logowanie rozliczane za użycie nie jest używane do obrazów; zobacz [Modele AI i ustawienia](help://ai-models).
+- **Generowanie obrazów.** Niezależnie od tego, z którą AI rozmawiasz, obrazy powstają w ramach Twojego planu ChatGPT (Plus lub wyższy) za pomocą programu Codex i są rozliczane w tym planie. Darmowy plan nie ma narzędzia do obrazów, więc nie może. ChatGPT połączony bezpośrednio nie może tworzyć obrazów, bo OpenAI na to nie pozwala; aby używać planu ChatGPT do obrazów, połącz program Codex z tym samym kontem ChatGPT. Gdy połączono Google Antigravity, obrazy można generować także w ramach planu Google AI. Logowanie rozliczane za użycie nie jest używane do obrazów; zobacz [Modele AI i ustawienia](help://ai-models).
 - **Serwery proxy.** Claude Code i Codex nie przejmują ustawień proxy z GenOffice. Korzystają z proxy ustawionego dla tego komputera, na przykład ze zmiennej środowiskowej `HTTPS_PROXY`, tak samo jak po uruchomieniu w terminalu. Jeśli nie mogą się połączyć w terminalu, nie połączą się także stąd.
 - **Polecenia i inne programy.** Żądanie, które przychodzi z polecenia `ieumoffice` albo od podłączonego agenta programistycznego, nie korzysta z subskrypcji, dopóki na to nie pozwolisz. Nawet wtedy korzysta z Claude Code lub Codex, nigdy z ChatGPT połączonego bezpośrednio. Zobacz [Podłączenie z agentem programistycznym](help://mcp).
 - **Tryb agenta.** [Tryb agenta](help://agent-mode) uruchamia Claude Code lub Codex na tym komputerze. ChatGPT połączony bezpośrednio nie może uruchomić agenta.

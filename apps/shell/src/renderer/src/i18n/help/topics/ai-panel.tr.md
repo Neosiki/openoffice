@@ -34,14 +34,14 @@ Docs, Sheets, Slides, Hangul, HTML ve zihin haritası düzenleyicilerinin AI pan
 - **GenOffice belgelerinden ekle**: ekle düğmesinin yanındaki bu düğme aynı listeyi bir pencerede açar; orada birkaç belgeyi işaretleyip hepsini birden ekleyebilirsiniz.
 - Kaydedilmemiş değişiklikleri olan belgeler ve hiç kaydedilmemiş yeni belgeler soluk görünür, seçilemez. Kaydedin ve yeniden seçin — AI kaydedilmiş dosyayı okur.
 - İki belge aynı adı taşıyıp farklı klasörlerdeyse hemen üstündeki klasörün adı eklenir, örneğin `@plan.docx(2. dönem)`, ve o klasör adı AI’a da verilir.
-- PDF ve Markdown düzenleyicilerinde henüz ek yoktur, bu yüzden orada iki yol da kullanılamaz.
+- Her düzenleyicide bir kez `@` yazıp onay kutularıyla veya Tab tuşuyla en fazla 20 belge seçin. Eklemek için Enter, iptal etmek için Esc tuşuna basın.
 
 ## Projeler
 
-- Bir proje (bilgisayarınızdaki bir klasör) seçmek için girişin altında, soldaki proje adına tıklayın. AI bundan sonra o klasörün dosyalarını, yönergelerini ve belleğini bilerek yanıtlar ve sohbet klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz. Bkz. [Projeler](help://projects).
+- Bir proje (bilgisayarınızdaki bir klasör) seçmek için girişin altında, soldaki proje adına tıklayın. AI bundan sonra o klasörün dosyalarını, yönergelerini ve belleğini bilerek yanıtlar ve sohbet klasörde tutulur; böylece başka bir düzenleyicide devam edebilirsiniz. Adın yanındaki küçük simge düğmesi, **Projeyi aç**, onun sekmesini açar. Bkz. [Projeler](help://projects).
 - Bir proje seçiliyken geçerli sohbetin başlığı panelin üstünde görünür. Bu projenin sohbet listesi ve **Yeni sohbet** için ona tıklayın.
 - Girişteki `@` listesi açık belgelerden sonra "Bu projedeki dosyalar" gösterir.
-- Proje seçiliyken yapılan bir istek, o projenin yönergelerini (klasörün en üstündeki `AGENTS.md` ve `CLAUDE.md` ile birlikte; bunları projenin sayfasından kapatabilirsiniz), belleğini ve dosya adları listesini, AI klasörde arama yaptığında bulduğu her dosyadan kısa bir alıntıyı ve AI’ın okuduğu her dosyanın metnini de kullandığınız AI’a gönderir.
+- Proje seçiliyken yapılan bir istek, o projenin yönergelerini (klasörün en üstündeki `AGENTS.md` ve `CLAUDE.md` ile birlikte; bunları projenin ayarlarından kapatabilirsiniz), belleğini, ortak içeriğini ve dosya adları listesini, AI klasörde arama yaptığında bulduğu her dosyadan kısa bir alıntıyı ve AI’ın okuduğu her dosyanın metnini de kullandığınız AI’a gönderir.
 
 ## Geri alma ve güvenlik
 

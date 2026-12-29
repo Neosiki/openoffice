@@ -65,6 +65,7 @@ function state(): LazyWorkbookState {
     appliedDvSheets: new Set(),
     decorationsPendingSheets: new Set(),
     hyperlinkTargets: new Map(),
+    hyperlinkAreas: new Map(),
     frozenStripKeys: new Map(),
     filterOrigins: new Map(),
     showFormulaSheets: new Set(),

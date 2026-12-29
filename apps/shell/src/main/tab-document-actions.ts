@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { TabSummary } from '../shared/tabs-api'
+import { isDocumentTabKind, type TabSummary } from '../shared/tabs-api'
 
 export type TabDocumentAction = 'save' | 'saveAs' | 'print'
 export type TabDocumentTarget = { id: string; webContents: WebContents; filePath?: string }
@@ -34,8 +34,7 @@ export function runTabDocumentAction(
   const contents = deps.tabs.webContentsForTab(id)
   if (
     !tab ||
-    tab.kind === 'home' ||
-    tab.kind === 'help' ||
+    !isDocumentTabKind(tab.kind) ||
     !deps.tabs.canDetachTab(id) ||
     !contents ||
     contents.isDestroyed()

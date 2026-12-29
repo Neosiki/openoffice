@@ -34,6 +34,10 @@ export const cs = {
   appPageBreakPreviewOn: 'Zobrazení konců stránek zapnuto.',
   appPageBreakPreviewOff: 'Zobrazení konců stránek vypnuto.',
   appPageWatermark: 'Stránka {page}',
+  appPageBreakDragRow: 'Řádek {row}',
+  appPageBreakDragCol: 'Sloupec {col}',
+  appPageBreakMoved: 'konec stránky přesunut na {target}',
+  appPageBreakFitScale: 'měřítko upraveno na {scale}% pro přizpůsobení stránce',
   appUnprotectWorkbook: 'Odemknout sešit',
   appProtectWorkbookTitle: 'Uzamknout strukturu sešitu (bez hesla)',
   appWorkbookProtectionWillWrite: 'Zámek struktury sešitu se zapíše při uložení (bez hesla).',
@@ -126,7 +130,6 @@ export const cs = {
   appDeleteChart: 'Odstranit graf',
   appMoreSeries: '+{count} dalších řad…',
   appMoreItems: '+{count} dalších…',
-  appTruncationNote: 'Prvních {shown} z {total}',
   appGoToButtonTitle: 'Přejít na (⌘G)',
   appPivotChartHintIn: 'Vytvořit kontingenční graf z aktuální kontingenční tabulky',
   appPivotChartHintOut:
@@ -287,6 +290,10 @@ export const cs = {
   appSaveSecondCanceled:
     'Druhá fáze ukládání byla zrušena — struktura je uložena; kontingenční tabulky/tabulky/definované názvy ještě nejsou zapsány.',
   appSavedTwoPhase: 'Uloženo.',
+  appFormulaKeptOldResult:
+    'Některé vzorce se nepodařilo přepočítat a stále zobrazují předchozí výsledky ({cells}). Před tiskem nebo odesláním souboru je zkontrolujte.',
+  appSavedFormulasStale:
+    'Uloženo. Některé vzorce se nepodařilo přepočítat a ponechaly si předchozí výsledky; Excel je přepočítá při otevření souboru.',
   appSaveSecondFailed:
     'Struktura je uložena, ale druhá fáze (kontingenční tabulky/tabulky/definované názvy) selhala: {reason}',
   appReadyInitial: 'Připraveno na místní deterministický příkaz AI.',
@@ -326,6 +333,7 @@ export const cs = {
   appSortRangeTooLarge:
     'Tato oblast je příliš velká na seřazení nebo přesun najednou — vyberte méně buněk.',
   appDialogCancel: 'Zrušit',
+  appArrayFormulaStays: 'Buňky, které patří k maticovému vzorci, nelze přesunout ani seřadit.',
   appPivotSheetNoMove:
     'Tento list obsahuje kontingenční tabulku — přesouvání oblastí zatím není podporováno.',
   appMergeOverTable:
@@ -389,16 +397,18 @@ export const cs = {
   appPivotOnAddedSheet:
     'Kontingenční tabulky na listech přidaných v této relaci zatím nejsou podporovány — nejprve uložte.',
   appPivotSourceNeedsRows: 'Zdroj kontingenční tabulky potřebuje řádek záhlaví a datové řádky.',
-  appPivotSourceRowLimit: 'Zdroj kontingenční tabulky je omezen na 10 000 datových řádků.',
+  appPivotSourceRowLimit: 'Zdroj kontingenční tabulky je omezen na 1 048 575 datových řádků.',
+  appPivotNoRoom:
+    'Kontingenční tabulka se na toto místo listu nevejde. Zvolte buňku výš nebo jiný list.',
   appPivotSourceColLimit: 'Zdroj kontingenční tabulky je omezen na 200 sloupců.',
   appPivotHeaderBlank: 'Každá buňka záhlaví zdroje musí být vyplněná.',
   appPivotHeaderDuplicate: 'Názvy záhlaví zdroje musí být jedinečné.',
   appPivotFieldNotHeader: 'Pole „{label}“ není záhlavím zdroje.',
-  appPivotTooManyRowItems: 'Kontingenční tabulka má více než 10 000 položek řádků.',
+  appPivotTooManyRowItems: 'Kontingenční tabulka má více než 1 048 575 položek řádků.',
   appPivotTooManyColItems: 'Kontingenční tabulka má více než 1 000 položek sloupců.',
   appPivotTooManyColLines: 'Kontingenční tabulka má více než 1 000 řádků sloupců.',
   appPivotNeedsValues: 'Kontingenční tabulka potřebuje jednu položku hodnot.',
-  appPivotTooManyRowLines: 'Kontingenční tabulka má více než 20 000 řádků.',
+  appPivotTooManyRowLines: 'Kontingenční tabulka má více než 1 048 575 řádků.',
   appPivotOverlapSource:
     'Výstup kontingenční tabulky by se překrýval s její zdrojovou oblastí — zvolte jinou targetCell.',
   appPivotOverlapExisting:
@@ -493,6 +503,7 @@ export const cs = {
   appAutofnSelectCells: 'Vyberte buňky k agregaci — {fn} se vloží do řádku pod nimi.',
   appRowBelowStreaming: 'Řádek pod výběrem se stále načítá — zkuste to za chvíli znovu.',
   appAutofnInserted: '{fn} vloženo pod výběr.',
+  appAutofnNoRoom: 'Pod daty není prázdný řádek pro výsledek.',
   appSortedCustom: 'Seřazeno podle vašich vlastních úrovní.',
   appDedupeNeedsFullLoad:
     'Odstranění duplicit vyžaduje režim úplného načtení — tento sešit je příliš velký a načítá se po částech.',
@@ -544,6 +555,7 @@ export const cs = {
   appPdfNeedsFullLoad:
     'Export do PDF vyžaduje plně načtený sešit — počkejte na dokončení načítání.',
   appPdfRendering: 'Vykresluje se PDF…',
+  appPdfPages: 'Vytváří se PDF… {done} z {total} stránek',
   appPdfCanceled: 'Export do PDF zrušen.',
   appPdfExported: 'Exportováno {path}.',
   appPdfExportFailed: 'PDF nelze exportovat.',
@@ -574,6 +586,11 @@ export const cs = {
   appSavingEdits: 'Ukládá se {count} úprav…',
   appSaveCanceled: 'Ukládání zrušeno.',
   appSaved: 'Uloženo.',
+  appEditWhileSaving: 'Probíhá ukládání. Zkuste to znovu, až skončí.',
+  appTypedWhileSaving: 'Buňky zadané během ukládání ještě nejsou uložené.',
+  appChangeWhileSavingLost: 'Změna provedená během ukládání se nezachovala. Proveďte ji znovu.',
+  appSaveOtherWorkbook: 'Toto uložení patřilo sešitu, který už není otevřený, a bylo zrušeno.',
+  appPictureSheetGone: 'List, na který byl obrázek přetažen, už neexistuje.',
   appSaveFailed: 'Sešit nelze uložit.',
   appCfRuleUnsaveable:
     'Toto pravidlo podmíněného formátování nelze uložit do xlsx — přepněte na jiný typ pravidla.',
@@ -592,6 +609,10 @@ export const cs = {
     'Soubor byl na disku změněn jiným programem — ukládání přerušeno; znovu otevřete soubor a zkuste to znovu.',
   appSaveErrTargetLocked:
     'Soubor se nepodařilo nahradit — vypadá to, že ho zamkl jiný program (je otevřen v Excelu nebo se skenuje/synchronizuje). Zavřete ho tam a uložte znovu.',
+  appSaveErrProcessEnded:
+    'Program, který zapisuje sešit, skončil předčasně, možná pro nedostatek paměti. Soubor se nezměnil: zavřete jiné programy a uložte znovu.',
+  appSheetTooLargeToSave:
+    'Některý list tohoto sešitu má po rozbalení více než {limit} MB. Změny na něm nelze uložit.',
   appSaveErrStylesheetLimited:
     'Stylopisu tohoto sešitu chybí základní struktura, proto změny stylů nelze uložit.',
   appSaveErrPackageGuard:
@@ -604,11 +625,13 @@ export const cs = {
     'Tento typ grafu danou úpravu nepodporuje; ukládání přerušeno — vraťte změnu grafu zpět.',
   appSaveErrMoveOverlap:
     'Přes přesouvané řádky zasahuje vzorec, formátovaná oblast, kresba nebo tabulka; ukládání přerušeno — vraťte přesun zpět.',
+  appSaveErrPushedOff:
+    'Vložené řádky nebo sloupce vytlačují používané buňky za konec listu; ukládání přerušeno — vraťte vložení zpět.',
   appFromTextCsvTitle: 'Importovat soubor CSV/text do aktuálního výběru',
   appCsvImported: 'Importováno {rows} řádků × {columns} sloupců ze souboru do {cell}.',
   appCsvEmpty: 'Soubor CSV neobsahuje žádná data.',
   appCsvTooLarge:
-    'CSV je příliš velký — přes 50 000 buněk; načtěte ho jako nový sešit pomocí Otevřít.',
+    'Soubor CSV se na tento list nevejde. Příkazem Otevřít ho načtěte jako nový sešit.',
   appCsvImportFailed: 'Import CSV se nezdařil.',
   appNoNotesOnSheet: 'Na tomto listu nejsou žádné komentáře.',
   appNotePrevTitle: 'Přejít na předchozí komentář',
@@ -661,10 +684,12 @@ export const cs = {
   appCopyLoadingRange: 'Načítání {range} pro kopírování…',
   appCopyValuesOnly:
     '{range} zkopírováno pouze jako hodnoty ({cells} buněk): styly se zachovávají jen do {max} buněk.',
+  appCopyPlainElsewhere:
+    'Zkopírováno {cells} buněk: jiné programy dostanou jen hodnoty bez formátů. V tomto sešitu se vloží i formáty a vzorce.',
   appSheetStillIndexing: 'List se stále indexuje — zkuste to za chvíli znovu.',
   appPrintNothing: 'Na listu není co tisknout.',
   appPrintTooLarge:
-    'Oblast tisku je příliš velká — nastavte menší oblast tisku na kartě Rozložení stránky.',
+    'Stránek je příliš mnoho pro jeden tisk. Tiskněte po rozsazích stránek nebo exportujte do PDF.',
   appPrintBadArea: 'Neplatná oblast tisku „{area}“.',
   appPrintBadTitles: 'Neplatné tiskové názvy „{titles}“.',
   appPrintTitlesLimit: 'Tiskové názvy mohou opakovat nejvýše 21 řádků.',
@@ -1167,6 +1192,11 @@ export const cs = {
   appCalcManualOn: 'Ruční výpočet zapnut — pro aktualizaci použijte Přepočítat.',
   appCalcAutoOn: 'Automatický výpočet zapnut.',
   appRecalculated: 'Přepočítáno.',
+  appCalculating: 'Probíhá výpočet… zbývá vzorců: {count}.',
+  appWaitsForLoad: 'Provede se to, až se načte celý sešit.',
+  appWaitsForResults: 'Provede se to, až skončí výpočet.',
+  appFormulaNotHere:
+    'Tento sešit je příliš velký, aby byl celý v paměti, takže tento vzorec zde nelze vypočítat. Excel ho vypočítá při otevření souboru.',
   appCalculateNowTitle: 'Přepočítat celý sešit',
   appCalculateSheetTitle: 'Přepočítat pouze aktivní list',
   appCalculateNow: 'Přepočítat',
@@ -1327,6 +1357,8 @@ export const cs = {
   appBorderBottom: 'Dolní ohraničení',
   appBorderLeft: 'Levé ohraničení',
   appBorderRight: 'Pravé ohraničení',
+  appBorderDiagonalDown: '＼ Úhlopříčka dolů',
+  appBorderDiagonalUp: '／ Úhlopříčka nahoru',
   appBorderNone: 'Bez ohraničení',
   appBorderColor: 'Barva ohraničení',
   appGroupAlignment: 'Zarovnání',
@@ -1578,4 +1610,11 @@ export const cs = {
   // ── ODS import ──
   appOdsImportNotice: 'Soubor ODS byl otevřen jako kopie xlsx. Uložením se zapíše soubor xlsx.',
   appOdsFormulasDropped: 'U {count} vzorců byly ponechány pouze hodnoty.',
+  appWorkbookLoadFailedTitle: 'Nepodařilo se otevřít nový sešit',
+  appWorkbookLoadFailedBody:
+    'Vytvoření nebo načtení souboru sešitu selhalo. Úpravy jsou pozastaveny, aby nedošlo ke ztrátě dat.',
+  appWorkbookLoadRetry: 'Zkusit znovu',
+  appChartFilterApplied: 'Filtr použit: {value}',
+  appChartFilterCleared: 'Filtr vymazán: {value}',
+  appChartFilterBroken: 'Propojená buňka filtru nebyla nalezena; klikací filtr byl vymazán.',
 } satisfies Record<keyof typeof zh, string>

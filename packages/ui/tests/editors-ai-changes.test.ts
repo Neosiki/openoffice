@@ -2,7 +2,7 @@
  * Every editor tells what an AI run changed with the same card, and none
  * keeps the receipts it had before (a toolbar rollback button, a snapshot
  * strip above the composer, an "N applied" chip). This guard reads the
- * renderer sources of the ten editors.
+ * renderer sources of these editors.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ const EDITORS = [
   'hwp',
   'epub',
   'diagram',
+  'image',
 ] as const
 
 /** the receipts the editors used before the shared card */
@@ -64,4 +65,28 @@ describe('the AI changes card in every editor', () => {
       }
     })
   }
+})
+
+/** the editors that show what an alignment changed (align-marks.ts), and their AI panel's file */
+const ALIGNED = {
+  docs: 'ai/AiPanel.tsx',
+  hwp: 'ai/AiPanel.tsx',
+  sheets: 'App.tsx',
+  slides: 'ai/AiPanel.tsx',
+  markdown: 'ai/AiPanel.tsx',
+  html: 'ai/AiPanel.tsx',
+  mindmap: 'ai/AiPanel.tsx',
+} as const
+
+describe('the marks of what an alignment changed', () => {
+  it.each(Object.entries(ALIGNED))(
+    '%s asks for them in its app, which is there without AI, and its panel ends them',
+    (editor, panel) => {
+      const renderer = join(REPO, 'apps', editor, 'src', 'renderer')
+      const app = readFileSync(join(renderer, 'App.tsx'), 'utf8')
+      expect(app.match(/\buseAlignMarks\(/g)).toHaveLength(1)
+      // every request passes prepareSend of the project chat, which takes the marks off
+      expect(readFileSync(join(renderer, panel), 'utf8')).toMatch(/\.prepareSend\(\)/)
+    },
+  )
 })

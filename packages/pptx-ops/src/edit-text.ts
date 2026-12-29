@@ -8,12 +8,20 @@
  * (letterSpacing/field/outline, and hyperlinks whose rId didn't resolve).
  */
 import {
+  FONT_SLOTS,
   encodeRunLink,
+  marginAtLevel,
+  schemeClrNodeXml,
+  setRunFace,
+  setRunLang,
+  tagWrittenRuns,
+  textScriptChanged,
   type Paragraph,
   type ParagraphFormatPatch,
   type TextRun,
 } from '@genoffice/pptx-engine'
-import type { EditParagraph } from './types'
+import { equationRun, pastedEquation } from './equation-run'
+import type { EditParagraph, EditRun } from './types'
 
 /** Normalize a color to 6-digit uppercase hex (strip #/alpha), for comparison. */
 function hex6(c?: string): string | undefined {
@@ -73,7 +81,41 @@ function dominantRun(runs: TextRun[]): TextRun | undefined {
   return best
 }
 
-export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph[]): Paragraph[] {
+const looksOther = (a: Partial<TextRun>, b: TextRun): boolean =>
+  (['bold', 'italic', 'underline', 'strike'] as const).some((k) => !!a[k] !== !!b[k]) ||
+  a.fontSize !== b.fontSize ||
+  hex6(a.color) !== hex6(b.color) ||
+  fontKey(a.fontFamily) !== fontKey(b.fontFamily)
+
+/** A paragraph without a run stays one until something is typed or set there. */
+const staysBare = (p: EditParagraph, old: Paragraph | undefined): boolean =>
+  old?.runs.length === 0 &&
+  p.runs.every((r) => !r.text && Object.entries(r).every(([k, v]) => k === 'text' || v == null))
+
+const FIELD_ID_RE = /^\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$/
+
+/**
+ * `deckLang` is the deck's language (deckTextLang): text the edit writes takes the tags typing it
+ * in PowerPoint would give, and text it leaves as it was keeps the file's.
+ */
+export function applyEditParagraphs(
+  oldParas: Paragraph[],
+  edited: EditParagraph[],
+  deckLang?: string,
+): Paragraph[] {
+  // a field copied in the editor arrives twice: the copy is a field of its own
+  const fieldIds = new Set<string>()
+  const tracedRun = (r: EditRun, oldPara: Paragraph | undefined): TextRun | undefined =>
+    r.srcRun == null
+      ? undefined
+      : (r.srcPara == null ? oldPara : oldParas[r.srcPara])?.runs[r.srcRun]
+  // the ids of the fields that stay where they were: a copy pasted beside one takes none of them
+  const own = new Set(
+    edited.flatMap((p, pi) => {
+      const oldPara = templateParagraph(oldParas, p, pi)
+      return p.runs.flatMap((r) => (r.field && tracedRun(r, oldPara)?.fieldId) || [])
+    }),
+  )
   return edited.map((p, pi) => {
     const oldPara = templateParagraph(oldParas, p, pi)
     // An untraced single run replacing a mixed paragraph ("Label: text" with a
@@ -84,13 +126,48 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
       p.runs.length === 1 && p.runs[0]!.srcRun == null && (oldPara?.runs.length ?? 0) > 1
         ? dominantRun(oldPara!.runs)
         : undefined
-    return {
+    // the fields this edit accounts for itself, by the run each came from
+    const keptFields = new Set(
+      p.runs.filter((r) => r.field && r.srcRun != null && r.srcPara == null).map((r) => r.srcRun),
+    )
+    // what each run said before the edit; '' for text the edit brings in
+    const before: string[] = []
+    const next: Paragraph = {
       ...oldPara, // keep unedited paragraph attributes such as bullet/level/line spacing
-      runs: p.runs.map((r, ri) => {
-        const oldRun =
+      runs: (staysBare(p, oldPara) ? [] : p.runs).map((r, ri) => {
+        let oldRun =
           r.srcRun != null
-            ? oldPara?.runs[r.srcRun]
+            ? tracedRun(r, oldPara)
             : (collapsed ?? oldPara?.runs[ri] ?? oldPara?.runs[0])
+        // Text pasted beside a field has no run of its own and can fall on the field's
+        // place: it takes the field's look, and is not a second copy of the field. No more is
+        // the blank line that Enter breaks off after one.
+        if (
+          oldRun?.field &&
+          r.field === undefined &&
+          (r.srcRun == null
+            ? keptFields.has(oldPara!.runs.indexOf(oldRun))
+            : !r.text && !!oldRun.text)
+        ) {
+          const { field: _field, fieldId: _fieldId, fieldCopied: _copied, ...look } = oldRun
+          oldRun = look
+        }
+        before.push(r.srcRun != null || r.text === oldRun?.text ? (oldRun?.text ?? '') : '')
+        // An equation the editor sends back as it was is the run it was: the editor shows
+        // it as a picture and cannot restyle it, and what it reads off that picture's
+        // span (a resolved colour, a rounded size) must not reach the math's a:rPr.
+        if (
+          r.srcRun != null &&
+          oldRun?.rawXml &&
+          !r.equation &&
+          (r.equationXml ? r.equationXml === oldRun.rawXml : r.text === oldRun.text)
+        ) {
+          return { ...oldRun }
+        }
+        // text whose colour nothing in the deck states is drawn black, and comes back so
+        const recolored =
+          r.color != null &&
+          hex6(r.color) !== hex6(oldRun ? (oldRun.color ?? '#000000') : undefined)
         const merged = {
           ...oldRun,
           text: r.text,
@@ -100,7 +177,8 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
           strike: r.strike ?? oldRun?.strike,
           fontSize: r.fontSize ?? oldRun?.fontSize,
           fontFamily: r.fontFamily ?? oldRun?.fontFamily,
-          color: r.color ?? oldRun?.color,
+          // the editor shows a colour without its opacity
+          color: recolored ? r.color : oldRun?.color,
           // three states, like `link` above: absent keeps the original mark, an
           // empty string or null clears it, a string withholds under that name
           redact: r.redact === undefined ? oldRun?.redact : r.redact || undefined,
@@ -113,21 +191,103 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
           else merged.baseline = r.baseline
         }
         if (merged.strike === false) delete merged.strikeStyle
-        if (merged.rawXml && r.text !== oldRun?.text) delete merged.rawXml
+        // The offset the reader typed, as typed: it wins over the sign-only reading above
+        if (r.baselinePct !== undefined && r.baselinePct !== (oldRun?.baseline ?? 0)) {
+          if (r.baselinePct) merged.baseline = r.baselinePct
+          else if (oldRun?.baseline != null) merged.baseline = 0
+          else delete merged.baseline
+        }
+        if (r.cap !== undefined && r.cap !== (oldRun?.cap ?? 'none')) {
+          merged.capExplicit = r.cap
+          if (r.cap === 'none') delete merged.cap
+          else merged.cap = r.cap
+        }
+        // The editor reads spacing back from pixels, so a hair's difference is no change
+        const spacing = r.letterSpacing ?? 0
+        if (
+          r.letterSpacing !== undefined &&
+          Math.abs(spacing - (oldRun?.letterSpacing ?? oldRun?.letterSpacingInherited ?? 0)) >= 0.05
+        ) {
+          merged.letterSpacing = Math.round(spacing * 100) / 100
+        }
+        // The editor returns the highlight it shows, so only a real change is marked for
+        // write-back (an untouched run keeps its bytes)
+        if (
+          r.highlight !== undefined &&
+          hex6(r.highlight ?? undefined) !== hex6(oldRun?.highlight)
+        ) {
+          if (r.highlight) merged.highlight = r.highlight
+          else delete merged.highlight
+          merged.highlightEdited = true
+        }
+        if (r.kern !== undefined && r.kern !== oldRun?.kern) merged.kern = r.kern
+        if (
+          r.strikeStyle !== undefined &&
+          merged.strike &&
+          r.strikeStyle !== (oldRun?.strike ? (oldRun.strikeStyle ?? 'sngStrike') : undefined)
+        )
+          merged.strikeStyle = r.strikeStyle
+        if (r.field === null) {
+          delete merged.field
+          delete merged.fieldId
+          delete merged.fieldCopied
+        } else if (r.field) {
+          // the editor shows what the field reads now; the file keeps what it cached
+          if (oldRun?.field === r.field) merged.text = oldRun.text
+          // a field pasted from other text keeps the id it was copied with, as in PowerPoint
+          else if (r.fieldId && FIELD_ID_RE.test(r.fieldId) && !own.has(r.fieldId)) {
+            merged.fieldId = r.fieldId
+            merged.fieldCopied = true
+          } else {
+            delete merged.fieldId
+            delete merged.fieldCopied
+          }
+          merged.field = r.field
+        }
+        if (merged.fieldId) {
+          if (fieldIds.has(merged.fieldId)) {
+            delete merged.fieldId
+            delete merged.fieldCopied
+          } else fieldIds.add(merged.fieldId)
+        }
+        if (merged.rawXml && merged.text !== oldRun?.text) delete merged.rawXml
+        if (!r.equation && r.equationXml) {
+          // the equation the run already was stays byte for byte; any other is the one pasted
+          const pasted = r.equationXml === oldRun?.rawXml ? oldRun : pastedEquation(r.equationXml)
+          if (pasted) {
+            merged.text = pasted.text
+            merged.rawXml = pasted.rawXml!
+          }
+        }
+        if (r.equation) {
+          // inside a line unless it is the whole paragraph
+          const eq = equationRun(r.equation, p.runs.length === 1)
+          merged.text = eq.text
+          merged.rawXml = eq.rawXml
+        }
         // The editor always returns the resolved display color; treat it as an explicit color
         // only if the user actually changed it (clear colorFollowsTheme, persist as srgbClr),
         // otherwise keep the theme linkage
-        if (r.color != null && hex6(r.color) !== hex6(oldRun?.color)) {
+        if (recolored) {
           delete merged.colorFollowsTheme
           delete merged.colorInherited
           delete merged.colorNodeXml
+        }
+        if (r.colorScheme) {
+          delete merged.colorFollowsTheme
+          delete merged.colorInherited
+          merged.colorNodeXml = schemeClrNodeXml(r.colorScheme)
         }
         // Same for fonts: only clear the latin/ea preservation markers on a real change
         // (otherwise the original dual-font/theme references are written back as-is)
         if (r.fontFamily != null && fontKey(r.fontFamily) !== fontKey(oldRun?.fontFamily)) {
           delete merged.latinFont
           delete merged.eaFont
+          delete merged.csFont
           delete merged.fontImplicit
+          delete merged.latinFamily
+          delete merged.latinScriptHint
+          delete merged.eaFamily
         }
         // After removing underline, re-enabling starts fresh with sng;
         // do not revive the old style
@@ -158,6 +318,33 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
         if (r.strike != null && r.strike !== (oldRun?.strike ?? false)) {
           if (r.strike) delete merged.strikeExplicitNone
           else merged.strikeExplicitNone = true
+        }
+        if (
+          r.underlineStyle !== undefined &&
+          merged.underline &&
+          r.underlineStyle !== (oldRun?.underline ? (oldRun.underlineStyle ?? 'sng') : undefined)
+        ) {
+          merged.underlineStyle = r.underlineStyle
+          delete merged.underlineImplicit
+          delete merged.underlineExplicitNone
+        }
+        // Underline colour: as the editor states it ('' = the text's own), gone with the underline
+        const underlineColor = merged.underline
+          ? r.underlineColor === undefined
+            ? oldRun?.underlineColor
+            : r.underlineColor || undefined
+          : undefined
+        if (hex6(underlineColor) !== hex6(oldRun?.underlineColor)) {
+          if (underlineColor) merged.underlineColor = `#${hex6(underlineColor)}`
+          else delete merged.underlineColor
+          merged.underlineColorDirty = true
+        }
+        if (r.lang && r.lang !== oldRun?.lang) setRunLang(merged as TextRun, r.lang)
+        if (r.noProof !== undefined && r.noProof !== (oldRun?.noProof ?? false))
+          merged.noProof = r.noProof
+        for (const slot of FONT_SLOTS) {
+          const face = r[slot]
+          if (face && face !== oldRun?.[slot]) setRunFace(merged as TextRun, slot, face)
         }
         // Hyperlink (r.link === undefined keeps the old link — see EditRun.link): the DOM
         // round-trips resolvable links, so compare against the resolved old value; a link the
@@ -197,27 +384,11 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
         // value keeps the implicit marker so the rebuild writes no b/i attribute
         if (r.bold != null && r.bold !== (oldRun?.bold ?? false)) delete merged.boldImplicit
         if (r.italic != null && r.italic !== (oldRun?.italic ?? false)) delete merged.italicImplicit
-        // Highlight and letter spacing: the editor returns what it shows, so only a real
-        // change is marked for write-back (an untouched run keeps its bytes)
-        if (
-          r.highlight !== undefined &&
-          hex6(r.highlight ?? undefined) !== hex6(oldRun?.highlight)
-        ) {
-          if (r.highlight) merged.highlight = r.highlight
-          else delete merged.highlight
-          merged.highlightEdited = true
-        }
-        if (
-          r.letterSpacing !== undefined &&
-          Math.abs((r.letterSpacing ?? 0) - (oldRun?.letterSpacing ?? 0)) >= 0.05
-        ) {
-          if (r.letterSpacing) merged.letterSpacing = Math.round(r.letterSpacing * 100) / 100
-          else delete merged.letterSpacing
-          merged.letterSpacingEdited = true
-        }
+        // An empty paragraph is its mark until it is typed into or given another look
+        if (merged.paraMark && (merged.text || looksOther(merged, oldRun!))) delete merged.paraMark
         return merged
       }),
-      align: p.align ?? oldPara?.align,
+      align: p.align ? (p.align === 'dist' ? 'justify' : p.align) : oldPara?.align,
       // Indent level: returned by the editor after Tab adjustment; 0 resets to the default
       // (lvl attribute removed). For a paragraph with its own bullet (explicit marL + hanging
       // indent), the left indent steps with the level; inherited indents are re-resolved by
@@ -226,18 +397,33 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
         ? {
             level: p.level || undefined,
             ...(oldPara?.pPrExplicit?.marL && oldPara.indent != null && oldPara.indent < 0
-              ? { marL: -oldPara.indent * (p.level + 1) }
+              ? { marL: marginAtLevel(oldPara.marL ?? 0, oldPara.level ?? 0, p.level) }
               : {}),
           }
         : {}),
       // Only mark alignment explicit on a real change (the editor always returns the computed
       // display value; untouched paragraphs keep inheriting)
-      ...(p.align != null && oldPara && p.align !== oldPara.align
-        ? { pPrExplicit: { ...oldPara.pPrExplicit, align: true } }
-        : {}),
+      ...(p.align != null && oldPara && p.align !== shownAlign(oldPara)
+        ? {
+            pPrExplicit: { ...oldPara.pPrExplicit, align: true },
+            justifyKind: p.align === 'dist' ? ('dist' as const) : undefined,
+          }
+        : p.align === 'dist' && !oldPara
+          ? { justifyKind: 'dist' as const }
+          : {}),
     }
+    tagWrittenRuns(
+      next.runs,
+      deckLang,
+      (run, i) => !p.runs[i]!.lang && textScriptChanged(before[i]!, run.text),
+    )
+    return next
   })
 }
+
+/** The alignment the editor shows a paragraph with: of the kinds of justified text, Distributed is its own */
+const shownAlign = (p: Paragraph): EditParagraph['align'] =>
+  p.align === 'justify' && p.justifyKind === 'dist' ? 'dist' : p.align
 
 /** Engine patch plus the picture-bullet source the op layer lands as a media part first */
 export type EditParagraphFormatPatch = ParagraphFormatPatch & {
@@ -273,9 +459,15 @@ export function collectParagraphFormatPatches(
         ? { startAt: p.startAt }
         : {}),
       ...(p.lineSpacingPct != null ? { lineSpacingPct: p.lineSpacingPct } : {}),
+      ...(p.lineSpacingPt != null ? { lineSpacingPt: p.lineSpacingPt } : {}),
+      ...(p.marLEmu != null ? { marLEmu: p.marLEmu } : {}),
+      ...(p.indentEmu != null ? { indentEmu: p.indentEmu } : {}),
       ...(p.spaceBeforePt != null ? { spaceBeforePt: p.spaceBeforePt } : {}),
       ...(p.spaceAfterPt != null ? { spaceAfterPt: p.spaceAfterPt } : {}),
       ...(p.rtl != null ? { rtl: p.rtl } : {}),
+      ...(p.eaLnBrk != null ? { eaLnBrk: p.eaLnBrk } : {}),
+      ...(p.latinLnBrk != null ? { latinLnBrk: p.latinLnBrk } : {}),
+      ...(p.hangingPunct != null ? { hangingPunct: p.hangingPunct } : {}),
     }
     if (Object.keys(patch).length) out.push({ index: i, patch })
   })

@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./load": "./src/load.ts",
     "./pkg/hwp5_wasm.js": "./pkg/hwp5_wasm.js",
     "./pkg/hwp5_wasm_bg.wasm": "./pkg/hwp5_wasm_bg.wasm",
     "./pkg/manifest.json": "./pkg/manifest.json"

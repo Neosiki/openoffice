@@ -37,7 +37,7 @@ docx 한 파일의 읽기와 쓰기 전부를 맡는다.
 - 깨진 XML이 문서 전체를 실패시키면 안 된다. 파싱하지 못한 문단은 원본 바이트를 지닌 `passthrough` 블록이 되고, 읽히지 않는 `styles.xml`은 빈 스타일 표로 내려간다.
 - Electron과 UI에 의존하지 않는다. 기본 진입점은 Docs 렌더러 번들에 들어가므로 `node:*`를 import하지 않는다. Node 전용 코드는 `./zip-splice` 하위 경로에만 두고, `zip-load.ts`가 `zip-splice`를 import하게 만들지 않는다(테스트가 막고 있다).
 - `src/vendor/`는 가져온 원본과 바이트가 같아야 한다. 포매터 대상에서도 빠져 있다.
-- 엔진 동작은 원본(GenOffice)의 수정을 받아올 때 바뀐다. 이 저장소에서 고칠 때는 사람이 정하고, 고친 것과 그것을 지키는 시험을 "원본과 다른 점" 절에 적는다(결정 0092). 지금은 그런 수정이 없다. 파일 이동, 재포맷, 이름 변경을 하지 않고 `@genoffice/*` 이름을 그대로 둔다.
+- 엔진 동작은 원본(GenOffice)의 수정을 받아올 때 바뀐다. 이 저장소에서 고칠 때는 사람이 정하고, 고친 것과 그것을 지키는 시험을 "원본과 다른 점" 절에 적는다(결정 0092). 파일 이동, 재포맷, 이름 변경을 하지 않고 `@genoffice/*` 이름을 그대로 둔다.
 
 ## 이 모듈의 방식
 
@@ -53,7 +53,16 @@ docx 한 파일의 읽기와 쓰기 전부를 맡는다.
 
 ## 원본과 다른 점 (결정 0092)
 
-지금은 없다. 결정 0092의 네 수정(머리글·꼬리말의 `SECTIONPAGES`, 직접 만든 스타일의 목차 줄, 쪽 기준 도형의 감싸기, 대체 글꼴)은 원본 #2364로 원본에 들어갔고, 2026-11-03 받아오기 뒤 엔진 파일이 원본과 같다. 그 시험(`tests/hf-section-pages.test.ts`, `tests/field-display.test.ts`, `tests/page-anchored-wrap.test.ts`, `tests/wrap-topbottom-band.test.ts`)은 원본의 것으로 남는다.
+- 결정 0092의 네 수정(머리글·꼬리말의 `SECTIONPAGES`, 직접 만든 스타일의 목차 줄, 쪽 기준 도형의 감싸기, 대체 글꼴)은 원본 #2364로 원본에 들어갔다. 그 시험(`tests/hf-section-pages.test.ts`, `tests/field-display.test.ts`, `tests/page-anchored-wrap.test.ts`, `tests/wrap-topbottom-band.test.ts`)은 원본의 것으로 남는다.
+- 원본 #2810을 받아온 뒤, 같은 개수의 표 셀 문단에서 글자를 바꿀 때 기존 책갈피 태그와 ID를 유지한다. ODT 변환용 DOCX는 숨은 책갈피로 문단을 식별하므로 이 태그가 빠지면 저장 뒤 편집기 화면과 되돌리기 기록을 다시 만든다. `tests/table-cell-anchors.test.ts`와 `apps/docs/tests/odt-open-save.test.ts`가 지킨다.
+- **워터마크·그림 투명도 파싱(표시 전용, 저장·왕복 바이트 무변경)**:
+  - `types.ts`: `ImageEffects.alpha`(DrawingML `a:alphaModFix`·VML 불투명도), `HfImage.effects`(머리글·꼬리말 DrawingML 재색상·투명도).
+  - `parse-vml.ts`: `vmlFraction`이 백분율 표기(`50%`, `30%`)를 읽는다.
+  - `watermark.ts`: `readWatermarkShape`가 작은따옴표 속성, `v:fill color`, `v:shape opacity` 폴백과 `z-index`가 생략된 워터마크의 `behind: true`를 처리한다.
+  - `parse.ts`: `blipEffectsOf`가 `a:alphaModFix`를 읽고, `hfImages`·`hfGroupPictures`가 머리글 DrawingML 그림의 `effects`·`a:xfrm rot` 및 VML `position:\s*absolute` 공백·불투명도를 읽으며, `vmlImageMeta`가 공백 허용·`imageRelH`/`imageRelV`·VML washout/opacity를 읽는다.
+  - 시험: `tests/watermark-opacity-layout.test.ts`.
+- **새 문서의 히브리어·아랍어 글꼴(2026-12-28 저장소 주인 허락).** `buildBlankDocx({ wordDefaults: true })`의 `docDefaults`에 `w:cs="Arial"`을 넣는다. Word 16의 새 문서가 테마(`minorBidi`)로 쓰는 글꼴이다. 없으면 `w:rtl`이 붙은 글(이슈 #1156)을 Word가 Times New Roman으로 그린다. 변환기가 쓰는 `wordDefaults` 없는 틀은 그대로다. `blank.ts`. 시험 `tests/blank-template.test.ts`의 "names a complex-script font only for a document Word would create".
+- `compare.ts`: 외부 PR #715의 속도 개선은 원본 #3040에, #714의 개선은 원본 #3039에 들어갔다. 스냅샷을 받아올 때 원본 `compare.ts`를 그대로 받으면 된다. 시험은 `tests/compare.test.ts`에 있다.
 
 ## 테스트
 

@@ -7,8 +7,10 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
+import { alignMarksOn } from '../src/renderer/align-marks'
 import { MARKS_EVENT, agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
 
 const require = createRequire(import.meta.url)
@@ -30,7 +32,7 @@ interface Rect {
   height: number
 }
 
-function open(lines: string[]) {
+function open(lines: string[], zoom = ZOOM) {
   document.body.innerHTML = '<div id="scroll-container"><div id="scroll-content"></div></div>'
   const doc = HwpDocument.createEmpty()
   doc.createBlankDocument()
@@ -47,11 +49,13 @@ function open(lines: string[]) {
         getPageLeftResolved: () => PAGE_LEFT,
       },
     }),
-    getViewportManager: () => ({ getZoom: () => ZOOM }),
+    getViewportManager: () => ({ getZoom: () => zoom }),
   }
+  let transactions = 0
   const host = {
     read: (fn: (d: never) => unknown) => fn(doc as never),
     transaction: (_label: string, fn: (tx: never) => unknown) => {
+      transactions += 1
       const result = fn({ doc: () => doc, deferPagination: () => {} } as never)
       for (const listener of listeners) listener()
       return result
@@ -65,11 +69,11 @@ function open(lines: string[]) {
   } as unknown as AgentPluginHost
   const plugin = agentPlugin.activate(host)
   /** an edit the user makes: the editor says the document changed */
-  const userEdit = () => {
-    doc.insertText(0, 0, 0, '손')
+  const userEdit = (edit = () => void doc.insertText(0, 0, 0, '손')) => {
+    edit()
     for (const listener of listeners) listener()
   }
-  return { plugin, doc, userEdit }
+  return { plugin, doc, userEdit, transactions: () => transactions }
 }
 
 /** The marks on the page, as page rectangles again. */
@@ -160,6 +164,16 @@ describe('marks of changes', () => {
       ...rectsOf(doc, 0, 6, 8),
       ...rectsOf(doc, 1, 0, 2),
     ])
+  })
+
+  it('draws a place changed twice once, so the text under it stays readable', () => {
+    const { plugin, doc } = open(['담당자는 홍길동'])
+    plugin.replaceText('홍길동', '김철수', null)
+    plugin.replaceText('담당자는 김철수', '책임자는 김철수', null)
+    plugin.replaceText('김철수', '이영희', null)
+    const [box, ...more] = marksOnPage()
+    expect(more).toEqual([])
+    expect(box).toEqual(rectsOf(doc, 0, 0, 8)[0])
   })
 
   it('marks each paragraph it added, and moves the marks of earlier changes below them', () => {
@@ -280,9 +294,124 @@ describe('marks of changes', () => {
     expect(box.style.boxShadow).toBe(`inset 0 -2px 0 ${rgba(token('--color-ai-changed-line'))}`)
   })
 
+  it('keeps the line under the text thin on a page drawn small', () => {
+    const { plugin } = open(['금액'], 0.4)
+    plugin.replaceText('금액', '합계', null)
+    const box = document.querySelector<HTMLElement>('.ieum-change-marks > div')!
+    const line = Number(/inset 0(?:px)? -([\d.]+)px/.exec(box.style.boxShadow)![1])
+    expect(line).toBeGreaterThan(0)
+    expect(line).toBeLessThanOrEqual(parseFloat(box.style.height) * 0.2)
+  })
+
   it('gives the panel no list of marks in what a change returns', () => {
     const { plugin } = open(['가 가'])
     const result = plugin.replaceAllText('가', '나')
     expect(result).not.toHaveProperty('marks')
+  })
+})
+
+describe('marks of the places an alignment changed', () => {
+  const DAY = '3월 21일'
+  const mark = (before: string, after: string): AlignMark => ({ now: DAY, before, after })
+  const LINES = [`행사일: ${DAY}(일)`, '준비물', `𠀀 버스는 ${DAY}에 떠난다`, `지난 행사는 ${DAY}`]
+  const MARKS = [mark('행사일', '일'), mark('𠀀버스는', '에떠난다')]
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  /** the pause after an edit, after which the marks are looked for again */
+  const settle = () => vi.advanceTimersByTime(1000)
+
+  it('are where the texts are, in table cells and past a character of two units, and no other', async () => {
+    const { plugin, doc } = open(LINES)
+    plugin.insertTable('준비물', null, 'after', [
+      ['날짜', DAY],
+      ['돌아오는 날', DAY],
+    ])
+    plugin.clearMarks()
+    const show = alignMarksOn(plugin as never)
+    await show([...MARKS, mark('돌아오는날', '')])
+    const table = firstTable(doc).para
+    expect(marksOnPage()).toEqual([
+      ...rectsOf(doc, 0, 5, 11),
+      ...cellOf(doc, 3, 0).rects(0, 6),
+      ...rectsOf(doc, table + 1, 6, 12),
+    ])
+    await show(MARKS.slice(0, 1))
+    expect(marksOnPage()).toEqual(rectsOf(doc, 0, 5, 11))
+    await show([])
+    expect(marksOnPage()).toEqual([])
+  })
+
+  it('change nothing: no undo step, the same bytes, the same text for the AI, no word to the panel', async () => {
+    const told: unknown[] = []
+    const listen = (event: Event) => told.push((event as CustomEvent<unknown>).detail)
+    window.addEventListener(MARKS_EVENT, listen)
+    try {
+      const { plugin, doc, transactions } = open(LINES)
+      const [hwp, hwpx, text] = [doc.exportHwp(), doc.exportHwpx(), plugin.readText()]
+      const page = doc.renderPageSvg(0)
+      const revision = plugin.documentRevision()
+      await alignMarksOn(plugin as never)(MARKS)
+      expect(marksOnPage()).toHaveLength(2)
+      expect(transactions()).toBe(0)
+      expect(plugin.documentRevision()).toBe(revision)
+      expect(doc.exportHwp()).toEqual(hwp)
+      expect(doc.exportHwpx()).toEqual(hwpx)
+      expect(plugin.readText()).toBe(text)
+      expect(doc.renderPageSvg(0)).toBe(page)
+      expect(told).toEqual([])
+    } finally {
+      window.removeEventListener(MARKS_EVENT, listen)
+    }
+  })
+
+  it('stay when the AI panel clears its own, or goes with AI turned off', async () => {
+    const { plugin, doc } = open(LINES)
+    await alignMarksOn(plugin as never)(MARKS.slice(0, 1))
+    plugin.replaceText('준비물', '챙길 것', null)
+    expect(marksOnPage()).toHaveLength(2)
+    plugin.clearMarks()
+    expect(marksOnPage()).toEqual(rectsOf(doc, 0, 5, 11))
+  })
+
+  it('follow the edits of the user, and one goes when its text does', async () => {
+    const { plugin, doc, userEdit } = open(LINES)
+    await alignMarksOn(plugin as never)(MARKS)
+    vi.useFakeTimers()
+    // the editor tells of a finished layout like of an edit
+    userEdit(() => undefined)
+    settle()
+    expect(marksOnPage()).toHaveLength(2)
+    // in the same line, before it; then a new line above both
+    userEdit(() => void doc.insertText(0, 0, 0, '봄 '))
+    settle()
+    expect(marksOnPage()[0]).toEqual(rectsOf(doc, 0, 7, 13)[0])
+    userEdit(() => {
+      doc.splitParagraph(0, 0, 0)
+      doc.insertText(0, 0, 0, '제목')
+    })
+    settle()
+    expect(marksOnPage()).toEqual([...rectsOf(doc, 1, 7, 13), ...rectsOf(doc, 3, 6, 12)])
+    userEdit(() => void doc.deleteText(0, 1, 7, 2))
+    settle()
+    expect(marksOnPage()).toEqual(rectsOf(doc, 3, 6, 12))
+  })
+
+  it('do not come back from a look that was under way when they were taken off', async () => {
+    const { plugin } = open(LINES)
+    let read = () => {}
+    const show = alignMarksOn({
+      paragraphTexts: () =>
+        new Promise((resolve) => {
+          read = () => resolve(plugin.paragraphTexts())
+        }),
+      markTexts: async (places) => plugin.markTexts(places),
+    })
+    const shown = show(MARKS)
+    await show([])
+    read()
+    await shown
+    expect(marksOnPage()).toEqual([])
   })
 })

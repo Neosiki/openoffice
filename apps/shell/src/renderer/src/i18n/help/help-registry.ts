@@ -8,6 +8,8 @@
  * this list rather than an invisible one.
  */
 
+import { imageEditorOffered } from '../../../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../../../shared/voice-notes-query'
 import { brandText, LANGS } from '@genoffice/i18n'
 import { topicTitle } from './help-titles'
 
@@ -33,8 +35,8 @@ export interface HelpTopicMeta {
   keywords: string[]
 }
 
-/** Authoritative topic list. Body files live in ./topics/<id>.<lang>.md */
-export const HELP_TOPICS: HelpTopicMeta[] = [
+/** Authoritative topic list. Body files live in ./topics/<id>.<lang>.md (./held for what is not released) */
+const ALL_HELP_TOPICS: HelpTopicMeta[] = [
   {
     id: 'install',
     group: 'start',
@@ -296,6 +298,91 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
     ],
   },
   {
+    id: 'image',
+    group: 'apps',
+    order: 10,
+    keywords: [
+      'image',
+      '이미지',
+      '사진',
+      '그림',
+      '图片',
+      '照片',
+      '画像',
+      '写真',
+      'photo',
+      'png',
+      'jpg',
+      'jpeg',
+      'webp',
+      'gif',
+      'bmp',
+      'crop',
+      '자르기',
+      'mosaic',
+      '모자이크',
+      '배경 제거',
+      'background',
+    ],
+  },
+  {
+    id: 'voice',
+    group: 'apps',
+    order: 11,
+    keywords: [
+      'voice',
+      'recording',
+      'record',
+      'microphone',
+      'transcribe',
+      'transcript',
+      'speakers',
+      'minutes',
+      'voicenote',
+      'm4a',
+      'mp3',
+      '녹음',
+      '받아쓰기',
+      '회의록',
+      '화자',
+      '마이크',
+      '录音',
+      '转文字',
+      '会议纪要',
+      '録音',
+      '文字起こし',
+      '議事録',
+    ],
+  },
+  {
+    id: 'hwp',
+    group: 'apps',
+    order: 11,
+    keywords: [
+      'hwp',
+      'hwpx',
+      'hangul',
+      '한글',
+      'workpane',
+      '작업창',
+      'outline',
+      '개요',
+      'find',
+      '찾기',
+      '바꾸기',
+      'replace',
+      'memo',
+      '메모',
+      'format copy',
+      '모양 복사',
+      'hanja',
+      '한자',
+      '大纲',
+      '工作窗格',
+      'アウトライン',
+    ],
+  },
+  {
     id: 'ai-panel',
     group: 'ai',
     order: 1,
@@ -520,6 +607,13 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
   },
 ]
 
+/** The topics of this run: one that is held only where its editor is offered (decision 0249). */
+export const HELP_TOPICS: HelpTopicMeta[] = ALL_HELP_TOPICS.filter(({ id }) => {
+  if (id === 'image') return imageEditorOffered()
+  if (id === 'voice') return voiceNotesOffered()
+  return true
+})
+
 /**
  * The topic the manual opens at: the `topic` of its URL when that names a
  * registered topic (a help link next to a setting), otherwise the first one.
@@ -542,12 +636,31 @@ const bodies = import.meta.glob<string>('./topics/*.md', {
   import: 'default',
 })
 
+/** topics written for something not released yet; they move to ./topics with its release */
+const heldBodies = import.meta.glob<string>('./held/*.md', {
+  query: '?raw',
+  import: 'default',
+})
+
+const bodyOf = (id: string, suffix: string) =>
+  bodies[`./topics/${id}.${suffix}.md`] ?? heldBodies[`./held/${id}.${suffix}.md`]
+
 /** screenshots referenced from topic bodies as ![alt](img/<name>.png) */
 const images = import.meta.glob<string>('./topics/img/*.png', {
   query: '?url',
   import: 'default',
   eager: true,
 })
+
+/** screenshots of held topics; they move to ./topics/img with their topic */
+const heldImages = import.meta.glob<string>('./held/img/*.png', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+})
+
+const imageAt = (name: string): string | undefined =>
+  images[`./topics/img/${name}`] ?? heldImages[`./held/img/${name}`]
 
 /**
  * Bundled asset URL for a topic image href, or undefined when absent.
@@ -559,16 +672,13 @@ const images = import.meta.glob<string>('./topics/img/*.png', {
  * language has real UI in the shot is not shown the English chrome instead.
  */
 export function helpImage(href: string, lang?: string): string | undefined {
-  const name = href.replace(/^\.\//, '')
+  const name = href.replace(/^(\.\/)?img\//, '')
   const suffix = '.png'
-  if (!name.endsWith(suffix)) return images[`./topics/${name}`]
+  if (!name.endsWith(suffix)) return imageAt(name)
   const stem = name.slice(0, -suffix.length)
   const suffixLang = lang ? helpLangSuffix(lang) : null
-  if (suffixLang) {
-    const localized = images[`./topics/${stem}.${suffixLang}${suffix}`]
-    if (localized !== undefined) return localized
-  }
-  return images[`./topics/${stem}.en${suffix}`] ?? images[`./topics/${name}`]
+  const localized = suffixLang && imageAt(`${stem}.${suffixLang}${suffix}`)
+  return localized || (imageAt(`${stem}.en${suffix}`) ?? imageAt(name))
 }
 
 /**
@@ -593,9 +703,9 @@ export function helpLangSuffix(lang: string): string {
  */
 export async function helpBody(id: string, lang: string): Promise<string | null> {
   const own = helpLangSuffix(lang)
-  const direct = bodies[`./topics/${id}.${own}.md`]
+  const direct = bodyOf(id, own)
   if (direct) return brandText((await direct()) as string, own)
-  const english = bodies[`./topics/${id}.en.md`]
+  const english = bodyOf(id, 'en')
   if (english) return brandText((await english()) as string, 'en')
   return null
 }
@@ -604,7 +714,7 @@ export async function helpBody(id: string, lang: string): Promise<string | null>
 export function helpHasBody(id: string, lang: string): boolean {
   // the key is in the map without the file having been fetched, so this stays
   // synchronous where a caller only needs to know the pair exists
-  return bodies[`./topics/${id}.${helpLangSuffix(lang)}.md`] !== undefined
+  return bodyOf(id, helpLangSuffix(lang)) !== undefined
 }
 
 /**

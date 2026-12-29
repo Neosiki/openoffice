@@ -27,7 +27,9 @@ export const ms = {
   itemHtml: 'HTML',
   itemMindmap: 'Peta minda',
   itemDiagram: 'Rajah',
-  itemWhiteboard: "Papan Putih",
+  itemWhiteboard: 'Papan Putih',
   itemHwp: 'HWP (Hangul)',
   itemEpub: 'E-buku (EPUB)',
+  itemImage: 'Imej',
+  itemVoice: 'Nota suara',
 } satisfies Record<keyof typeof zh, string>

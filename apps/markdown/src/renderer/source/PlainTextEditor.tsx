@@ -32,9 +32,11 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { json } from '@codemirror/lang-json'
 import { tags } from '@lezer/highlight'
 import type { FindTarget } from '@genoffice/ui'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
 import type { TextMode } from '../../shared/text-mode'
 import { buildFindTarget, findHighlight } from './plain-find'
 import { selectedSourceText } from '../print/print-content'
+import { alignHighlight, showSourceAlignMarks } from './align-highlight'
 
 /** Marks the load dispatch so replacing the buffer is not read back as a user edit */
 const Loaded = Annotation.define<boolean>()
@@ -50,6 +52,10 @@ export interface PlainTextEditorHandle {
   findTarget(): FindTarget | null
   /** the selected characters, several ranges one per line; '' without a selection */
   selectedText(): string
+  /** character offset of the caret (or selection start) in the source text */
+  cursorOffset(): number | null
+  /** mark the places an alignment changed, and no other */
+  showAlignMarks(marks: readonly AlignMark[]): void
 }
 
 interface Props {
@@ -112,6 +118,7 @@ function extensionsFor(mode: Props['mode']) {
     // mistake ordinary prose for code
     ...(mode === 'json' ? [json()] : []),
     findHighlight,
+    alignHighlight,
     theme,
     EditorView.lineWrapping,
   ]
@@ -195,6 +202,10 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
     canRedo: () => (viewRef.current ? redoDepth(viewRef.current.state) > 0 : false),
     findTarget: () => findTargetRef.current,
     selectedText: () => (viewRef.current ? selectedSourceText(viewRef.current.state) : ''),
+    cursorOffset: () => (viewRef.current ? viewRef.current.state.selection.main.from : null),
+    showAlignMarks: (marks) => {
+      if (viewRef.current) showSourceAlignMarks(viewRef.current, marks)
+    },
   }))
 
   return <div ref={hostRef} className={className} />

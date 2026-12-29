@@ -46,13 +46,13 @@ Die Verbindung wird geprüft, wenn die App startet, wenn Sie die Einstellungen �
 
 Meldet die Claude- oder Codex-Karte, dass eine Anmeldung nicht abgeschlossen wurde, wählen Sie **Anmeldefenster öffnen**. Einen Code, den der Browser zeigt, müssen Sie in dieses Fenster einfügen; ein zuvor angezeigter Code gilt nicht mehr.
 
-## Ohne Abonnement: kostenlose KI
+## Mit API-Schlüssel verbinden
 
-Kein Claude- oder ChatGPT-Abonnement? Unter Einstellungen ▸ KI verbindet **Kostenlos nutzen** stattdessen eine kostenlose KI. Wählen Sie im Schritt „KI verbinden“ der Willkommensbildschirme **Noch keins von beiden**, erscheinen dieselben Karten; wählen Sie es im KI-Bereich, solange nichts verbunden ist, bietet er **Kostenlose KI verbinden** an.
+Öffnen Sie das KI-Modell unter Einstellungen ▸ KI ▸ Erweitert. Über **Mit API-Schlüssel verbinden** im Willkommen und im KI-Bereich gelangen Sie zum selben Reiter.
 
-- **OpenRouter**: Klicken Sie auf **Im Browser verbinden**. Ihr Browser öffnet OpenRouter; registrieren Sie sich oder melden Sie sich an, und erlauben Sie den Zugriff. Sobald der Browser meldet, dass die Verbindung steht, schließen Sie den Tab und kehren Sie zurück. Es muss kein Schlüssel kopiert werden, und die Karte zeigt, wie viele kostenlose Anfragen heute noch übrig sind.
-- **Google Gemini**: Klicken Sie auf **Schlüssel erstellen**, erstellen Sie in Google AI Studio einen Schlüssel, fügen Sie ihn in die Karte ein und klicken Sie auf **Verbinden**. Nur für Personen ab 18 Jahren. Ein Schlüssel aus einem Google-Projekt mit aktivierter Abrechnung kann Kosten verursachen.
-- Nach dem Verbinden wird diese KI unter **Verwendete KI** ausgewählt. Sind beide verbunden, wechselt **Diese KI verwenden** auf einer Karte zwischen ihnen. **Trennen** entfernt den Schlüssel aus GenOffice.
+- **OpenRouter**: Fügen Sie einen Schlüssel ein oder genehmigen Sie die Verbindung im Browser. Bei der Verbindung im Browser wird ein kostenloses Modell gespeichert. Modelle mit :free sind kostenlos. Das Restkontingent erscheint, wenn OpenRouter es meldet.
+- **Google Gemini**: Erstellen Sie einen Schlüssel in Google AI Studio, fügen Sie ihn ein und wählen Sie ein Modell. Ab 18 Jahren. Bei Projekten mit aktiver Abrechnung können Kosten entstehen.
+- Speichern Sie Schlüssel und Modell und wählen Sie anschließend diese KI aus.
 - Kostenlose Modelle sind schwächer als die Modelle eines Abonnements, und pro Tag ist nur eine begrenzte Zahl von Anfragen möglich. Eine einzige Bearbeitung eines Dokuments kann mehrere davon verbrauchen. Ist das heutige Kontingent aufgebraucht, sagt der KI-Bereich das und auch, wann die KI wieder genutzt werden kann.
 - Solange Sie die KI kostenlos nutzen, kann das, was Sie senden, zur Verbesserung der KI dieses Unternehmens verwendet werden. Seien Sie vorsichtig mit Dokumenten, die personenbezogene Daten enthalten.
 
@@ -124,7 +124,7 @@ Was Sie mit **Auswahl vor der KI verbergen** verborgen haben, wird nicht gesende
 
 - **Geschwindigkeit.** Eine Antwort über Claude Code oder Codex beginnt ein paar Sekunden später als eine über einen API-Schlüssel, weil erst das Programm starten muss. Direkt verbundenes ChatGPT startet kein Programm.
 - **Kostenloser ChatGPT-Tarif.** Er wird als „Verbunden“ angezeigt, hat aber knappe Limits; Anfragen stoppen also früher. Die Verbrauchsanzeige erscheint dafür nicht.
-- **Bildgenerierung.** Mit welcher KI Sie auch chatten: Bilder entstehen mit Ihrem ChatGPT-Tarif (Plus oder höher) über das Codex-Programm, und die Kosten trägt dieser Tarif. Der kostenlose Tarif hat kein Bildwerkzeug und kann es daher nicht. Direkt verbundenes ChatGPT kann keine Bilder erzeugen, weil OpenAI das nicht erlaubt; um Ihren ChatGPT-Tarif für Bilder zu nutzen, verbinden Sie das Codex-Programm mit demselben ChatGPT-Konto. Eine nutzungsabhängig abgerechnete Anmeldung wird für Bilder nicht verwendet. Siehe [KI-Modelle und Einstellungen](help://ai-models).
+- **Bildgenerierung.** Mit welcher KI Sie auch chatten: Bilder entstehen mit Ihrem ChatGPT-Tarif (Plus oder höher) über das Codex-Programm, und die Kosten trägt dieser Tarif. Der kostenlose Tarif hat kein Bildwerkzeug und kann es daher nicht. Direkt verbundenes ChatGPT kann keine Bilder erzeugen, weil OpenAI das nicht erlaubt; um Ihren ChatGPT-Tarif für Bilder zu nutzen, verbinden Sie das Codex-Programm mit demselben ChatGPT-Konto. Eine nutzungsabhängig abgerechnete Anmeldung wird für Bilder nicht verwendet. Ist Google Antigravity verbunden, können Bilder auch mit Ihrem Google-AI-Tarif erzeugt werden. Siehe [KI-Modelle und Einstellungen](help://ai-models).
 - **Proxys.** Claude Code und Codex übernehmen keine Proxy-Einstellungen von GenOffice. Sie nutzen den für diesen PC eingerichteten Proxy, zum Beispiel die Umgebungsvariable `HTTPS_PROXY`, genau wie beim Aufruf im Terminal. Können sie sich im Terminal nicht verbinden, können sie es von hier aus auch nicht.
 - **Befehle und andere Programme.** Eine Anfrage, die vom Befehl `ieumoffice` oder von einem angebundenen Coding-Agenten kommt, nutzt Ihr Abonnement nur, wenn Sie das erlauben. Auch dann verwendet sie Claude Code oder Codex, nie direkt verbundenes ChatGPT. Siehe [Einen Coding-Agenten anbinden](help://mcp).
 - **Agentenmodus.** Der [Agentenmodus](help://agent-mode) führt Claude Code oder Codex auf diesem PC aus. Direkt verbundenes ChatGPT kann den Agenten nicht ausführen.

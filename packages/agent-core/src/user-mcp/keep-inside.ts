@@ -124,8 +124,14 @@ export function guardReceivedContent(
     get systemPrompt() {
       return skill.systemPrompt
     },
+    get toolsOffSystemPrompt() {
+      return skill.toolsOffSystemPrompt
+    },
     get tools() {
       return skill.tools
+    },
+    get hideValidationFailureTools() {
+      return skill.hideValidationFailureTools
     },
     get keptInsideServers() {
       return held
@@ -138,6 +144,7 @@ export function guardReceivedContent(
       else for (const s of keptInsideServersIn(history, deps.keepsInside)) held.add(s)
       return skill.buildContext?.() ?? ''
     },
+    ...(skill.prepareToolInput ? { prepareToolInput: skill.prepareToolInput.bind(skill) } : {}),
     executeTool: (call, signal) => {
       const refusal = keepInsideRefusal(call, held, deps.isLocalOnly)
       if (refusal !== null) return { output: refusal, isError: true, summary: call.name }

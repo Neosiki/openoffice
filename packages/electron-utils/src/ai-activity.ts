@@ -28,14 +28,42 @@ export interface AiJob {
    * running" for that moment. Only meaningful with a group.
    */
   lingerMs?: number
+  /** the webContents id of the window the work belongs to */
+  owner?: number
 }
 
-const jobs = new Set<AiJob>()
-/** jobs stop-all ended: their own end does not linger */
-const stoppedByAll = new WeakSet<AiJob>()
-const listeners = new Set<(count: number) => void>()
-/** groups whose last job ended a moment ago, with the timer that forgets them */
-const lingering = new Map<string, ReturnType<typeof setTimeout>>()
+interface LingeringGroup {
+  timer: ReturnType<typeof setTimeout>
+  owner: number | undefined
+}
+
+interface AiActivityState {
+  jobs: Set<AiJob>
+  /** jobs stop-all ended: their own end does not linger */
+  stoppedByAll: WeakSet<AiJob>
+  listeners: Set<(count: number) => void>
+  /** groups whose last job ended a moment ago, with the timer that forgets them */
+  lingering: Map<string, LingeringGroup>
+  /** windows whose screen said an AI run is going on (see noteAiRun) */
+  runs: Set<number>
+}
+
+// Symbol.for: one state for multiple bundled copies of this module (see
+// navigation-guard.ts), so the shell sees the work an editor's copy registered
+const STATE = Symbol.for('genoffice.running-ai-work')
+
+function sharedState(): AiActivityState {
+  const holder = globalThis as unknown as Record<symbol, AiActivityState | undefined>
+  return (holder[STATE] ??= {
+    jobs: new Set(),
+    stoppedByAll: new WeakSet(),
+    listeners: new Set(),
+    lingering: new Map(),
+    runs: new Set(),
+  })
+}
+
+const { jobs, stoppedByAll, listeners, lingering, runs } = sharedState()
 
 function count(): number {
   const groups = new Set<string>(lingering.keys())
@@ -64,11 +92,12 @@ function changed(): void {
  */
 export function registerAiJob(job: AiJob): () => void {
   const entry: AiJob = { kind: job.kind, stop: job.stop }
+  if (job.owner !== undefined) entry.owner = job.owner
   if (job.group !== undefined) {
     entry.group = job.group
-    const timer = lingering.get(job.group)
-    if (timer !== undefined) {
-      clearTimeout(timer)
+    const paused = lingering.get(job.group)
+    if (paused !== undefined) {
+      clearTimeout(paused.timer)
       lingering.delete(job.group)
     }
   }
@@ -80,14 +109,14 @@ export function registerAiJob(job: AiJob): () => void {
     const linger = stoppedByAll.has(entry) ? 0 : (job.lingerMs ?? 0)
     if (group !== undefined && linger > 0 && ![...jobs].some((j) => j.group === group)) {
       const timer = setTimeout(() => {
-        if (lingering.get(group) === timer) {
+        if (lingering.get(group)?.timer === timer) {
           lingering.delete(group)
           changed()
         }
       }, linger)
       // a lingering count never keeps a process alive
       ;(timer as { unref?: () => void }).unref?.()
-      lingering.set(group, timer)
+      lingering.set(group, { timer, owner: entry.owner })
     }
     changed()
   }
@@ -109,7 +138,7 @@ export async function stopAllAiJobs(): Promise<number> {
   // a group between two model calls has nothing to stop now; its next call is
   // refused once AI is off, so it is only forgotten here
   const hadLingering = lingering.size > 0
-  for (const timer of lingering.values()) clearTimeout(timer)
+  for (const { timer } of lingering.values()) clearTimeout(timer)
   lingering.clear()
   await Promise.all(
     running.map(async (job) => {
@@ -132,4 +161,29 @@ export function onAiJobsChanged(listener: (count: number) => void): () => void {
   return () => {
     listeners.delete(listener)
   }
+}
+
+/**
+ * A window's screen says its AI run began or ended. The jobs above are single
+ * model calls, and a run also has moments without one: its tools at work, or a
+ * question the person has not answered. A noted run is neither counted nor
+ * stopped, it only makes `aiRunningIn` true. A window has one run at a time, so
+ * a repeated start or end changes nothing.
+ */
+export function noteAiRun(owner: number, active: boolean): void {
+  if (active) runs.add(owner)
+  else runs.delete(owner)
+}
+
+/** The window closed or loaded again: the run it noted will never report its end */
+export function forgetAiRun(owner: number): void {
+  runs.delete(owner)
+}
+
+/** Whether AI is at work in this window: a job, the pause of a job group, or a noted run */
+export function aiRunningIn(owner: number): boolean {
+  if (runs.has(owner)) return true
+  for (const job of jobs) if (job.owner === owner) return true
+  for (const group of lingering.values()) if (group.owner === owner) return true
+  return false
 }

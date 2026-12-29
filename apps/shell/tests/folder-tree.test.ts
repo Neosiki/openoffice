@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, parse, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setImageEditorOn } from '../src/main/image-editor-on'
 import {
   createFolder,
   describeRoot,
@@ -72,10 +73,13 @@ function touch(rel: string, content = 'x'): string {
 }
 
 beforeEach(() => {
+  // Documents only here; what the picture editor adds is in image-editor-on.test.ts.
+  setImageEditorOn(false)
   root = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-folders-')))
 })
 
 afterEach(() => {
+  setImageEditorOn(true)
   rmSync(root, { recursive: true, force: true })
 })
 

@@ -13,7 +13,13 @@ export {
   connectorAttachText,
   type ConnectorAttachStringKey,
 } from './strings-attach-menu'
-export { AiWorkSteps, type AiWorkStep, type AiWorkStepsProps } from './AiWorkSteps'
+export { workByTurn } from './work-by-turn'
+export {
+  AiWorkSteps,
+  aiStepRunningLabel,
+  type AiWorkStep,
+  type AiWorkStepsProps,
+} from './AiWorkSteps'
 export { AiReplyFooter, type AiReplyFooterProps } from './AiReplyFooter'
 export { AiScrollToBottom, useScrollToBottom, type ScrollToBottomState } from './AiScrollToBottom'
 export { AI_PANEL_STRINGS, aiPanelText, type AiPanelStringKey } from './strings-ai-panel'
@@ -268,13 +274,26 @@ export {
   type SplitPaneRoleController,
 } from './split-pane-role'
 export {
+  LIVE_SPLIT_DIVIDER_PX,
+  LiveSplit,
+  inertCopy,
+  liveSplitDividerOutcome,
+  liveSplitLayout,
+  liveSplitMaxWait,
+  type LiveSplitOptions,
+  type LiveSplitOrientation,
+} from './live-split'
+export {
   ColorPicker,
+  ColorPickerThemeContext,
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
   type ColorPickerProps,
   type ColorPickerStrings,
   type ColorSwatch,
+  type ThemeColorPick,
+  type ThemePaletteCell,
   canPickScreenColor,
   pickScreenColor,
 } from './color-picker'
@@ -391,6 +410,8 @@ export {
 export { CROP_EDGE_LABELS } from './strings-crop-edges'
 export { ImageViewer, type ImageViewerLabels } from './image-viewer'
 export { trapTab, useModalKeys } from './modal-keys'
+export { DocumentPasswordDialog } from './document-password-dialog'
+export { documentPasswordText } from './document-password-strings'
 export {
   presentationKeyOf,
   type PresentationKey,
@@ -423,6 +444,11 @@ export {
   wheelZoomStepPercent,
   type ZoomWheelIntent,
 } from './wheel-zoom'
+export {
+  installMiddleAutoscroll,
+  type AutoscrollScroller,
+  type MiddleAutoscrollOptions,
+} from './middle-autoscroll'
 export { AiModelPicker, aiModelPopoverStyle, type AiModelPickerBridge } from './AiModelPicker'
 export { withAiModelSelection, type AiModelPickerSelection } from './ai-model-picker-options'
 export {
@@ -452,6 +478,7 @@ export {
   aiSubscriptionVendorName,
   aiUsagePercent,
   formatAiResetTime,
+  freeSolarStopText,
   isAiBlockedRunKind,
   type AiBlockedRunKind,
   type AiConnectPromptView,
@@ -465,6 +492,7 @@ export {
 export {
   AI_SUBSCRIPTION_NOTICE_VERSION,
   aiConnectPromptChoice,
+  aiFailedCheckProviders,
   aiHeldRequestStep,
   aiHoldReason,
   aiSendGate,
@@ -473,6 +501,7 @@ export {
   changeStoredAiSettings,
   withAiContinueProvider,
   withAiSubscriptionNoticeSeen,
+  type AiConnectPromptChoice,
   type AiHeldReason,
   type AiHeldRequestStep,
   type AiSendGate,
@@ -521,7 +550,7 @@ export {
   AiSubscriptionCard,
   type AiSubscriptionCardActions,
 } from './AiSubscriptionCard'
-export { AiConnectGuide } from './AiConnectGuide'
+export { AiConnectGuide, type AiConnectGuideSolar } from './AiConnectGuide'
 export {
   AI_CONNECT_PATHS,
   AI_CONNECT_STEPS,
@@ -537,6 +566,16 @@ export {
   type AiConnectStepsView,
 } from './connect-guide'
 export { AiBlockedNotice } from './AiBlockedNotice'
+export { FreeSolarKeyRow, FREE_SOLAR_KEY_DONE_MS } from './FreeSolarKeyRow'
+export {
+  FreeSolarAgeLine,
+  FreeSolarConsent,
+  FreeSolarNotice,
+  FreeSolarStartTerms,
+  FreeSolarTermsLine,
+  useFreeSolarDataConsent,
+} from './FreeSolarTerms'
+export { FREE_SOLAR_LOW_QUOTA, freeSolarLowRemaining, useFreeSolarStatus } from './use-free-solar'
 export { AiRunStopNotice } from './AiRunStopNotice'
 export {
   runContinueNote,
@@ -621,8 +660,11 @@ export {
   memoryLinesOf,
   panelProjectSkill,
   projectSystemPrompt,
+  proposalIdOf,
   windowProjectFolderBridge,
 } from './project-skill'
+export { ruleIdOf } from './project-work-tools'
+export type { DocumentRequests, RuleProposals } from './project-work-tools'
 export type {
   CreateProjectRunOptions,
   PanelProjectSkillOptions,
@@ -660,6 +702,7 @@ export type {
   ConsolidateProjectMemoryResult,
   ProjectMemoryBridge,
 } from './project-memory-consolidate'
+export { followAlignMarks, useAlignMarks, type AlignMarksBridge } from './align-marks'
 export { PROJECT_CHAT_STRINGS, projectChatText } from './strings-project-chat'
 export { useProjectPanel } from './use-project-panel'
 export type {
@@ -678,6 +721,7 @@ export {
   type SuggestSkillName,
 } from './skill-name-from-title'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
+export { isShortcutLetter, shortcutLetterOf, type ShortcutLetterEvent } from './shortcut-letter'
 export * from './print-layout'
 export {
   PRINT_LAYOUT_STRINGS,
@@ -692,3 +736,126 @@ export {
   type AppChoiceSource,
   type AppChoiceState,
 } from './use-app-choice'
+
+export { SLOW_RESPONSE_HINT_AFTER_S } from './AiTypingIndicator'
+export {
+  AI_DIAGNOSTICS_STRINGS,
+  aiDiagnosticsText,
+  type AiDiagnosticsStringKey,
+} from './strings-ai-diagnostics'
+export {
+  A2UI_JSON_CLOSE_TAG,
+  A2UI_JSON_OPEN_TAG,
+  QUESTION_FORM_CLOSE_TAG,
+  QUESTION_FORM_MAX_OPTIONS,
+  QUESTION_FORM_MAX_QUESTIONS,
+  QUESTION_FORM_MIN_QUESTIONS,
+  QUESTION_FORM_OPEN_TAG,
+  normalizeQuestionOption,
+  parseQuestionBlocks,
+  questionFormView,
+  validateQuestionFormSpec,
+  type NormalizedQuestionOption,
+  type QuestionBlockFormat,
+  type QuestionBlockSegment,
+  type QuestionField,
+  type QuestionFieldType,
+  type QuestionFormSpec,
+  type QuestionOption,
+} from './question-blocks'
+export {
+  AiQuestionCard,
+  AiQuestionCardPending,
+  AiQuestionCardReadOnly,
+  type AiQuestionCardProps,
+  type AiQuestionCardReadOnlyProps,
+  type QuestionCardReadOnlyContent,
+  type QuestionCardStatus,
+  type QuestionCardSubmission,
+} from './AiQuestionCard'
+export { QuestionFields, useQuestionForm, type QuestionForm } from './question-form'
+export {
+  AiQuestionReceipt,
+  isQuestionToolActivity,
+  questionToolActivities,
+  type AiQuestionReceiptProps,
+  type QuestionToolActivity,
+} from './AiQuestionReceipt'
+export {
+  questionAnswerText,
+  questionAnswerValueText,
+  questionCardTitleText,
+  questionRecordText,
+  recordedAnswerText,
+} from './question-answer-text'
+export {
+  QUESTION_CARD_STRINGS,
+  questionCardText,
+  type QuestionCardStringKey,
+} from './strings-question-card'
+export {
+  MAX_NEXT_STEPS,
+  computeNextSteps,
+  openGenerateForCurrentDocument,
+  type NextStepContext,
+  type NextStepDescriptor,
+  type NextStepId,
+} from './next-steps-rules'
+export { AiNextSteps, type AiNextStepsProps } from './AiNextSteps'
+export { NEXT_STEPS_STRINGS, nextStepsText, type NextStepsStringKey } from './strings-next-steps'
+export {
+  ReviewMemoPicker,
+  buildMemoBatchPromptSection,
+  type MemoAttachSource,
+  type ReviewMemoItem,
+  type ReviewMemoPickerProps,
+} from './ReviewMemoPicker'
+export {
+  REVIEW_MEMO_STRINGS,
+  reviewMemoText,
+  type ReviewMemoStringKey,
+} from './strings-review-memo'
+export type { CraftFragmentText } from './skill-send'
+export { AiQualityBadge, type AiQualityBadgeProps } from './AiQualityBadge'
+export {
+  QUALITY_AUDIT_STRINGS,
+  qualityAuditText,
+  type QualityAuditStringKey,
+} from './strings-quality-audit'
+export {
+  VersionTimelineDrawer,
+  type DrawerVersionEntry,
+  type DrawerVersionSource,
+  type VersionTimelineDrawerProps,
+} from './VersionTimelineDrawer'
+export {
+  VERSION_TIMELINE_STRINGS,
+  versionTimelineText,
+  type VersionTimelineStringKey,
+} from './strings-version-timeline'
+export { TWEAKS_STRINGS, tweaksText, type TweaksStringKey } from './strings-tweaks'
+export { skillExampleText, type SkillExampleStringKey } from './strings-skill-example'
+export { memoReplyText, type MemoReplyStringKey } from './strings-memo-reply'
+export {
+  useAiInlineQuestions,
+  type ActiveQuestionCardState,
+  type AiInlineQuestions,
+  type TextQuestionCardState,
+} from './useAiInlineQuestions'
+export { AiAssistantBody, type AiAssistantBodyProps } from './AiAssistantBody'
+export {
+  isAiEscapeHandled,
+  markAiEscapeHandled,
+  shouldAiEscapeStop,
+  useAiEscapeStop,
+  type UseAiEscapeStopOptions,
+} from './use-ai-escape-stop'
+export {
+  MAX_STALLED_SUMMARY_ITEMS,
+  STALLED_RUN_SUMMARY_LABELS,
+  formatStalledRunSummary,
+  type StalledRunSummaryLabels,
+  type StalledRunSummaryTool,
+} from './strings-stalled-summary'
+
+export { usePanelDocuments } from './use-panel-documents'

@@ -69,6 +69,9 @@ export const UNVOUCHED_RESULT_TOOLS: ReadonlySet<string> = new Set([
   'project_search',
   'project_read',
   'project_remember',
+  'project_propose_shared',
+  'project_make_documents',
+  'project_rule',
 ])
 
 export interface AddressConversationOptions {
@@ -149,12 +152,19 @@ export function guardOutbound(
     get systemPrompt() {
       return skill.systemPrompt
     },
+    get toolsOffSystemPrompt() {
+      return skill.toolsOffSystemPrompt
+    },
     get tools() {
       return on
         ? skill.tools
         : skill.tools.filter((t) => !isOutboundToolName(t.name, isLocalOnlyTool))
     },
+    get hideValidationFailureTools() {
+      return skill.hideValidationFailureTools
+    },
     buildContext: () => skill.buildContext?.() ?? '',
+    ...(skill.prepareToolInput ? { prepareToolInput: skill.prepareToolInput.bind(skill) } : {}),
     executeTool: (call, signal) => {
       const addresses = fetchedAddresses(call.input)
       // calls that stay on the PC run exactly as before, synchronously if they were

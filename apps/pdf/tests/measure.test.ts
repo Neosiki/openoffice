@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatLength, parseCalibration } from '../src/renderer/measure'
+import { formatLength, parseCalibration, scaleOfLabel } from '../src/renderer/measure'
 import { applySaveRequest } from '../src/main/save-pdf'
 import { AnnotationMode, OPS, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { PDFDocument } from 'pdf-lib'
@@ -13,6 +13,18 @@ describe('formatLength', () => {
   it('rounds to two decimals', () => {
     expect(formatLength(100, scale)).toBe('1.00 m')
     expect(formatLength(333.333, scale)).toBe('3.33 m')
+  })
+})
+
+describe('scaleOfLabel', () => {
+  it('reads back the scale a line was labelled with', () => {
+    expect(scaleOfLabel('2.35 m', 235)).toEqual({ unitsPerPt: 100, unit: 'm' })
+    expect(scaleOfLabel('3 sq ft', 30)).toEqual({ unitsPerPt: 10, unit: 'sq ft' })
+  })
+  it('has none for a label that is no length, shows 0, or a line without length', () => {
+    for (const label of ['about 2 m', '2.35', '2.35 ', '-1.00 m', '1.2.3 m', '0.00 m', ''])
+      expect(scaleOfLabel(label, 100), label).toBeNull()
+    expect(scaleOfLabel('2.35 m', 0)).toBeNull()
   })
 })
 

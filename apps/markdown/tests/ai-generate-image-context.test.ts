@@ -106,6 +106,7 @@ describe('markdown:ai-generate-image', () => {
     expect(options).toEqual({
       mediaRoots: ['/doc-dir'],
       context: { path: 'screen', statuses },
+      owner: { senderId: expect.any(Number) },
       signal: expect.any(AbortSignal),
     })
     expect((options as { signal: AbortSignal }).signal.aborted).toBe(false)

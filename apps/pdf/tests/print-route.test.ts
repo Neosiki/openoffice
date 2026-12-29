@@ -10,10 +10,35 @@ import {
   canPrintPicked,
   jobPageSizes,
   pickedVisiblePages,
+  printPasswordErrorKey,
   printTargets,
   routePrint,
+  shouldClosePrintDialog,
   type PrintRangeInput,
 } from '../src/renderer/print-route'
+
+describe('shouldClosePrintDialog', () => {
+  it.each([{ ok: true }, { ok: true, path: 'job.pdf' }, { ok: true, paths: ['job.png'] }] as const)(
+    'closes after a completed job: %j',
+    (result) => expect(shouldClosePrintDialog(result)).toBe(true),
+  )
+
+  it.each([
+    { ok: true, canceled: true },
+    { ok: false, error: 'write failed' },
+    { ok: false, aborted: true },
+    undefined,
+  ] as const)('keeps the dialog open without a completed job: %j', (result) => {
+    expect(shouldClosePrintDialog(result)).toBe(false)
+  })
+})
+
+it('maps a PDF.js password failure from system printing to the existing password message', () => {
+  const error = new Error('Incorrect Password')
+  error.name = 'PasswordException'
+  expect(printPasswordErrorKey(error)).toBe('pwWrong')
+  expect(printPasswordErrorKey(new Error('Invalid PDF structure'))).toBeUndefined()
+})
 
 const input = (over: Partial<PrintRangeInput> = {}): PrintRangeInput => ({
   mode: 'all',
@@ -90,6 +115,37 @@ describe('routePrint at default options (regression guard)', () => {
     routePrint(createDefaultOptions(), t.pages, r)
     expect(r.current.mock.calls).toEqual([[[3, 8]]])
     expect(r.arranged).not.toHaveBeenCalled()
+  })
+
+  it('system dialog with default options keeps the current path', () => {
+    const r = routes()
+    expect(routePrint(createDefaultOptions(), undefined, r, { deviceName: null })).toBe('current')
+    expect(r.current).toHaveBeenCalledTimes(1)
+    expect(r.arranged).not.toHaveBeenCalled()
+  })
+})
+
+describe('routePrint with an in-app printer selected', () => {
+  it('takes the arranged route even at default layout options so duplex and copies apply', () => {
+    const r = routes()
+    expect(
+      routePrint(createDefaultOptions(), undefined, r, {
+        deviceName: '',
+        copies: 1,
+        collate: true,
+        duplex: 'longEdge',
+      }),
+    ).toBe('arranged')
+    expect(
+      routePrint(createDefaultOptions(), [2, 4], r, {
+        deviceName: 'Office',
+        copies: 2,
+        collate: false,
+        duplex: 'shortEdge',
+      }),
+    ).toBe('arranged')
+    expect(r.arranged.mock.calls).toEqual([[null], [[2, 4]]])
+    expect(r.current).not.toHaveBeenCalled()
   })
 })
 

@@ -322,13 +322,13 @@ fn content_head(archive: &mut ZipArchive<File>) -> Result<Option<String>, Sideca
                 Event::Eof => break,
                 Event::Start(element) => {
                     if root.is_none() {
-                        root = Some(String::from_utf8_lossy(element.name().as_ref()).into_owned());
-                    } else if element.local_name().as_ref() == b"body" {
+                        root = Some(element.name().as_ref().to_owned());
+                    } else if element.local_name().as_ref() == "body" {
                         // No automatic styles before the body: nothing to read.
                         break;
                     }
                 }
-                Event::End(element) if element.local_name().as_ref() == b"automatic-styles" => {
+                Event::End(element) if element.local_name().as_ref() == "automatic-styles" => {
                     end = Some(reader.buffer_position());
                     break;
                 }
@@ -515,14 +515,14 @@ struct ContentParser {
 }
 
 fn attributes<R: BufRead>(
-    reader: &Reader<R>,
+    _reader: &Reader<R>,
     element: &BytesStart<'_>,
-    mut visit: impl FnMut(&[u8], String),
+    mut visit: impl FnMut(&str, String),
 ) -> Result<(), SidecarError> {
     for attribute in element.attributes().with_checks(false) {
         let attribute = attribute.map_err(|error| SidecarError::Workbook(error.to_string()))?;
         let value = attribute
-            .decode_and_unescape_value(reader.decoder())?
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)?
             .into_owned();
         visit(attribute.key.local_name().as_ref(), value);
     }
@@ -585,13 +585,13 @@ impl ContentParser {
     fn skips(&self, element: &BytesStart<'_>) -> bool {
         let name = element.name();
         let name = name.as_ref();
-        name.starts_with(b"draw:")
+        name.starts_with("draw:")
             || matches!(
                 element.local_name().as_ref(),
-                b"shapes" | b"forms" | b"tracked-changes" | b"dde-links"
+                "shapes" | "forms" | "tracked-changes" | "dde-links"
             )
             // A table inside a cell is a nested table, not a sheet.
-            || (self.cell.is_some() && element.local_name().as_ref() == b"table")
+            || (self.cell.is_some() && element.local_name().as_ref() == "table")
     }
 
     fn wants_text(&self) -> bool {
@@ -610,21 +610,21 @@ impl ContentParser {
     ) -> Result<(), SidecarError> {
         // The pivot tables follow the sheets and share element names with
         // the filters of a database range; their reader takes them whole.
-        if self.pivots.active() || element.local_name().as_ref() == b"data-pilot-tables" {
+        if self.pivots.active() || element.local_name().as_ref() == "data-pilot-tables" {
             let mut list: Vec<(Vec<u8>, String)> = Vec::new();
-            attributes(reader, element, |key, value| list.push((key.to_vec(), value)))?;
+            attributes(reader, element, |key, value| list.push((key.as_bytes().to_vec(), value)))?;
             self.pivots.start(element.local_name().as_ref(), &list, empty);
             return Ok(());
         }
         match element.local_name().as_ref() {
-            b"table" => {
+            "table" => {
                 self.finish_sheet();
                 let mut sheet = OdsSheetFormat::default();
                 attributes(reader, element, |key, value| match key {
-                    b"name" => sheet.name = value,
-                    b"style-name" => sheet.style = Some(value),
-                    b"protected" => sheet.protected = value == "true",
-                    b"print-ranges" => sheet.print_ranges = Some(value),
+                    "name" => sheet.name = value,
+                    "style-name" => sheet.style = Some(value),
+                    "protected" => sheet.protected = value == "true",
+                    "print-ranges" => sheet.print_ranges = Some(value),
                     _ => {}
                 })?;
                 self.sheet = Some(sheet);
@@ -634,58 +634,58 @@ impl ContentParser {
                 self.column_groups.clear();
                 self.open_validations.clear();
             }
-            b"table-column-group" if !empty => {
+            "table-column-group" if !empty => {
                 let mut shown = true;
                 attributes(reader, element, |key, value| {
-                    if key == b"display" {
+                    if key == "display" {
                         shown = value != "false";
                     }
                 })?;
                 self.column_groups.push((self.next_column, shown));
             }
-            b"table-row-group" if !empty => {
+            "table-row-group" if !empty => {
                 let mut shown = true;
                 attributes(reader, element, |key, value| {
-                    if key == b"display" {
+                    if key == "display" {
                         shown = value != "false";
                     }
                 })?;
                 self.row_groups.push((self.next_row, shown));
             }
-            b"table-header-rows" if !empty => self.header_rows_from = Some(self.next_row),
-            b"table-header-columns" if !empty => self.header_columns_from = Some(self.next_column),
-            b"table-column" => self.column_element(reader, element)?,
-            b"table-row" => {
+            "table-header-rows" if !empty => self.header_rows_from = Some(self.next_row),
+            "table-header-columns" if !empty => self.header_columns_from = Some(self.next_column),
+            "table-column" => self.column_element(reader, element)?,
+            "table-row" => {
                 self.row_element(reader, element)?;
                 if empty {
                     self.finish_row();
                 }
             }
-            b"table-cell" | b"covered-table-cell" => {
+            "table-cell" | "covered-table-cell" => {
                 self.cell_element(reader, element)?;
                 if empty {
                     self.finish_cell();
                 }
             }
-            b"annotation" if self.cell.is_some() && !empty => {
+            "annotation" if self.cell.is_some() && !empty => {
                 self.note = Some(NoteState::default());
                 self.in_paragraph = false;
             }
-            b"creator" if !empty => {
+            "creator" if !empty => {
                 if let Some(note) = &mut self.note {
                     note.in_creator = true;
                 }
             }
-            b"date" if !empty => {
+            "date" if !empty => {
                 if let Some(note) = &mut self.note {
                     note.in_date = true;
                 }
             }
-            b"p" => self.paragraph(empty),
-            b"span" if !empty => {
+            "p" => self.paragraph(empty),
+            "span" if !empty => {
                 let mut style = None;
                 attributes(reader, element, |key, value| {
-                    if key == b"style-name" {
+                    if key == "style-name" {
                         style = Some(value);
                     }
                 })?;
@@ -697,11 +697,11 @@ impl ContentParser {
                 }
                 self.spans.push(id);
             }
-            b"a" => {
+            "a" => {
                 if self.note.is_none() {
                     let mut href = None;
                     attributes(reader, element, |key, value| {
-                        if key == b"href" {
+                        if key == "href" {
                             href = Some(value);
                         }
                     })?;
@@ -712,30 +712,30 @@ impl ContentParser {
                     }
                 }
             }
-            b"s" if self.in_paragraph => {
+            "s" if self.in_paragraph => {
                 let mut spaces = 1;
                 attributes(reader, element, |key, value| {
-                    if key == b"c" {
+                    if key == "c" {
                         spaces = parse_count(&value).min(10_000);
                     }
                 })?;
                 self.mark_spaced();
                 self.text(&" ".repeat(spaces as usize));
             }
-            b"tab" if self.in_paragraph => {
+            "tab" if self.in_paragraph => {
                 self.mark_spaced();
                 self.text("\t");
             }
-            b"line-break" if self.in_paragraph => {
+            "line-break" if self.in_paragraph => {
                 self.mark_spaced();
                 self.text("\n");
             }
-            b"database-range" => {
+            "database-range" => {
                 let mut range = DatabaseRange::default();
                 attributes(reader, element, |key, value| match key {
-                    b"name" => range.name = value,
-                    b"target-range-address" => range.target = value,
-                    b"display-filter-buttons" => range.buttons = value == "true",
+                    "name" => range.name = value,
+                    "target-range-address" => range.target = value,
+                    "display-filter-buttons" => range.buttons = value == "true",
                     _ => {}
                 })?;
                 if empty {
@@ -744,22 +744,22 @@ impl ContentParser {
                     self.range = Some(range);
                 }
             }
-            b"filter" => {
+            "filter" => {
                 if let Some(range) = &mut self.range {
                     range.has_filter = true;
                 }
             }
-            b"filter-or" if !empty => {
+            "filter-or" if !empty => {
                 self.or_depth += 1;
                 self.or_groups += 1;
             }
-            b"filter-condition" => {
+            "filter-condition" => {
                 let mut condition = FilterCondition::default();
                 attributes(reader, element, |key, value| match key {
-                    b"field-number" => condition.field = value.trim().parse().unwrap_or(0),
-                    b"operator" => condition.operator = value,
-                    b"value" => condition.value = value,
-                    b"data-type" => condition.numeric = value == "number",
+                    "field-number" => condition.field = value.trim().parse().unwrap_or(0),
+                    "operator" => condition.operator = value,
+                    "value" => condition.value = value,
+                    "data-type" => condition.numeric = value == "number",
                     _ => {}
                 })?;
                 if self.or_depth > 0 {
@@ -769,10 +769,10 @@ impl ContentParser {
                     range.conditions.push(condition);
                 }
             }
-            b"filter-set-item" => {
+            "filter-set-item" => {
                 let mut item = None;
                 attributes(reader, element, |key, value| {
-                    if key == b"value" {
+                    if key == "value" {
                         item = Some(value);
                     }
                 })?;
@@ -782,7 +782,7 @@ impl ContentParser {
                     }
                 }
             }
-            b"content-validation" => {
+            "content-validation" => {
                 let mut name = String::new();
                 let mut validation = Validation {
                     allow_empty: true,
@@ -790,11 +790,11 @@ impl ContentParser {
                     ..Validation::default()
                 };
                 attributes(reader, element, |key, value| match key {
-                    b"name" => name = value,
-                    b"condition" => validation.condition = value,
-                    b"base-cell-address" => validation.base = value,
-                    b"allow-empty-cell" => validation.allow_empty = value != "false",
-                    b"display-list" => validation.show_list = value != "no" && value != "none",
+                    "name" => name = value,
+                    "condition" => validation.condition = value,
+                    "base-cell-address" => validation.base = value,
+                    "allow-empty-cell" => validation.allow_empty = value != "false",
+                    "display-list" => validation.show_list = value != "no" && value != "none",
                     _ => {}
                 })?;
                 if empty {
@@ -803,14 +803,14 @@ impl ContentParser {
                     self.validation = Some((name, validation));
                 }
             }
-            b"help-message" => {
+            "help-message" => {
                 if let Some((_, validation)) = &mut self.validation {
                     validation.show_help = true;
                     let mut title = None;
                     let mut shown = true;
                     attributes(reader, element, |key, value| match key {
-                        b"title" => title = Some(value),
-                        b"display" => shown = value != "false",
+                        "title" => title = Some(value),
+                        "display" => shown = value != "false",
                         _ => {}
                     })?;
                     validation.help_title = title;
@@ -820,15 +820,15 @@ impl ContentParser {
                     }
                 }
             }
-            b"error-message" => {
+            "error-message" => {
                 if let Some((_, validation)) = &mut self.validation {
                     let mut title = None;
                     let mut shown = true;
                     let mut kind = String::new();
                     attributes(reader, element, |key, value| match key {
-                        b"title" => title = Some(value),
-                        b"display" => shown = value != "false",
-                        b"message-type" => kind = value,
+                        "title" => title = Some(value),
+                        "display" => shown = value != "false",
+                        "message-type" => kind = value,
                         _ => {}
                     })?;
                     validation.error_title = title;
@@ -839,23 +839,23 @@ impl ContentParser {
                     }
                 }
             }
-            b"sparkline-group" if !empty => {
+            "sparkline-group" if !empty => {
                 let mut group = SparklineGroup::default();
                 attributes(reader, element, |key, value| {
                     if group.attributes.len() < 64 {
                         group
                             .attributes
-                            .push((String::from_utf8_lossy(key).into_owned(), value));
+                            .push((key.to_owned(), value));
                     }
                 })?;
                 self.sparkline = Some(group);
             }
-            b"sparkline" => {
+            "sparkline" => {
                 if let Some(group) = &mut self.sparkline {
                     let (mut cell, mut range) = (String::new(), String::new());
                     attributes(reader, element, |key, value| match key {
-                        b"cell-address" => cell = value,
-                        b"data-range" => range = value,
+                        "cell-address" => cell = value,
+                        "data-range" => range = value,
                         _ => {}
                     })?;
                     if !cell.is_empty() && !range.is_empty() && group.cells.len() < MAX_SPARKLINE_CELLS
@@ -864,10 +864,10 @@ impl ContentParser {
                     }
                 }
             }
-            b"conditional-format" if !empty => {
+            "conditional-format" if !empty => {
                 let mut target = String::new();
                 attributes(reader, element, |key, value| {
-                    if key == b"target-range-address" {
+                    if key == "target-range-address" {
                         target = value;
                     }
                 })?;
@@ -876,15 +876,15 @@ impl ContentParser {
                     entries: Vec::new(),
                 });
             }
-            b"condition" => {
+            "condition" => {
                 if let Some(format) = &mut self.conditional {
                     let mut value_text = String::new();
                     let mut style = String::new();
                     let mut base = String::new();
                     attributes(reader, element, |key, value| match key {
-                        b"value" => value_text = value,
-                        b"apply-style-name" => style = value,
-                        b"base-cell-address" => base = value,
+                        "value" => value_text = value,
+                        "apply-style-name" => style = value,
+                        "base-cell-address" => base = value,
                         _ => {}
                     })?;
                     format.entries.push(ConditionalEntry::Condition {
@@ -894,25 +894,25 @@ impl ContentParser {
                     });
                 }
             }
-            b"color-scale" if self.conditional.is_some() && !empty => {
+            "color-scale" if self.conditional.is_some() && !empty => {
                 self.scale = Some((false, Vec::new(), None));
             }
-            b"data-bar" if self.conditional.is_some() && !empty => {
+            "data-bar" if self.conditional.is_some() && !empty => {
                 let mut color = None;
                 attributes(reader, element, |key, value| {
-                    if key == b"positive-color" {
+                    if key == "positive-color" {
                         color = Some(value);
                     }
                 })?;
                 self.scale = Some((true, Vec::new(), color));
             }
-            b"color-scale-entry" | b"formatting-entry" => {
+            "color-scale-entry" | "formatting-entry" => {
                 if let Some((_, points, _)) = &mut self.scale {
                     let mut point = ScalePoint::default();
                     attributes(reader, element, |key, value| match key {
-                        b"type" => point.kind = value,
-                        b"value" => point.value = value,
-                        b"color" => point.color = Some(value),
+                        "type" => point.kind = value,
+                        "value" => point.value = value,
+                        "color" => point.color = Some(value),
                         _ => {}
                     })?;
                     points.push(point);
@@ -923,14 +923,14 @@ impl ContentParser {
         Ok(())
     }
 
-    fn end(&mut self, name: &[u8]) {
+    fn end(&mut self, name: &str) {
         if self.pivots.active() {
             self.pivots.end(name);
             return;
         }
         match name {
-            b"table" => self.finish_sheet(),
-            b"table-column-group" => {
+            "table" => self.finish_sheet(),
+            "table-column-group" => {
                 if let Some((first, shown)) = self.column_groups.pop() {
                     if !shown && self.next_column > first {
                         if let Some(sheet) = &mut self.sheet {
@@ -939,7 +939,7 @@ impl ContentParser {
                     }
                 }
             }
-            b"table-row-group" => {
+            "table-row-group" => {
                 if let Some((first, shown)) = self.row_groups.pop() {
                     if !shown && self.next_row > first {
                         if let Some(sheet) = &mut self.sheet {
@@ -948,14 +948,14 @@ impl ContentParser {
                     }
                 }
             }
-            b"table-header-rows" => {
+            "table-header-rows" => {
                 if let (Some(first), Some(sheet)) = (self.header_rows_from.take(), &mut self.sheet) {
                     if self.next_row > first {
                         sheet.header_rows = Some((first, self.next_row - 1));
                     }
                 }
             }
-            b"table-header-columns" => {
+            "table-header-columns" => {
                 if let (Some(first), Some(sheet)) =
                     (self.header_columns_from.take(), &mut self.sheet)
                 {
@@ -964,9 +964,9 @@ impl ContentParser {
                     }
                 }
             }
-            b"table-row" => self.finish_row(),
-            b"table-cell" | b"covered-table-cell" => self.finish_cell(),
-            b"annotation" => {
+            "table-row" => self.finish_row(),
+            "table-cell" | "covered-table-cell" => self.finish_cell(),
+            "annotation" => {
                 if let (Some(note), Some(cell), Some(sheet)) =
                     (self.note.take(), &self.cell, &mut self.sheet)
                 {
@@ -979,49 +979,49 @@ impl ContentParser {
                 }
                 self.in_paragraph = false;
             }
-            b"creator" => {
+            "creator" => {
                 if let Some(note) = &mut self.note {
                     note.in_creator = false;
                 }
             }
-            b"date" => {
+            "date" => {
                 if let Some(note) = &mut self.note {
                     note.in_date = false;
                 }
             }
-            b"p" => self.in_paragraph = false,
-            b"span" => {
+            "p" => self.in_paragraph = false,
+            "span" => {
                 self.spans.pop();
             }
-            b"filter-or" => self.or_depth = self.or_depth.saturating_sub(1),
-            b"database-range" => {
+            "filter-or" => self.or_depth = self.or_depth.saturating_sub(1),
+            "database-range" => {
                 if let Some(range) = self.range.take() {
                     self.ranges.push(range);
                 }
                 self.or_depth = 0;
             }
-            b"content-validation" => {
+            "content-validation" => {
                 if let Some((name, validation)) = self.validation.take() {
                     self.validations.insert(name, validation);
                 }
                 self.message = None;
             }
-            b"help-message" | b"error-message" => self.message = None,
-            b"sparkline-group" => {
+            "help-message" | "error-message" => self.message = None,
+            "sparkline-group" => {
                 if let (Some(group), Some(sheet)) = (self.sparkline.take(), &mut self.sheet) {
                     if !group.cells.is_empty() && sheet.sparklines.len() < MAX_SPARKLINE_GROUPS {
                         sheet.sparklines.push(group);
                     }
                 }
             }
-            b"conditional-format" => {
+            "conditional-format" => {
                 if let (Some(format), Some(sheet)) = (self.conditional.take(), &mut self.sheet) {
                     if !format.entries.is_empty() {
                         sheet.conditional.push(format);
                     }
                 }
             }
-            b"color-scale" | b"data-bar" => {
+            "color-scale" | "data-bar" => {
                 if let (Some((bar, points, color)), Some(format)) =
                     (self.scale.take(), &mut self.conditional)
                 {
@@ -1123,10 +1123,10 @@ impl ContentParser {
         let mut default_cell = None;
         let mut hidden = false;
         attributes(reader, element, |key, value| match key {
-            b"number-columns-repeated" => repeats = parse_count(&value),
-            b"style-name" => style = Some(value),
-            b"default-cell-style-name" => default_cell = Some(value),
-            b"visibility" => hidden = value != "visible",
+            "number-columns-repeated" => repeats = parse_count(&value),
+            "style-name" => style = Some(value),
+            "default-cell-style-name" => default_cell = Some(value),
+            "visibility" => hidden = value != "visible",
             _ => {}
         })?;
         let first = self.next_column;
@@ -1160,10 +1160,10 @@ impl ContentParser {
         let mut default_cell = None;
         let mut hidden = false;
         attributes(reader, element, |key, value| match key {
-            b"number-rows-repeated" => repeats = parse_count(&value),
-            b"style-name" => style = Some(value),
-            b"default-cell-style-name" => default_cell = Some(value),
-            b"visibility" => hidden = value != "visible",
+            "number-rows-repeated" => repeats = parse_count(&value),
+            "style-name" => style = Some(value),
+            "default-cell-style-name" => default_cell = Some(value),
+            "visibility" => hidden = value != "visible",
             _ => {}
         })?;
         let first = self.next_row;
@@ -1195,14 +1195,14 @@ impl ContentParser {
         let mut formula = false;
         let mut string_value = false;
         attributes(reader, element, |key, value| match key {
-            b"number-columns-repeated" => repeats = parse_count(&value),
-            b"style-name" => style = Some(value),
-            b"content-validation-name" => validation = Some(value),
-            b"value-type" => value_type = Some(value),
-            b"formula" => formula = true,
+            "number-columns-repeated" => repeats = parse_count(&value),
+            "style-name" => style = Some(value),
+            "content-validation-name" => validation = Some(value),
+            "value-type" => value_type = Some(value),
+            "formula" => formula = true,
             // The attribute, when present, is the value; the paragraphs
             // are only how it is shown.
-            b"string-value" => string_value = true,
+            "string-value" => string_value = true,
             _ => {}
         })?;
         let first = self.column;

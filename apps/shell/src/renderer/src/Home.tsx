@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type {
   DragEvent as ReactDragEvent,
   PointerEvent as ReactPointerEvent,
   ReactElement,
 } from 'react'
+import { IconClose } from '@genoffice/ui/icons'
 import logoLockup from './assets/genoffice-logo.svg'
-import { KbAskPanel } from './KbAskPanel'
 import iconDocx from './assets/file-docx.svg'
 import iconXlsx from './assets/file-xlsx.svg'
 import iconPptx from './assets/file-pptx.svg'
@@ -17,7 +26,14 @@ import iconHwp from './assets/file-hwp.svg'
 import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
+import iconVoice from './assets/file-voice.svg'
+import iconImage from './assets/file-image.svg'
 import { placeFolderMenu } from './folder-menu-position'
+import {
+  canQuickRemoveRecentRow,
+  isRecentRowRemoveKey,
+  nextRecentFocusIndex,
+} from './recent-list-actions'
 import type {
   FolderEntry,
   FolderListing,
@@ -52,31 +68,45 @@ import {
   openGenerateWithGroup,
   openGenerateWithPaths,
 } from './generate/home-entry'
-import { SettingsModal } from './SettingsModal'
 import { HOME_KIND_LABEL, useHomeKinds } from './SettingsHomeKinds'
+import { ClearRecentFilesButton, useRecentFileSettings } from './SettingsRecentFiles'
 import { visibleHomeKinds, type HomeKind } from '../../shared/home-kinds'
 import { hiddenNewDocumentKinds, isEditorItemId } from '../../shared/editor-choice'
 import type { SettingsTarget } from './SettingsModal'
-import { skillUpdateDue } from './IntegrationsPane'
+import { skillUpdateDue } from './integrations-helpers'
 import { onFilesChanged } from './file-events'
-import { FirstConnectionDialog } from './FirstConnectionNotice'
 import { firstConnectionNoticeShown, useAiFeaturesOn } from './ai-features'
+import { FirstConnectionDialog } from './FirstConnectionNotice'
 import { LaunchRecoveryList } from './RecoveryList'
+import { MobileStoreHomeCard } from './MobileStore'
 import { OneTimeEditorPick } from './editor-choice/OneTimeEditorPick'
 import type { SubscriptionConnection } from './subscription-client'
 import { homeAiEntry } from './subscription-status'
 import './pdf-tools/globals'
 import './quick-look/globals'
-import './quick-look/quick-look.css'
-import { QuickLookView } from './quick-look/QuickLookView'
 import { quickLookText } from './i18n/strings-quick-look'
 import type { QuickLookPayload } from '../../shared/quick-look-api'
 import { agentText } from './i18n/strings-agent'
-import { DriveNavIcon, DrivePanel, useDriveState } from './DrivePanel'
+import { DriveNavIcon, useDriveState } from './drive-state'
 import { driveUiText } from './i18n/strings-drive'
-import { ProjectsPanel, subscribeProjectScreen, type ProjectScreenRequest } from './ProjectsPanel'
 import { projectsText } from './i18n/strings-projects'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
+import { imageEditorOffered } from '../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { UnsavedRecordings } from './UnsavedRecordings'
 import { skillsText } from './i18n/strings-skills'
+
+const SettingsModal = lazy(() =>
+  import('./SettingsModal').then((m) => ({ default: m.SettingsModal })),
+)
+const KbAskPanel = lazy(() => import('./KbAskPanel').then((m) => ({ default: m.KbAskPanel })))
+const DrivePanel = lazy(() => import('./DrivePanel').then((m) => ({ default: m.DrivePanel })))
+const ProjectsPanel = lazy(() =>
+  import('./ProjectsPanel').then((m) => ({ default: m.ProjectsPanel })),
+)
+const QuickLookView = lazy(() =>
+  import('./quick-look/QuickLookView').then((m) => ({ default: m.QuickLookView })),
+)
 
 declare global {
   interface Window {
@@ -129,13 +159,25 @@ const FILE_ICONS: Record<string, string> = {
   excalidraw: iconWhiteboard,
   'excalidraw.png': iconWhiteboard,
   'excalidraw.svg': iconWhiteboard,
+  png: iconImage,
+  jpg: iconImage,
+  jpeg: iconImage,
+  jfif: iconImage,
+  webp: iconImage,
+  gif: iconImage,
+  bmp: iconImage,
+  voicenote: iconVoice,
+  // the tile that starts one
+  voice: iconVoice,
 }
 
 /* Formats the open-local card advertises. Too long for the card at any window
    width, so it ellipsizes and a hover ScreenTip carries the full list. Keep in
    sync with the main-process open-dialog filter (OPEN_DIALOG_EXTENSIONS). */
 const OPEN_LOCAL_EXTENSIONS =
-  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw'
+  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
+  (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '') +
+  (voiceNotesOffered() ? ' / .voicenote' : '')
 
 /** drag payload of home file/folder rows (JSON array of absolute paths) */
 const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
@@ -167,7 +209,7 @@ function fixedViewportWidth(): number {
   return document.documentElement.clientWidth
 }
 
-function FileBadge({ ext, size }: { ext: string; size: number }) {
+export function FileBadge({ ext, size }: { ext: string; size: number }) {
   const icon = FILE_ICONS[ext]
   if (icon) {
     return <img src={icon} width={size} height={size} alt="" aria-hidden="true" />
@@ -192,7 +234,7 @@ function FileBadge({ ext, size }: { ext: string; size: number }) {
   )
 }
 
-function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean }) {
+export function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
@@ -207,7 +249,7 @@ function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean
   )
 }
 
-function Chevron({ open }: { open: boolean }) {
+export function Chevron({ open }: { open: boolean }) {
   return (
     <svg
       width="12"
@@ -237,16 +279,37 @@ function MoreDots() {
   )
 }
 
+const timeFormatters = new Map<string, Intl.DateTimeFormat>()
+const dateFormatters = new Map<string, Intl.DateTimeFormat>()
+
+function cachedTimeFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = timeFormatters.get(locale)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
+    timeFormatters.set(locale, fmt)
+  }
+  return fmt
+}
+
+function cachedDateFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = dateFormatters.get(locale)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+    dateFormatters.set(locale, fmt)
+  }
+  return fmt
+}
+
 function formatModified(mtimeMs: number, i18n: I18n): string {
   const date = new Date(mtimeMs)
   const now = new Date()
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86400000)
   if (days <= 0) {
-    return `${i18n.t('today')} · ${date.toLocaleTimeString(i18n.dateLocale, { hour: '2-digit', minute: '2-digit' })}`
+    return `${i18n.t('today')} · ${cachedTimeFormat(i18n.dateLocale).format(date)}`
   }
   if (days === 1) return i18n.t('yesterday')
-  return date.toLocaleDateString(i18n.dateLocale, { month: 'short', day: 'numeric' })
+  return cachedDateFormat(i18n.dateLocale).format(date)
 }
 
 function formatSize(bytes: number): string {
@@ -332,7 +395,13 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'epub', label: 'filterEpub' },
   { key: 'drawio', label: 'filterDiagram' },
   { key: 'whiteboard', label: 'filterWhiteboard' },
+  { key: 'image', label: 'filterImage' },
+  { key: 'voice', label: 'filterVoice' },
 ]
+const OFFERED_FILTERS = FILTERS.filter(
+  ({ key }) =>
+    (key !== 'image' || imageEditorOffered()) && (key !== 'voice' || voiceNotesOffered()),
+)
 
 /** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
 const FILTER_FAMILY: Record<string, readonly string[]> = {
@@ -345,6 +414,8 @@ const FILTER_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+  voice: ['voicenote'],
 }
 
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
@@ -898,14 +969,36 @@ function AccountEntry({
     onOpenChange?.(settingsOpen)
   }, [settingsOpen, onOpenChange])
 
-  // the skill state is a few file reads; re-probe after the modal closes so an
-  // update done inside it clears the dot
+  // Check only the bundled vs installed skill versions (skipping the CLI PATH
+  // probe) and defer the initial mount check slightly so Home lists paint first.
+  const initialSkillCheckRef = useRef(true)
   useEffect(() => {
-    if (settingsOpen) return
+    if (settingsOpen) {
+      initialSkillCheckRef.current = false
+      return
+    }
     let alive = true
-    void window.aiOfficeIntegrations?.status().then((st) => {
-      if (alive) setSkillUpdate(skillUpdateDue(st))
-    })
+    const probe = () => {
+      const api = window.aiOfficeIntegrations
+      if (!api) return
+      const req = api.skillUpdateDue
+        ? api.skillUpdateDue()
+        : api.status().then((st) => skillUpdateDue(st))
+      void req
+        .then((due) => {
+          if (alive) setSkillUpdate(due)
+        })
+        .catch(() => undefined)
+    }
+    if (initialSkillCheckRef.current) {
+      initialSkillCheckRef.current = false
+      const timer = window.setTimeout(probe, 800)
+      return () => {
+        alive = false
+        window.clearTimeout(timer)
+      }
+    }
+    probe()
     return () => {
       alive = false
     }
@@ -967,14 +1060,16 @@ function AccountEntry({
   return (
     <div className="account-entry">
       {settingsOpen && (
-        <SettingsModal
-          onClose={closeSettings}
-          onFileSearchChange={onFileSearchSettingsChange}
-          skillUpdateDue={skillUpdate}
-          onSkillUpdateDue={setSkillUpdate}
-          target={target}
-          overWelcome={overWelcome}
-        />
+        <Suspense fallback={null}>
+          <SettingsModal
+            onClose={closeSettings}
+            onFileSearchChange={onFileSearchSettingsChange}
+            skillUpdateDue={skillUpdate}
+            onSkillUpdateDue={setSkillUpdate}
+            target={target}
+            overWelcome={overWelcome}
+          />
+        </Suspense>
       )}
       <button
         className="account-btn"
@@ -1127,6 +1222,7 @@ export function Home({
   onNoticeAcknowledge,
   welcomeOpen = false,
   onSettingsOpenChange,
+  active = true,
 }: {
   /** the live subscription connection (AppFrame owns the one instance) */
   connection: SubscriptionConnection
@@ -1143,6 +1239,8 @@ export function Home({
   welcomeOpen?: boolean
   /** Settings opened or closed (the welcome window stands down while it is open) */
   onSettingsOpenChange?: (open: boolean) => void
+  /** false while an editor tab covers Home; disables Home's global Space shortcut */
+  active?: boolean
 }) {
   const i18n = useI18n()
   const { t, lang } = i18n
@@ -1156,15 +1254,26 @@ export function Home({
   const offKinds = hiddenNewDocumentKinds(homeKinds, { off: appChoice.off.filter(isEditorItemId) })
   const shownKinds = visibleHomeKinds(homeKinds).filter((kind) => !offKinds.includes(kind))
   // ── Paged list state (rows loaded for the current view + filter) ──
-  const [entries, setEntries] = useState<RecentEntry[]>([])
-  /** total count under the current view + filter (not just the loaded rows) */
-  const [listTotal, setListTotal] = useState(0)
+  const [listPage, setListPage] = useState<{
+    view: 'recent' | 'starred'
+    entries: RecentEntry[]
+    total: number
+    settings: ReturnType<typeof useRecentFileSettings>
+  } | null>(null)
   /** sidebar Recent / Starred counts under the active type filter */
   const [navCounts, setNavCounts] = useState({ recent: 0, starred: 0 })
   const [loadingMore, setLoadingMore] = useState(false)
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
   const sidebarRef = useRef<HTMLElement>(null)
-  const [view, setView] = useState<'recent' | 'starred'>('recent')
+  const recentSettings = useRecentFileSettings()
+  const [requestedView, setView] = useState<'recent' | 'starred'>('recent')
+  const view = recentSettings?.showOnHome ? requestedView : 'starred'
+  const visiblePage =
+    listPage?.view === view &&
+    listPage.settings === recentSettings &&
+    (view !== 'recent' || recentSettings?.record)
+  const entries = visiblePage ? listPage.entries : []
+  const listTotal = visiblePage ? listPage.total : 0
   // the knowledge-base ask panel takes over the content area the same way
   const [askMode, setAskMode] = useState(false)
   // AI features off (editor choice spec 8.1): no ask panel, agent entry or other AI part
@@ -1172,37 +1281,13 @@ export function Home({
   useEffect(() => {
     if (!aiOn) setAskMode(false)
   }, [aiOn])
-  // a project chat the project screen handed to the ask panel; cleared when the panel goes
-  const [askOpenChat, setAskOpenChat] = useState<{
-    projectId: string
-    chatId: string
-    seq: number
-  } | null>(null)
-  useEffect(() => {
-    if (!askMode) setAskOpenChat(null)
-  }, [askMode])
   // Google Drive (decision 0033) takes over the content area the same way
   const [driveMode, setDriveMode] = useState(false)
   const driveState = useDriveState()
   const driveOffered = driveState !== null && driveState.state !== 'unavailable'
-  // the project screen (decision 0088) takes over the content area the same way
+  // the list of projects (decision 0088) takes over the content area the same way
   const [projectsMode, setProjectsMode] = useState(false)
-  const [projectRequest, setProjectRequest] = useState<ProjectScreenRequest | null>(null)
-  // the project screen asked for the first-connection notice ("[tidy up]" waits behind it)
-  const [projectsNoticeAsked, setProjectsNoticeAsked] = useState(false)
   const projectsOffered = typeof window.projectFolderApi?.listProjects === 'function'
-  // an AI panel's "[view]" (instructions or memory changed) opens the screen at that section
-  useEffect(
-    () =>
-      subscribeProjectScreen(window.projectFolderApi, (request) => {
-        setProjectsMode(true)
-        setAskMode(false)
-        setDriveMode(false)
-        setSelectedFolder(null)
-        setProjectRequest(request)
-      }),
-    [],
-  )
   const [filter, setFilter] = useState('all')
   // ── Starred groups (named buckets the Starred view can filter on) ──
   // groups that currently have at least one starred file (drives the pills)
@@ -1387,8 +1472,7 @@ export function Home({
     const secondary = view === 'recent' ? window.aiOffice.starred : window.aiOffice.recents
     void primary({ offset: 0, limit, ext, group }).then((page) => {
       if (seq !== requestSeq.current) return
-      setEntries(page.entries)
-      setListTotal(page.total)
+      setListPage({ view, entries: page.entries, total: page.total, settings: recentSettings })
       setNavCounts((prev) =>
         view === 'recent'
           ? { ...prev, recent: visiblePageCount(page) }
@@ -1427,7 +1511,7 @@ export function Home({
 
   useEffect(() => {
     reloadRef.current(false)
-  }, [view, filter, groupFilter])
+  }, [view, filter, groupFilter, recentSettings])
 
   const q = searchQuery.trim()
   useEffect(() => {
@@ -1453,7 +1537,7 @@ export function Home({
     }
     timer = window.setTimeout(run, 150)
     return () => window.clearTimeout(timer)
-  }, [q, filter])
+  }, [q, filter, recentSettings])
 
   // Jev judges the top local hits once they settle; the main process answers null when reranking is off.
   // The key changes only with the query, filter or candidate set, so index polls do not restart the timer.
@@ -1513,8 +1597,15 @@ export function Home({
     void api({ offset: entriesLen.current, limit: PAGE_SIZE, ext }).then((page) => {
       setLoadingMore(false)
       if (seq !== requestSeq.current) return
-      setEntries((prev) => [...prev, ...page.entries])
-      setListTotal(page.total)
+      setListPage((prev) => ({
+        view,
+        entries: [
+          ...(prev?.view === view && prev.settings === recentSettings ? prev.entries : []),
+          ...page.entries,
+        ],
+        total: page.total,
+        settings: recentSettings,
+      }))
     })
   }
   const loadMoreRef = useRef(loadMore)
@@ -1757,8 +1848,19 @@ export function Home({
   }
 
   const removeRecent = (paths: string[]) => {
+    const drop = new Set(paths)
+    if (hoveredFilePathRef.current && drop.has(hoveredFilePathRef.current)) {
+      hoveredFilePathRef.current = null
+    }
     setRowMenu(null)
     setSelected(new Set())
+    setListPage((prev) => {
+      if (!prev || prev.view !== 'recent') return prev
+      const nextEntries = prev.entries.filter((entry) => !drop.has(entry.path))
+      const removed = prev.entries.length - nextEntries.length
+      if (removed === 0) return prev
+      return { ...prev, entries: nextEntries, total: Math.max(0, prev.total - removed) }
+    })
     void window.aiOffice.removeRecent(paths).then(refresh)
   }
 
@@ -1980,64 +2082,90 @@ export function Home({
     xmind: () => window.aiOffice.newMindmap(newFileOpts),
     drawio: () => window.aiOffice.newDiagram(newFileOpts),
     whiteboard: () => window.aiOffice.newWhiteboard(newFileOpts),
+    voice: () => window.aiOffice.newVoice(newFileOpts),
     hwp: () => window.aiOffice.newHwp(newFileOpts),
     pdf: () => window.aiOffice.newPdf(newFileOpts),
   }
 
   function renderQuickCards() {
+    // Settings → General decides which kinds show and in what order. Every
+    // editor has the AI, so the tiles carry the format name only (DESIGN.md).
+    const tileKinds = shownKinds.filter(
+      (kind): kind is Exclude<HomeKind, 'pdfTools'> => kind !== 'pdfTools',
+    )
+    const showPdfTools = shownKinds.includes('pdfTools')
     return (
-      <div className="quick-cards">
-        {/* Settings → General decides which kinds show and in what order */}
-        {shownKinds.map((kind) =>
-          kind === 'pdfTools' ? (
+      <>
+        {tileKinds.length > 0 && (
+          <>
+            <div className="quick-group-label">{t('homeNewGroup')}</div>
+            <div className="quick-cards">
+              {tileKinds.map((kind) => (
+                <button
+                  key={kind}
+                  className="quick-card"
+                  data-kind={kind}
+                  data-tip={HOME_KIND_LABEL[kind].sub}
+                  onClick={() => void NEW_ITEM_ACTION[kind]()}
+                >
+                  <FileBadge ext={kind} size={20} />
+                  <span className="quick-title">{t(HOME_KIND_LABEL[kind].title)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="quick-actions">
+          {/* the one filled button on the home screen */}
+          <button
+            className="quick-open"
+            onClick={() => void window.aiOffice.browse()}
+            data-tip={OPEN_LOCAL_EXTENSIONS}
+          >
+            <FolderIcon size={16} />
+            <span>{t('openLocal')}</span>
+          </button>
+          {showPdfTools && (
             // decision 0030: PDF tasks without AI, in their own window
             <button
-              key={kind}
-              className="quick-card"
+              className="quick-pdf-tools"
+              data-kind="pdfTools"
+              data-tip={t('pdfToolsCardSub')}
               onClick={() => void window.aiOfficePdfToolsHome.open()}
             >
-              <FileBadge ext="pdf" size={30} />
-              <span className="quick-text">
-                <span className="quick-title-row">
-                  <span className="quick-title">{t('pdfToolsCard')}</span>
-                </span>
-                <span className="quick-sub">{t('pdfToolsCardSub')}</span>
+              {t('pdfToolsCard')}
+              <span className="quick-pdf-tools-chevron" aria-hidden="true">
+                ›
               </span>
             </button>
-          ) : (
-            <button key={kind} className="quick-card" onClick={() => void NEW_ITEM_ACTION[kind]()}>
-              <FileBadge ext={kind} size={30} />
-              <span className="quick-text">
-                <span className="quick-title-row">
-                  <span className="quick-title">{t(HOME_KIND_LABEL[kind].title)}</span>
-                  {/* "AI Docs" already says it; the chip is for titles that do not */}
-                  {!/\bAI\b/.test(t(HOME_KIND_LABEL[kind].title)) && (
-                    <span className="ai-chip">AI</span>
-                  )}
-                </span>
-                <span className="quick-sub">{HOME_KIND_LABEL[kind].sub}</span>
-              </span>
+          )}
+          {imageEditorOffered() && (
+            <button
+              className="quick-pdf-tools"
+              data-kind="pasteImage"
+              data-tip="Ctrl+V"
+              onClick={() => void window.aiOffice.pasteImage()}
+            >
+              {t('pasteImage')}
             </button>
-          ),
-        )}
-        <button
-          className="quick-card"
-          onClick={() => void window.aiOffice.browse()}
-          data-tip={OPEN_LOCAL_EXTENSIONS}
-        >
-          <span className="quick-folder">
-            <FolderIcon size={18} />
-          </span>
-          <span className="quick-text">
-            <span className="quick-title-row">
-              <span className="quick-title">{t('openLocal')}</span>
-            </span>
-            <span className="quick-sub">{OPEN_LOCAL_EXTENSIONS}</span>
-          </span>
-        </button>
-      </div>
+          )}
+        </div>
+      </>
     )
   }
+
+  useEffect(() => {
+    if (!imageEditorOffered()) return
+    const onPaste = (event: ClipboardEvent) => {
+      const typing =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
+      if (typing || event.defaultPrevented || !isPastedPicture(event.clipboardData)) return
+      void window.aiOffice.pasteImage()
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
 
   // ── Sidebar folder tree ──
 
@@ -2369,6 +2497,12 @@ export function Home({
     const editable = editableAt(entry.path)
     const canDelete =
       context === 'folder' ? folderSelectedPaths.length === 0 : selectedPaths.length === 0
+    const canQuickRemove = canQuickRemoveRecentRow({
+      context,
+      view,
+      selectedCount: selectedPaths.length,
+      isRenaming,
+    })
     return (
       <li className="recent-row" key={entry.path}>
         <div
@@ -2389,9 +2523,33 @@ export function Home({
             else void window.aiOffice.openPath(entry.path)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && event.target === event.currentTarget) {
+            if (event.target !== event.currentTarget) return
+            if (event.key === 'Enter') {
               if (entry.missing) setConfirmMissing(entry)
               else void window.aiOffice.openPath(entry.path)
+              return
+            }
+            if (
+              canQuickRemove &&
+              isRecentRowRemoveKey({
+                key: event.key,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                altKey: event.altKey,
+                shiftKey: event.shiftKey,
+                isComposing: event.nativeEvent.isComposing,
+              })
+            ) {
+              event.preventDefault()
+              const list = event.currentTarget.closest('.recent-list')
+              const items = Array.from(list?.querySelectorAll<HTMLElement>('.recent-item') ?? [])
+              const nextIdx = nextRecentFocusIndex(items.length, items.indexOf(event.currentTarget))
+              removeRecent([entry.path])
+              if (nextIdx >= 0 && list) {
+                requestAnimationFrame(() => {
+                  list.querySelectorAll<HTMLElement>('.recent-item')[nextIdx]?.focus()
+                })
+              }
             }
           }}
         >
@@ -2456,6 +2614,17 @@ export function Home({
             ref={rowMenu === entry.path ? rowMenuWrapRef : undefined}
             onClick={(event) => event.stopPropagation()}
           >
+            {canQuickRemove && (
+              <button
+                type="button"
+                className="row-remove-btn"
+                title={t('removeFromList')}
+                aria-label={t('removeFromList')}
+                onClick={() => removeRecent([entry.path])}
+              >
+                <IconClose size={14} />
+              </button>
+            )}
             <button
               className="more-btn"
               aria-label={t('moreActions')}
@@ -2733,29 +2902,18 @@ export function Home({
     )
   }
 
-  const renderEmpty = (hint: string) => (
-    <p className="empty proj-empty">
-      <svg
-        className="proj-empty-icon"
-        width="48"
-        height="48"
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path
-          d="M6.29297 3.75H14.1729C14.4927 3.75 14.7979 3.88392 15.0146 4.11914L18.5566 7.96387C18.7512 8.17512 18.8593 8.45208 18.8594 8.73926V19.1055C18.8593 19.7376 18.346 20.25 17.7139 20.25H6.29297C5.66091 20.2499 5.14855 19.7375 5.14844 19.1055V4.89453C5.14855 4.26247 5.66091 3.75011 6.29297 3.75Z"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M13.8984 4V7.11C13.8984 8.15382 14.7446 9 15.7884 9H18.8984"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        />
-      </svg>
-      <span className="empty-hint">{hint}</span>
-    </p>
+  /** quiet empty state inside the list box: a title line and, when given, one hint line */
+  const renderEmpty = (message: string, hint?: string) => (
+    <div className="empty proj-empty">
+      {hint ? (
+        <>
+          <span className="empty-title">{message}</span>
+          <span className="empty-hint">{hint}</span>
+        </>
+      ) : (
+        <span className="empty-hint">{message}</span>
+      )}
+    </div>
   )
 
   // ── Folder view ────────────────────────────────────────
@@ -2965,8 +3123,29 @@ export function Home({
   }, [])
 
   useEffect(() => {
+    if (!active && quickLookPath) {
+      if (quickLookCloseTimerRef.current !== null) {
+        window.clearTimeout(quickLookCloseTimerRef.current)
+        quickLookCloseTimerRef.current = null
+      }
+      setQuickLookPath(null)
+      setQuickLookPayload(null)
+      setQuickLookLoading(false)
+      setQuickLookClosing(false)
+      setQuickLookNavDir('none')
+    }
+  }, [active, quickLookPath])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (!active) return
+      if (event.defaultPrevented || event.ctrlKey || event.altKey) return
+      const isMacDelete =
+        navigator.platform.toLowerCase().includes('mac') &&
+        event.metaKey &&
+        !event.shiftKey &&
+        event.key === 'Backspace'
+      if (event.metaKey && !isMacDelete) return
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (
@@ -3001,6 +3180,14 @@ export function Home({
           const toOpen = quickLookPath
           closeQuickLook()
           void window.aiOffice.openPath(toOpen)
+          return
+        }
+        if ((!event.shiftKey && event.key === 'Delete') || isMacDelete) {
+          event.preventDefault()
+          event.stopPropagation()
+          const toDelete = quickLookPath
+          closeQuickLook()
+          deleteFiles([toDelete])
           return
         }
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -3054,9 +3241,6 @@ export function Home({
     return (
       <main className="content">
         <section className="quick-start" aria-label={t('secQuickStart')}>
-          <div className="section-head">
-            <span className="section-label">{t('secQuickStart')}</span>
-          </div>
           {renderQuickCards()}
         </section>
 
@@ -3096,7 +3280,7 @@ export function Home({
               </div>
             ) : (
               <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
+                {OFFERED_FILTERS.map((f) => (
                   <button
                     key={f.key}
                     className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3161,29 +3345,18 @@ export function Home({
   // ── Plain view ────────────────────────────────────────
 
   function renderGlobalContent() {
-    const now = new Date()
-    const hour = now.getHours()
-    const greetKey =
-      hour < 6
-        ? 'greetEvening'
-        : hour < 12
-          ? 'greetMorning'
-          : hour < 18
-            ? 'greetAfternoon'
-            : 'greetEvening'
-    const cjk = lang === 'zh' || lang === 'zh-TW' || lang === 'ja'
-    const greeting = `${t(greetKey)}${cjk ? '。' : '. '}`
     return (
       <main className="content">
         <section className="quick-start" aria-label={t('secQuickStart')}>
           <div className="home-hero">
-            <h1 className="hero-title">
-              {greeting}
-              <span className="hero-ask">{t(greetAskKey)}</span>
-            </h1>
+            {/* one line: the question alone, no time-of-day greeting above it */}
+            <h1 className="hero-title">{t(greetAskKey)}</h1>
           </div>
           {renderQuickCards()}
+          <MobileStoreHomeCard />
         </section>
+
+        {view === 'recent' && voiceNotesOffered() && <UnsavedRecordings />}
 
         <section
           className="recents"
@@ -3235,7 +3408,7 @@ export function Home({
             ) : (
               <div className="toolbar-filters">
                 <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
+                  {OFFERED_FILTERS.map((f) => (
                     <button
                       key={f.key}
                       className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3290,6 +3463,7 @@ export function Home({
                   {view === 'recent' ? t('secRecent') : t('secStarred')}
                 </span>
                 <span className="file-count">{fileCountLabel(listTotal, lang, t)}</span>
+                {view === 'recent' && <ClearRecentFilesButton />}
               </div>
             )}
           </div>
@@ -3303,6 +3477,7 @@ export function Home({
                 : navCounts.recent === 0
                   ? t('emptyRecent')
                   : t('emptyFiltered'),
+              view === 'recent' && navCounts.recent === 0 ? t('emptyRecentHint') : undefined,
             )
           ) : (
             <div className={`recent-table${selectedPaths.length > 0 ? ' has-selection' : ''}`}>
@@ -3393,23 +3568,25 @@ export function Home({
           )}
         </div>
         <nav className="sidebar-nav">
-          <button
-            className={`nav-item${activeNav === 'recent' ? ' active' : ''}`}
-            aria-current={activeNav === 'recent' ? 'page' : undefined}
-            onClick={() => changeView('recent')}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.3" />
-              <path
-                d="M8 4.8V8l2.2 1.6"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="nav-label">{t('navRecent')}</span>
-            <span className="nav-count">{navCounts.recent}</span>
-          </button>
+          {recentSettings?.showOnHome && (
+            <button
+              className={`nav-item${activeNav === 'recent' ? ' active' : ''}`}
+              aria-current={activeNav === 'recent' ? 'page' : undefined}
+              onClick={() => changeView('recent')}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.3" />
+                <path
+                  d="M8 4.8V8l2.2 1.6"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <span className="nav-label">{t('navRecent')}</span>
+              <span className="nav-count">{recentSettings.record ? navCounts.recent : 0}</span>
+            </button>
+          )}
           <button
             className={`nav-item${activeNav === 'starred' ? ' active' : ''}`}
             aria-current={activeNav === 'starred' ? 'page' : undefined}
@@ -3554,37 +3731,32 @@ export function Home({
       {selectedFolder && rootOf(selectedFolder, roots)?.readable ? (
         renderFolderContent()
       ) : driveMode && driveOffered ? (
-        <DrivePanel
-          lang={lang}
-          dateLocale={i18n.dateLocale}
-          onOpenSettings={() => setSettingsRequest({ section: 'integrations' })}
-        />
+        <Suspense fallback={null}>
+          <DrivePanel
+            lang={lang}
+            dateLocale={i18n.dateLocale}
+            onOpenSettings={() => setSettingsRequest({ section: 'integrations' })}
+          />
+        </Suspense>
       ) : projectsMode && projectsOffered ? (
-        <ProjectsPanel
-          request={projectRequest}
-          aiSettings={aiSettings}
-          statuses={connection.statuses}
-          noticeDue={noticeDue}
-          onNoticeNeeded={() => setProjectsNoticeAsked(true)}
-          onOpenAiSettings={() => setSettingsRequest({ section: 'aiModel' })}
-          aiOn={aiOn}
-          onOpenHomeAsk={(chat) => {
-            if (!aiOn) return
-            setProjectsMode(false)
-            setAskMode(true)
-            setAskOpenChat((prev) => ({ ...chat, seq: (prev?.seq ?? 0) + 1 }))
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProjectsPanel active={active} />
+        </Suspense>
       ) : askMode && aiOn ? (
-        <KbAskPanel
-          connection={connection}
-          aiSettings={aiSettings}
-          noticeDue={noticeDue}
-          onOpenAiSettings={() => setSettingsRequest({ section: 'aiModel' })}
-          openChatRequest={askOpenChat}
-          onOpenPath={(path) => void window.aiOffice.openPath(path)}
-          onGoToRecents={() => changeView('recent')}
-        />
+        <Suspense fallback={null}>
+          <KbAskPanel
+            connection={connection}
+            aiSettings={aiSettings}
+            noticeDue={noticeDue}
+            onOpenAiSettings={() => setSettingsRequest({ section: 'aiApiKey' })}
+            onOpenPath={(path) => void window.aiOffice.openPath(path)}
+            onGoToRecents={
+              recentSettings?.showOnHome && recentSettings.record
+                ? () => changeView('recent')
+                : undefined
+            }
+          />
+        </Suspense>
       ) : (
         renderGlobalContent()
       )}
@@ -3727,43 +3899,52 @@ export function Home({
           className={`ql-overlay${quickLookClosing ? ' ql-overlay-closing' : ''}`}
           onClick={closeQuickLook}
         >
-          <QuickLookView
-            lang={lang}
-            payload={quickLookPayload}
-            loading={quickLookLoading}
-            closing={quickLookClosing}
-            navDirection={quickLookNavDir}
-            canPrev={visiblePreviewPaths.indexOf(quickLookPath) > 0}
-            canNext={
-              visiblePreviewPaths.indexOf(quickLookPath) !== -1 &&
-              visiblePreviewPaths.indexOf(quickLookPath) < visiblePreviewPaths.length - 1
-            }
-            onPrev={() => {
-              const idx = visiblePreviewPaths.indexOf(quickLookPath)
-              if (idx > 0) {
-                const prev = visiblePreviewPaths[idx - 1]!
-                hoveredFilePathRef.current = prev
-                openQuickLook(prev, 'up')
+          <Suspense fallback={null}>
+            <QuickLookView
+              lang={lang}
+              payload={quickLookPayload}
+              loading={quickLookLoading}
+              closing={quickLookClosing}
+              navDirection={quickLookNavDir}
+              listIndex={visiblePreviewPaths.indexOf(quickLookPath)}
+              listTotal={visiblePreviewPaths.length}
+              canPrev={visiblePreviewPaths.indexOf(quickLookPath) > 0}
+              canNext={
+                visiblePreviewPaths.indexOf(quickLookPath) !== -1 &&
+                visiblePreviewPaths.indexOf(quickLookPath) < visiblePreviewPaths.length - 1
               }
-            }}
-            onNext={() => {
-              const idx = visiblePreviewPaths.indexOf(quickLookPath)
-              if (idx !== -1 && idx < visiblePreviewPaths.length - 1) {
-                const next = visiblePreviewPaths[idx + 1]!
-                hoveredFilePathRef.current = next
-                openQuickLook(next, 'down')
-              }
-            }}
-            onOpenInEditor={() => {
-              const target = quickLookPath
-              closeQuickLook()
-              void window.aiOffice.openPath(target)
-            }}
-            onRevealInFolder={() => {
-              void window.aiOffice.revealPath(quickLookPath)
-            }}
-            onClose={closeQuickLook}
-          />
+              onPrev={() => {
+                const idx = visiblePreviewPaths.indexOf(quickLookPath)
+                if (idx > 0) {
+                  const prev = visiblePreviewPaths[idx - 1]!
+                  hoveredFilePathRef.current = prev
+                  openQuickLook(prev, 'up')
+                }
+              }}
+              onNext={() => {
+                const idx = visiblePreviewPaths.indexOf(quickLookPath)
+                if (idx !== -1 && idx < visiblePreviewPaths.length - 1) {
+                  const next = visiblePreviewPaths[idx + 1]!
+                  hoveredFilePathRef.current = next
+                  openQuickLook(next, 'down')
+                }
+              }}
+              onOpenInEditor={() => {
+                const target = quickLookPath
+                closeQuickLook()
+                void window.aiOffice.openPath(target)
+              }}
+              onRevealInFolder={() => {
+                void window.aiOffice.revealPath(quickLookPath)
+              }}
+              onDelete={() => {
+                const target = quickLookPath
+                closeQuickLook()
+                deleteFiles([target])
+              }}
+              onClose={closeQuickLook}
+            />
+          </Suspense>
         </div>
       )}
 
@@ -3775,8 +3956,6 @@ export function Home({
         noticeDue,
         settingsVisited,
         askMode,
-        projectsMode,
-        projectsNoticeAsked,
       }) && <FirstConnectionDialog onAcknowledge={onNoticeAcknowledge} />}
       {/* documents with unsaved content left in recovery copies, asked about
           once at launch; the main process keeps Home in front meanwhile */}

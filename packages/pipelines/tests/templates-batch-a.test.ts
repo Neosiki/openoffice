@@ -64,10 +64,10 @@ describe.each(BATCH)('%s', (id, name, scheme, template) => {
 
   it('writes every cover text run as a solid six-digit palette color in one of its fonts', () => {
     const fonts = new Set(Object.values(template.fonts))
-    for (const spec of Object.values(template.sampleCover)) {
+    for (const spec of Object.values(template.sampleCover!)) {
       for (const el of spec.elements) {
         expect(el.type).not.toBe('image')
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) {
             expect(r.color).toMatch(/^#[0-9A-F]{6}$/)
@@ -109,7 +109,7 @@ describe('template-specific devices', () => {
     expect(neoGridBold.styleSheet).toMatch(/never text on a light panel/)
     const cols = new Set(Array.from({ length: 12 }, (_, c) => 26 + 103 * c))
     const rows = new Set(Array.from({ length: 8 }, (_, r) => 24 + 85 * r))
-    for (const spec of Object.values(neoGridBold.sampleCover)) {
+    for (const spec of Object.values(neoGridBold.sampleCover!)) {
       const panels = spec.elements.filter((el) => el.type === 'shape' && el.w >= 300 && el.h >= 200)
       expect(panels.length).toBeGreaterThanOrEqual(4)
       for (const p of panels) {
@@ -125,7 +125,7 @@ describe('template-specific devices', () => {
     expect(blockFrame.styleSheet).toMatch(
       /- Offset block: a solid #000000 rect the size of the card/,
     )
-    for (const spec of Object.values(blockFrame.sampleCover)) {
+    for (const spec of Object.values(blockFrame.sampleCover!)) {
       const framed = spec.elements.filter(
         (el) => el.type === 'shape' && el.shape === 'rect' && el.stroke?.color === '#000000',
       )

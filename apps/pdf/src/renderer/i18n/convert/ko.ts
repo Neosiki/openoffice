@@ -39,6 +39,7 @@ export const ko = {
   cvOpenFolder: '폴더 열기',
   cvClose: '닫기',
   cvWarnPageAsImage: '글자를 읽지 못해 그림으로 넣은 쪽: {pages}',
+  cvWarnPageLost: 'PDF 파일 안에 없어서 빠진 쪽: {pages}',
   cvWarnScannedHint: '스캔한 쪽은 먼저 AI로 페이지를 읽으면 글로 바꿀 수 있습니다.',
   cvWarnAllPagesAsImages:
     '모든 쪽을 그림으로 넣었습니다. 먼저 AI로 페이지를 읽으면 글로 바꿀 수 있습니다.',

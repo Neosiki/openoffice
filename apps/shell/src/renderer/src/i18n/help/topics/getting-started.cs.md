@@ -2,6 +2,8 @@
 
 GenOffice je kancelářský balík, který běží na vašem počítači: jedno okno, jeden řádek karet a v něm osm editorů — Docs (textový editor), Sheets (tabulky), Slides (prezentace), PDF, Markdown a prostý text, HTML, HWP/HWPX (dokumenty Hangul) a myšlenkové mapy (.xmind). Každý editor otevírá a ukládá soubory ve svém formátu: .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx a .xmind. Úpravy síť nepotřebují, funkce AI ano. Editor myšlenkových map také importuje soubory FreeMind a Freeplane (.mm) jako nové mapy, které se ukládají jako .xmind.
 
+- **Kopírovat jako obrázek** (`Ctrl+Shift+C` / `⌘⇧C`) V myšlenkové mapě příkaz zkopíruje výběr nebo celý aktuální list do schránky jako PNG.
+
 ## Přehled rozhraní
 
 Okno má tři části:
@@ -14,7 +16,7 @@ Okno má tři části:
 
 Kterýkoli z těchto způsobů:
 
-- Klikněte na kartu rychlého vytvoření v části [Rychlý start](help://getting-started) na **domovské stránce** (AI Docs, AI Sheets, AI Slides, ...).
+- Klikněte na dlaždici pod nadpisem **Vytvořit nový** na [domovské stránce](help://home-screen) (Docs, Sheets, Slides, ...).
 - Nabídka **Soubor ▸ Nový**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML nebo PDF.
 - Přetáhněte soubor do okna, nebo na něj v Průzkumníku dvakrát klikněte (pokud je GenOffice výchozí aplikací).
 

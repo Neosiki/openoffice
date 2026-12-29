@@ -9,10 +9,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const agentHarness = vi.hoisted(() => ({
   events: null as null | {
     onDone?: (result: { text: string; cancelled: boolean; turnLimit: boolean }) => void
+    onError?: (error: string) => void
   },
   skill: null as null | { systemPrompt: string; tools: Array<{ name: string }> },
   /** what the skill offered when each run started */
   runs: [] as Array<{ instruction: unknown; prompt: string; tools: string[] }>,
+  /** true: the loop is busy from `run` until its end or a reset, as the real one is */
+  hold: false,
   reset: vi.fn(),
   restore: vi.fn(),
 }))
@@ -41,11 +44,17 @@ vi.mock('@genoffice/agent-core', async () => {
           prompt: skill.systemPrompt,
           tools: skill.tools.map((t) => t.name),
         })
+        this.busy = agentHarness.hold
       }
 
-      cancel() {}
+      cancel() {
+        if (!this.busy) return
+        this.busy = false
+        agentHarness.events!.onDone?.({ text: '', cancelled: true, turnLimit: false })
+      }
 
       reset() {
+        this.busy = false
         agentHarness.reset()
       }
 
@@ -175,6 +184,7 @@ beforeEach(() => {
   agentHarness.events = null
   agentHarness.skill = null
   agentHarness.runs = []
+  agentHarness.hold = false
   agentHarness.reset.mockReset()
   agentHarness.restore.mockReset()
   Object.defineProperty(window, 'slidesApi', {
@@ -240,7 +250,7 @@ describe('slides AI panel: project folder', () => {
 
     const release = fake.holdReadContext()
     await send(container, 'tighten the titles')
-    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1' })
+    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1', hiding: false })
     expect(agentHarness.runs).toHaveLength(0)
     release()
     await settle()
@@ -293,5 +303,167 @@ describe('slides AI panel: project folder', () => {
       { role: 'user', text: 'make a deck' },
       { role: 'assistant', text: 'made' },
     ])
+  })
+})
+
+describe('slides AI panel: a run that began ends', () => {
+  const project = { selection: { projectId: 'p1', initialChatId: null } }
+
+  /** the bridge, with what main was told: true when a run starts, false when it ends */
+  function installBridge() {
+    installDocumentChatStore()
+    const fake = installProjectFolderBridge(project)
+    const told: boolean[] = []
+    let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+    Object.assign(fake.bridge, {
+      noteRun: async ({ active }: { active: boolean }) => void told.push(active),
+      onOpenChat: (listener: typeof openChat) => {
+        openChat = listener
+        return () => undefined
+      },
+    })
+    return { fake, told, openAnother: () => openChat!({ projectId: 'p1', chatId: 'other' }) }
+  }
+
+  const slidesApi = () =>
+    window.slidesApi as unknown as Record<string, ReturnType<typeof vi.fn<() => Promise<unknown>>>>
+
+  async function startHeldRun() {
+    const bridge = installBridge()
+    slidesApi().beginHistoryBatch!.mockResolvedValue(true)
+    const panel = await mountPanel()
+    agentHarness.hold = true
+    await send(panel.container, 'tighten the titles')
+    expect(agentHarness.runs).toHaveLength(1)
+    expect(bridge.told.at(-1)).toBe(true)
+    return { ...bridge, ...panel }
+  }
+
+  const stop = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click()
+
+  it.each(['new chat', 'another chat', 'stop', 'error', 'unmount'])('ends with %s', async (how) => {
+    const run = await startHeldRun()
+    await act(async () => {
+      if (how === 'new chat') newChatButton(run.container).click()
+      if (how === 'another chat') run.openAnother()
+      if (how === 'stop') stop(run.container)
+      if (how === 'error') agentHarness.events!.onError!('refused')
+      if (how === 'unmount') run.root.unmount()
+    })
+    await settle()
+    expect(run.told.at(-1)).toBe(false)
+    // its undo batch closes with it, once
+    expect(slidesApi().endHistoryBatch).toHaveBeenCalledTimes(1)
+    if (how === 'unmount') {
+      mounted.splice(0)
+      expect(agentHarness.reset).toHaveBeenCalled()
+    }
+  })
+
+  it.each(['new chat', 'unmount'])(
+    'a request still being prepared never starts after %s',
+    async (how) => {
+      const { fake, told } = installBridge()
+      slidesApi().beginHistoryBatch!.mockResolvedValue(true)
+      const { container, root } = await mountPanel()
+      const release = fake.holdReadContext()
+      await send(container, 'tighten the titles')
+      expect(told.at(-1)).toBe(true)
+      act(() => (how === 'unmount' ? root.unmount() : newChatButton(container).click()))
+      await settle()
+      expect(told.at(-1)).toBe(false)
+      release()
+      await settle()
+      expect(agentHarness.runs).toHaveLength(0)
+      expect(told.at(-1)).toBe(false)
+      expect(slidesApi().endHistoryBatch).toHaveBeenCalledTimes(1)
+      if (how === 'unmount') mounted.splice(0)
+    },
+  )
+
+  it('a dropped request does not end the one made after it', async () => {
+    const { fake, told } = installBridge()
+    const { container } = await mountPanel()
+    const release = fake.holdReadContext()
+    await send(container, 'tighten the titles')
+    act(() => newChatButton(container).click())
+    await settle()
+    agentHarness.hold = true
+    await send(container, 'shorten the notes')
+    release()
+    await settle()
+    expect(agentHarness.runs.map((run) => run.instruction)).toEqual(['shorten the notes'])
+    expect(told.at(-1)).toBe(true)
+  })
+
+  it('a request made while the panel starts is not dropped by the project chat that opens', async () => {
+    const { fake } = installBridge()
+    let answer!: () => void
+    fake.bridge.getSelection.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return { projectId: 'p1', initialChatId: null }
+    })
+    let ready!: () => void
+    const onBeforeRun = () => new Promise<void>((resolve) => (ready = resolve))
+    const { container } = await mountPanel({
+      preset: { text: 'make a deck', nonce: 1, autoRun: true },
+      onBeforeRun,
+    })
+    await act(async () => answer())
+    await settle()
+    await act(async () => ready())
+    await settle()
+    expect(agentHarness.runs).toHaveLength(1)
+    expect(container.querySelector('.ai-msg-user')?.textContent).toContain('make a deck')
+  })
+})
+
+describe('slides AI panel: whether the deck hides something', () => {
+  const shape = (redact?: string) => ({
+    type: 'text',
+    sourceId: 'a',
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 20,
+    text: { lines: [{ runs: [{ text: 'Kim', ...(redact ? { redact } : {}) }] }] },
+  })
+  const deck = (...nodes: unknown[]) => ({
+    slides: [{ widthPx: 960, heightPx: 540, scale: 1, nodes }],
+  })
+
+  it('looks at the slides on screen at each send', async () => {
+    installDocumentChatStore()
+    const fake = installProjectFolderBridge({ selection: { projectId: 'p1', initialChatId: null } })
+    const { container, root } = await mountPanel(deck(shape()))
+    const said = () =>
+      fake.bridge.readContext.mock.calls.map(([args]) => (args as { hiding?: boolean }).hiding)
+    await send(container, 'one')
+    await finishRun('done')
+    // hidden and not saved
+    act(() => root.render(createElement(AiPanel, panelProps(deck(shape('name'))))))
+    await send(container, 'two')
+    await finishRun('done')
+    act(() => root.render(createElement(AiPanel, panelProps(deck(shape())))))
+    await send(container, 'three')
+    expect(said()).toEqual([false, true, false])
+  })
+
+  it('says yes when the slides cannot be read', async () => {
+    installDocumentChatStore()
+    const fake = installProjectFolderBridge({ selection: { projectId: 'p1', initialChatId: null } })
+    const broken = shape()
+    const { container } = await mountPanel(deck(broken))
+    const lines = broken.text.lines
+    Object.defineProperty(broken.text, 'lines', {
+      get: () => {
+        // the panel's own reading of the deck is left alone: only the check for marks fails
+        if (new Error().stack!.includes('hidesSomething')) throw new Error('no slide')
+        return lines
+      },
+    })
+    await send(container, 'one')
+    expect(fake.bridge.readContext).toHaveBeenCalledWith({ projectId: 'p1', hiding: true })
   })
 })

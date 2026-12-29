@@ -15,12 +15,14 @@
  * to the English source, which is exactly the class of mistake that survives a
  * skim.
  */
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
 const TOPICS = join(ROOT, 'apps/shell/src/renderer/src/i18n/help/topics')
+/** topics of something not released yet (decision 0249), read by the app but not by the site */
+const HELD = join(TOPICS, '..', 'held')
 const REGISTRY = join(TOPICS, '..', 'help-registry.ts')
 const I18N = join(ROOT, 'packages/i18n/src/index.ts')
 
@@ -33,7 +35,7 @@ const I18N = join(ROOT, 'packages/i18n/src/index.ts')
  * loudly rather than quietly checking fewer articles than the app has.
  */
 function topicIdsFrom(source) {
-  const array = source.slice(source.indexOf('export const HELP_TOPICS'))
+  const array = source.slice(source.indexOf('const ALL_HELP_TOPICS'))
   if (!array) throw new Error('HELP_TOPICS not found in the registry')
   const ids = [...array.matchAll(/^\s*id: '([a-z0-9-]+)',$/gm)].map((m) => m[1])
   if (ids.length === 0) throw new Error('no topic ids parsed out of HELP_TOPICS')
@@ -143,7 +145,8 @@ function longestSharedRun(a, b) {
 
 const read = (id, lang) => {
   try {
-    return readFileSync(join(TOPICS, `${id}.${lang}.md`), 'utf8')
+    const file = `${id}.${lang}.md`
+    return readFileSync(join(existsSync(join(HELD, file)) ? HELD : TOPICS, file), 'utf8')
   } catch {
     return null
   }
@@ -226,8 +229,10 @@ for (const lang of LANGS) {
 
 // an orphan is a file no registry entry will ever load
 const known = new Set(IDS.flatMap((id) => LANGS.map((l) => `${id}.${l}.md`)))
-for (const f of readdirSync(TOPICS)) {
-  if (f.endsWith('.md') && !known.has(f)) fail(`orphan: topics/${f} matches no topic+language`)
+for (const dir of [TOPICS, HELD]) {
+  for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+    if (f.endsWith('.md') && !known.has(f)) fail(`orphan: ${f} matches no topic+language`)
+  }
 }
 
 console.log(

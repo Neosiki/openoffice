@@ -46,6 +46,10 @@ export function pageImageNote(page: number, reason: PageImageBlock['reason']): s
     : `[page ${page} is an image; its text layer could not be read reliably]`
 }
 
+/** the line that stands for a page that is counted but not in the file */
+export const lostPageNote = (page: number): string =>
+  `[page ${page} is missing from the PDF file; it has no content]`
+
 /** what one page is made of */
 export interface StructuredPageInput {
   /** 1-based original page number */
@@ -274,6 +278,7 @@ function footnoteMarkers(tree: DocumentTree): (id: string) => string {
 /** structured text of every analyzed page, in page order */
 export function treeToStructuredText(tree: DocumentTree): StructuredTextPage[] {
   const pages = new Set(tree.pages.map((p) => p.page))
+  const lost = new Set(tree.pages.filter((p) => p.status === 'lost').map((p) => p.page))
   const blocks = new Map<number, TreeBlock[]>()
   for (const b of tree.blocks) {
     if (b.kind === 'pageBreak') {
@@ -307,12 +312,14 @@ export function treeToStructuredText(tree: DocumentTree): StructuredTextPage[] {
     .sort((a, b) => a - b)
     .map((page) => ({
       page,
-      text: formatStructuredPage({
-        page,
-        blocks: blocks.get(page) ?? [],
-        footnotes: notes.get(page) ?? [],
-        toc: toc.get(page) ?? [],
-        footnoteMarker,
-      }),
+      text: lost.has(page)
+        ? lostPageNote(page)
+        : formatStructuredPage({
+            page,
+            blocks: blocks.get(page) ?? [],
+            footnotes: notes.get(page) ?? [],
+            toc: toc.get(page) ?? [],
+            footnoteMarker,
+          }),
     }))
 }

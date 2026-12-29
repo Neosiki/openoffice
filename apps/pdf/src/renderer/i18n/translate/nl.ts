@@ -13,8 +13,10 @@ export const nl = {
   trFormatEpub: 'Vertaalde EPUB',
   trBilingual:
     'Tweetalig: in Markdown en EPUB volgt na elke alinea van het origineel de vertaling; in de pdf staat elke vertaalde pagina naast de originele pagina',
-  trPdfEncrypted:
-    'Dit document is versleuteld, dus er kan geen vertaalde PDF in worden geschreven. Markdown en EPUB werken wel.',
+  trPdfKeepsLock:
+    'De vertaalde PDF behoudt het wachtwoord en de beperkingen van het origineel. Markdown- en EPUB-bestanden hebben geen wachtwoord.',
+  trPdfCannotLock:
+    'De beveiliging van dit document kan niet opnieuw op het resultaat worden toegepast, dus er wordt geen vertaalde PDF gemaakt. Markdown en EPUB werken wel.',
   trPdfScript:
     'Een vertaalde PDF in het {language} is niet mogelijk: het onderdeel dat de PDF schrijft kan dit schrift niet opmaken. Markdown en EPUB werken wel.',
   trFormatRequired: 'Kies ten minste één formaat.',

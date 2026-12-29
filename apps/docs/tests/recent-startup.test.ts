@@ -12,8 +12,9 @@ const source = ts.createSourceFile(
   true,
 )
 
-function fixture() {
+function fixture(record = true) {
   const paths = ['/offline/share.docx', '/local/document.docx']
+  let stored = paths
   const existsSync = vi.fn(() => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
     return true
@@ -26,7 +27,12 @@ function fixture() {
     process: { platform: 'linux' },
     docsMenuGate: null,
     isDev: false,
-    readJson: () => paths,
+    readJson: () => stored,
+    writeJsonAtomic: (_path: string, paths: string[]) => {
+      stored = paths
+    },
+    recentFileRecordingEnabled: () => record,
+    RECENT_LIMIT: 100,
     RECENT_PATH: () => '/synthetic/recent.json',
     existsSync,
     basename,
@@ -61,17 +67,41 @@ function fixture() {
       }).outputText,
       context,
     )
-  return { paths, existsSync, installMenu, execute, recent: () => recentHandler!() }
+  for (const name of ['readRecentFiles', 'buildDocsMenu', 'pushRecent', 'clearRecentFiles']) {
+    const node = source.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)
+    execute(node!.getText(source))
+  }
+  return {
+    paths,
+    stored: () => stored,
+    existsSync,
+    installMenu,
+    execute,
+    recent: () => recentHandler!(),
+  }
 }
 
 it('builds the startup Docs menu without probing recent paths', () => {
   const f = fixture()
-  const node = source.statements.find(
-    (n) => ts.isFunctionDeclaration(n) && n.name?.text === 'buildDocsMenu',
-  )!
-  f.execute(node.getText(source))
   f.execute('buildDocsMenu()')
   expect(f.existsSync).not.toHaveBeenCalled()
+  expect(f.installMenu).toHaveBeenCalledOnce()
+})
+
+it('hides paths in the File menu and leaves saved history untouched with recording off', () => {
+  const f = fixture(false)
+  f.execute("pushRecent('/private/new.docx'); buildDocsMenu()")
+  expect(f.execute('readRecentFiles()')).toEqual([])
+  expect(f.stored()).toEqual(f.paths)
+  const menu = JSON.stringify(f.installMenu.mock.calls[0]?.[0])
+  expect(menu).toContain('menuNoRecent')
+  expect(menu).not.toContain('share.docx')
+})
+
+it('clears the stored list even when recording is off', () => {
+  const f = fixture(false)
+  f.execute('clearRecentFiles()')
+  expect(f.stored()).toEqual([])
   expect(f.installMenu).toHaveBeenCalledOnce()
 })
 

@@ -513,7 +513,7 @@ export function createPdfStructureHandlers(deps: StructureHandlerDeps) {
         }
         const value = out.value as EpubJobValue
         know(ctx.owner, value.docHash)
-        return { ok: true, ...value, warnings: [], assetsWritten: 0, assetsReused: 0 }
+        return { ok: true, ...value, assetsWritten: 0, assetsReused: 0 }
       } finally {
         releaseTarget(ctx.owner, outPath, ok)
       }

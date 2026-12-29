@@ -46,6 +46,9 @@ import {
 /** A status check that has not answered by then is an `error` */
 export const SUBSCRIPTION_STATUS_TIMEOUT_MS = 20_000
 
+/** Antigravity ACP `session/new` can fall back across Google endpoints (~12-15s) */
+const ANTIGRAVITY_STATUS_TIMEOUT_MS = 30_000
+
 /** What a CLI says about its login; of the account identity only the e-mail address is kept */
 export type SubscriptionLogin =
   | { signedIn: false }
@@ -93,6 +96,22 @@ export type CodexAccountSource = (context: {
   signal: AbortSignal
 }) => Promise<unknown>
 
+/** The CLIs whose login a module of their own reads, for want of a status command */
+export type SourcedStatusCliId = 'antigravity' | 'copilot'
+
+const hasStatusSource = (provider: AiSubscriptionCliId): provider is SourcedStatusCliId =>
+  provider === 'antigravity' || provider === 'copilot'
+
+/**
+ * A login check that starts the program and asks over its protocol, without a
+ * model call (`antigravity-acp.ts`, `copilot-cli.ts`).
+ */
+export type SubscriptionStatusSource = (context: {
+  program: SubscriptionProgram
+  signal: AbortSignal
+  timeoutMs: number
+}) => Promise<SubscriptionLogin | null>
+
 export interface SubscriptionDetectOptions {
   /** the user's own path to the CLI (the Codex `cliPath` setting) */
   configuredPath?: string | undefined
@@ -101,6 +120,8 @@ export interface SubscriptionDetectOptions {
   run?: SubscriptionRunner | undefined
   /** overrides the source set with `setCodexAccountSource`; null turns it off */
   codexAccount?: CodexAccountSource | null | undefined
+  /** overrides the source set with `setSubscriptionStatusSource`; null turns it off */
+  statusSource?: SubscriptionStatusSource | null | undefined
 }
 
 export type SubscriptionDetector = (
@@ -142,12 +163,21 @@ const CODEX_LOGIN_KINDS = [
   'no-account',
 ] as const
 
+const ANTIGRAVITY_LOGIN_KINDS = [
+  'antigravity-subscription',
+  'antigravity-enterprise',
+  'antigravity-api-key',
+  'no-account',
+] as const
+
+const COPILOT_LOGIN_KINDS = ['copilot-plan', 'copilot-overage'] as const
+
 type CodexLoginKind = (typeof CODEX_LOGIN_KINDS)[number]
 
 /**
  * Every value a `loginKind` can take. Claude: `<authMethod>/<apiProvider>`, each
- * half from its list above or `unknown`. Codex: one of its list. All of them
- * are constants of this file; none is built from what a CLI printed.
+ * half from its list above or `unknown`. The other CLIs: one of their
+ * listed constants. None is built from what a CLI printed.
  */
 export const SUBSCRIPTION_LOGIN_KINDS: readonly string[] = [
   UNKNOWN_KIND,
@@ -155,6 +185,8 @@ export const SUBSCRIPTION_LOGIN_KINDS: readonly string[] = [
     [...CLAUDE_API_PROVIDER_KINDS, UNKNOWN_KIND].map((api) => `${auth}/${api}`),
   ),
   ...CODEX_LOGIN_KINDS,
+  ...ANTIGRAVITY_LOGIN_KINDS,
+  ...COPILOT_LOGIN_KINDS,
 ]
 
 /** `value` when it is one of the listed kinds, the fixed token `unknown` otherwise */
@@ -293,6 +325,7 @@ export function codexAccountInfo(accountRead: unknown): SubscriptionLogin | null
 }
 
 let codexAccountSource: CodexAccountSource | null = null
+const statusSources: Partial<Record<SourcedStatusCliId, SubscriptionStatusSource>> = {}
 
 /**
  * Let the Codex bridge supply `account/read` to the status check (plan name,
@@ -301,6 +334,15 @@ let codexAccountSource: CodexAccountSource | null = null
  */
 export function setCodexAccountSource(source: CodexAccountSource | null): void {
   codexAccountSource = source
+}
+
+/** Let the module that speaks to a program supply its login check. Pass null to remove it. */
+export function setSubscriptionStatusSource(
+  provider: SourcedStatusCliId,
+  source: SubscriptionStatusSource | null,
+): void {
+  if (source) statusSources[provider] = source
+  else delete statusSources[provider]
 }
 
 /**
@@ -381,13 +423,13 @@ function errorCodeSuffix(error: unknown): string {
   return typeof code === 'string' && /^E[A-Z0-9_]{1,30}$/.test(code) ? ` (${code})` : ''
 }
 
-const STATUS_ARGS: Record<AiSubscriptionCliId, string[]> = {
+const STATUS_ARGS: Record<Exclude<AiSubscriptionCliId, SourcedStatusCliId>, string[]> = {
   'claude-code': ['auth', 'status', '--json'],
   codex: ['login', 'status'],
 }
 
 function parseStatus(
-  provider: AiSubscriptionCliId,
+  provider: Exclude<AiSubscriptionCliId, SourcedStatusCliId>,
   result: SubscriptionCommandResult,
 ): SubscriptionLogin | null {
   return provider === 'claude-code'
@@ -433,7 +475,18 @@ async function inspect(
       // version first: nothing else is asked of a CLI that may not know the question
       version = subscriptionVersionOf((await ask(['--version'])).stdout)
       if (!version) {
-        return errorDetection(provider, 'failed', `${name} did not report its version`)
+        // npm's copy of Copilot is a loader for a program it can lose: an update
+        // the program ran on itself and could not finish leaves the loader alone,
+        // which ends without a word. Installing it again through npm repairs it.
+        const lost = provider === 'copilot' && /[\\/]npm-loader\.js$/.test(program.entry)
+        return {
+          ...errorDetection(
+            provider,
+            lost ? 'needs-update' : 'failed',
+            `${name} did not report its version`,
+          ),
+          ...(lost ? { programPath: program.entry } : {}),
+        }
       }
       if (!subscriptionVersionAtLeast(version, minimum)) {
         return errorDetection(
@@ -444,8 +497,28 @@ async function inspect(
           await programFileOf(program),
         )
       }
+      if (hasStatusSource(provider)) {
+        const source =
+          options.statusSource === undefined ? statusSources[provider] : options.statusSource
+        if (!source) {
+          return errorDetection(provider, 'failed', `${name} status check is unavailable`, version)
+        }
+        const sourced = await source({ program, signal, timeoutMs })
+        if (!sourced) {
+          return errorDetection(
+            provider,
+            'failed',
+            `${name} did not report its login status`,
+            version,
+          )
+        }
+        return loginDetection(provider, version, sourced)
+      }
       status = await ask(STATUS_ARGS[provider])
     } else {
+      if (hasStatusSource(provider)) {
+        return errorDetection(provider, 'failed', `${name} status check is unavailable`, version)
+      }
       const source = options.codexAccount === undefined ? codexAccountSource : options.codexAccount
       const [versionResult, statusResult, accountResult] = await Promise.all([
         ask(['--version']).catch(() => null),
@@ -504,7 +577,9 @@ async function inspect(
 export const detectSubscriptionLogin: SubscriptionDetector = async (provider, options = {}) => {
   // no program: the app's own sign-in is what there is to look at
   if (provider === 'chatgpt') return detectChatGptConnection()
-  const timeoutMs = options.timeoutMs ?? SUBSCRIPTION_STATUS_TIMEOUT_MS
+  const timeoutMs =
+    options.timeoutMs ??
+    (provider === 'antigravity' ? ANTIGRAVITY_STATUS_TIMEOUT_MS : SUBSCRIPTION_STATUS_TIMEOUT_MS)
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<SubscriptionDetection>((resolve) => {

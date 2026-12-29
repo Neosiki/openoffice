@@ -1,280 +1,157 @@
 import { createI18n, defineStrings, type Lang, type Params } from '@genoffice/i18n'
 
 /**
- * The home ask panel's own wording for project folders (decision 0088). The
- * picker, the chat menu and the notice lines bring theirs from @genoffice/ui;
- * this is what the home ask says about the chosen project: its head, input
- * hint and first line, a document saved into its folder, and why a question
- * could not use it. `zh` defines the key set.
+ * What the question panel says about its project in the project's own tab: the
+ * input hint and the first line. The chat menu and the notice lines bring theirs
+ * from @genoffice/ui. `zh` defines the key set.
  */
 const zh = {
-  askProjectMissing: '找不到所选项目的文件夹，因此没有发送。请在下方重新选择项目。',
-  askProjectTitle: '向项目“{name}”提问',
-  askProjectPlaceholder: '就项目“{name}”中的文件提问…',
-  askProjectStarsPlaceholder: '就项目“{name}”中的文件和收藏的文件提问…',
+  askProjectPlaceholder: '写下要在项目“{name}”中做的事…',
+  askProjectStarsPlaceholder: '写下要在项目“{name}”中做的事，也会参考收藏的文件…',
   askProjectIntro: '会查找并阅读项目“{name}”文件夹中的文件来回答。',
-  askHeroProjectHint: '或者在下方选择一个项目。',
-  askSavedToProject: '已保存到项目文件夹：{name}',
-  askOpenCreated: '打开',
 }
 
 export const kbAskProjectStrings = defineStrings({
   zh,
   en: {
-    askProjectMissing:
-      'The chosen project’s folder could not be found, so nothing was sent. Choose the project again below.',
-    askProjectTitle: 'Ask the project “{name}”',
-    askProjectPlaceholder: 'Ask about the files in the project “{name}”…',
+    askProjectPlaceholder: 'Say what to do in the project “{name}”…',
     askProjectStarsPlaceholder:
-      'Ask about the files in the project “{name}” and your starred files…',
+      'Say what to do in the project “{name}”, with your starred files at hand…',
     askProjectIntro:
       'Answers come from the files in the “{name}” project folder, found and read as needed.',
-    askHeroProjectHint: 'Or choose a project below.',
-    askSavedToProject: 'Saved in the project folder: {name}',
-    askOpenCreated: 'Open',
   },
   ja: {
-    askProjectMissing:
-      '選んだプロジェクトのフォルダーが見つからないため、送信しませんでした。下でプロジェクトを選び直してください。',
-    askProjectTitle: 'プロジェクト「{name}」に質問',
-    askProjectPlaceholder: 'プロジェクト「{name}」のファイルについて質問…',
-    askProjectStarsPlaceholder: 'プロジェクト「{name}」のファイルとスター付きファイルについて質問…',
+    askProjectPlaceholder: 'プロジェクト「{name}」でしたいことを入力…',
+    askProjectStarsPlaceholder:
+      'プロジェクト「{name}」でしたいことを入力（スター付きファイルも参照します）…',
     askProjectIntro: 'プロジェクト「{name}」のフォルダーにあるファイルを探して読み、回答します。',
-    askHeroProjectHint: 'または下でプロジェクトを選んでください。',
-    askSavedToProject: 'プロジェクトフォルダーに保存しました: {name}',
-    askOpenCreated: '開く',
   },
   ko: {
-    askProjectMissing:
-      '고른 프로젝트의 폴더를 찾을 수 없어 보내지 않았습니다. 아래에서 프로젝트를 다시 고르세요.',
-    askProjectTitle: '프로젝트 ‘{name}’에 질문',
-    askProjectPlaceholder: '‘{name}’ 프로젝트의 파일에 대해 질문…',
-    askProjectStarsPlaceholder: '‘{name}’ 프로젝트의 파일과 즐겨찾기한 파일에 대해 질문…',
+    askProjectPlaceholder: '‘{name}’ 프로젝트에서 할 일을 적어 주세요…',
+    askProjectStarsPlaceholder:
+      '‘{name}’ 프로젝트에서 할 일을 적어 주세요. 즐겨찾기한 파일도 봅니다…',
     askProjectIntro: '‘{name}’ 프로젝트 폴더의 파일을 찾아 읽고 답합니다.',
-    askHeroProjectHint: '또는 아래에서 프로젝트를 고르세요.',
-    askSavedToProject: '프로젝트 폴더에 저장함: {name}',
-    askOpenCreated: '열기',
   },
   fr: {
-    askProjectMissing:
-      'Le dossier du projet choisi est introuvable : rien n’a été envoyé. Choisissez de nouveau le projet ci-dessous.',
-    askProjectTitle: 'Interroger le projet « {name} »',
-    askProjectPlaceholder: 'Posez une question sur les fichiers du projet « {name} »…',
+    askProjectPlaceholder: 'Dites ce qu’il faut faire dans le projet « {name} »…',
     askProjectStarsPlaceholder:
-      'Posez une question sur les fichiers du projet « {name} » et vos fichiers favoris…',
+      'Dites ce qu’il faut faire dans le projet « {name} », avec vos fichiers favoris sous la main…',
     askProjectIntro:
       'Les réponses s’appuient sur les fichiers du dossier du projet « {name} », trouvés et lus au besoin.',
-    askHeroProjectHint: 'Ou choisissez un projet ci-dessous.',
-    askSavedToProject: 'Enregistré dans le dossier du projet : {name}',
-    askOpenCreated: 'Ouvrir',
   },
   de: {
-    askProjectMissing:
-      'Der Ordner des gewählten Projekts wurde nicht gefunden, daher wurde nichts gesendet. Wählen Sie das Projekt unten erneut.',
-    askProjectTitle: 'Fragen an das Projekt „{name}“',
-    askProjectPlaceholder: 'Fragen Sie zu den Dateien im Projekt „{name}“…',
+    askProjectPlaceholder: 'Schreiben Sie, was im Projekt „{name}“ zu tun ist…',
     askProjectStarsPlaceholder:
-      'Fragen Sie zu den Dateien im Projekt „{name}“ und Ihren Favoriten…',
+      'Schreiben Sie, was im Projekt „{name}“ zu tun ist, auch mit Ihren Favoriten…',
     askProjectIntro:
       'Die Antworten stammen aus den Dateien im Projektordner „{name}“, die bei Bedarf gesucht und gelesen werden.',
-    askHeroProjectHint: 'Oder wählen Sie unten ein Projekt.',
-    askSavedToProject: 'Im Projektordner gespeichert: {name}',
-    askOpenCreated: 'Öffnen',
   },
   es: {
-    askProjectMissing:
-      'No se encontró la carpeta del proyecto elegido, así que no se envió nada. Vuelve a elegir el proyecto abajo.',
-    askProjectTitle: 'Preguntar al proyecto «{name}»',
-    askProjectPlaceholder: 'Pregunta sobre los archivos del proyecto «{name}»…',
+    askProjectPlaceholder: 'Di qué hay que hacer en el proyecto «{name}»…',
     askProjectStarsPlaceholder:
-      'Pregunta sobre los archivos del proyecto «{name}» y tus archivos favoritos…',
+      'Di qué hay que hacer en el proyecto «{name}», con tus archivos favoritos a mano…',
     askProjectIntro:
       'Responde buscando y leyendo los archivos de la carpeta del proyecto «{name}».',
-    askHeroProjectHint: 'O elige un proyecto abajo.',
-    askSavedToProject: 'Guardado en la carpeta del proyecto: {name}',
-    askOpenCreated: 'Abrir',
   },
   th: {
-    askProjectMissing:
-      'ไม่พบโฟลเดอร์ของโปรเจกต์ที่เลือก จึงไม่ได้ส่งคำถาม โปรดเลือกโปรเจกต์อีกครั้งด้านล่าง',
-    askProjectTitle: 'ถามโปรเจกต์ “{name}”',
-    askProjectPlaceholder: 'ถามเกี่ยวกับไฟล์ในโปรเจกต์ “{name}”…',
-    askProjectStarsPlaceholder: 'ถามเกี่ยวกับไฟล์ในโปรเจกต์ “{name}” และไฟล์ที่ติดดาว…',
+    askProjectPlaceholder: 'พิมพ์สิ่งที่ต้องการทำในโปรเจกต์ “{name}”…',
+    askProjectStarsPlaceholder: 'พิมพ์สิ่งที่ต้องการทำในโปรเจกต์ “{name}” โดยใช้ไฟล์ที่ติดดาวด้วย…',
     askProjectIntro: 'จะค้นหาและอ่านไฟล์ในโฟลเดอร์ของโปรเจกต์ “{name}” เพื่อตอบ',
-    askHeroProjectHint: 'หรือเลือกโปรเจกต์ด้านล่าง',
-    askSavedToProject: 'บันทึกในโฟลเดอร์โปรเจกต์แล้ว: {name}',
-    askOpenCreated: 'เปิด',
   },
   id: {
-    askProjectMissing:
-      'Folder proyek yang dipilih tidak ditemukan, jadi tidak ada yang dikirim. Pilih proyek lagi di bawah.',
-    askProjectTitle: 'Tanya proyek “{name}”',
-    askProjectPlaceholder: 'Tanya tentang file di proyek “{name}”…',
-    askProjectStarsPlaceholder: 'Tanya tentang file di proyek “{name}” dan file berbintang…',
+    askProjectPlaceholder: 'Tulis apa yang perlu dikerjakan di proyek “{name}”…',
+    askProjectStarsPlaceholder:
+      'Tulis apa yang perlu dikerjakan di proyek “{name}”, file berbintang juga bisa dipakai…',
     askProjectIntro:
       'Jawaban diambil dari file di folder proyek “{name}”, yang dicari dan dibaca sesuai kebutuhan.',
-    askHeroProjectHint: 'Atau pilih proyek di bawah.',
-    askSavedToProject: 'Disimpan di folder proyek: {name}',
-    askOpenCreated: 'Buka',
   },
   ru: {
-    askProjectMissing:
-      'Папка выбранного проекта не найдена, поэтому ничего не отправлено. Выберите проект ниже ещё раз.',
-    askProjectTitle: 'Вопрос к проекту «{name}»',
-    askProjectPlaceholder: 'Спросите о файлах проекта «{name}»…',
-    askProjectStarsPlaceholder: 'Спросите о файлах проекта «{name}» и избранных файлах…',
+    askProjectPlaceholder: 'Напишите, что сделать в проекте «{name}»…',
+    askProjectStarsPlaceholder:
+      'Напишите, что сделать в проекте «{name}», в том числе с избранными файлами…',
     askProjectIntro:
       'Ответы берутся из файлов в папке проекта «{name}»: нужные файлы находятся и читаются по ходу.',
-    askHeroProjectHint: 'Или выберите проект ниже.',
-    askSavedToProject: 'Сохранено в папке проекта: {name}',
-    askOpenCreated: 'Открыть',
   },
   ar: {
-    askProjectMissing:
-      'تعذّر العثور على مجلد المشروع المختار، لذا لم يُرسَل شيء. اختر المشروع مرة أخرى في الأسفل.',
-    askProjectTitle: 'اسأل المشروع «{name}»',
-    askProjectPlaceholder: 'اسأل عن الملفات في المشروع «{name}»…',
-    askProjectStarsPlaceholder: 'اسأل عن الملفات في المشروع «{name}» وعن ملفاتك المفضلة…',
+    askProjectPlaceholder: 'اكتب ما تريد إنجازه في المشروع «{name}»…',
+    askProjectStarsPlaceholder:
+      'اكتب ما تريد إنجازه في المشروع «{name}»، مع إمكانية الرجوع إلى ملفاتك المفضلة…',
     askProjectIntro:
       'تأتي الإجابات من ملفات مجلد المشروع «{name}»، إذ يُبحث فيها وتُقرأ عند الحاجة.',
-    askHeroProjectHint: 'أو اختر مشروعًا في الأسفل.',
-    askSavedToProject: 'حُفظ في مجلد المشروع: {name}',
-    askOpenCreated: 'فتح',
   },
   pt: {
-    askProjectMissing:
-      'A pasta do projeto escolhido não foi encontrada, por isso nada foi enviado. Escolha o projeto novamente abaixo.',
-    askProjectTitle: 'Perguntar ao projeto “{name}”',
-    askProjectPlaceholder: 'Pergunte sobre os arquivos do projeto “{name}”…',
+    askProjectPlaceholder: 'Diga o que fazer no projeto “{name}”…',
     askProjectStarsPlaceholder:
-      'Pergunte sobre os arquivos do projeto “{name}” e seus arquivos favoritos…',
+      'Diga o que fazer no projeto “{name}”, com seus arquivos favoritos à mão…',
     askProjectIntro:
       'As respostas vêm dos arquivos da pasta do projeto “{name}”, procurados e lidos conforme necessário.',
-    askHeroProjectHint: 'Ou escolha um projeto abaixo.',
-    askSavedToProject: 'Salvo na pasta do projeto: {name}',
-    askOpenCreated: 'Abrir',
   },
   it: {
-    askProjectMissing:
-      'La cartella del progetto scelto non è stata trovata, quindi non è stato inviato nulla. Scegli di nuovo il progetto qui sotto.',
-    askProjectTitle: 'Chiedi al progetto “{name}”',
-    askProjectPlaceholder: 'Chiedi qualcosa sui file del progetto “{name}”…',
+    askProjectPlaceholder: 'Scrivi che cosa fare nel progetto “{name}”…',
     askProjectStarsPlaceholder:
-      'Chiedi qualcosa sui file del progetto “{name}” e sui tuoi file preferiti…',
+      'Scrivi che cosa fare nel progetto “{name}”, con i tuoi file preferiti a portata di mano…',
     askProjectIntro:
       'Le risposte vengono dai file della cartella del progetto “{name}”, cercati e letti quando serve.',
-    askHeroProjectHint: 'Oppure scegli un progetto qui sotto.',
-    askSavedToProject: 'Salvato nella cartella del progetto: {name}',
-    askOpenCreated: 'Apri',
   },
   pl: {
-    askProjectMissing:
-      'Nie znaleziono folderu wybranego projektu, więc nic nie wysłano. Wybierz projekt ponownie poniżej.',
-    askProjectTitle: 'Zapytaj projekt „{name}”',
-    askProjectPlaceholder: 'Zapytaj o pliki w projekcie „{name}”…',
-    askProjectStarsPlaceholder: 'Zapytaj o pliki w projekcie „{name}” i ulubione pliki…',
+    askProjectPlaceholder: 'Napisz, co zrobić w projekcie „{name}”…',
+    askProjectStarsPlaceholder:
+      'Napisz, co zrobić w projekcie „{name}”, także z ulubionymi plikami…',
     askProjectIntro:
       'Odpowiedzi opierają się na plikach z folderu projektu „{name}”, wyszukiwanych i czytanych w razie potrzeby.',
-    askHeroProjectHint: 'Albo wybierz projekt poniżej.',
-    askSavedToProject: 'Zapisano w folderze projektu: {name}',
-    askOpenCreated: 'Otwórz',
   },
   cs: {
-    askProjectMissing:
-      'Složka vybraného projektu nebyla nalezena, proto se nic neodeslalo. Vyberte projekt níže znovu.',
-    askProjectTitle: 'Zeptat se projektu „{name}“',
-    askProjectPlaceholder: 'Zeptejte se na soubory v projektu „{name}“…',
-    askProjectStarsPlaceholder: 'Zeptejte se na soubory v projektu „{name}“ a na oblíbené soubory…',
+    askProjectPlaceholder: 'Napište, co se má v projektu „{name}“ udělat…',
+    askProjectStarsPlaceholder:
+      'Napište, co se má v projektu „{name}“ udělat, i s oblíbenými soubory…',
     askProjectIntro:
       'Odpovědi vycházejí ze souborů ve složce projektu „{name}“, které se podle potřeby vyhledají a přečtou.',
-    askHeroProjectHint: 'Nebo vyberte projekt níže.',
-    askSavedToProject: 'Uloženo do složky projektu: {name}',
-    askOpenCreated: 'Otevřít',
   },
   nl: {
-    askProjectMissing:
-      'De map van het gekozen project is niet gevonden, dus er is niets verstuurd. Kies het project hieronder opnieuw.',
-    askProjectTitle: 'Vraag het project ‘{name}’',
-    askProjectPlaceholder: 'Vraag naar de bestanden in project ‘{name}’…',
+    askProjectPlaceholder: 'Zeg wat er moet gebeuren in project ‘{name}’…',
     askProjectStarsPlaceholder:
-      'Vraag naar de bestanden in project ‘{name}’ en je favoriete bestanden…',
+      'Zeg wat er moet gebeuren in project ‘{name}’, met je favoriete bestanden bij de hand…',
     askProjectIntro:
       'Antwoorden komen uit de bestanden in de projectmap ‘{name}’, die waar nodig worden gezocht en gelezen.',
-    askHeroProjectHint: 'Of kies hieronder een project.',
-    askSavedToProject: 'Opgeslagen in de projectmap: {name}',
-    askOpenCreated: 'Openen',
   },
   ms: {
-    askProjectMissing:
-      'Folder projek yang dipilih tidak ditemui, jadi tiada apa-apa dihantar. Pilih projek sekali lagi di bawah.',
-    askProjectTitle: 'Tanya projek “{name}”',
-    askProjectPlaceholder: 'Tanya tentang fail dalam projek “{name}”…',
-    askProjectStarsPlaceholder: 'Tanya tentang fail dalam projek “{name}” dan fail kegemaran anda…',
+    askProjectPlaceholder: 'Tulis kerja yang perlu dibuat dalam projek “{name}”…',
+    askProjectStarsPlaceholder:
+      'Tulis kerja yang perlu dibuat dalam projek “{name}”, fail kegemaran anda juga boleh digunakan…',
     askProjectIntro:
       'Jawapan diambil daripada fail dalam folder projek “{name}”, yang dicari dan dibaca apabila perlu.',
-    askHeroProjectHint: 'Atau pilih projek di bawah.',
-    askSavedToProject: 'Disimpan dalam folder projek: {name}',
-    askOpenCreated: 'Buka',
   },
   he: {
-    askProjectMissing:
-      'התיקייה של הפרויקט שנבחר לא נמצאה, ולכן לא נשלח דבר. בחרו שוב את הפרויקט למטה.',
-    askProjectTitle: 'שאלה לפרויקט ״{name}״',
-    askProjectPlaceholder: 'שאלו על הקבצים בפרויקט ״{name}״…',
-    askProjectStarsPlaceholder: 'שאלו על הקבצים בפרויקט ״{name}״ ועל הקבצים המסומנים…',
+    askProjectPlaceholder: 'כתבו מה לעשות בפרויקט ״{name}״…',
+    askProjectStarsPlaceholder: 'כתבו מה לעשות בפרויקט ״{name}״, גם בעזרת הקבצים המסומנים…',
     askProjectIntro:
       'התשובות מבוססות על הקבצים בתיקיית הפרויקט ״{name}״, שנמצאים ונקראים לפי הצורך.',
-    askHeroProjectHint: 'או בחרו פרויקט למטה.',
-    askSavedToProject: 'נשמר בתיקיית הפרויקט: {name}',
-    askOpenCreated: 'פתיחה',
   },
   hi: {
-    askProjectMissing:
-      'चुने गए प्रोजेक्ट का फ़ोल्डर नहीं मिला, इसलिए कुछ नहीं भेजा गया। नीचे प्रोजेक्ट फिर से चुनें।',
-    askProjectTitle: 'प्रोजेक्ट “{name}” से पूछें',
-    askProjectPlaceholder: 'प्रोजेक्ट “{name}” की फ़ाइलों के बारे में पूछें…',
+    askProjectPlaceholder: 'लिखें कि प्रोजेक्ट “{name}” में क्या करना है…',
     askProjectStarsPlaceholder:
-      'प्रोजेक्ट “{name}” की फ़ाइलों और स्टार की गई फ़ाइलों के बारे में पूछें…',
+      'लिखें कि प्रोजेक्ट “{name}” में क्या करना है। स्टार की गई फ़ाइलें भी देखी जाएँगी…',
     askProjectIntro:
       'जवाब “{name}” प्रोजेक्ट फ़ोल्डर की फ़ाइलों से आते हैं, जिन्हें ज़रूरत के अनुसार खोजा और पढ़ा जाता है।',
-    askHeroProjectHint: 'या नीचे कोई प्रोजेक्ट चुनें।',
-    askSavedToProject: 'प्रोजेक्ट फ़ोल्डर में सहेजा गया: {name}',
-    askOpenCreated: 'खोलें',
   },
   'zh-TW': {
-    askProjectMissing: '找不到所選專案的資料夾，因此沒有送出。請在下方重新選擇專案。',
-    askProjectTitle: '向專案「{name}」提問',
-    askProjectPlaceholder: '就專案「{name}」中的檔案提問…',
-    askProjectStarsPlaceholder: '就專案「{name}」中的檔案和收藏的檔案提問…',
+    askProjectPlaceholder: '寫下要在專案「{name}」中做的事…',
+    askProjectStarsPlaceholder: '寫下要在專案「{name}」中做的事，也會參考收藏的檔案…',
     askProjectIntro: '會尋找並閱讀專案「{name}」資料夾中的檔案來回答。',
-    askHeroProjectHint: '或者在下方選擇一個專案。',
-    askSavedToProject: '已儲存到專案資料夾：{name}',
-    askOpenCreated: '開啟',
   },
   vi: {
-    askProjectMissing:
-      'Không tìm thấy thư mục của dự án đã chọn nên chưa gửi gì. Hãy chọn lại dự án ở bên dưới.',
-    askProjectTitle: 'Hỏi dự án “{name}”',
-    askProjectPlaceholder: 'Hỏi về các tệp trong dự án “{name}”…',
-    askProjectStarsPlaceholder: 'Hỏi về các tệp trong dự án “{name}” và các tệp đã đánh dấu…',
+    askProjectPlaceholder: 'Viết việc cần làm trong dự án “{name}”…',
+    askProjectStarsPlaceholder:
+      'Viết việc cần làm trong dự án “{name}”, có dùng cả các tệp gắn sao…',
     askProjectIntro:
       'Câu trả lời lấy từ các tệp trong thư mục dự án “{name}”, được tìm và đọc khi cần.',
-    askHeroProjectHint: 'Hoặc chọn một dự án bên dưới.',
-    askSavedToProject: 'Đã lưu vào thư mục dự án: {name}',
-    askOpenCreated: 'Mở',
   },
   tr: {
-    askProjectMissing:
-      'Seçilen projenin klasörü bulunamadığı için hiçbir şey gönderilmedi. Projeyi aşağıdan yeniden seçin.',
-    askProjectTitle: '“{name}” projesine sor',
-    askProjectPlaceholder: '“{name}” projesindeki dosyalar hakkında sorun…',
+    askProjectPlaceholder: '“{name}” projesinde ne yapılacağını yazın…',
     askProjectStarsPlaceholder:
-      '“{name}” projesindeki dosyalar ve yıldızlı dosyalarınız hakkında sorun…',
+      '“{name}” projesinde ne yapılacağını yazın, yıldızlı dosyalarınıza da bakılır…',
     askProjectIntro:
       'Yanıtlar “{name}” proje klasöründeki dosyalardan, gerektiğinde bulunup okunarak gelir.',
-    askHeroProjectHint: 'Ya da aşağıdan bir proje seçin.',
-    askSavedToProject: 'Proje klasörüne kaydedildi: {name}',
-    askOpenCreated: 'Aç',
   },
 })
 

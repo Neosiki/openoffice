@@ -3,10 +3,12 @@
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
+import type { VideoExportOptions } from './video-export/export-video'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'
+import { flushActiveEdit } from './active-edit'
 import { collectExportPdfLinks } from './export-links'
 import { renderSlidesToPdfPages } from './export-pages'
 import { renderSlidesToImageBase64 } from './export-render'
@@ -14,19 +16,7 @@ import { projectPanelText } from '@genoffice/ui'
 import { getLang, t } from './i18n/locale'
 import { showToast } from './components/toast-bus'
 
-/**
- * If a text box/table is still being edited on ⌘S/close-save, blur first so the
- * overlay commits (blur→commitEdit), and save only after the commit lands —
- * otherwise we save pre-edit content and get a dirty-close prompt again.
- */
-export async function flushActiveEdit(ctx: ActionCtx): Promise<void> {
-  const active = document.activeElement as HTMLElement | null
-  if (!active?.isContentEditable) return
-  active.blur()
-  for (let i = 0; i < 40 && ctx.editingActiveRef.current; i++) {
-    await new Promise((r) => setTimeout(r, 50))
-  }
-}
+export { flushActiveEdit }
 
 /**
  * After save, the main process reopens the file with all-new element ids: swap
@@ -48,6 +38,10 @@ export function adoptSavedSlides(ctx: ActionCtx, next: RenderSlide[]): void {
   ctx.setEditingCell((c) => {
     const id = c && remap(c.sourceId)
     return id && c ? { ...c, sourceId: id } : null
+  })
+  ctx.setTableSelection?.((sel) => {
+    const id = sel && remap(sel.sourceId)
+    return id && sel ? { ...sel, sourceId: id } : null
   })
   ctx.setSlides(next)
 }
@@ -98,7 +92,7 @@ export async function save(getCtx: () => ActionCtx, auto = false): Promise<boole
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       if (r.path) ctx.setPath(r.path)
-      ctx.setDirty(false)
+      ctx.setDirty(r.passwordPending === true)
       const saved = t('appStatusSaved')
       ctx.setStatus(saved)
       if (!auto) showToast(saved)
@@ -162,7 +156,7 @@ export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       ctx.setPath(r.path ?? ctx.path)
-      ctx.setDirty(false)
+      ctx.setDirty(r.passwordPending === true)
       const saved = t('appStatusSavedAs')
       ctx.setStatus(saved)
       showToast(saved)
@@ -287,4 +281,31 @@ export async function exportPdf(ctx: ActionCtx, outPath?: string): Promise<boole
     ctx.setStatus(t('appExportPdfFailed', { error: String(err) }))
     return false
   }
+}
+
+/**
+ * Export as Video: asks where to, then plays the show into the file. False when no place was
+ * picked; what came of it is in the status bar.
+ */
+export async function exportVideo(
+  ctx: ActionCtx,
+  opts: VideoExportOptions,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (ctx.slides.every((s) => s.hidden)) {
+    ctx.setStatus(t('appExportNoSlides'))
+    return true
+  }
+  const file = await window.slidesApi.videoFileOpen(`${exportBaseName(ctx)}.mp4`)
+  if (!file) return false
+  onProgress(0)
+  // the encoder and the muxer come with it: loaded when a video is made
+  const { exportVideo: make } = await import('./video-export/export-video')
+  const { slides, images } = ctx
+  const r = await make({ slides, images, file }, opts, onProgress, signal)
+  if (r.ok) ctx.setStatus(t('appExportVideoDone', { path: r.path }))
+  else if (r.reason === 'unsupported') ctx.setStatus(t('appExportVideoUnsupported'))
+  else if (r.reason === 'failed') ctx.setStatus(t('appExportVideoFailed', { error: r.error }))
+  return true
 }

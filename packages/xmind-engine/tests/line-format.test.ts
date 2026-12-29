@@ -554,6 +554,31 @@ describe('the line format of a topic', () => {
     })
   })
 
+  it.each(['#ffeeaa', 'none'])(
+    'preserves a new topic fill %s through save and reopen',
+    async (fill) => {
+      const document = await opened()
+      const result = reconcile(document, (state) => {
+        state.root.children.push(freshTopic('new-one', 'New', { style: { fill } }))
+      })
+      const id = result.ids.topics.get('new-one') ?? 'new-one'
+      expect(result.inSync).toBe(true)
+      expect(properties(inSource(document.sheets[0]!, id))?.['svg:fill']).toBe(fill)
+      const reopened = await openOk(await document.save())
+      expect(inView(reopened.viewSheets()[0]!, id).style.fill).toBe(fill)
+    },
+  )
+
+  it('does not write an unsupported fill on a new topic', async () => {
+    const document = await opened()
+    const result = reconcile(document, (state) => {
+      state.root.children.push(freshTopic('new-one', 'New', { style: { fill: 'url(#pattern)' } }))
+    })
+    const id = result.ids.topics.get('new-one') ?? 'new-one'
+    expect(result.inSync).toBe(false)
+    expect(inSource(document.sheets[0]!, id)).not.toHaveProperty('style')
+  })
+
   it('writes the fill only for a topic listed as refilled', async () => {
     const document = await opened()
     const result = reconcile(

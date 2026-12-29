@@ -98,6 +98,7 @@ export function createScreenAiJobs(deps: ScreenAiJobsDeps): ScreenAiJobs {
       watch(sender)
       entry.unregister = deps.register({
         kind: 'document-job',
+        owner: sender.id,
         // the screen's Stop for this job: it cancels the job's calls, and the
         // shell's ai:stream ends the subscription programs they started
         stop: () =>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="IeumBookCameraTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/ieum_token_surface</item>
+        <item name="android:statusBarColor">@color/ieum_token_surface</item>
+        <item name="android:navigationBarColor">@color/ieum_token_surface</item>
+        <item name="colorPrimary">@color/ieum_token_primary</item>
+        <item name="colorAccent">@color/ieum_token_accent</item>
+    </style>
+    <!-- The capture settings: a panel at the bottom that draws its own scrim over the whole window. -->
+    <style name="IeumBookCameraSheet" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+</resources>

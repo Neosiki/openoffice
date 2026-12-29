@@ -36,6 +36,20 @@ export function seededStudioSettings(stored: string | null, theme: UiTheme): str
   })
 }
 
+/**
+ * The studio command that opens a document at the app's default zoom
+ * (Settings → General), or null when nothing should change: the default is
+ * 100%, or the studio is about to re-apply a fit (page width, whole page) the
+ * user chose there, which is their newer choice. Every preset in
+ * DOC_ZOOM_PRESETS has a matching `view:zoom-<percent>` command in the studio.
+ */
+export function defaultZoomCommand(stored: string | null, percent: number): string | null {
+  if (percent === 100) return null
+  const fit = asObject(parseStored(stored).view).zoomFitMode
+  if (typeof fit === 'string' && fit !== 'none') return null
+  return `view:zoom-${percent}`
+}
+
 /** The studio ships Korean and English; every other UI language gets English. */
 export function studioLocale(lang: Lang): 'ko' | 'en' {
   return lang === 'ko' ? 'ko' : 'en'

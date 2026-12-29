@@ -18,7 +18,8 @@ This folder holds only the font files, their license texts and this readme. The 
 reads is `packages/ui/src/template-fonts.ts`; it ships once in the installer as
 `resources/template-fonts`.
 
-All files were downloaded on 2026-10-14. "License evidence" is the distributor's license file
+The first thirteen files were downloaded on 2026-10-14; the eleven added for the Design Diversity
+slide styles (decision 0199) on 2026-12-04. "License evidence" is the distributor's license file
 that was read; each one states "This Font Software is licensed under the SIL Open Font License,
 Version 1.1" and carries the full license text.
 
@@ -36,6 +37,19 @@ Version 1.1" and carries the full license text.
 - Distributor: https://github.com/orioncactus/pretendard
 - Source: https://github.com/orioncactus/pretendard/tree/v1.3.9/packages/pretendard/dist/public/static
 - Version: 1.309 (release v1.3.9)
+
+### Pretendard SemiBold, Pretendard Medium, Pretendard Light (프리텐다드 굵기)
+
+| File                      | Family              | Weight | Size      |
+| ------------------------- | ------------------- | ------ | --------- |
+| `Pretendard-SemiBold.otf` | Pretendard SemiBold | 600    | 1,583,704 |
+| `Pretendard-Medium.otf`   | Pretendard Medium   | 500    | 1,584,068 |
+| `Pretendard-Light.otf`    | Pretendard Light    | 300    | 1,599,968 |
+
+- Same release, license and distributor as Pretendard above (`Pretendard-OFL.txt`).
+- Each static weight names itself as a family (name ID 1, typographic family Pretendard), which
+  is how the Design Diversity slide styles and Office documents refer to it (decision 0199).
+- Downloaded on 2026-12-04.
 
 ### Noto Serif KR (본명조)
 
@@ -161,6 +175,71 @@ Version 1.1" and carries the full license text.
 - Source: https://github.com/google/fonts/tree/66928797f271fed5ee428544e7229685e2d90127/ofl/archivoblack
 - Version: 1.006
 
+### Archivo
+
+| File                  | Weight | Size    |
+| --------------------- | ------ | ------- |
+| `Archivo-Regular.ttf` | 400    | 183,540 |
+| `Archivo-Bold.ttf`    | 700    | 192,180 |
+
+- License: SIL OFL 1.1 — `Archivo-OFL.txt`
+- License evidence: https://github.com/Omnibus-Type/Archivo/blob/211127690e8ff106c36c935f7e5e697114cff103/OFL.txt
+- Distributor: https://github.com/Omnibus-Type/Archivo
+- Source: https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf
+- Version: 2.001
+- The distributor's static files: Google Fonts publishes Archivo only as a variable font whose
+  default instance is named "Archivo SemiBold". Downloaded on 2026-12-04.
+
+### IBM Plex Mono
+
+| File                      | Weight | Size    |
+| ------------------------- | ------ | ------- |
+| `IBMPlexMono-Regular.ttf` | 400    | 135,580 |
+| `IBMPlexMono-Bold.ttf`    | 700    | 137,784 |
+
+- License: SIL OFL 1.1, with Reserved Font Name "Plex" — `IBMPlexMono-OFL.txt`
+- License evidence: https://github.com/google/fonts/blob/66928797f271fed5ee428544e7229685e2d90127/ofl/ibmplexmono/OFL.txt
+- Distributor: https://github.com/google/fonts/tree/main/ofl/ibmplexmono
+- Source: https://github.com/google/fonts/tree/66928797f271fed5ee428544e7229685e2d90127/ofl/ibmplexmono
+- Version: 2.3. Downloaded on 2026-12-04.
+
+### Geist Mono
+
+| File                  | Weight                      | Size    |
+| --------------------- | --------------------------- | ------- |
+| `GeistMono[wght].ttf` | variable 100–900 (Bold 700) | 171,948 |
+
+- License: SIL OFL 1.1 — `GeistMono-OFL.txt`
+- License evidence: https://github.com/google/fonts/blob/66928797f271fed5ee428544e7229685e2d90127/ofl/geistmono/OFL.txt
+- Distributor: https://github.com/google/fonts/tree/main/ofl/geistmono
+- Source: https://github.com/google/fonts/tree/66928797f271fed5ee428544e7229685e2d90127/ofl/geistmono
+- Version: 1.701. Downloaded on 2026-12-04.
+
+### Source Serif 4
+
+| File                          | Weight                      | Size      |
+| ----------------------------- | --------------------------- | --------- |
+| `SourceSerif4[opsz,wght].ttf` | variable 200–900 (Bold 700) | 1,209,508 |
+
+- License: SIL OFL 1.1 — `SourceSerif4-OFL.txt`
+- License evidence: https://github.com/google/fonts/blob/66928797f271fed5ee428544e7229685e2d90127/ofl/sourceserif4/OFL.txt
+- Distributor: https://github.com/google/fonts/tree/main/ofl/sourceserif4
+- Source: https://github.com/google/fonts/tree/66928797f271fed5ee428544e7229685e2d90127/ofl/sourceserif4
+- Version: 4.004. Downloaded on 2026-12-04.
+
+### Poppins
+
+| File                  | Weight | Size    |
+| --------------------- | ------ | ------- |
+| `Poppins-Regular.ttf` | 400    | 160,316 |
+| `Poppins-Bold.ttf`    | 700    | 155,996 |
+
+- License: SIL OFL 1.1 — `Poppins-OFL.txt`
+- License evidence: https://github.com/google/fonts/blob/66928797f271fed5ee428544e7229685e2d90127/ofl/poppins/OFL.txt
+- Distributor: https://github.com/google/fonts/tree/main/ofl/poppins
+- Source: https://github.com/google/fonts/tree/66928797f271fed5ee428544e7229685e2d90127/ofl/poppins
+- Version: 4.004. Downloaded on 2026-12-04.
+
 ## Total
 
-13 font files, 53,594,232 bytes (51.1 MiB).
+24 font files, 60,708,824 bytes (57.9 MiB).

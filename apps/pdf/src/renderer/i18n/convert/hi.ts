@@ -40,6 +40,7 @@ export const hi = {
   cvOpenFolder: 'फ़ोल्डर खोलें',
   cvClose: 'बंद करें',
   cvWarnPageAsImage: 'पाठ न पढ़ पाने के कारण चित्र के रूप में रखे गए पृष्ठ: {pages}',
+  cvWarnPageLost: 'PDF फ़ाइल में मौजूद न होने के कारण शामिल न किए गए पृष्ठ: {pages}',
   cvWarnScannedHint: 'स्कैन किए गए पृष्ठों को पहले AI से पढ़वाने पर वे पाठ बन सकते हैं।',
   cvWarnAllPagesAsImages:
     'सभी पृष्ठ चित्र के रूप में रखे गए। पृष्ठों को पहले AI से पढ़वाने पर वे पाठ बन सकते हैं।',

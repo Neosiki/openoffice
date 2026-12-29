@@ -351,6 +351,39 @@ describe('AI page reading: picker and confirmation', () => {
     expect(bridge.api.aiStream).not.toHaveBeenCalled()
   })
 
+  it('does not take a page that is missing from the file, and says so', async () => {
+    const channels = fakeChannels()
+    const tree = fakeTree()
+    tree.pages[4]!.status = 'lost'
+    vi.mocked(channels.api.tree).mockResolvedValue({
+      ok: true as const,
+      docHash: DOC,
+      tree,
+      fingerprints: FPS.map((fingerprint, i) => ({ page: i + 1, fingerprint })),
+      cached: false,
+    })
+    const m = await mount({ channels })
+    // the screen can ask for the page it shows: the lost page is dropped there too
+    await act(async () => {
+      m.handle.current!.requestOpen([2, 5])
+    })
+    await until(() => q(m.el, '[data-pages]') !== null, 'the page list')
+    expect(q(m.el, '[data-selected-count]')?.dataset.selectedCount).toBe('1')
+    const input = q(m.el, '.pdf-ai-read-add input') as HTMLInputElement
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(input, '1, 5')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(m.el, '[data-action="add-pages"]')
+    const pages = [...m.el.querySelectorAll('[data-pages] li')].map(
+      (r) => (r as HTMLElement).dataset.page,
+    )
+    expect(pages).toEqual(['1', '2', '3', '4'])
+    expect(q(m.el, '[data-selected-count]')?.dataset.selectedCount).toBe('2')
+    expect(m.el.textContent).toContain(t('cvWarnPageLost', { pages: '5' }))
+  })
+
   it('sends nothing without the confirmation, and nothing when cancelled there', async () => {
     const m = await mount()
     expect(bridge.subscription.statuses).not.toHaveBeenCalled()

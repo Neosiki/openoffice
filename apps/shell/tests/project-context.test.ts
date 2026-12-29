@@ -6,12 +6,18 @@ import { hashText } from '../src/main/projects/folder-files'
 
 const on = { memoryEnabled: true, readAgentsFiles: true }
 const off = { memoryEnabled: true, readAgentsFiles: false }
-const texts = (over: Partial<Record<'instructions' | 'memory' | 'agents' | 'claude', string>>) => ({
+const texts = (
+  over: Partial<Record<'instructions' | 'memory' | 'agents' | 'claude' | 'bundle', string>>,
+) => ({
   instructions: over.instructions ?? null,
   memory: over.memory ?? null,
   agents: over.agents ?? null,
   claude: over.claude ?? null,
+  bundle: over.bundle ?? null,
 })
+/** a `bundle.json` with one shared date */
+const bundle = (value: string) =>
+  JSON.stringify({ shared: [{ id: 'a', name: 'Date', kind: 'date', value, was: [] }] })
 
 describe('assembleTrustedContext', () => {
   it('names each instructions source on its own line, in a fixed order', () => {
@@ -70,6 +76,42 @@ describe('assembleTrustedContext', () => {
     expect(result.instructions).toBeNull()
     expect(result.notices).toEqual([])
     expect(result.hashUpdates).toEqual({})
+  })
+
+  it('tells a change of the shared content like one of the memory, whatever the switches', () => {
+    const old = bundle('2027-03-13')
+    const now = bundle('2027-03-21')
+    for (const switches of [on, off]) {
+      const changed = assembleTrustedContext(
+        texts({ bundle: now }),
+        { decision: 'use', hashes: { bundle: hashText(old) } },
+        switches,
+      )
+      expect(changed.notices).toEqual([{ kind: 'shared-changed' }])
+      expect(changed.hashUpdates).toEqual({ bundle: hashText(now) })
+      expect(changed.hasShared).toBe(true)
+      const known = assembleTrustedContext(
+        texts({ bundle: now }),
+        { decision: 'use', hashes: { bundle: hashText(now) } },
+        switches,
+      )
+      expect(known).toMatchObject({ notices: [], hashUpdates: {}, hasShared: true })
+    }
+  })
+
+  it('says nothing of a bundle.json without shared content the app can use', () => {
+    for (const text of ['{}', '{broken', '{"shared":[{"id":"a","kind":"duration"}]}']) {
+      const result = assembleTrustedContext(
+        texts({ bundle: text }),
+        { decision: 'use', hashes: {} },
+        on,
+      )
+      expect(result, text).toMatchObject({ notices: [], hasShared: false })
+      expect(result.hashUpdates, text).toEqual({ bundle: hashText(text) })
+    }
+    expect(assembleTrustedContext(texts({}), { decision: 'use', hashes: {} }, on).hasShared).toBe(
+      false,
+    )
   })
 
   it('drops the hash of a file that is gone, without a notice', () => {

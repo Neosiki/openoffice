@@ -48,6 +48,8 @@ describe('buildContext', () => {
     expect(ctx).toContain('start_document_translation')
     expect(ctx).toContain('Do not refuse those because of the encryption')
     expect(ctx).not.toContain('it cannot be modified.')
+    expect(ctx).toContain('a translated PDF keeps the password and restrictions')
+    expect(ctx).not.toContain('cannot be written')
   })
 
   it('lists only the document properties that are set', () => {

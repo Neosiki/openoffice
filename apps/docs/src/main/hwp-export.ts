@@ -53,14 +53,22 @@ export class HwpExportFailure extends Error {
   }
 }
 
-/** One conversion in one worker, terminated on every path: answered, refused or crashed. */
+/**
+ * One conversion in one worker, terminated on every path: answered, refused, crashed, or
+ * stopped by `signal`.
+ */
 export async function convertInWorker(
   job: HwpExportJob,
   spawn: () => WorkerLike,
+  signal?: AbortSignal,
 ): Promise<HwpConversion> {
+  signal?.throwIfAborted()
   const worker = spawn()
+  let onAbort = (): void => {}
   try {
     const reply = await new Promise<HwpExportReply>((resolve, reject) => {
+      onAbort = () => reject(new Error('the conversion was stopped'))
+      signal?.addEventListener('abort', onAbort, { once: true })
       worker.on('message', resolve)
       worker.on('error', reject)
       worker.on('exit', (code) => reject(new Error(`the conversion stopped (exit code ${code})`)))
@@ -71,6 +79,7 @@ export async function convertInWorker(
     if (!reply.ok) throw new HwpExportFailure(reply.code, reply.error)
     return { bytes: reply.bytes, losses: reply.losses }
   } finally {
+    signal?.removeEventListener('abort', onAbort)
     void worker.terminate()
   }
 }

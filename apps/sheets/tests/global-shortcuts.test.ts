@@ -102,6 +102,8 @@ describe('resolveGlobalShortcut routing', () => {
       [keyEvent('PageUp'), GRID, cmd('page-row:-1')],
       [keyEvent('PageDown', alt), GRID, cmd('page-col:1')],
       [keyEvent('KeyY', ctrl), GRID, cmd('redo-or-repeat')],
+      [keyEvent('KeyZ', ctrl), GRID, cmd('undo')],
+      [keyEvent('KeyZ', meta), MAC, cmd('undo')],
       [keyEvent('KeyZ', ctrlShift), GRID, cmd('redo')],
       [keyEvent('KeyZ', metaShift), MAC, cmd('redo')],
       [keyEvent('Quote', ctrl), GRID, cmd('copy-above:formula')],
@@ -167,6 +169,7 @@ describe('guards', () => {
     ['F9 (recalculate)', keyEvent('F9')],
     ['Shift+F9 (calculate sheet)', keyEvent('F9', shift)],
     ['Ctrl+5 (strikethrough)', keyEvent('Digit5', ctrl)],
+    ['Ctrl+Z (undo)', keyEvent('KeyZ', ctrl)],
     ['Alt+= (AutoSum)', keyEvent('Equal', alt)],
     ['Ctrl+; (insert date)', keyEvent('Semicolon', ctrl)],
     ['Shift+F11 (insert sheet)', keyEvent('F11', shift)],
@@ -197,15 +200,30 @@ describe('guards', () => {
     expect(resolveGlobalShortcut(keyEvent('Digit1', ctrl), FORMULA_BAR)).toBeNull()
   })
 
+  it('undoes and redoes on a selected object, where nothing else of the sheet works', () => {
+    const OBJECT = { ...TEXT_FIELD, objectTarget: true }
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrl), OBJECT)).toEqual(cmd('undo'))
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrlShift), OBJECT)).toEqual(cmd('redo'))
+    // not a repeat: that would act on the cells behind the object
+    expect(resolveGlobalShortcut(keyEvent('KeyY', ctrl), OBJECT)).toEqual(cmd('redo'))
+    expect(resolveGlobalShortcut(keyEvent('Digit5', ctrl), OBJECT)).toBeNull()
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrl), TEXT_FIELD)).toBeNull()
+  })
+
   it('keeps range-writing commands off while a cell is being edited', () => {
     expect(resolveGlobalShortcut(keyEvent('Digit5', ctrl), EDITING)).toBeNull()
     expect(resolveGlobalShortcut(keyEvent('KeyE', ctrl), EDITING)).toBeNull()
+    expect(resolveGlobalShortcut(keyEvent('KeyZ', ctrl), EDITING)).toBeNull()
     expect(resolveGlobalShortcut(keyEvent('F9'), EDITING)).toBeNull()
     expect(resolveGlobalShortcut(keyEvent('Digit1', ctrl), EDITING)).toEqual(FORMAT_CELLS)
     expect(resolveGlobalShortcut(keyEvent('KeyG', ctrl), EDITING)).toEqual(GO_TO)
   })
 
   it('bails once something already handled the key', () => {
+    // Univer undid it in the grid: a second undo would take back one step more
+    expect(
+      resolveGlobalShortcut(keyEvent('KeyZ', { ...ctrl, defaultPrevented: true }), GRID),
+    ).toBeNull()
     expect(
       resolveGlobalShortcut(keyEvent('Equal', { ...alt, defaultPrevented: true }), GRID),
     ).toBeNull()

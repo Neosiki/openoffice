@@ -1,7 +1,5 @@
 /**
- * The menu the map asks for on a boundary (`MapHost.onBoundaryMenu`): one
- * entry, "remove boundary". It opens where the press was and closes on a
- * press anywhere else, on Esc, and after its entry is chosen.
+ * The menu the map asks for on a boundary (`MapHost.onBoundaryMenu`).
  */
 import { useEffect, useRef } from 'react'
 import { useI18n } from '../i18n/locale'
@@ -10,6 +8,7 @@ export interface BoundaryMenuProps {
   /** where it opens, in page pixels */
   x: number
   y: number
+  onCopyImage(): void
   onRemove(): void
   onClose(): void
 }
@@ -44,6 +43,18 @@ export function BoundaryMenu(p: BoundaryMenuProps) {
       style={{ left: p.x, top: p.y }}
       onContextMenu={(event) => event.preventDefault()}
     >
+      <button
+        type="button"
+        role="menuitem"
+        className="mm-boundary-menu-item"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          p.onCopyImage()
+          p.onClose()
+        }}
+      >
+        {t('copyAsImage')}
+      </button>
       <button
         type="button"
         role="menuitem"

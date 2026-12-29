@@ -23,7 +23,12 @@ import {
   startMacSwap,
 } from './mac-update'
 import type { UpdateLogger } from './update-log'
-import { reopenedByInstaller, requestUpdateRestart, updateRestartRequested } from './update-restart'
+import {
+  reopenedByInstaller,
+  requestUpdateRestart,
+  updateRestartHeld,
+  updateRestartRequested,
+} from './update-restart'
 import type { UpdateInfo } from 'electron-updater'
 import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
 import { GITHUB_LATEST_RELEASE_URL, githubReleaseTagUrl } from '@genoffice/electron-utils'
@@ -869,6 +874,22 @@ export async function checkForUpdatesNow(): Promise<void> {
   manualCheckInFlight = true
   try {
     const lang = getUiLang()
+    if (process.windowsStore) {
+      // the Store's page is where an update is installed, which ends a recording
+      if (updateRestartHeld(() => void checkForUpdatesNow())) return
+      try {
+        await shell.openExternal('ms-windows-store://downloadsandupdates')
+      } catch (err) {
+        log('opening Microsoft Store failed:', (err as Error)?.message ?? err)
+        await dialog.showMessageBox({
+          type: 'warning',
+          title: tUpd(lang, 'updTitle'),
+          message: tUpd(lang, 'updCheckFailed'),
+          buttons: ['OK'],
+        })
+      }
+      return
+    }
     if (fakeShowAgain) {
       fakeShowAgain()
       return
@@ -942,7 +963,8 @@ export function initAutoUpdater(
   // latest-linux.yml. On Linux the updater only works for AppImage runs
   // (electron-updater's AppImageUpdater needs the APPIMAGE env var the
   // AppImage runtime sets); deb installs update manually via apt.
-  if (!app.isPackaged) return
+  // MSIX installations receive updates from Microsoft Store.
+  if (!app.isPackaged || process.windowsStore) return
   const isLinuxAppImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE)
   if (process.platform !== 'win32' && process.platform !== 'darwin' && !isLinuxAppImage) return
 
@@ -967,9 +989,15 @@ export function initAutoUpdater(
   // installer cannot close the app over a save prompt, and every start is
   // recorded for the next launch to check.
   autoUpdater.autoInstallOnAppQuit = false
-  // full-package policy: never attempt blockmap differential downloads
-  // (a release then needs only the installer and its latest.yml)
-  autoUpdater.disableDifferentialDownload = true
+  // Windows downloads only the blocks of the new installer that differ from
+  // the one this install came from (decision 0166): every NSIS install copies
+  // its installer to <local app data>/ieumoffice-updater/installer.exe, and
+  // the release carries the .blockmap of each installer. Anything missing or
+  // wrong (no cached installer, no old blockmap, a digest mismatch) makes
+  // electron-updater fall back to the full download, which the resume wrapper
+  // below then handles. macOS and Linux keep the full download: their update
+  // paths (mac-update.ts, AppImage) were never tried with a partial one.
+  autoUpdater.disableDifferentialDownload = process.platform !== 'win32'
   installResumeDownload(autoUpdater as unknown as Parameters<typeof installResumeDownload>[0])
 
   // macOS: Squirrel.Mac only installs into an app signed with a Developer ID,
@@ -1099,7 +1127,9 @@ export function initAutoUpdater(
   // cancelled: the right moment to hand over to the installer. Only "Restart &
   // Install" installs. An ordinary quit never does: the user would not know an
   // install is running and could open the app into it (decision 0077).
-  app.on('will-quit', () => {
+  app.on('will-quit', (event) => {
+    // held for what is still being written: it comes once more
+    if (event.defaultPrevented) return
     if (!selfUpdates || phase !== 'downloaded' || latestSeenVersion === null) return
     if (!updateRestartRequested()) return
     if (isMac) startMacSwapFor(latestSeenVersion)
@@ -1170,6 +1200,7 @@ export function initAutoUpdater(
     onInstall: () => {
       closeUpdateWindow()
       if (latestSeenVersion === null || phase !== 'downloaded') return
+      if (updateRestartHeld(actions.onInstall)) return
       log('restart requested to install', latestSeenVersion)
       requestUpdateRestart()
       // let the window fully close before tearing the app down; the installer

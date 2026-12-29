@@ -13,6 +13,8 @@
  */
 import type { AiChangeLine, AiChangesState } from '@genoffice/ui'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { t } from '../i18n/locale'
+import { formatChangeText, structuralChangeText } from './change-line-text'
 import { SHEET_NAV_SCHEME } from './sheet-nav'
 
 /** Univer keeps this many undo entries per workbook (STACK_CAPACITY of @univerjs/core) */
@@ -170,7 +172,9 @@ function clipCell(text: string): string {
 }
 
 function sheetRef(sheetName: string | undefined, address: string): string {
-  return sheetName ? `${sheetName}!${address}` : address
+  // a range of one cell (F5:F5) is that cell
+  const place = address.replace(/^([A-Z]+\d+):\1$/i, '$1')
+  return sheetName ? `${sheetName}!${place}` : place
 }
 
 function sheetNavHref(sheetName: string | undefined, address: string): string {
@@ -178,7 +182,10 @@ function sheetNavHref(sheetName: string | undefined, address: string): string {
   return `${SHEET_NAV_SCHEME}${encodeURIComponent(ref)}`
 }
 
-function cellDisplay(cell: { readonly value: unknown; readonly formula?: string | undefined }): string {
+function cellDisplay(cell: {
+  readonly value: unknown
+  readonly formula?: string | undefined
+}): string {
   if (cell.formula) return clipCell(cell.formula)
   if (cell.value === null || cell.value === undefined || cell.value === '') return ''
   return clipCell(String(cell.value))
@@ -212,11 +219,15 @@ export function planChangeLines(
     const op = change.op as { sheetId?: string; range?: string; target?: string }
     const sName = op.sheetId ? sheetNameById(op.sheetId) : undefined
     const range = op.target ?? op.range
-    const navHref = range ? sheetNavHref(sName, range) : sName ? sheetNavHref(sName, 'A1') : undefined
+    const navHref = range
+      ? sheetNavHref(sName, range)
+      : sName
+        ? sheetNavHref(sName, 'A1')
+        : undefined
     push({
       kind: 'named',
       from: range ? sheetRef(sName, range) : (sName ?? ''),
-      to: clipCell(change.label),
+      to: clipCell(structuralChangeText(change)),
       showable: navHref !== undefined,
       navHref,
     })
@@ -227,7 +238,7 @@ export function planChangeLines(
     push({
       kind: 'named',
       from: sheetRef(sName, change.range),
-      to: clipCell(change.label),
+      to: clipCell(formatChangeText(change)),
       showable: true,
       navHref: sheetNavHref(sName, change.range),
     })
@@ -263,8 +274,7 @@ export function planChangeLines(
       push({
         kind: 'named',
         from: sheetRef(sName, span),
-        to: `${addrs.length}`,
-        count: addrs.length,
+        to: t('aiCellCount', { count: addrs.length }),
         showable: true,
         navHref: sheetNavHref(sName, span),
       })

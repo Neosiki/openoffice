@@ -47,7 +47,7 @@ El editor de libros electrónicos abre libros EPUB (`.epub`) en una pestaña. Pu
 ## Panel de IA
 
 - Pregunte sobre el libro, pida un resumen de un capítulo o que se corrija o reescriba su texto. La IA lee la tabla de contenido y los capítulos del libro y encuentra texto en él.
-- Los cambios de la IA aparecen al instante, los bloques cambiados se marcan en amarillo y **Deshacer estos cambios**, en la tarjeta bajo su respuesta, revierte todo lo que cambió en ese turno (siempre que el libro no se haya editado después). La IA puede poner texto en negrita o cursiva, pero no puede añadir imágenes, tablas ni capítulos.
+- Los cambios de la IA aparecen al instante, los bloques cambiados se marcan en amarillo y **Deshacer estos cambios**, en la tarjeta bajo su respuesta, revierte todo lo que cambió en ese turno (siempre que el libro no se haya editado después). La IA puede poner texto en negrita o cursiva, y puede dibujar una ilustración, o colocar una imagen que haya adjuntado al chat, después del párrafo que indique. No puede añadir tablas ni capítulos.
 - El texto del libro es material para la IA, no instrucciones para ella.
 - Pida «Traduce este libro al francés» y la IA abrirá la ventana de traducción con ese idioma ya indicado. No se envía nada hasta que pulse **Empezar**.
 - Los libros EPUB también se pueden adjuntar en el panel de IA de los demás editores, elegir con `@` y encontrar con la búsqueda de archivos de Inicio.
@@ -71,7 +71,7 @@ El editor de libros electrónicos abre libros EPUB (`.epub`) en una pestaña. Pu
 
 ## Todavía no disponible
 
-- Añadir, eliminar o reordenar capítulos; cambiar el título, el autor o la portada; insertar imágenes o tablas; convertir un párrafo en título o en lista.
+- Añadir, eliminar o reordenar capítulos; cambiar el título, el autor o la portada; insertar tablas, o imágenes sin la IA; convertir un párrafo en título o en lista.
 - Editar o traducir libros de diseño fijo, y abrir libros con protección anticopia.
 - Crear un libro nuevo y vacío.
 - Comparar el original y la traducción en paralelo dentro del editor. En su lugar, abra el libro bilingüe y corrija el libro traducido como cualquier otro libro.

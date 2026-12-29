@@ -31,6 +31,8 @@ vi.mock('react-konva', () => {
 })
 
 import { App } from '../src/renderer/App'
+import * as clipboardActions from '../src/renderer/clipboard-actions'
+import { AI_PROVIDERS, type AiSettings, type MenuCommand } from '../src/shared/ipc'
 import { t } from '../src/renderer/i18n/locale'
 
 class NoopResizeObserver {
@@ -48,19 +50,32 @@ const blankSlide = () => ({
 })
 
 /** Minimal slidesApi: enough for App to boot into the editor on a blank deck. */
+let menuCommand: ((command: MenuCommand) => void) | null = null
+let menuSettings: AiSettings | null = null
+
 function makeSlidesApi() {
   const explicit: Record<string, unknown> = {
     consumePendingOpen: () => Promise.resolve(null),
     newBlank: () => Promise.resolve({ path: '', slides: [blankSlide()], defaultFont: 'Arial' }),
     isDirty: () => Promise.resolve(false),
     getRecentFiles: () => Promise.resolve([]),
-    getAiSettings: () => Promise.resolve(null),
+    getAiSettings: () => Promise.resolve(menuSettings),
     getSections: () => Promise.resolve([]),
     getComments: () => Promise.resolve([]),
     getNotes: () => Promise.resolve(''),
     getAnimations: () => Promise.resolve([]),
     getTransition: () => Promise.resolve(null),
     listFonts: () => Promise.resolve([]),
+    undo: vi.fn(async () => null),
+    redo: vi.fn(async () => null),
+    nativeClipboard: vi.fn(async () => undefined),
+    clipboardExternal: vi.fn(async () => ({ kind: 'none' })),
+    onMenuCommand: (handler: (command: MenuCommand) => void) => {
+      menuCommand = handler
+      return () => {
+        if (menuCommand === handler) menuCommand = null
+      }
+    },
   }
   const fallbacks = new Map<string, unknown>()
   return new Proxy(explicit, {
@@ -137,6 +152,7 @@ afterEach(() => {
   container?.remove()
   root = null
   container = null
+  menuSettings = null
   delete (window as { aiOfficeEditorChoice?: unknown }).aiOfficeEditorChoice
 })
 
@@ -201,5 +217,65 @@ describe('slides AI entrances follow the AI switch', () => {
 
     await act(async () => push(true))
     expect(proofing(el)).toBe(true)
+  })
+})
+
+describe('native menu routing', () => {
+  it('keeps native menu edit commands inside the template gallery until it closes', async () => {
+    menuSettings = {
+      provider: 'anthropic',
+      providers: Object.fromEntries(
+        AI_PROVIDERS.map(({ id, defaultModel }) => [id, { apiKey: '', model: defaultModel }]),
+      ) as AiSettings['providers'],
+    }
+    const { el } = await bootApp(true)
+    const api = window.slidesApi
+    const nativeEdit = vi.fn()
+    const original = Object.getOwnPropertyDescriptor(document, 'execCommand')
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: nativeEdit })
+    const cut = vi.spyOn(clipboardActions, 'cutSelected')
+    const copy = vi.spyOn(clipboardActions, 'copySelected')
+    const paste = vi.spyOn(clipboardActions, 'pasteClipboard')
+    const commands = ['undo', 'redo', 'cut', 'copy', 'paste'] as const
+    const sendEditCommands = () => commands.forEach((command) => menuCommand!(command))
+    try {
+      const expand = el.querySelector<HTMLButtonElement>('.ai-rail')
+      if (expand) await act(async () => expand.click())
+      await settle()
+      await act(async () => el.querySelector<HTMLButtonElement>('.ai-tpl-chip-main')!.click())
+      const gallery = document.querySelector<HTMLElement>('[data-slide-template-gallery]')!
+      await settle()
+      gallery.querySelector<HTMLInputElement>('[data-template-search]')!.focus()
+      await act(async () => sendEditCommands())
+      expect(nativeEdit.mock.calls).toEqual([['undo'], ['redo']])
+      expect(vi.mocked(api.nativeClipboard).mock.calls).toEqual([['cut'], ['copy'], ['paste']])
+      expect(api.undo).not.toHaveBeenCalled()
+      expect(api.redo).not.toHaveBeenCalled()
+
+      const card = gallery.querySelector<HTMLElement>('[data-template-id]')!
+      card.focus()
+      await act(async () => sendEditCommands())
+      card.blur()
+      expect(document.activeElement).toBe(document.body)
+      await act(async () => sendEditCommands())
+      expect(api.undo).not.toHaveBeenCalled()
+      expect(api.redo).not.toHaveBeenCalled()
+      expect(cut).not.toHaveBeenCalled()
+      expect(copy).not.toHaveBeenCalled()
+      expect(paste).not.toHaveBeenCalled()
+
+      await act(async () =>
+        gallery.querySelector<HTMLButtonElement>('.ai-tpl-dialog-close')!.click(),
+      )
+      expect(document.querySelector('[data-slide-template-gallery]')).toBeNull()
+      await act(async () => menuCommand!('undo'))
+      expect(api.undo).toHaveBeenCalledOnce()
+    } finally {
+      cut.mockRestore()
+      copy.mockRestore()
+      paste.mockRestore()
+      if (original) Object.defineProperty(document, 'execCommand', original)
+      else Reflect.deleteProperty(document, 'execCommand')
+    }
   })
 })

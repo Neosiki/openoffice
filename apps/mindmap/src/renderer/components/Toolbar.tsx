@@ -12,7 +12,15 @@
  * The four format buttons show what the topic in hand shows; they keep the
  * focus, so while a title is typed they format its selected characters.
  */
-import { AiMark, aiSubscriptionText, Dropdown, type DropdownOption } from '@genoffice/ui'
+import {
+  AiMark,
+  QuickPrintButton,
+  aiSubscriptionText,
+  Dropdown,
+  type DropdownOption,
+  type PrintPrinterInfo,
+  type QuickPrintPrefStore,
+} from '@genoffice/ui'
 import type { ViewLayout } from '@genoffice/xmind-engine'
 import { useI18n } from '../i18n/locale'
 import type { ExportFormat } from '../../shared/ipc'
@@ -99,8 +107,14 @@ export interface ToolbarProps {
   onZoomFit(): void
   onToggleAi(): void
   onExport(format: ExportFormat): void
+  onCopyImage(): void
   /** "make another document from this one": the shell's make window with this map */
   onMakeFromDocument(): void
+  onOpenPrintDialog(initialDestination?: string): void
+  onQuickPrint(printerLabel: string): void | Promise<void>
+  listPrinters?: () => Promise<readonly PrintPrinterInfo[]>
+  quickPrintPrefStore?: QuickPrintPrefStore
+  onQuickPrintNotice?: (message: string) => void
 }
 
 export function Toolbar(p: ToolbarProps) {
@@ -159,6 +173,16 @@ export function Toolbar(p: ToolbarProps) {
         >
           <IconRedo />
         </button>
+        <QuickPrintButton
+          lang={lang}
+          disabled={p.disabled}
+          listPrinters={p.listPrinters}
+          prefStore={p.quickPrintPrefStore}
+          getPageCount={() => 1}
+          onOpenDialog={p.onOpenPrintDialog}
+          onQuickPrint={p.onQuickPrint}
+          onNoPrinter={p.onQuickPrintNotice}
+        />
         <label className={`autosave-toggle${p.autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
           <span className="autosave-knob" />
           <span className="autosave-text">{t('autoSave')}</span>
@@ -174,6 +198,26 @@ export function Toolbar(p: ToolbarProps) {
       </div>
 
       <div className="ribbon-body mm-tools" role="toolbar" aria-label={t('appName')}>
+        {/* the AI group comes first, as in every editor's ribbon (DESIGN.md) */}
+        {p.aiOn !== false && (
+          <>
+            <span className="mm-tools-ai">
+              <button
+                type="button"
+                className={`mm-ai-entry ai-entry${p.aiOpen ? ' active' : ''}`}
+                data-tip={t('aiOpenAssistant')}
+                data-action="ai"
+                aria-pressed={p.aiOpen}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={p.onToggleAi}
+              >
+                <AiMark size={18} />
+                <span>{aiSubscriptionText(lang, 'aiAssistant')}</span>
+              </button>
+            </span>
+            <span className="rb-sep" />
+          </>
+        )}
         <div className="ribbon-group">
           <div className="ribbon-group-items">
             <ToolButton
@@ -375,7 +419,7 @@ export function Toolbar(p: ToolbarProps) {
             >
               <IconFit />
             </ToolButton>
-            <ExportMenu disabled={p.disabled} onExport={p.onExport} />
+            <ExportMenu disabled={p.disabled} onExport={p.onExport} onCopyImage={p.onCopyImage} />
           </div>
         </div>
         {/* "make another document from this one", after its own separator */}
@@ -392,22 +436,6 @@ export function Toolbar(p: ToolbarProps) {
             </ToolButton>
           </div>
         </div>
-        <span className="mm-tools-end">
-          {p.aiOn !== false && (
-            <button
-              type="button"
-              className={`mm-ai-entry ai-entry${p.aiOpen ? ' active' : ''}`}
-              data-tip={t('aiOpenAssistant')}
-              data-action="ai"
-              aria-pressed={p.aiOpen}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={p.onToggleAi}
-            >
-              <AiMark size={18} />
-              <span>{aiSubscriptionText(lang, 'aiAssistant')}</span>
-            </button>
-          )}
-        </span>
       </div>
     </header>
   )

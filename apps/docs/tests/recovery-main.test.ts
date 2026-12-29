@@ -5,13 +5,15 @@
  * the tab's stale copies (the path it left, its untitled slot), a restored
  * untitled copy reaches a renderer that boots while it is still being read,
  * a copy that cannot be decrypted is set aside instead of left undecided, and
- * the renderer hears when its copy was dropped. Real recovery store over a
+ * the renderer hears when its copy was dropped. Also what the same handlers
+ * do for the rest of the app: every save is told, and the write is one turn
+ * of the file's write lock. Real recovery store over a
  * temporary app data folder; Electron and the lazy-picture source are fakes.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 
@@ -19,6 +21,10 @@ const h = vi.hoisted(() => ({
   root: '',
   handlers: new Map<string, Handler>(),
   materialize: vi.fn(async (bytes: Buffer) => ({ bytes, hashes: new Set<string>() })),
+  showMessageBox: vi.fn(async () => ({ response: 1 })),
+  showSaveDialog: vi.fn(async (): Promise<{ canceled: boolean; filePath?: string }> => ({
+    canceled: true,
+  })),
 }))
 
 vi.mock('electron', () => ({
@@ -51,7 +57,7 @@ vi.mock('electron', () => ({
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} },
   WebContentsView: class {},
   clipboard: {},
-  dialog: {},
+  dialog: { showMessageBox: h.showMessageBox, showSaveDialog: h.showSaveDialog },
   nativeImage: {},
   net: {},
   session: {},
@@ -94,12 +100,16 @@ import {
   type RecoveryIdentity,
   type RecoveryStore,
 } from '@genoffice/electron-utils'
+import { withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { onDocumentWritten, type DocumentWritten } from '@genoffice/electron-utils/document-saved'
 import {
   authorizeMcpDocWrite,
   discardDocsRecovery,
   docsRecoveryIdentity,
   registerDocsIpc,
+  setDocsFileSavedHook,
   setDocsShellHooks,
+  teardownDocsRenderer,
 } from '../src/main/docs-main'
 import { encryptDocx } from '../src/main/docx-encryption'
 import { buildBlankDocx } from '@genoffice/docx-engine'
@@ -355,5 +365,173 @@ describe('a new document into the panel project (spec 6)', () => {
     useWriter(write)
     expect((await saveIntoProject(tab, 42, 'docx', 'x')).ok).toBe(false)
     expect(write).not.toHaveBeenCalled()
+  })
+})
+
+/** a tab that saved `name` once, so its disk state is on record */
+async function savedTab(name: string): Promise<{ tab: FakeTab; path: string }> {
+  const tab = newTab()
+  const path = join(userFolder, name)
+  authorizeMcpDocWrite(tab.id, path)
+  await invoke('docs:save-to', tab, path, bytesOf('v1'), true)
+  return { tab, path }
+}
+
+const saveOver = (tab: FakeTab, path: string, text: string, auto = false) =>
+  invoke<{ ok: boolean; reason?: string }>('docs:save', tab, path, bytesOf(text), auto)
+
+describe('telling the rest of the app of a save', () => {
+  const written: DocumentWritten[] = []
+  let off = () => {}
+  /** a note reaches its listeners only after the save has answered */
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return written.splice(0)
+  }
+  beforeEach(() => {
+    off = onDocumentWritten((each) => written.push(each))
+  })
+  afterEach(() => {
+    off()
+    setDocsFileSavedHook(() => {})
+    setDocsShellHooks(null)
+  })
+
+  it('an ordinary save and an automatic one, each as what it was', async () => {
+    const { tab, path } = await savedTab('told.docx')
+    // the save to a given path (MCP) is one as well
+    expect(await told()).toEqual([{ path, webContentsId: tab.id, auto: false }])
+    await saveOver(tab, path, 'v2')
+    expect(await told()).toEqual([{ path, webContentsId: tab.id, auto: false }])
+    await saveOver(tab, path, 'v3', true)
+    expect(await told()).toEqual([{ path, webContentsId: tab.id, auto: true }])
+  })
+
+  it('Save As and a first save, where the shell moved the file to', async () => {
+    const { tab, path } = await savedTab('source.docx')
+    await told()
+    const filePath = join(userFolder, 'picked.docx')
+    h.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath })
+    await invoke('docs:save-as-pick', tab, 'picked.docx', path, 'docx', true)
+    await invoke('docs:save-as', tab, filePath, bytesOf('v2'), path)
+    expect(await told()).toEqual([{ path: filePath, webContentsId: tab.id, auto: false }])
+
+    const moved = join(userFolder, 'moved.docx')
+    setDocsFileSavedHook((_wc, saved) => {
+      renameSync(saved, moved)
+      return moved
+    })
+    const fresh = newTab()
+    await invoke('docs:save-new', fresh, 'fresh.docx', bytesOf('new'))
+    expect(await told()).toEqual([{ path: moved, webContentsId: fresh.id, auto: false }])
+  })
+
+  it('a first save the project folder took', async () => {
+    const tab = newTab()
+    const path = join(userFolder, 'made.docx')
+    setDocsShellHooks({
+      writeNewDocument: async (_id: number, _name: string, bytes: Uint8Array) => {
+        writeFileSync(path, bytes)
+        return path
+      },
+    } as never)
+    await invoke('docs:save-into-project', tab, 'made.docx', 'docx', bytesOf('made'))
+    expect(await told()).toEqual([{ path, webContentsId: tab.id, auto: false }])
+  })
+
+  it('nothing for a recovery copy, nor for a save that was refused, declined or failed', async () => {
+    const { tab, path } = await savedTab('quiet.docx')
+    await told()
+    await writeCopy(tab, path, 'unsaved')
+    await saveOver(tab, join(userFolder, 'not-granted.docx'), 'x')
+    writeFileSync(path, 'another program')
+    expect(await saveOver(tab, path, 'v2', true)).toMatchObject({ reason: 'external-modified' })
+    expect(await saveOver(tab, path, 'v2')).toMatchObject({ reason: 'external-modified' })
+    const lost = join(userFolder, 'no-such-folder', 'x.docx')
+    authorizeMcpDocWrite(tab.id, lost)
+    expect((await saveOver(tab, lost, 'x')).ok).toBe(false)
+    expect(await told()).toEqual([])
+  })
+})
+
+describe('the write lock', () => {
+  /** another writer of this app: has the lock until `finish`, then leaves its bytes */
+  const otherWriter = (path: string, text: string | null) => {
+    let finish!: () => void
+    const turn = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const done = withDocumentWriteLock(path, async () => {
+      await turn
+      if (text !== null) writeFileSync(path, text)
+    })
+    return { finish, done }
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+  beforeEach(() => {
+    h.showMessageBox.mockReset()
+    h.showMessageBox.mockResolvedValue({ response: 1 })
+  })
+
+  it('an automatic save that waited for another writer leaves what that one wrote', async () => {
+    const { tab, path } = await savedTab('waited.docx')
+    const other = otherWriter(path, 'another writer')
+    const saving = saveOver(tab, path, 'mine', true)
+    await pause()
+    other.finish()
+    expect(await saving).toEqual({ ok: false, reason: 'external-modified' })
+    expect(readFileSync(path, 'utf8')).toBe('another writer')
+    expect(h.showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('a manual save asks about it, and keeps nobody waiting while it asks', async () => {
+    const { tab, path } = await savedTab('asked.docx')
+    h.showMessageBox.mockImplementation(async () => {
+      // hangs when the question is asked with the lock in hand
+      await withDocumentWriteLock(path, async () => {})
+      return { response: 0 }
+    })
+    const other = otherWriter(path, 'another writer')
+    const saving = saveOver(tab, path, 'mine')
+    await pause()
+    other.finish()
+    expect((await saving).ok).toBe(true)
+    expect(h.showMessageBox).toHaveBeenCalledTimes(1)
+    expect(readFileSync(path, 'utf8')).toBe('mine')
+  })
+
+  it('reads the pictures back only once the file is its own to replace', async () => {
+    const { tab, path } = await savedTab('pictures.docx')
+    h.materialize.mockClear()
+    const other = otherWriter(path, null)
+    const saving = saveOver(tab, path, 'mine', true)
+    await pause()
+    expect(h.materialize).not.toHaveBeenCalled()
+    other.finish()
+    expect((await saving).ok).toBe(true)
+    expect(h.materialize).toHaveBeenCalledTimes(1)
+  })
+
+  it('a save still waiting when its tab closes writes nothing', async () => {
+    const { tab, path } = await savedTab('closed.docx')
+    const other = otherWriter(path, null)
+    const saving = saveOver(tab, path, 'mine', true)
+    await pause()
+    teardownDocsRenderer(tab as never)
+    other.finish()
+    expect((await saving).ok).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe('v1')
+  })
+
+  it('a save to a given path waits for its turn', async () => {
+    const { tab, path } = await savedTab('given.docx')
+    const other = otherWriter(path, 'another writer')
+    const saving = invoke<{ ok: boolean }>('docs:save-to', tab, path, bytesOf('mine'), true)
+    await pause()
+    expect(readFileSync(path, 'utf8')).toBe('v1')
+    other.finish()
+    expect((await saving).ok).toBe(true)
+    expect(readFileSync(path, 'utf8')).toBe('mine')
   })
 })

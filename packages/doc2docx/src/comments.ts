@@ -16,6 +16,7 @@ import type { FibInfo } from './fib'
 import type { PieceTable } from './clx'
 import type { FormattedParagraph } from './formatting'
 import type { StoryFormatter } from './headers'
+import { isDeletedAt } from './deletions'
 import { decodeWordDocumentRange, mapWordControlChars } from './text'
 
 export interface LegacyComment {
@@ -271,6 +272,8 @@ export function parseComments(source: CommentsSource, formatter?: StoryFormatter
       outside++
       continue
     }
+    // the comment goes with its deleted anchor
+    if (isDeletedAt({ wordDocument, pieces }, referenceCp)) continue
     const atrd = atrds[index]!
     const author = authors[atrd.ibst]
     if (author === undefined) authorsMissing = true

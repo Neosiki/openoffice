@@ -21,12 +21,12 @@ function editor(paragraphs: Paragraph[]) {
 }
 
 describe('editor highlight and character spacing round trip', () => {
-  it('reads an untouched highlight back as the same color and no spacing change', () => {
+  it('reads an untouched highlight and spacing back as they are', () => {
     const div = editor([{ runs: [{ text: 'mark', highlight: '#FFFF00', letterSpacing: 2 }] }])
     const run = extractParagraphs(div, 1)[0]!.runs[0]!
     expect(run.highlight?.toUpperCase()).toBe('#FFFF00')
-    // fragment letter-spacing is display-only: the source run keeps its spc
-    expect(run.letterSpacing).toBeUndefined()
+    // the run carries its spc on its element; that of a fragment is for show
+    expect(run.letterSpacing).toBe(2)
     div.remove()
   })
 
@@ -35,7 +35,7 @@ describe('editor highlight and character spacing round trip', () => {
     const container = div.querySelector<HTMLElement>('[data-run-container]')!
     container.style.backgroundColor = 'transparent'
     const span = document.createElement('span')
-    span.dataset.letterSpacing = '-1.5'
+    span.dataset.spc = '-1.5'
     span.append(...Array.from(container.childNodes))
     container.appendChild(span)
     const run = extractParagraphs(div, 1)[0]!.runs[0]!

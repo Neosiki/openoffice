@@ -1,15 +1,26 @@
-import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import init from '@rhwp/core'
 import {
   LABELS,
   MAIN_PROCESS_KEYS,
   MENU_ITEMS,
   fillCellBlock,
-  hancomBlockCellProps,
   hancomCellBlockKey,
   hancomCommands,
   hancomContextKey,
   keepsCellBlock,
 } from '../studio-plugin/hancom-keys.mjs'
+import { documentWithTable, tableEditor } from './table-editor'
+
+const require = createRequire(import.meta.url)
+
+beforeAll(async () => {
+  const wasm = join(dirname(require.resolve('@rhwp/core')), 'rhwp_bg.wasm')
+  await init({ module_or_path: readFileSync(wasm) })
+})
 
 /**
  * The table keys of Hancom Hangul 2024's 단축키 일람 that the editor lacked: a cell block's
@@ -129,16 +140,6 @@ describe("a cell block's Hangul letters (셀 블록 상태에서)", () => {
     expect(ih.updateCaret).toHaveBeenCalled()
   })
 
-  it('grow the block with the arrows after F3, as after F5 again', () => {
-    const ih = inBlock()
-    const e = key({ key: 'F3', code: 'F3' })
-    expect(hancomCellBlockKey(ih, e)).toBe(true)
-    expect(ih.cursor.advanceCellSelectionPhase).toHaveBeenCalledTimes(1)
-    // already growing: F3 again keeps it so
-    hancomCellBlockKey(ih, key({ key: 'F3', code: 'F3' }))
-    expect(ih.cursor.advanceCellSelectionPhase).toHaveBeenCalledTimes(1)
-  })
-
   it('leave a protected form block to the studio', () => {
     const ih = inBlock({ enabled: ['table:cell-props'] })
     ih.cursor.isProtectedCellSelectionMode = () => true
@@ -194,32 +195,19 @@ describe('the keys that act on the whole block', () => {
 })
 
 describe('표 자동 채우기 on a cell block (A)', () => {
-  const bridge = () => ({
-    getCellParagraphCount: vi.fn(() => 1),
-    getCellParagraphLength: vi.fn(() => 0),
-    deleteRangeInCell: vi.fn(),
-    splitParagraphInCell: vi.fn(),
-    insertTextInCell: vi.fn(),
-  })
-
-  it('writes the series into the empty cells, one undo step', () => {
-    const ih = inBlock({ texts: ['1', '3', '', ''] })
-    expect(fillCellBlock(ih)).toBe(true)
-    expect(ih.executeOperation).toHaveBeenCalledTimes(1)
-    const desc = ih.executeOperation.mock.calls[0][0] as {
-      kind: string
-      operation: (b: ReturnType<typeof bridge>) => unknown
-      selectionBefore: unknown
+  it('writes the series into the empty cells, one undo step, and keeps the block', () => {
+    const { doc, at } = documentWithTable(4, 1)
+    const editor = tableEditor(doc, at)
+    for (const [cell, text] of ['1', '3'].entries()) {
+      doc.insertTextInCell(0, at.ppi, at.ci, cell, 0, 0, text)
     }
-    expect(desc.kind).toBe('snapshot')
-    expect(desc.selectionBefore).toEqual({ mode: 'cellBlock', state: { anchor: 0 } })
-    const b = bridge()
-    desc.operation(b)
-    expect(b.insertTextInCell.mock.calls.map((c) => [c[3], c[6]])).toEqual([
-      [2, '5'],
-      [3, '7'],
-    ])
-    expect(ih.updateCellSelection).toHaveBeenCalled()
+    editor.select([0, 0], [3, 0])
+    editor.press('a')
+    expect(editor.texts()).toEqual([['1'], ['3'], ['5'], ['7']])
+    expect(editor.block).toMatchObject({ anchor: { row: 0, col: 0 }, focus: { row: 3, col: 0 } })
+    expect(editor.undoCount).toBe(1)
+    editor.undo()
+    expect(editor.texts()).toEqual([['1'], ['3'], [''], ['']])
   })
 
   it('writes nothing when nothing changes', () => {
@@ -255,141 +243,8 @@ describe('표 자동 채우기 on a cell block (A)', () => {
   })
 })
 
-describe("표/셀 속성 on a cell block writes every selected cell's cell tab", () => {
-  const dialog = (cellIndices: number[], at = { sec: 0, ppi: 1, ci: 0 }) => {
-    const setCellProperties = vi.fn()
-    return {
-      mode: 'cell',
-      cellIdx: 0,
-      tableCtx: { sec: 0, ppi: 1, ci: 0 },
-      cellProps: {
-        verticalAlign: 0,
-        paddingLeft: 141,
-        applyInnerMargin: true,
-        fieldName: 'name',
-        isHeader: false,
-      },
-      wasm: { setCellProperties },
-      services: {
-        getInputHandler: () => ({ getSelectedCellBlock: () => ({ ...at, cellIndices }) }),
-      },
-    }
-  }
-
-  it('gives the other cells what the user changed, and the size when its box is ticked', () => {
-    const d = dialog([0, 1, 2])
-    hancomBlockCellProps(d, {
-      verticalAlign: 1,
-      // 141 shown as 0.5 mm reads back as 142: left as it was
-      paddingLeft: 142,
-      applyInnerMargin: true,
-      fieldName: 'name',
-      isHeader: false,
-      width: 5000,
-    })
-    expect(d.wasm.setCellProperties.mock.calls).toEqual([
-      [0, 1, 0, 1, { verticalAlign: 1, width: 5000 }],
-      [0, 1, 0, 2, { verticalAlign: 1, width: 5000 }],
-    ])
-  })
-
-  it('passes a margin the user changed on', () => {
-    const d = dialog([0, 1])
-    hancomBlockCellProps(d, { paddingLeft: 567, verticalAlign: 0 })
-    expect(d.wasm.setCellProperties).toHaveBeenCalledWith(0, 1, 0, 1, { paddingLeft: 567 })
-  })
-
-  it('writes nothing more without a block, unchanged, from a table, or for another table', () => {
-    const none = dialog([0, 1])
-    none.services.getInputHandler = () => ({ getSelectedCellBlock: () => null }) as never
-    hancomBlockCellProps(none, { verticalAlign: 1 })
-    const same = dialog([0, 1])
-    hancomBlockCellProps(same, { verticalAlign: 0, fieldName: 'name' })
-    const table = { ...dialog([0, 1]), mode: 'table' }
-    hancomBlockCellProps(table, { verticalAlign: 1 })
-    const other = dialog([0, 1], { sec: 0, ppi: 4, ci: 0 })
-    hancomBlockCellProps(other, { verticalAlign: 1 })
-    for (const d of [none, same, table, other])
-      expect(d.wasm.setCellProperties).not.toHaveBeenCalled()
-  })
-})
-
-describe('the border and background dialogs', () => {
-  class FakeDialog {
-    static made: FakeDialog[] = []
-    args: unknown[]
-    shown = false
-    switchTab = vi.fn()
-    tabs = ['basic', 'margin', 'border', 'background', 'table', 'cell'].map((tab) => ({
-      dataset: { tab },
-    }))
-    constructor(...args: unknown[]) {
-      this.args = args
-      FakeDialog.made.push(this)
-    }
-    show() {
-      this.shown = true
-    }
-  }
-
-  const run = (id: string, ih: unknown) => {
-    FakeDialog.made = []
-    const command = hancomCommands('ko', {
-      CellBorderBgDialog: FakeDialog,
-      TableCellPropsDialog: FakeDialog,
-      showToast: vi.fn(),
-    }).find((c) => c.id === id)!
-    const wasm = { getTableDimensions: () => ({ rowCount: 3, colCount: 1, cellCount: 3 }) }
-    command.execute({ getInputHandler: () => ih, wasm, eventBus: {} })
-    return FakeDialog.made[0]
-  }
-
-  it("open a block's cell border/background each cell on its own or as one (L/C/B/F)", () => {
-    const cases = [
-      ['ieum:cell-border-each', 'each', null],
-      ['ieum:cell-background-each', 'each', 1],
-      ['ieum:cell-border-one', 'asOne', null],
-      ['ieum:cell-background-one', 'asOne', 1],
-    ] as const
-    for (const [id, mode, tab] of cases) {
-      const ih = {
-        ...inBlock(),
-        hasMultiCellSelection: () => true,
-        getSelectedCellRange: () => 'range',
-      }
-      const made = run(id, ih)
-      expect(made.args[4], id).toBe(mode)
-      expect(made.args[5], id).toBe('range')
-      expect(made.shown).toBe(true)
-      if (tab === null) expect(made.switchTab).not.toHaveBeenCalled()
-      else expect(made.switchTab).toHaveBeenCalledWith(tab)
-    }
-  })
-
-  it('open one cell for "as one" when the block holds one cell', () => {
-    const ih = {
-      ...inBlock(),
-      hasMultiCellSelection: () => false,
-      getSelectedCellRange: () => null,
-    }
-    expect(run('ieum:cell-border-one', ih).args[4]).toBe('each')
-  })
-
-  it("open a selected table's own border/background in 표/셀 속성 (L/C)", () => {
-    const table = (cellPath?: unknown[]) => ({
-      ...inBlock(),
-      cursor: { isInTableObjectSelection: () => true },
-      getSelectedTableRef: () => ({ sec: 0, ppi: 1, ci: 0, cellPath }),
-    })
-    const border = run('ieum:table-border-each', table())
-    expect(border.args.slice(2, 5)).toEqual([{ sec: 0, ppi: 1, ci: 0 }, 0, 'table'])
-    expect(border.switchTab).toHaveBeenCalledWith(2)
-    expect(run('ieum:table-border-background', table()).switchTab).toHaveBeenCalledWith(3)
-    // a table inside a cell is not opened as its outer table
-    expect(run('ieum:table-border-each', table([{}, {}]))).toBeUndefined()
-  })
-
-  it('show the keys next to the menu items', () => {
+describe('the keys of the border dialogs and 표/셀 속성', () => {
+  it('stand next to the menu items', () => {
     expect(LABELS['table:cell-props']).toBe('P')
     expect(LABELS['table:border-each']).toBe('L')
     expect(LABELS['table:border-one']).toBe('B')

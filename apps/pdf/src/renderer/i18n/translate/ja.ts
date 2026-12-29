@@ -13,8 +13,10 @@ export const ja = {
   trFormatEpub: '翻訳 EPUB',
   trBilingual:
     '対訳：Markdown・EPUB では原文の段落のあとに訳文を置き、PDF では原文のページの隣に訳したページを置きます',
-  trPdfEncrypted:
-    'この文書は暗号化されているため、翻訳 PDF を作成できません。Markdown・EPUB は使えます。',
+  trPdfKeepsLock:
+    '翻訳 PDF には元の文書のパスワードと制限がそのまま設定されます。Markdown・EPUB にはパスワードは設定されません。',
+  trPdfCannotLock:
+    'この文書の保護方式は結果に設定し直せないため、翻訳 PDF は作成しません。Markdown・EPUB は使えます。',
   trPdfScript:
     '{language}では翻訳 PDF を作成できません。PDF への書き込み部品がこの文字を配置できないためです。Markdown・EPUB は使えます。',
   trFormatRequired: '形式を 1 つ以上選んでください。',

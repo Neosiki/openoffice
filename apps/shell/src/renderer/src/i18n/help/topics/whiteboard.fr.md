@@ -2,6 +2,8 @@
 
 L'éditeur de tableau blanc ouvre les fichiers `.whiteboard` dans un onglet. Vous pouvez disposer des pense-bêtes, du texte, des formes, des connecteurs, des tableaux, des autocollants, des images, des cartes de lien et des tracés à main levée sur des tableaux infinis ou des pages fixes, importer des pages PDF en arrière-plan, exporter en image ou PDF et travailler avec le panneau IA. Tout fonctionne localement sur votre PC.
 
+- **Copier en tant qu’image** (`Ctrl+Shift+C` / `⌘⇧C`) Copie les objets sélectionnés ou la page active entière dans le presse-papiers au format PNG.
+
 ## Ouvrir et créer
 
 - Un nouveau tableau démarre en mode libre infini depuis la vignette **Tableau blanc** de l'accueil ou via Nouveau dans le menu Fichier.

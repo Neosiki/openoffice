@@ -70,6 +70,20 @@ export const guideCommand: CommandDef = {
     if (domain === 'slides' && topic === 'templates') {
       return templatesGuide(args.positionals[2], json)
     }
+    if (domain === 'hwp' && topic === 'lookup') {
+      const { lookupHwpGuide } =
+        await import('../../../../apps/hwp/src/renderer/ai/hwp-guide-index')
+      const query = args.positionals.slice(2).join(' ')
+      const found = lookupHwpGuide(query)
+      const lines =
+        found.matches.length > 0
+          ? found.matches.flatMap((e) => [`## ${e.title} [${e.topic}]`, e.body, ''])
+          : [`No HWP guide entries matched "${query}". Topics: ${found.topics.join(', ')}`]
+      return {
+        summary: lines.join('\n').trim(),
+        ...(json ? { detail: { query, matches: found.matches, topics: found.topics } } : {}),
+      }
+    }
     const { catalog, text } = await load(domain, topic, flagBool(args, 'index'))
     if (!topic) return { summary: text(), ...(json ? { detail: { ...catalog } } : {}) }
     const group = catalog.groups.find((g) => g.name === topic)
@@ -229,7 +243,7 @@ function opText(entry: OpEntry): string {
  * the MCP guide tool returns text only.
  */
 async function templatesGuide(id: string | undefined, json: boolean): Promise<CommandResult> {
-  const { listSlideTemplates, findSlideTemplate } =
+  const { listSlideTemplates, findSlideTemplate, presentationStyleSheet } =
     await import('@genoffice/pipelines/slides/templates')
   const all = listSlideTemplates()
   const brief = ({ id, name, scheme, description, fonts }: (typeof all)[number]) => ({
@@ -240,13 +254,16 @@ async function templatesGuide(id: string | undefined, json: boolean): Promise<Co
     fonts,
   })
   const fontList = (t: (typeof all)[number]) =>
-    [t.fonts.title, t.fonts.latinTitle, t.fonts.body].filter((f): f is string => !!f)
+    [t.fonts.title, t.fonts.latinTitle, t.fonts.body, ...(t.fonts.extra ?? [])].filter(
+      (f): f is string => !!f,
+    )
   if (id === undefined) {
     const lines = all.map((t) => {
       const fonts = [
         `title ${t.fonts.title}`,
         ...(t.fonts.latinTitle ? [`Latin title ${t.fonts.latinTitle}`] : []),
         `body ${t.fonts.body}`,
+        ...(t.fonts.extra?.length ? [`also ${t.fonts.extra.join(', ')}`] : []),
       ]
       return `${t.id} — ${t.name} (${t.scheme}): ${t.description} Fonts: ${fonts.join(', ')}.`
     })
@@ -277,9 +294,11 @@ async function templatesGuide(id: string | undefined, json: boolean): Promise<Co
   const shipped = branded(
     `These fonts ship with GenOffice: ${fontList(t).join(', ')}; a deck that names them shows in them in the app and in \`ieumoffice slides render\`.`,
   )
+  // font sizes lifted for a projected deck, as the app's page writer reads the sheet
+  const sheet = presentationStyleSheet(t.styleSheet)
   return {
-    summary: `${t.styleSheet}\n\n${shipped}`,
-    ...(json ? { detail: { ...brief(t), styleSheet: t.styleSheet } } : {}),
+    summary: `${sheet}\n\n${shipped}`,
+    ...(json ? { detail: { ...brief(t), styleSheet: sheet } } : {}),
   }
 }
 

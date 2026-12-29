@@ -29,10 +29,12 @@ import {
   type SkillEditorId,
 } from '@genoffice/agent-core/skill-editors'
 import {
+  IEUM_CRAFT_KEY,
   IEUM_EDITORS_KEY,
   IEUM_SOURCE_FILE,
   IEUM_TEMPLATE_KEY,
   IEUM_TITLE_KEY,
+  parseCraftSlugs,
   SKILL_STAGING_PREFIX,
   SKILL_TEXT_EXTENSIONS,
   SkillImportError,
@@ -103,6 +105,7 @@ import {
   type UserSkillsResult,
 } from '@genoffice/electron-utils/user-skills-channels'
 import { readSkillSettings, updateSkillSettings } from '../app-settings'
+import { readCraftFragments } from './builtin-craft-dir'
 
 /** Largest skill file the AI may read in one call (spec 5.8; tunable) */
 export const AI_SKILL_FILE_MAX_BYTES = 200 * 1024
@@ -140,6 +143,8 @@ export interface UserSkillsServiceDeps {
   homeDir: () => string
   /** the builtin skills folder; none in a build without it */
   builtinDir: () => string | undefined
+  /** optional builtin craft fragments folder; defaults to sibling `builtin-craft` next to `builtinDir` */
+  builtinCraftDir?: (() => string | undefined) | undefined
   /** userData/app-settings.json */
   settingsPath: () => string
   /** where imports, update checks and version comparisons make their temporary folders */
@@ -149,6 +154,12 @@ export interface UserSkillsServiceDeps {
   /** GitHub requests (the core allows only the three GitHub hosts) */
   fetch: SkillFetch
   aiFileMaxBytes?: number | undefined
+  /**
+   * whether the bundled Python passed its self-check this run (one verdict per
+   * run); builtins that need it, and those standing in for them, follow it.
+   * Not given: available.
+   */
+  bundledPythonAvailable?: (() => Promise<boolean>) | undefined
 }
 
 /** An enabled skill as the agent session's bundle takes it */
@@ -249,11 +260,14 @@ function viewOf(
     invoke: skill.invoke,
     hidden: skill.hidden,
     hasScripts: skill.hasScripts,
+    ...(skill.source === 'builtin' && skill.basicBody ? { basicReady: true } : {}),
     mcpServers: skill.mcpServers,
     template: skill.template,
     templateExists: skill.templateExists,
     agentOnly: skill.agentOnly,
     ...(skill.editors ? { editors: skill.editors } : {}),
+    ...(skill.craft ? { craft: skill.craft } : {}),
+    ...(skill.example ? { example: skill.example } : {}),
     unreadable: skill.unreadable,
     files: skill.files,
     bytes: skill.bytes,
@@ -496,12 +510,18 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
   }
 
   async function resolved(projectRoot?: string): Promise<ResolvedUserSkill[]> {
+    const bundledPython = deps.bundledPythonAvailable
+      ? await deps.bundledPythonAvailable().catch(() => false)
+      : true
+    const settings = readSkillSettings(settingsPath())
     const skills = await listUserSkills({
       homeDir: deps.homeDir(),
       builtinDir: deps.builtinDir(),
       projectRoot,
+      runtime: { bundledPython },
+      settings,
     })
-    return resolveUserSkillStates(skills, readSkillSettings(settingsPath()))
+    return resolveUserSkillStates(skills, settings)
   }
 
   async function find(id: string): Promise<ResolvedUserSkill | undefined> {
@@ -1426,18 +1446,36 @@ export function createUserSkillsService(deps: UserSkillsServiceDeps) {
       const text = await readSkillMdText(skill.dir)
       const parsed = text === undefined ? undefined : parseSkillMd(text)
       if (!parsed) return fail('unreadable')
+      // a builtin may give this window its own body (the agent window reads SKILL.md)
+      let body = parsed.body
+      if (skill.source === 'builtin' && skill.basicBody) {
+        const file = await skillTextFileIn(skill.dir, skill.basicBody)
+        if ('ok' in file) return fail('unreadable')
+        if (file.size > aiFileMax) return fail('too-large')
+        const basic = await readFile(file.path, 'utf8').catch(() => undefined)
+        if (basic === undefined) return fail('unreadable')
+        body = basic
+      }
+      const craftSlugs = parseCraftSlugs(parsed.metadata[IEUM_CRAFT_KEY])
+      const builtin = deps.builtinDir()
+      const craftDir =
+        deps.builtinCraftDir?.() ?? (builtin ? join(dirname(builtin), 'builtin-craft') : undefined)
+      const craftTexts = await readCraftFragments(craftDir, craftSlugs)
       return {
         ok: true,
         skill: {
           id: skill.id,
           name: skill.name,
           title: skill.title,
-          body: parsed.body,
-          files: listed.files.map((file) => file.rel).filter(isOtherTextFile),
+          body,
+          files: listed.files
+            .map((file) => file.rel)
+            .filter((rel) => isOtherTextFile(rel) && rel !== skill.basicBody),
           template: skill.templateExists ? skill.template : undefined,
           hasScripts: skill.hasScripts,
           // read again from the text sent now, not the list's copy
           mcpServers: mcpServersOfSkillMd(parsed),
+          ...(craftTexts.length > 0 ? { craftTexts } : {}),
         },
       }
     },

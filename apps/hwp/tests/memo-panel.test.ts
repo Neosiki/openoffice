@@ -526,16 +526,17 @@ describe('the memo panel screen', () => {
     expect(card?.querySelector('.memo-card-reason')?.textContent).toContain('mixes formatting')
 
     const actions = container.querySelectorAll<HTMLButtonElement>('.memo-card-actions button')
-    expect(actions).toHaveLength(2)
+    expect(actions).toHaveLength(3)
     expect(actions[0].disabled).toBe(true)
-    expect(actions[1].disabled).toBe(false)
+    expect(actions[1].disabled).toBe(true)
+    expect(actions[2].disabled).toBe(false)
   })
 
   it('leaves the editor free while no memo modal is open', async () => {
     const bridge = panelBridge([])
     const { onModalOpenChange } = await mountPanel(bridge, true)
     expect(onModalOpenChange).toHaveBeenLastCalledWith(false)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false, expect.any(String))
   })
 
   it('opens the modal on the selection, locks the editor, and saves with Ctrl+Enter', async () => {
@@ -573,7 +574,11 @@ describe('the memo panel screen', () => {
     // the author is the setting/PC name, read-only in the dialog
     expect(dialog?.querySelector('.memo-author-value')?.textContent).toBe('Mina')
     expect(setMemoModalOpen).toHaveBeenCalledWith(true)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(true)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(true, expect.any(String))
+    const owner = vi.mocked(bridge.setMemoLock).mock.lastCall?.[1]
+    expect(vi.mocked(bridge.setMemoLock).mock.invocationCallOrder.at(-1)).toBeLessThan(
+      vi.mocked(bridge.memoSelection).mock.invocationCallOrder[0],
+    )
     expect(onModalOpenChange).toHaveBeenLastCalledWith(true)
 
     const textarea = dialog!.querySelector<HTMLTextAreaElement>('.memo-textarea')!
@@ -587,10 +592,10 @@ describe('the memo panel screen', () => {
     })
     await settle()
 
-    expect(insertMemo).toHaveBeenCalledWith(at, 'Mina', 'a new memo')
+    expect(insertMemo).toHaveBeenCalledWith(at, 'Mina', 'a new memo', { memoLockOwner: owner })
     expect(document.querySelector('.memo-modal')).toBeNull()
     expect(setMemoModalOpen).toHaveBeenLastCalledWith(false)
-    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false)
+    expect(bridge.setMemoLock).toHaveBeenLastCalledWith(false, owner)
     expect(onModalOpenChange).toHaveBeenLastCalledWith(false)
   })
 

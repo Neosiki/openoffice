@@ -40,6 +40,7 @@ export const en = {
   cvOpenFolder: 'Open folder',
   cvClose: 'Close',
   cvWarnPageAsImage: 'Pages placed as pictures because their text could not be read: {pages}',
+  cvWarnPageLost: 'Pages left out because they are missing from the PDF file: {pages}',
   cvWarnScannedHint: 'Scanned pages can become text if you read them with AI first.',
   cvWarnAllPagesAsImages:
     'Every page was placed as a picture. Reading the pages with AI first can turn them into text.',

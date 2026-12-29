@@ -1,15 +1,15 @@
 /**
- * System font metrics (main process) — parse real font files with opentype.js and inject them
+ * System font metrics (main process) — read real font files (face-reader.ts) and inject them
  * into pptx-render's OpentypeMetrics, replacing heuristic estimation for accurate line
  * wrapping/centering.
  *
  * Strategy (pragmatic):
  *   - At startup only scan directories to build a "normalized filename -> path" index
  *     (no font parsing; ~ms cost);
- *   - Lazily parse and cache the matching file only when requested by (family, bold, italic);
- *   - .ttc collection fonts (nearly all CJK fonts: macOS Hiragino, Windows Yu Gothic, etc.)
- *     are unsupported by opentype.js; here we read the name table to pick a face by requested
- *     family, split it into a standalone sfnt via the offset table, then parse;
+ *   - Lazily read and cache the matching file only when requested by (family, bold, italic), and
+ *     of it no more than the tables that are needed: Korean fonts have 10MB and more;
+ *   - In .ttc collection fonts (nearly all CJK fonts: macOS Hiragino, Windows Yu Gothic, etc.)
+ *     pick a face by requested family from the name table;
  *   - Filename miss -> the families the installed font files declare (name table; a variable
  *     font's named instances too, e.g. Times New Roman -> times.ttf, Sitka Banner ->
  *     SitkaVF.ttf) -> aliases/style-less variants -> substitute by script
@@ -24,23 +24,38 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
-import * as opentype from 'opentype.js'
-import type { EmbeddedFontFace } from '@genoffice/pptx-engine'
+import { eotToSfnt, partBytes, type EmbeddedFontFace, type Part } from '@genoffice/pptx-engine'
 import { TEMPLATE_FONTS } from '@genoffice/ui/template-fonts'
 import {
   OpentypeMetrics,
   HeuristicMetrics,
+  faceExtent,
+  verticalReader,
+  boldStep,
+  thickensPlain,
+  hangulSpace,
+  sfntTables,
+  boldWidth,
+  isWideChar,
+  standInFaces,
+  panoseSans,
+  type BoldStep,
   type FontMetricsProvider,
+  type GlyphOutline,
   type OpentypeFontLike,
   type RunStyle,
 } from '@genoffice/pptx-render'
 import { classifyCjkScript, classifyCjkScriptByNameScript } from '../shared/cjk-script'
+import { readFace, readTables, type Face } from './face-reader'
+import { outlineReader, type OutlineReader } from './glyph-outlines'
 import { scanFontDirs, type ScanTask } from './font-scan'
+import { familyBeforeStyle, windowsNamesake, WINDOWS_FACES } from './windows-faces'
 import {
   initShapedMetrics,
   shapedMeasure,
@@ -48,6 +63,7 @@ import {
   complexScriptOf,
   type ShapedPrefFace,
   gtMeasure,
+  gtVersion,
 } from './shaped-metrics'
 import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?asset'
 import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?asset'
@@ -61,6 +77,8 @@ const BUNDLED_FONTS: Record<string, string> = {
   'Carlito-Italic': carlitoItalic,
   'Carlito-BoldItalic': carlitoBoldItalic,
 }
+
+const BUNDLED_PATHS = new Set(Object.values(BUNDLED_FONTS))
 
 /**
  * User font store (downloaded catalog fonts + fonts installed via the in-app entry).
@@ -108,46 +126,84 @@ function templateWeightRange(path: string): { weight: string } | undefined {
 }
 
 /**
- * Document-embedded fonts (<p:embeddedFontLst> fntdata, uncompressed EOT payloads only).
+ * Document-embedded fonts (<p:embeddedFontLst> fntdata).
  * PowerPoint renders missing families with the embedded faces, so they slot into resolution
- * between an exact system hit and the alias/substitute chain. Extracted sfnts are cached on
- * disk by content hash; the dir is private (Chromium can't see it), so drawing goes through
- * the same private FontFace channel as Office DFonts. Registrations are process-wide and
- * live until the app exits — like PowerPoint keeping embedded fonts while the deck is open.
+ * between an exact system hit and the alias/substitute chain. A face is unpacked when a layout
+ * gets there, which one of an installed family never does, and stays on disk by the hash of its
+ * part for the next time; the dir is private (Chromium can't see it), so drawing goes through
+ * the same private FontFace channel as Office DFonts.
+ *
+ * They belong to the deck: two decks may each carry a subset of the same family, with the
+ * letters each of them uses.
  */
 const EMBEDDED_FONT_DIR = join(tmpdir(), 'genoffice-embedded-fonts')
-/** norm(typeface) -> styleKey ('<bold><italic>') -> extracted sfnt path */
-const embeddedFaces = new Map<string, Map<string, string>>()
 
-/** Register a deck's embedded faces; true when anything new was added (metrics must reset). */
-export function registerEmbeddedFonts(faces: EmbeddedFontFace[]): boolean {
-  let added = false
-  for (const f of faces) {
-    const key = norm(f.typeface)
+interface PrivateFace {
+  family: string
+  bold: boolean
+  italic: boolean
+  path: string
+  offset: number
+  strikes?: true
+}
+
+/** The faces one deck brought along. */
+export interface DeckFonts {
+  /** norm(typeface) -> styleKey ('<bold><italic>') -> path of the font file, null where the part
+   *  has none in it */
+  readonly files: ReadonlyMap<string, ReadonlyMap<string, () => string | null>>
+  /** id -> the ones its layouts have used so far */
+  readonly used: Map<string, PrivateFace>
+}
+
+/** The faces a deck embeds, to be unpacked as they are asked for. */
+export function deckFontsFrom(faces: EmbeddedFontFace[]): DeckFonts {
+  const files = new Map<string, Map<string, () => string | null>>()
+  for (const { typeface, style, part } of faces) {
+    const key = norm(typeface)
     if (!key) continue
     const styleKey =
-      (f.style === 'bold' || f.style === 'boldItalic' ? '1' : '0') +
-      (f.style === 'italic' || f.style === 'boldItalic' ? '1' : '0')
-    let perStyle = embeddedFaces.get(key)
-    if (!perStyle) {
-      perStyle = new Map()
-      embeddedFaces.set(key, perStyle)
-    }
+      (style === 'bold' || style === 'boldItalic' ? '1' : '0') +
+      (style === 'italic' || style === 'boldItalic' ? '1' : '0')
+    const perStyle = files.get(key) ?? new Map<string, () => string | null>()
     if (perStyle.has(styleKey)) continue
-    const path = join(
-      EMBEDDED_FONT_DIR,
-      `${createHash('sha256').update(f.sfnt).digest('hex').slice(0, 32)}.ttf`,
+    let path: string | null | undefined
+    files.set(
+      key,
+      perStyle.set(styleKey, () => (path === undefined ? (path = unpackedFont(part)) : path)),
     )
-    try {
-      mkdirSync(EMBEDDED_FONT_DIR, { recursive: true })
-      if (!existsSync(path)) writeFileSync(path, f.sfnt)
-    } catch {
-      continue
-    }
-    perStyle.set(styleKey, path)
-    added = true
   }
-  return added
+  return { files, used: new Map() }
+}
+
+/** To be counted up when eotToSfnt makes another file of the same part */
+const UNPACKING = '1'
+
+/** The font file of an embedded part, from an earlier time if there is one. */
+function unpackedFont(part: Part): string | null {
+  let bytes: Uint8Array
+  try {
+    bytes = partBytes(part)
+  } catch {
+    // The file of the deck cannot be read just now; the slides are drawn without the font
+    return null
+  }
+  const hash = createHash('sha256').update(UNPACKING).update(bytes).digest('hex').slice(0, 32)
+  const path = join(EMBEDDED_FONT_DIR, `${hash}.ttf`)
+  if (existsSync(path)) return path
+  const sfnt = eotToSfnt(bytes)
+  if (!sfnt) return null
+  try {
+    mkdirSync(EMBEDDED_FONT_DIR, { recursive: true })
+    // Under its name it is taken for whole
+    const draft = `${path}.${process.pid}`
+    writeFileSync(draft, sfnt)
+    renameSync(draft, path)
+    return path
+  } catch {
+    // Another window may have been faster
+    return existsSync(path) ? path : null
+  }
 }
 
 function fontDirs(): string[] {
@@ -270,6 +326,12 @@ const MS_MINCHO = ['MSMincho']
 const HIRAGINO_SANS = ['ヒラギノ角ゴシック', 'ヒラギノ角ゴシック W3']
 const HIRAGINO_MINCHO = ['ヒラギノ明朝 ProN']
 
+/** Whether names no family has are taken as PowerPoint for Windows takes them (windows-faces.ts). */
+const WINDOWS = process.platform === 'win32'
+
+/** Where that has its own idea of what a name stands for, there is no other name to it. */
+const unlessWindows = (...names: string[]): string[] => (WINDOWS ? [] : names)
+
 /** Common font-name aliases (localized name <-> English family <-> actual filename); keys match via norm. */
 const ALIASES: Record<string, string[]> = {
   宋体: ['SimSun', 'Songti'],
@@ -281,7 +343,7 @@ const ALIASES: Record<string, string[]> = {
   楷体: ['KaiTi', 'Kaiti SC'],
   仿宋: ['FangSong', 'STFangsong'],
   helvetica: ['Arial'],
-  'helvetica neue': ['Arial'],
+  'helvetica neue': unlessWindows('Arial'),
   'arial rounded mt bold': ['Arial Rounded Bold'],
   calibri: ['Carlito', 'Arial'],
   'calibri light': ['Carlito', 'Arial'],
@@ -333,9 +395,9 @@ const ALIASES: Record<string, string[]> = {
   // Hangul-localized Nanum names (Google-Slides exports carry both spellings in one deck;
   // the alias keeps them on the same downloadable NanumGothic asset instead of a substitute)
   나눔고딕: ['NanumGothic'],
-  나눔바른고딕: ['NanumBarunGothic', 'NanumGothic'],
+  나눔바른고딕: ['NanumBarunGothic', ...unlessWindows('NanumGothic')],
   나눔명조: ['NanumMyeongjo'],
-  나눔스퀘어: ['NanumSquare', 'NanumGothic'],
+  나눔스퀘어: ['NanumSquare', ...unlessWindows('NanumGothic')],
   // —— Traditional Chinese ——
   'microsoft jhenghei': ['MSJH'],
   微軟正黑體: ['Microsoft JhengHei', 'MSJH'],
@@ -424,12 +486,10 @@ function weightTargetOf(family: string): number | undefined {
 const BOLD_NAME_RE = /\S\s+bold\s*$/i
 
 /** The weight and slant a face itself carries (OS/2 usWeightClass ≥ 600, post italicAngle). */
-function faceStyleOf(font: OpentypeFontLike): { bold: boolean; italic: boolean } {
-  const w = (font as { tables?: { os2?: { usWeightClass?: number } } }).tables?.os2?.usWeightClass
-  const ang = (font as { tables?: { post?: { italicAngle?: number } } }).tables?.post?.italicAngle
+function faceStyleOf({ tables }: Face): { bold: boolean; italic: boolean } {
   return {
-    bold: typeof w === 'number' && w >= 600,
-    italic: typeof ang === 'number' && Math.abs(ang) > 0.01,
+    bold: (tables.os2?.usWeightClass ?? 0) >= 600,
+    italic: Math.abs(tables.post?.italicAngle ?? 0) > 0.01,
   }
 }
 
@@ -441,6 +501,12 @@ function substitutesFor(
   substScript?: 'ja' | 'ko' | 'sc' | 'tc',
   latinOnly?: boolean,
 ): string[] {
+  if (WINDOWS) {
+    // The language of East Asian text comes along as a character set. Without either its script
+    // has to be told from the name, for the letters: what the Latin face lacks another one has
+    const set = substScript ?? (latinOnly ? undefined : classifyCjkScript(family))
+    return set ? WINDOWS_FACES[set] : SUBSTITUTES.sans
+  }
   // Latin-only text takes a CJK substitute only when the requested family declares it — a
   // CJK-lettered name (or the run's @charset, arriving as substScript) — not off romanized
   // keywords: PowerPoint sets prod_026's "ISO 45001" in missing NanumSquareExtraBold in
@@ -500,26 +566,37 @@ interface FaceInfo {
   display: string
   /** Normalized set of family names (name 1/16, including localized names) */
   famKeys: string[]
+  /** Those of name 1: the families Windows programs list, of up to four styles each */
+  winKeys: string[]
+  /** What Windows calls the face itself ("Arial Bold"), in lower case; nothing for one with CFF
+   *  outlines, which goes by its PostScript name there */
+  fullNames: string[]
   /** Family + subfamily concatenation (normalized), used for style picks like bold/W6 */
   styleText: string
   /** OS/2 usWeightClass (name-independent weight evidence for ranking) */
   weight?: number
+  /** The file has pictures of the letters for small sizes (STRIKE_TABLES) */
+  strikes?: true
 }
 
-function readNameStrings(
-  buf: Buffer,
-  nameOff: number,
-): { families: string[]; subfamilies: string[] } {
+function readNameStrings(buf: Buffer): {
+  families: string[]
+  winFamilies: string[]
+  subfamilies: string[]
+  fullNames: string[]
+} {
   const families: string[] = []
+  const winFamilies: string[] = []
   const subfamilies: string[] = []
-  const count = buf.readUInt16BE(nameOff + 2)
-  const strBase = nameOff + buf.readUInt16BE(nameOff + 4)
+  const fullNames: string[] = []
+  const count = buf.readUInt16BE(2)
+  const strBase = buf.readUInt16BE(4)
   for (let i = 0; i < count; i++) {
-    const r = nameOff + 6 + 12 * i
+    const r = 6 + 12 * i
     const platform = buf.readUInt16BE(r)
     const encoding = buf.readUInt16BE(r + 2)
     const nameId = buf.readUInt16BE(r + 6)
-    if (nameId !== 1 && nameId !== 2 && nameId !== 16 && nameId !== 17) continue
+    if (![1, 2, 4, 16, 17].includes(nameId)) continue
     const len = buf.readUInt16BE(r + 8)
     const off = strBase + buf.readUInt16BE(r + 10)
     if (off + len > buf.length) continue
@@ -534,69 +611,69 @@ function readNameStrings(
       continue // Mac-platform non-Roman encodings (legacy Korean/Chinese codepages) cannot be decoded; skip
     }
     if (!s) continue
+    if (nameId === 4) {
+      fullNames.push(s.toLowerCase())
+      continue
+    }
     const list = nameId === 1 || nameId === 16 ? families : subfamilies
     if (!list.includes(s)) list.push(s)
+    if (nameId === 1) winFamilies.push(s)
   }
-  return { families, subfamilies }
+  return { families, winFamilies, subfamilies, fullNames }
 }
 
-function readFaceDir(buf: Buffer): FaceInfo[] {
-  const offsets =
-    buf.toString('ascii', 0, 4) === 'ttcf'
-      ? Array.from({ length: buf.readUInt32BE(8) }, (_, i) => buf.readUInt32BE(12 + 4 * i))
-      : [0]
-  return offsets.map((offset) => {
-    let families: string[] = []
-    let subfamilies: string[] = []
-    let weight: number | undefined
-    try {
-      const numTables = buf.readUInt16BE(offset + 4)
-      for (let t = 0; t < numTables; t++) {
-        const e = offset + 12 + 16 * t
-        const tag = buf.toString('ascii', e, e + 4)
-        if (tag === 'name') {
-          ;({ families, subfamilies } = readNameStrings(buf, buf.readUInt32BE(e + 8)))
-        } else if (tag === 'OS/2') {
-          // usWeightClass: name records can be missing/undecodable (cloud numeric files),
-          // so face ranking needs the weight straight from the table
-          const w = buf.readUInt16BE(buf.readUInt32BE(e + 8) + 4)
-          if (w >= 1 && w <= 1000) weight = w
-        }
+/** The faces of a font file, from their table directories, names and weights alone. */
+function readFaceDir(path: string): FaceInfo[] {
+  const fd = openSync(path, 'r')
+  try {
+    return fontFaceOffsets(fd).map((offset) => faceInfo(fd, offset))
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function faceInfo(fd: number, offset: number): FaceInfo {
+  let names: ReturnType<typeof readNameStrings> = {
+    families: [],
+    winFamilies: [],
+    subfamilies: [],
+    fullNames: [],
+  }
+  let weight: number | undefined
+  let strikes = false
+  let cff = false
+  try {
+    const numTables = readAt(fd, offset + 4, 2)!.readUInt16BE(0)
+    const dir = readAt(fd, offset + 12, 16 * numTables)!
+    for (let e = 0; e < dir.length; e += 16) {
+      const tag = dir.toString('latin1', e, e + 4)
+      const at = dir.readUInt32BE(e + 8)
+      if (tag === 'name') names = readNameStrings(readAt(fd, at, dir.readUInt32BE(e + 12))!)
+      else if (tag === 'EBLC') strikes = true
+      else if (tag === 'CFF ' || tag === 'CFF2') cff = true
+      else if (tag === 'OS/2') {
+        // usWeightClass: name records can be missing/undecodable (cloud numeric files),
+        // so face ranking needs the weight straight from the table
+        const w = readAt(fd, at + 4, 2)!.readUInt16BE(0)
+        if (w >= 1 && w <= 1000) weight = w
       }
-    } catch {
-      /* Even if the name table is unreadable, the first face can still be parsed */
     }
-    const ascii = families.find((f) => /^[\x20-\x7e]+$/.test(f))
-    return {
-      offset,
-      display: ascii ?? families[0] ?? '',
-      famKeys: families.map(norm),
-      styleText: norm([...families, ...subfamilies].join(' ')),
-      ...(weight != null ? { weight } : {}),
-    }
-  })
+  } catch {
+    /* Even if the name table is unreadable, the face itself may be read */
+  }
+  const { families, winFamilies, subfamilies, fullNames } = names
+  const ascii = families.find((f) => /^[\x20-\x7e]+$/.test(f))
+  return {
+    offset,
+    display: ascii ?? families[0] ?? '',
+    famKeys: families.map(norm),
+    winKeys: winFamilies.map(norm),
+    fullNames: cff ? [] : fullNames,
+    styleText: norm([...families, ...subfamilies].join(' ')),
+    ...(weight != null ? { weight } : {}),
+    ...(strikes ? { strikes } : {}),
+  }
 }
-
-/** OpenType layout tables — droppable for metrics-only parsing when opentype.js rejects them. */
-const LAYOUT_TABLES: ReadonlySet<string> = new Set(['GSUB', 'GPOS', 'GDEF'])
-
-/**
- * Tables opentype.js cannot size, dropped together for metrics-only parsing when even the
- * layout-less parse fails: color/bitmap glyph tables of emoji fonts (Segoe UI Emoji's COLR/
- * CBDT "Invalid array length"). Advances only need cmap/hmtx/kern.
- */
-const METRICS_DROP_TABLES: ReadonlySet<string> = new Set([
-  ...LAYOUT_TABLES,
-  'COLR',
-  'CPAL',
-  'CBDT',
-  'CBLC',
-  'sbix',
-  'SVG ',
-  'EBDT',
-  'EBLC',
-  'EBSC',
-])
 
 // ── Family-name index over installed files ─────────────────────────────
 // A family resolves by its file name first (trebuc.ttf -> Trebuchet MS), which is why the
@@ -694,13 +771,13 @@ export function fvarInstanceNames(
 }
 
 /** Family/subfamily spellings and fvar named instances of one face, via bounded reads of the
- *  table directory, name table and fvar table only: CJK collections run 100MB+, so the family
- *  scan must not read the whole file (readFaceDir above is for the faces that get parsed). */
+ *  table directory, name table and fvar table only: CJK collections run 100MB+. */
 function readFaceFamilyNames(
   fd: number,
   offset: number,
 ): {
   families: string[]
+  winFamilies: string[]
   subfamilies: string[]
   typographic: string[]
   instances: string[]
@@ -728,6 +805,7 @@ function readFaceFamilyNames(
   if (!families.length) return null
   return {
     families,
+    winFamilies: ids.get(1) ?? [],
     subfamilies: [...(ids.get(2) ?? []), ...(ids.get(17) ?? [])],
     typographic: ids.get(16) ?? [],
     instances: fvar ? fvarInstanceNames(fvar, (id) => ids.get(id)?.[0]) : [],
@@ -800,7 +878,11 @@ export function displayFamilyFor(requested: string, faceFamily: string): string 
   if (norm(faceFamily) === norm(requested)) return faceFamily
   return osFamilyKeys(faceFamily).includes(norm(requested)) ? requested : faceFamily
 }
-/** Extract a single face from a ttc into a standalone sfnt (rewrite the table directory, copy table data by original offset). */
+/** Pictures of the letters for small sizes. The page would set text by their whole pixels. */
+const STRIKE_TABLES: ReadonlySet<string> = new Set(['EBDT', 'EBLC', 'EBSC'])
+
+/** Extract a single face from a ttc into a standalone sfnt (rewrite the table directory, copy table data by original offset).
+ *  With `drop` the tables it names are left out, and empty ones: Chromium turns a font down for those. */
 function extractFace(buf: Buffer, offset: number, drop?: ReadonlySet<string>): ArrayBuffer {
   const isTtc = buf.toString('ascii', 0, 4) === 'ttcf'
   if (!isTtc && !drop) {
@@ -811,7 +893,7 @@ function extractFace(buf: Buffer, offset: number, drop?: ReadonlySet<string>): A
   const entries: Array<{ dirPos: number; tOff: number; tLen: number; newOff: number }> = []
   for (let t = 0; t < numTables; t++) {
     const e = faceOff + 12 + 16 * t
-    if (drop?.has(buf.toString('ascii', e, e + 4))) continue
+    if (drop && (drop.has(buf.toString('ascii', e, e + 4)) || !buf.readUInt32BE(e + 12))) continue
     entries.push({
       dirPos: e,
       tOff: buf.readUInt32BE(e + 8),
@@ -819,6 +901,7 @@ function extractFace(buf: Buffer, offset: number, drop?: ReadonlySet<string>): A
       newOff: 0,
     })
   }
+  if (!isTtc && entries.length === numTables) return extractFace(buf, offset)
   let total = 12 + 16 * entries.length
   for (const e of entries) {
     e.newOff = total
@@ -839,6 +922,95 @@ function extractFace(buf: Buffer, offset: number, drop?: ReadonlySet<string>): A
     buf.copy(out, e.newOff, e.tOff, e.tOff + e.tLen)
   }
   return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer
+}
+
+/** The bytes Chromium turns a font down for though it draws as well without them, put right. */
+function withoutFaults(sfnt: ArrayBuffer): ArrayBuffer {
+  try {
+    const dv = new DataView(sfnt)
+    const at = sfntTables(dv, 0)
+    const [cff, cmap, maxp, kern] = ['CFF ', 'cmap', 'maxp', 'kern'].map((tag) => at.get(tag))
+    if (cff !== undefined) nameInAscii(dv, cff)
+    if (cmap !== undefined && maxp !== undefined) tidyCmap(dv, cmap, dv.getUint16(maxp + 4))
+    if (kern !== undefined) fitKern(dv, kern)
+  } catch {
+    /* a table that ends early: the page will say so */
+  }
+  return sfnt
+}
+
+/**
+ * The kerning pairs may not say they are longer than they are. The fonts of an education office that
+ * many Korean schools use (강원교육모두 OTF…) say 65512 bytes for 6638.
+ */
+function fitKern(dv: DataView, kern: number): void {
+  if (dv.getUint16(kern) !== 0 || dv.getUint16(kern + 2) !== 1) return
+  const pairs = kern + 4
+  const length = 14 + 6 * dv.getUint16(pairs + 6)
+  const isFormat0 = dv.getUint8(pairs + 4) === 0
+  if (isFormat0 && dv.getUint16(pairs + 2) > length) dv.setUint16(pairs + 2, length)
+}
+
+/** The name inside CFF outlines may only have ASCII letters, and none of a few signs. Those of many
+ *  Korean fonts have others. Nothing draws by that name. */
+function nameInAscii(dv: DataView, cff: number): void {
+  // The Name INDEX comes right after the header: count, offset size, offsets, names
+  const index = cff + dv.getUint8(cff + 2)
+  const count = dv.getUint16(index)
+  const size = dv.getUint8(index + 2)
+  const offset = (n: number): number => {
+    let v = 0
+    for (let k = 0; k < size; k++) v = v * 256 + dv.getUint8(index + 3 + n * size + k)
+    return v
+  }
+  const names = index + 2 + size * (count + 1)
+  for (let at = names + offset(0); at < names + offset(count); at++) {
+    const c = dv.getUint8(at)
+    if (c < 33 || c > 126 || '[](){}<>/%'.includes(String.fromCharCode(c))) dv.setUint8(at, 0x2d)
+  }
+}
+
+/**
+ * A character map has to be without a language, and may not name a glyph the font does not have.
+ * Hanyang's fonts (HY헤드라인M, HY견고딕…) and New Gulim end theirs with glyph 65535; some of the
+ * fonts of Office have a language.
+ */
+function tidyCmap(dv: DataView, cmap: number, glyphs: number): void {
+  for (let i = 0; i < dv.getUint16(cmap + 2); i++) {
+    const map = cmap + dv.getUint32(cmap + 4 + 8 * i + 4)
+    const format = dv.getUint16(map)
+    if (format >= 8) {
+      if (format !== 14) dv.setUint32(map + 8, 0)
+      continue
+    }
+    dv.setUint16(map + 4, 0)
+    if (format !== 4) continue
+    const end = map + dv.getUint16(map + 2)
+    const segments = dv.getUint16(map + 6)
+    const [ends, starts, deltas, offsets] = [
+      14,
+      16 + segments,
+      16 + 2 * segments,
+      16 + 3 * segments,
+    ]
+    for (let k = 0; k < segments; k += 2) {
+      const first = dv.getUint16(map + starts + k)
+      const last = dv.getUint16(map + ends + k)
+      const delta = dv.getUint16(map + deltas + k)
+      const list = map + offsets + k + dv.getUint16(map + offsets + k)
+      if (list === map + offsets + k) {
+        if (first === last && ((first + delta) & 0xffff) >= glyphs)
+          dv.setUint16(map + deltas + k, -first & 0xffff)
+        continue
+      }
+      for (let code = first; code <= last; code++) {
+        const entry = list + 2 * (code - first)
+        if (entry + 2 > end) break
+        const glyph = dv.getUint16(entry)
+        if (glyph && ((glyph + delta) & 0xffff) >= glyphs) dv.setUint16(entry, 0)
+      }
+    }
+  }
 }
 
 function rankFaces(
@@ -892,6 +1064,21 @@ function rankFaces(
   return [...faces].sort((a, b) => score(b) - score(a))
 }
 
+/**
+ * A family is what the font files call one in name 1, as PowerPoint for Windows has it: its bold is
+ * made of the regular where only the typographic family (name 16) has a bold, which is a family of
+ * its own then ("나눔스퀘어 Bold"). PowerPoint for Mac goes by the typographic one.
+ */
+const WIN_FAMILIES = process.platform !== 'darwin'
+
+/** A face of a font file, and the family it is drawn by. */
+interface FaceHit {
+  font: Face
+  family: string
+  path: string
+  offset: number
+}
+
 class FontRegistry {
   /** Normalized file basename (no extension) -> absolute path */
   private index = new Map<string, string>()
@@ -903,10 +1090,19 @@ class FontRegistry {
   private privateDirs: string[] = []
   /** Path -> face directory */
   private faceDirs = new Map<string, FaceInfo[]>()
-  /** `path#offset` -> parsed font (null = parse failed) */
-  private parsed = new Map<string, OpentypeFontLike | null>()
+  /** `path#offset` -> the face as read (null = it cannot be) */
+  private parsed = new Map<string, Face | null>()
+  /** Face -> how its letters step when it has to be made bold */
+  private boldSteps = new WeakMap<Face, { step: BoldStep; plain: boolean }>()
+  private hangulSpaces = new WeakMap<Face, number>()
+  /** Face -> reader of its vertical metrics */
+  private vertical = new WeakMap<Face, NonNullable<OpentypeFontLike['vertical']>>()
+  /** Face -> reader of its outlines */
+  private outlines = new WeakMap<Face, OutlineReader>()
   /** Flat scanned font files, in scan order (family-name index source) */
   private scannedPaths: string[] = []
+  /** Normalized family spelling of name 1 (the family Windows lists) -> font file paths */
+  private familyWinPaths = new Map<string, string[]>()
   /** Normalized family spelling (as declared) -> font file paths */
   private familyExactPaths = new Map<string, string[]>()
   /** Normalized OS-style spelling (declared name minus dropped style words) -> font file paths */
@@ -953,6 +1149,7 @@ class FontRegistry {
           for (const offset of fontFaceOffsets(fd)) {
             let names: {
               families: string[]
+              winFamilies: string[]
               subfamilies: string[]
               typographic: string[]
               instances: string[]
@@ -963,6 +1160,7 @@ class FontRegistry {
               names = null
             }
             if (!names) continue
+            for (const spelling of names.winFamilies) add(this.familyWinPaths, norm(spelling), path)
             for (const spelling of names.families) {
               const exactKey = norm(spelling)
               if (exactKey) add(this.familyExactPaths, exactKey, path)
@@ -990,7 +1188,12 @@ class FontRegistry {
       }
     }
     const key = norm(family)
-    return this.familyExactPaths.get(key) ?? this.familyOsPaths.get(key) ?? []
+    return (
+      (WIN_FAMILIES && this.familyWinPaths.get(key)) ||
+      this.familyExactPaths.get(key) ||
+      this.familyOsPaths.get(key) ||
+      []
+    )
   }
 
   private buildIndex(): void {
@@ -1054,7 +1257,7 @@ class FontRegistry {
     if (cached) return cached
     let faces: FaceInfo[]
     try {
-      faces = readFaceDir(readFileSync(path))
+      faces = readFaceDir(path)
     } catch {
       faces = []
     }
@@ -1062,35 +1265,73 @@ class FontRegistry {
     return faces
   }
 
-  private parseFace(path: string, offset: number): OpentypeFontLike | null {
+  /** Whether a file has a face of the family (normalized) as Windows lists it. */
+  private answersTo(path: string, family: string): boolean {
+    return this.facesOf(path).some((f) => f.winKeys.includes(family))
+  }
+
+  /** Whether a face carries pictures of its letters for small sizes. */
+  hasStrikes(path: string, offset: number): boolean {
+    return this.facesOf(path).some((f) => f.offset === offset && f.strikes)
+  }
+
+  private parseFace(path: string, offset: number): Face | null {
     const key = `${path}#${offset}`
     const cached = this.parsed.get(key)
     if (cached !== undefined) return cached
-    let font: OpentypeFontLike | null
+    let font: Face | null
     try {
-      const buf = readFileSync(path)
-      try {
-        font = opentype.parse(extractFace(buf, offset)) as unknown as OpentypeFontLike
-      } catch {
-        try {
-          // Legacy CJK fonts (gulim/batang) carry GSUB versions opentype.js rejects; advances
-          // only need cmap/hmtx/kern, so retry without the OpenType layout tables
-          font = opentype.parse(
-            extractFace(buf, offset, LAYOUT_TABLES),
-          ) as unknown as OpentypeFontLike
-        } catch {
-          // Color emoji fonts (Segoe UI Emoji) carry COLR/CBDT tables opentype.js cannot
-          // size; the metrics parse does not need them either.
-          font = opentype.parse(
-            extractFace(buf, offset, METRICS_DROP_TABLES),
-          ) as unknown as OpentypeFontLike
-        }
-      }
+      font = readFace(path, offset)
+      const file = readTables(path, offset, ['OS/2', 'head', 'hhea', 'hmtx', 'GSUB'])
+      const step = boldStep(file)
+      if (step) this.boldSteps.set(font, { step, plain: thickensPlain(file) })
+      const space = hangulSpace(file, 0, font)
+      if (space !== undefined) this.hangulSpaces.set(font, space)
     } catch {
       font = null
     }
     this.parsed.set(key, font)
     return font
+  }
+
+  /** How the letters of a parsed face step in bold text, and a thin one's in plain text; undefined
+   *  for a face that needs no thickening, or has a weight axis to be bold by. */
+  boldStepOf(font: Face, bold: boolean): BoldStep | undefined {
+    const made = isVariableFont(font) ? undefined : this.boldSteps.get(font)
+    return made && (bold || made.plain) ? made.step : undefined
+  }
+
+  /** The space a parsed face has for Korean text (font units). */
+  hangulSpaceOf(font: Face): number | undefined {
+    return this.hangulSpaces.get(font)
+  }
+
+  /** Upright-letter metrics of a parsed face; its file is read again once vertical text asks. */
+  verticalOf(face: FaceHit): NonNullable<OpentypeFontLike['vertical']> {
+    return (char) => {
+      let read = this.vertical.get(face.font)
+      if (!read) {
+        try {
+          read = verticalReader(extractFace(readFileSync(face.path), face.offset), face.font)
+        } catch {
+          read = () => null
+        }
+        this.vertical.set(face.font, read)
+      }
+      return read(char)
+    }
+  }
+
+  /** The outline of a character in a parsed face; null for one it does not have. */
+  outlineOf(face: FaceHit, char: string): GlyphOutline | null {
+    let read = this.outlines.get(face.font)
+    try {
+      if (!read) this.outlines.set(face.font, (read = outlineReader(face.path, face.offset)))
+      return read(char)
+    } catch {
+      this.outlines.set(face.font, () => null)
+      return null
+    }
   }
 
   private loadBest(
@@ -1099,8 +1340,9 @@ class FontRegistry {
     style: RunStyle,
     origKey?: string,
     requestWeight?: number,
-  ): { font: OpentypeFontLike; family: string; path: string; offset: number } | undefined {
+  ): FaceHit | undefined {
     for (const face of rankFaces(this.facesOf(path), wantKey, style, origKey, requestWeight)) {
+      if (rejectedFaces.has(faceToken(path, face.offset))) continue
       const font = this.parseFace(path, face.offset)
       if (font) return { font, family: face.display, path, offset: face.offset }
     }
@@ -1114,7 +1356,7 @@ class FontRegistry {
     style: RunStyle,
     origKey?: string,
     requestWeight?: number,
-  ): { font: OpentypeFontLike; family: string; path: string; offset: number } | undefined {
+  ): FaceHit | undefined {
     const all = paths.flatMap((p) => this.facesOf(p).map((face) => ({ path: p, face })))
     const ranked = rankFaces(
       all.map((x) => x.face),
@@ -1125,6 +1367,7 @@ class FontRegistry {
     )
     for (const face of ranked) {
       const path = all.find((x) => x.face === face)!.path
+      if (rejectedFaces.has(faceToken(path, face.offset))) continue
       const font = this.parseFace(path, face.offset)
       if (font) return { font, family: face.display, path, offset: face.offset }
     }
@@ -1136,12 +1379,13 @@ class FontRegistry {
   private tryEmbedded(
     origKey: string,
     style: RunStyle,
-  ): { font: OpentypeFontLike; family: string; path: string; offset: number } | undefined {
-    const perStyle = embeddedFaces.get(origKey)
+    deck: DeckFonts | undefined,
+  ): FaceHit | undefined {
+    const perStyle = deck?.files.get(origKey)
     if (!perStyle) return undefined
     const want = `${style.bold ? 1 : 0}${style.italic ? 1 : 0}`
     for (const k of [...new Set([want, `${want[0]}0`, `0${want[1]}`, '00', ...perStyle.keys()])]) {
-      const path = perStyle.get(k)
+      const path = perStyle.get(k)?.()
       if (!path) continue
       const hit = this.loadBest(path, origKey, style, origKey, weightTargetOf(style.fontFamily))
       // Subset faces may strip name records: fall back to the declared typeface for CSS
@@ -1150,23 +1394,48 @@ class FontRegistry {
     return undefined
   }
 
+  /** The face PowerPoint for Windows takes for a name no family has (windows-faces.ts). */
+  private windowsFace(
+    style: RunStyle,
+    tryFamily: (family: string) => ReturnType<FontRegistry['loadBest']>,
+  ): ReturnType<FontRegistry['resolve']> {
+    const family = familyBeforeStyle(style.fontFamily)
+    if (family) {
+      const plain = tryFamily(family)
+      const fullName = style.fontFamily.trim().toLowerCase()
+      for (const path of plain ? this.filesForFamily(family) : [])
+        for (const face of this.facesOf(path)) {
+          const font = face.fullNames.includes(fullName) && this.parseFace(path, face.offset)
+          if (font)
+            return { font, family: face.display, path, offset: face.offset, byFullName: true }
+        }
+      if (plain) return plain
+    }
+    const namesake = windowsNamesake(style.fontFamily, style.substScript)
+    const hit = namesake && tryFamily(namesake.family)
+    return hit && (namesake.same ? hit : { ...hit, substituted: true, namesake: true })
+  }
+
   /**
    * Find a font by family + bold/italic; candidates in order: requested family -> aliases ->
    * script substitution (each with its own aliases). At the file level, try style variants then
    * fall back to regular; within a ttc, pick a face by the name table. Returns the matched font
    * and its "drawing family name" (the face's English family, guaranteed CSS-resolvable).
    */
-  resolve(style: RunStyle):
-    | {
-        font: OpentypeFontLike
-        family: string
-        path: string
-        offset: number
+  resolve(
+    style: RunStyle,
+    deck?: DeckFonts,
+  ):
+    | (FaceHit & {
         /** True when the hit came from same-script/class substitution — the requested
          *  family (and its aliases) is missing. Alias hits (Calibri→Carlito) are NOT
          *  substitutions: PowerPoint has those fonts and kerns them. */
         substituted?: boolean
-      }
+        /** The request is the full name of this face ("Arial Bold") */
+        byFullName?: true
+        /** The substitute is the font of Windows the name stands for (windowsNamesake) */
+        namesake?: true
+      })
     | undefined {
     this.buildIndex()
     const candidates: string[] = []
@@ -1211,14 +1480,9 @@ class FontRegistry {
     // strict: only a face whose own weight/slant matches the request. The alias pass first
     // looks for a real bold/italic face across every alias (Yu Gothic UI Bold lives in
     // YuGothB.ttc, not in the first alias YuGothM.ttc) before any alias may degrade to regular.
-    const faceMatches = (font: OpentypeFontLike): boolean => {
-      const w = (font as { tables?: { os2?: { usWeightClass?: number } } }).tables?.os2
-        ?.usWeightClass
-      const ang = (font as { tables?: { post?: { italicAngle?: number } } }).tables?.post
-        ?.italicAngle
-      const isBold = typeof w === 'number' ? w >= 600 : false
-      const isItalic = typeof ang === 'number' ? Math.abs(ang) > 0.01 : false
-      return isBold === style.bold && isItalic === style.italic
+    const faceMatches = (font: Face): boolean => {
+      const own = faceStyleOf(font)
+      return own.bold === style.bold && own.italic === style.italic
     }
     const tryFamily = (family: string, strict = false) => {
       const base = norm(family)
@@ -1226,6 +1490,14 @@ class FontRegistry {
       for (const suf of [...suffixes, '', 'regular']) {
         const path = this.index.get(base + norm(suf))
         if (!path) continue
+        // Named like the family, but of another one: NanumSquareB.ttf is "NanumSquare Bold", and
+        // Pretendard-Bold.otf no family "Pretendard Bold"
+        if (
+          WIN_FAMILIES &&
+          !this.answersTo(path, base) &&
+          ((WINDOWS && base === origKey) || this.filesForFamily(base).length)
+        )
+          break
         const hit = this.loadBest(path, base, style, origKey, reqWeight)
         if (hit && (!strict || faceMatches(hit.font)))
           return { ...hit, family: displayFamilyFor(family, hit.family) }
@@ -1251,8 +1523,7 @@ class FontRegistry {
       // the first loadable face stands in for synthesized bold/italic.
       const familyPaths = this.filesForFamily(base)
       if (familyPaths.length) {
-        let fallback:
-          { font: OpentypeFontLike; family: string; path: string; offset: number } | undefined
+        let fallback: FaceHit | undefined
         for (const path of familyPaths) {
           const hit = this.loadBest(path, base, style, origKey, reqWeight)
           if (!hit) continue
@@ -1267,32 +1538,38 @@ class FontRegistry {
     if (exact) return exact
     // Document-embedded face: beats aliases and substitutes (PowerPoint uses the embedded
     // font whenever the family is not installed), loses only to a real system hit above
-    const embedded = this.tryEmbedded(origKey, style)
+    const embedded = this.tryEmbedded(origKey, style, deck)
     if (embedded) return embedded
+    // A sub-family request lives inside the base family's cloud dir (Poppins Light ->
+    // CloudFonts/Poppins). Requires a face whose family name matches the request exactly, so a
+    // shorter dir can never hijack a different family (Noto Sans JP must not bind to Latin-only
+    // Noto Sans).
+    const inCloudFamily = () => {
+      let bestKey = ''
+      for (const k of this.cloud.keys()) {
+        if (origKey.startsWith(k) && k.length > bestKey.length) bestKey = k
+      }
+      const paths = bestKey ? this.cloud.get(bestKey)! : []
+      if (!paths.some((p) => this.facesOf(p).some((f) => f.famKeys.includes(origKey)))) return
+      const hit = this.loadBestCloud(paths, origKey, style, origKey, reqWeight)
+      return hit && { ...hit, family: hit.family || style.fontFamily }
+    }
+    if (WINDOWS) {
+      const named = inCloudFamily() ?? this.windowsFace(style, tryFamily)
+      if (named) return named
+    }
     for (const strict of style.bold || style.italic ? [true, false] : [false])
       for (const family of candidates.slice(1, substituteStart)) {
         const hit = tryFamily(family, strict)
         if (hit) return hit
       }
-    // Before falling to substitutes: a sub-family request lives inside the base family's
-    // cloud dir (Poppins Light -> CloudFonts/Poppins). Requires a face whose family name
-    // matches the request exactly, so a shorter dir can never hijack a different family
-    // (Noto Sans JP must not bind to Latin-only Noto Sans).
-    let bestKey = ''
-    for (const k of this.cloud.keys()) {
-      if (origKey.startsWith(k) && k.length > bestKey.length) bestKey = k
-    }
-    if (bestKey) {
-      const paths = this.cloud.get(bestKey)!
-      if (paths.some((p) => this.facesOf(p).some((f) => f.famKeys.includes(origKey)))) {
-        const hit = this.loadBestCloud(paths, origKey, style, origKey, reqWeight)
-        if (hit) return { ...hit, family: hit.family || style.fontFamily }
-      }
-    }
+    // Before falling to substitutes
+    const inCloud = inCloudFamily()
+    if (inCloud) return inCloud
     // "Family Weight" sub-family with no file/cloud hit of its own: fall back to the base
     // family's faces (probe: PowerPoint renders "Avenir Light" with the real Avenir-Light
     // face). rankFaces' origKey bonuses pick the sub-family face out of the collection.
-    const stripped = baseFamilyOf(style.fontFamily)
+    const stripped = WINDOWS ? undefined : baseFamilyOf(style.fontFamily)
     if (stripped) {
       for (const family of [stripped, ...aliasesOf(stripped)]) {
         const hit = tryFamily(family)
@@ -1307,129 +1584,73 @@ class FontRegistry {
   }
 }
 
-/** One glyph as returned by opentype.js (only the advance is read here). */
-interface OpentypeGlyph {
-  advanceWidth?: number
-}
-
-/**
- * Structural view of the opentype.js runtime internals probed below (glyph lookup,
- * kern pairs, variable-font fvar/HVAR tables). Everything is feature-detected at
- * runtime; the cast just names the shape instead of erasing it with `any`.
- */
-interface OpentypeRuntimeFont extends OpentypeFontLike {
-  charToGlyph?(char: string): OpentypeGlyph
-  getKerningValue?(left: unknown, right: unknown): number
-  tables?: {
-    fvar?: {
-      axes?: Array<{ tag: string; minValue: number; maxValue: number; defaultValue: number }>
-    }
-    hvar?: unknown
-  }
-  variation?: {
-    getTransform?(
-      glyph: OpentypeGlyph,
-      coords: Record<string, number>,
-    ): { advanceWidth?: number } | undefined
-  }
-}
-
-/**
- * Bypass opentype.js's getAdvanceWidth: it runs Bidi/GSUB text shaping and throws on
- * unsupported lookups (e.g. Inter's ccmp lookupType6/substFormat2); the caller catches and the
- * whole run falls back to heuristics — uppercase Latin gets underestimated ~18%, inter-word
- * spaces get swallowed, and runs can even overlap. Here we accumulate advance per glyph (with
- * kern pairs) without triggering the shaping path.
- */
-function wrapSafeAdvance(font: OpentypeFontLike): OpentypeFontLike {
-  const f = font as OpentypeRuntimeFont
-  if (typeof f.charToGlyph !== 'function') return font
+/** A face as the metrics take it: its advances added up, with the kerning of a shaper if asked. */
+function measured(face: Face): OpentypeFontLike {
+  // A symbol font (Wingdings) has the signs of its letters at U+F000 and up; text in it is typed
+  // and saved with the letters
+  const symbols = face.charToGlyphIndex('A') === 0 && face.charToGlyphIndex('\uf041') !== 0
+  const mapped = (ch: string): string =>
+    symbols && ch < '\u0100' ? String.fromCharCode(0xf000 | ch.charCodeAt(0)) : ch
   return {
-    unitsPerEm: font.unitsPerEm,
-    ascender: font.ascender,
-    descender: font.descender,
-    ...(font.charToGlyphIndex
-      ? { charToGlyphIndex: (ch: string) => font.charToGlyphIndex!(ch) }
-      : {}),
-    getAdvanceWidth(text: string, fontSize: number, options?: { kerning?: boolean }): number {
-      const kern = options?.kerning !== false
+    unitsPerEm: face.unitsPerEm,
+    ascender: face.ascender,
+    descender: face.descender,
+    charToGlyphIndex: (ch) => face.charToGlyphIndex(mapped(ch)),
+    kernValue: face.kernValue,
+    getAdvanceWidth(text, fontSize, options) {
       let units = 0
-      let prev: unknown = null
+      let prev: ReturnType<Face['charToGlyph']> | undefined
       for (const ch of text) {
-        const glyph = f.charToGlyph!(ch)
-        units += glyph?.advanceWidth ?? 0
-        if (kern && prev && typeof f.getKerningValue === 'function') {
-          try {
-            units += f.getKerningValue(prev, glyph) || 0
-          } catch {
-            /* Treat a failed kern lookup as 0 */
-          }
-        }
+        const glyph = face.charToGlyph(mapped(ch))
+        units += glyph.advanceWidth
+        if (prev && options?.kerning !== false) units += face.getKerningValue(prev, glyph)
         prev = glyph
       }
-      return (units / font.unitsPerEm) * fontSize
+      return (units / face.unitsPerEm) * fontSize
     },
   }
 }
 
+const weightAxisOf = (face: Face) => face.tables.fvar?.axes.find((a) => a.tag === 'wght')
+
+/** Whether the face is a variable font with a weight axis (fvar). */
+const isVariableFont = (face: Face): boolean => !!weightAxisOf(face)
+
 /**
- * Instantiate advances of variable fonts at the requested weight (opentype.js 2.x variation
- * API + HVAR).
+ * A variable font as the metrics take it, at the requested weight; undefined where the weight it
+ * has by itself is the one, or its advances do not change (no HVAR).
  *
  * Background: Google Fonts variable fonts (e.g. NotoSansJP[wght].ttf) may default to
- * Thin (wght=100), and opentype's getAdvanceWidth only measures the default instance; Chromium
- * actually renders at 400/700, where digits/Latin can be ~16% wider, causing mixed-script run
- * overlap (e.g. a CJK unit suffix after "3,173" pressed onto the digits). For fonts with a
- * wght axis, apply HVAR deltas per glyph and recompute advances at bold?700:400 (no kern;
- * negligible for CJK/digit scenarios).
+ * Thin (wght=100); Chromium actually renders at 400/700, where digits/Latin can be ~16% wider,
+ * causing mixed-script run overlap (e.g. a CJK unit suffix after "3,173" pressed onto the
+ * digits). For fonts with a wght axis, apply HVAR deltas per glyph and recompute advances at
+ * bold?700:400 (no kern; negligible for CJK/digit scenarios).
  */
-/** Whether the parsed face is a variable font with a weight axis (fvar). */
-function isVariableFont(font: OpentypeFontLike): boolean {
-  const f = font as OpentypeRuntimeFont
-  return !!f.tables?.fvar?.axes?.some((a) => a.tag === 'wght')
-}
-
-function instantiateWeight(font: OpentypeFontLike, bold: boolean): OpentypeFontLike {
-  const f = font as OpentypeRuntimeFont
-  const wghtAxis = f.tables?.fvar?.axes?.find((a) => a.tag === 'wght')
-  if (
-    !wghtAxis ||
-    typeof f.variation?.getTransform !== 'function' ||
-    !f.tables?.hvar ||
-    typeof f.charToGlyph !== 'function' ||
-    typeof f.charToGlyphIndex !== 'function'
-  ) {
-    return font
-  }
-  const target = Math.min(Math.max(bold ? 700 : 400, wghtAxis.minValue), wghtAxis.maxValue)
-  if (target === wghtAxis.defaultValue) return font
+function atWeight(face: Face, bold: boolean): OpentypeFontLike | undefined {
+  const axis = weightAxisOf(face)
+  if (!axis || !face.variation) return undefined
+  const { getTransform } = face.variation
+  const target = Math.min(Math.max(bold ? 700 : 400, axis.minValue), axis.maxValue)
+  if (target === axis.defaultValue) return undefined
   const coords = { wght: target }
   /** glyph index -> advance (font units, already instantiated) */
-  const advCache = new Map<number, number>()
+  const advances = new Map<number, number>()
   return {
-    unitsPerEm: font.unitsPerEm,
-    ascender: font.ascender,
-    descender: font.descender,
-    ...(font.charToGlyphIndex
-      ? { charToGlyphIndex: (ch: string) => font.charToGlyphIndex!(ch) }
-      : {}),
-    getAdvanceWidth(text: string, fontSize: number): number {
+    unitsPerEm: face.unitsPerEm,
+    ascender: face.ascender,
+    descender: face.descender,
+    charToGlyphIndex: face.charToGlyphIndex,
+    kernValue: face.kernValue,
+    getAdvanceWidth(text, fontSize) {
       let units = 0
       for (const ch of text) {
-        const gid = f.charToGlyphIndex!(ch)
-        let adv = advCache.get(gid)
-        if (adv == null) {
-          const glyph = f.charToGlyph!(ch)
-          try {
-            adv = f.variation!.getTransform!(glyph, coords)?.advanceWidth ?? glyph.advanceWidth ?? 0
-          } catch {
-            adv = glyph.advanceWidth ?? 0
-          }
-          advCache.set(gid, adv)
-        }
-        units += adv
+        const glyph = face.charToGlyph(ch)
+        let advance = advances.get(glyph.index)
+        if (advance === undefined)
+          advances.set(glyph.index, (advance = getTransform(glyph, coords).advanceWidth))
+        units += advance
       }
-      return (units / font.unitsPerEm) * fontSize
+      return (units / face.unitsPerEm) * fontSize
     },
   }
 }
@@ -1442,33 +1663,73 @@ export interface PrivateFontFaceInfo {
   italic: boolean
   /** CSS font-weight descriptor overriding the bold flag's 700/400 (a variable face's range) */
   weight?: string
+  /** Which file face the id serves now: an id keeps its name when the family moves to another
+   *  file (deck subset -> installed full font), and the renderer must swap its FontFace then */
+  src: string
+  /** Installed on this PC: the page draws it by its name, and takes the file only where that
+   *  does not do (doc-fonts.ts) */
+  installed?: true
+  /** It carries pictures of its letters for small sizes */
+  strikes?: true
+}
+
+/** Short opaque name of one face of one file (ground-truth widths and FontFaces follow it). */
+export function faceToken(path: string, offset: number): string {
+  return createHash('sha1').update(`${path}#${offset}`).digest('hex').slice(0, 16)
 }
 
 /** id -> file location of private faces referenced by layouts so far (grows as decks open). */
-const privateFaces = new Map<
-  string,
-  { family: string; bold: boolean; italic: boolean; path: string; offset: number }
->()
+const privateFaces = new Map<string, PrivateFace>()
 
-export function listPrivateFontFaces(): PrivateFontFaceInfo[] {
-  return [...privateFaces.entries()].map(([id, f]) => ({
+/** id -> installed faces referenced by layouts so far */
+const installedFaces = new Map<string, PrivateFace>()
+
+/** faceToken of private faces Chromium would not take */
+const rejectedFaces = new Set<string>()
+
+/** The faces a deck is drawn with: the private ones of this PC and the deck's own, which its page
+ *  has to register, and the installed ones, which it may have to. */
+export function listPrivateFontFaces(deck?: DeckFonts): PrivateFontFaceInfo[] {
+  const own = new Map([...privateFaces, ...(deck?.used ?? [])])
+  return [...new Map([...installedFaces, ...own])].map(([id, f]) => ({
     id,
     family: f.family,
     bold: f.bold,
     italic: f.italic,
     ...templateWeightRange(f.path),
+    src: faceToken(f.path, f.offset),
+    ...(own.has(id) ? {} : { installed: true as const }),
+    ...(f.strikes ? { strikes: true as const } : {}),
   }))
 }
 
 /** Extracted single-face sfnt bytes for a private face (ttc split out; FontFace can't take ttc). */
-export function getPrivateFontData(id: string): ArrayBuffer | null {
-  const f = privateFaces.get(id)
+export function getPrivateFontData(id: string, deck?: DeckFonts): ArrayBuffer | null {
+  const f = deck?.used.get(id) ?? privateFaces.get(id) ?? installedFaces.get(id)
   if (!f) return null
   try {
-    return extractFace(readFileSync(f.path), f.offset)
+    return withoutFaults(extractFace(readFileSync(f.path), f.offset, STRIKE_TABLES))
   } catch {
     return null
   }
+}
+
+/**
+ * The page could not load these faces (Chromium's sanitizer turns down some that can be
+ * read). Text measured with them would be drawn in another font, letters on top of each other:
+ * they no longer take part. True when a layout has to be made again for it.
+ */
+export function rejectPrivateFaces(srcs: string[], deck?: DeckFonts): boolean {
+  let changed = false
+  for (const faces of [privateFaces, ...(deck ? [deck.used] : [])])
+    for (const [id, f] of faces) {
+      const token = faceToken(f.path, f.offset)
+      if (!srcs.includes(token)) continue
+      rejectedFaces.add(token)
+      faces.delete(id)
+      changed = true
+    }
+  return changed
 }
 
 /** Process-wide registry; reset after the user font store changes so new files get indexed. */
@@ -1494,63 +1755,88 @@ export function familyAvailable(family: string): boolean {
 /** Family names (name 1/16) declared by a local font file; [] when unreadable. */
 export function fontFileFamilies(path: string): string[] {
   try {
-    const faces = readFaceDir(readFileSync(path))
+    const faces = readFaceDir(path)
     return [...new Set(faces.map((f) => f.display).filter(Boolean))]
   } catch {
     return []
   }
 }
 
+/** A digit in a box: a picture, though every face has the digit */
+const KEYCAP_RE = /\u20e3/
+/** Emoji of several characters (families, flags, skin tones, digits in a box) */
+const EMOJI_JOINED_RE =
+  /\p{Extended_Pictographic}.*(?:\u200d|[\u{1f3fb}-\u{1f3ff}])|[\u{1f1e6}-\u{1f1ff}]{2}|\u20e3/u
+
+/** What a style resolved to: the face it is measured with, and how the page draws it. */
+interface FaceEntry {
+  font: OpentypeFontLike
+  family: string
+  substituted?: boolean
+  namesake?: boolean
+  /** Measure via renderer ground truth: private faces (FontFace registration may land on a
+   *  sibling style file) and variable fonts (instancing drift) */
+  gtruth?: boolean
+  /** faceToken of path/offset: ground-truth widths belong to this face only */
+  face?: string
+  variable?: boolean
+  /** A sans serif by its PANOSE */
+  sans?: boolean
+  path: string
+  offset: number
+}
+
+/** Faces with the mathematical alphabets and operators, most like Office's first. */
+const MATH_FAMILIES = [
+  'Cambria Math',
+  'STIX Two Math',
+  'Latin Modern Math',
+  'Noto Sans Math',
+  'DejaVu Math TeX Gyre',
+  'STIXGeneral',
+  'DejaVu Serif',
+  'DejaVu Sans',
+  'Arial Unicode MS',
+]
+
+/** For the East Asian words people type inside an equation. */
+const CJK_FAMILIES = [
+  'Malgun Gothic',
+  'Microsoft YaHei',
+  'PingFang SC',
+  'Hiragino Sans',
+  'Yu Gothic',
+  'Noto Sans CJK SC',
+  'Arial Unicode MS',
+]
+
 /** Create a metrics provider injected with system fonts (falls back to heuristics per run when no font is found). */
-export function createSystemFontMetrics(): FontMetricsProvider {
+export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
   initShapedMetrics()
   const registry = getRegistry()
-  const cache = new Map<
-    string,
-    | {
-        font: OpentypeFontLike
-        family: string
-        substituted?: boolean
-        gtruth?: boolean
-        path: string
-        offset: number
-      }
-    | undefined
-  >()
-  const resolveEntry = (
-    style: RunStyle,
-  ):
-    | {
-        font: OpentypeFontLike
-        family: string
-        substituted?: boolean
-        gtruth?: boolean
-        path: string
-        offset: number
-      }
-    | undefined => {
+  const outlines = new Map<string, GlyphOutline | null>()
+  const cache = new Map<string, FaceEntry | undefined>()
+  /** The same by the style itself: the words of a run share one */
+  const known = new WeakMap<RunStyle, { entry: FaceEntry | undefined }>()
+  const resolveEntry = (style: RunStyle): FaceEntry | undefined => {
+    let found = known.get(style)
+    if (!found) known.set(style, (found = { entry: findEntry(style) }))
+    return found.entry
+  }
+  const findEntry = (style: RunStyle): FaceEntry | undefined => {
     const key = `${style.fontFamily}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}|${style.substScript ?? ''}|${style.latinOnly ? 'L' : ''}`
     if (cache.has(key)) return cache.get(key)
-    const raw = registry.resolve(style)
-    let entry:
-      | {
-          font: OpentypeFontLike
-          family: string
-          substituted?: boolean
-          /** Measure via renderer ground truth: private faces (FontFace registration may
-           *  land on a sibling style file) and variable fonts (instancing drift) */
-          gtruth?: boolean
-          path: string
-          offset: number
-        }
-      | undefined
+    const raw = registry.resolve(style, deck)
+    const serve = (id: string, face: PrivateFace) =>
+      (deck && face.path.startsWith(EMBEDDED_FONT_DIR) ? deck.used : privateFaces).set(id, face)
+    let entry: FaceEntry | undefined
     // Weight-in-name requests (Hiragino Kaku Gothic ProN W3) resolve to a specific face of a system
     // collection, but CSS matches that family by weight only (normal → W4) — register the
     // exact face under a synthetic "<family> W<n>" name so drawing uses the measured face.
     const wReq = /w([0-9])$/.exec(norm(style.fontFamily))?.[1]
     if (raw && !registry.isPrivate(raw.path) && wReq) {
       if (!norm(raw.family).endsWith(`w${wReq}`)) raw.family = `${raw.family} W${wReq}`
-      privateFaces.set(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
+      serve(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
         family: raw.family,
         bold: style.bold,
         italic: style.italic,
@@ -1573,9 +1859,8 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       ? undefined
       : (weightTargetOf(style.fontFamily) ??
         (BOLD_NAME_RE.test(style.fontFamily) ? 700 : undefined))
-    if (raw && !raw.substituted && weightTarget != null) {
-      const os2W = (raw.font as { tables?: { os2?: { usWeightClass?: number } } }).tables?.os2
-        ?.usWeightClass
+    if (raw && !raw.substituted && (weightTarget != null || raw.byFullName)) {
+      const os2W = raw.font.tables.os2?.usWeightClass
       // Renaming a plain-named face needs weight evidence; a face already carrying the
       // requested name registers unconditionally. Book/Roman requests (target 400) accept
       // an exact-400 face (harmless when it IS the Regular face, and it keeps a distinct
@@ -1587,8 +1872,12 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       // and every plain run then draws SemiBold, swallowing word spaces.
       const isRequestedName = norm(raw.family) === norm(style.fontFamily)
       const weightMatch =
-        typeof os2W === 'number' &&
-        (weightTarget === 400 ? os2W === 400 : os2W !== 400 && Math.abs(os2W - weightTarget) <= 100)
+        raw.byFullName ||
+        (os2W !== undefined &&
+          weightTarget != null &&
+          (weightTarget === 400
+            ? os2W === 400
+            : os2W !== 400 && Math.abs(os2W - weightTarget) <= 100))
       if (!isRequestedName && weightMatch) raw.family = style.fontFamily.trim()
       if (!registry.isPrivate(raw.path) && (isRequestedName || weightMatch)) {
         // Declare what the face carries, not what the run asks: Chromium draws a FontFace
@@ -1598,7 +1887,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
         const face = faceStyleOf(raw.font)
         const bold = style.bold && face.bold
         const italic = style.italic && face.italic
-        privateFaces.set(`${raw.family}|${bold ? 1 : 0}${italic ? 1 : 0}`, {
+        serve(`${raw.family}|${bold ? 1 : 0}${italic ? 1 : 0}`, {
           family: raw.family,
           bold,
           italic,
@@ -1607,28 +1896,30 @@ export function createSystemFontMetrics(): FontMetricsProvider {
         })
       }
     }
-    if (raw && registry.isPrivate(raw.path)) {
+    if (raw) {
+      // The page has the faces that come with the app from its own style sheet
+      const put = registry.isPrivate(raw.path)
+        ? serve
+        : (id: string, face: PrivateFace) => {
+            if (BUNDLED_PATHS.has(face.path)) return
+            const strikes = registry.hasStrikes(face.path, face.offset)
+            installedFaces.set(id, strikes ? { ...face, strikes } : face)
+          }
       // Register under the requested style only when this style resolved to its own face —
       // when bold/italic fell back to the same file+face as regular, skip it so Chromium
       // keeps synthesizing bold/italic from the regular face (matching PowerPoint).
-      const base =
-        style.bold || style.italic
-          ? registry.resolve({ ...style, bold: false, italic: false })
-          : undefined
       // Weight-in-name families ('Arimo Bold' + b=1) resolve both probes to the same real
       // Bold face; keying it '|00' would collide with the sibling regular family ('Arimo')
       // and draw regular glyphs — when the face's own style matches the request, keep the
       // requested key so bold/regular faces of one display family coexist.
-      const os2Weight = (raw.font as { tables?: { os2?: { usWeightClass?: number } } }).tables?.os2
-        ?.usWeightClass
-      const italicAngle = (raw.font as { tables?: { post?: { italicAngle?: number } } }).tables
-        ?.post?.italicAngle
-      const faceMatchesRequest =
-        typeof os2Weight === 'number' &&
-        os2Weight >= 600 === style.bold &&
-        (typeof italicAngle === 'number' ? Math.abs(italicAngle) > 0.01 : false) === style.italic
-      if (!base || base.path !== raw.path || base.offset !== raw.offset || faceMatchesRequest) {
-        privateFaces.set(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
+      const own = faceStyleOf(raw.font)
+      const faceMatchesRequest = own.bold === style.bold && own.italic === style.italic
+      const base =
+        !faceMatchesRequest && (style.bold || style.italic)
+          ? registry.resolve({ ...style, bold: false, italic: false }, deck)
+          : undefined
+      if (!base || base.path !== raw.path || base.offset !== raw.offset) {
+        put(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
           family: raw.family,
           bold: style.bold,
           italic: style.italic,
@@ -1641,7 +1932,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
         // Keyed by the family this run draws with: a weight-named request renamed above
         // ("X Bold") must not register under the face's own name ("X"), which leaves the
         // run without a face and hands the sibling Regular's slot to the Bold face.
-        privateFaces.set(`${raw.family}|00`, {
+        put(`${raw.family}|00`, {
           family: raw.family,
           bold: false,
           italic: false,
@@ -1651,23 +1942,27 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       }
     }
     if (raw) {
-      const inst = instantiateWeight(raw.font, style.bold)
-      // Non-variable fonts (instantiateWeight returned as-is) need the safe-advance wrapper;
-      // the variable-font path already accumulates per glyph and is inherently safe
-      let font = inst === raw.font ? wrapSafeAdvance(raw.font) : inst
-      // hhea lineGap (external leading): lives only in the table, and the wrappers above
-      // rebuild the object — carry it so single spacing includes it (CoreText semantics)
-      const hheaGap = (raw.font as { tables?: { hhea?: { lineGap?: number } } }).tables?.hhea
-        ?.lineGap
-      if (typeof hheaGap === 'number' && hheaGap > 0) font = { ...font, lineGap: hheaGap }
+      let font = atWeight(raw.font, style.bold) ?? measured(raw.font)
+      const extent = faceExtent(raw.font)
+      const step = registry.boldStepOf(raw.font, style.bold)
+      const space = registry.hangulSpaceOf(raw.font)
+      font = {
+        ...font,
+        ...(extent ? { extent } : {}),
+        ...(step ? { boldStep: step } : {}),
+        ...(space !== undefined ? { hangulSpace: space } : {}),
+        outlinesFormat: raw.font.outlinesFormat,
+        vertical: registry.verticalOf(raw),
+      }
+      // hhea lineGap (external leading): single spacing includes it (CoreText semantics)
+      const { lineGap } = raw.font.tables.hhea
+      if (lineGap > 0) font = { ...font, lineGap }
       // Bundled Carlito ships Linux-style hhea metrics (1.0 em) while PowerPoint spaces
       // Calibri by the OS/2 win metrics (1.22 em) — take line metrics from OS/2 win so
       // substituted decks keep PowerPoint's line pitch.
       if (raw.family.toLowerCase().startsWith('carlito')) {
-        const os2 = (
-          raw.font as { tables?: { os2?: { usWinAscent?: number; usWinDescent?: number } } }
-        ).tables?.os2
-        if (os2?.usWinAscent && os2.usWinDescent != null) {
+        const { os2 } = raw.font.tables
+        if (os2?.usWinAscent) {
           // Win metrics span the full 1.22em pitch (== hhea asc+desc+gap for Carlito):
           // the external leading is already inside them, adding it again double-counts
           font = {
@@ -1677,20 +1972,42 @@ export function createSystemFontMetrics(): FontMetricsProvider {
             lineGap: 0,
           }
         }
+        // It stands in for Calibri, whose `kern` table PowerPoint reads; its own pairs are
+        // the same ones, kept in GPOS
+        const face = raw.font
+        font = {
+          ...font,
+          kernValue: (left, right) =>
+            face.getKerningValue(face.charToGlyph(left), face.charToGlyph(right)),
+        }
       }
       entry = {
         font,
         family: raw.family,
-        ...(registry.isPrivate(raw.path) || isVariableFont(raw.font) ? { gtruth: true } : {}),
+        ...(registry.isPrivate(raw.path) || isVariableFont(raw.font)
+          ? { gtruth: true, face: faceToken(raw.path, raw.offset) }
+          : {}),
+        ...(isVariableFont(raw.font) ? { variable: true } : {}),
+        ...(panoseSans(raw.font.tables.os2?.panose) ? { sans: true } : {}),
         path: raw.path,
         offset: raw.offset,
         ...(raw.substituted ? { substituted: true } : {}),
+        ...(raw.namesake ? { namesake: true } : {}),
       }
     }
     cache.set(key, entry)
     return entry
   }
   const inner = new OpentypeMetrics((style) => resolveEntry(style)?.font, new HeuristicMetrics())
+  // The style the widths of a character are asked for in: that of the font that stands in for it
+  const glyphStyle = (style: RunStyle): RunStyle => {
+    if (!style.standIn) return style
+    const next = { ...style, fontFamily: style.standIn }
+    delete next.standIn
+    delete next.substScript
+    delete next.latinOnly
+    return next
+  }
   // Glyphs the resolved face lacks fall to PowerPoint's script default when the run's language
   // names that script — Malgun Gothic for ko-KR Hangul, Yu Gothic for ja-JP kana (probe: Hangul
   // in Meiryo/Yu Gothic/Calibri ko-KR lines measured 9% narrow on the OS default). Runs without
@@ -1740,10 +2057,61 @@ export function createSystemFontMetrics(): FontMetricsProvider {
   }
   const provider: FontMetricsProvider = {
     metrics: (style) => inner.metrics(style),
-    // Complex scripts (ligatures/contextual forms) prefer HarfBuzz shaped metrics — opentype's
+    kernPair: (left, right, style) => {
+      const own = glyphStyle(style)
+      const e = WINDOWS && !style.standIn ? resolveEntry(style) : undefined
+      if (!e?.substituted || e.namesake) return inner.kernPair(left, right, own)
+      // A missing font is Calibri with the letters of another where the character set asks for
+      // them (probe: "AV" set in Malgun Gothic came 43 thousandths closer, as in Calibri)
+      const calibri = { ...own, fontFamily: 'Calibri' }
+      delete calibri.substScript
+      return inner.kernPair(left, right, calibri)
+    },
+    hangulSpace: (style) => inner.hangulSpace(glyphStyle(style)),
+    glyphOutline: (char, style) => {
+      const key = `${char}|${style.fontFamily}|${style.bold ? 1 : 0}`
+      let hit = outlines.get(key)
+      if (hit === undefined) {
+        const upright = { ...style, italic: false }
+        // The named face first, then math faces, then whatever stands in for a missing one
+        const more = isWideChar(char.codePointAt(0) ?? 0) ? CJK_FAMILIES : MATH_FAMILIES
+        const tried = [style.fontFamily, ...more].flatMap(
+          (fontFamily) => registry.resolve({ ...upright, fontFamily }, deck) ?? [],
+        )
+        const faces = [
+          ...tried.filter((f) => !f.substituted),
+          ...tried.filter((f) => f.substituted),
+        ]
+        hit = null
+        for (const face of faces) if ((hit = registry.outlineOf(face, char))) break
+        outlines.set(key, hit)
+      }
+      return hit
+    },
+    replacesLikeWindows: WIN_FAMILIES,
+    covers: (char, style) => inner.covers(char, glyphStyle(style)),
+    standIn: (char, style) => {
+      const e = resolveEntry(style)
+      if (!e?.font.charToGlyphIndex) return undefined
+      if (e.font.charToGlyphIndex(char) !== 0 && !KEYCAP_RE.test(char)) return undefined
+      for (const standIn of standInFaces(char, !!e.sans)) {
+        const own = resolveEntry(glyphStyle({ ...style, standIn }))
+        if (own && !own.substituted && own.font.charToGlyphIndex?.(char)) return own.family
+      }
+      return undefined
+    },
+    thickens: (style) => inner.thickens(glyphStyle(style)),
+    upright: (char, style) => {
+      style = glyphStyle(style)
+      const fb = scriptFallbackFor(char, resolveEntry(style), style)
+      return inner.upright(char, fb ? withFallback(style, fb) : style)
+    },
+    widthsVersion: gtVersion,
+    // Complex scripts (ligatures/contextual forms) prefer HarfBuzz shaped metrics — the
     // per-glyph accumulation measures isolated forms, drifting from actual drawing; falls back
     // to the original path when not ready or no font
     measure: (text, style) => {
+      style = glyphStyle(style)
       const shaped = shapedMeasure(
         text,
         style.fontSizePx,
@@ -1753,15 +2121,23 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       )
       if (shaped != null) return shaped
       // Private faces (cloud/DFonts/embeds: FontFace registration can land on a sibling
-      // style file of the same family) and variable fonts (instancing drift): opentype
-      // advances run a few percent off Chromium's rendering, visually swallowing word
+      // style file of the same family) and variable fonts (instancing drift): the
+      // file's advances run a few percent off Chromium's rendering, visually swallowing word
       // spaces — take the renderer's measureText as ground truth (cached, refined in batch)
       const e = resolveEntry(style)
       const fb = scriptFallbackFor(text, e, style)
       if (fb) return provider.measure(text, withFallback(style, fb))
-      if (e?.gtruth) {
-        const gt = gtMeasure(text, e.family, style.fontSizePx, style.bold, style.italic)
-        if (gt != null) return gt
+      // A space has nothing to draw, so it is as wide as the file says and PowerPoint sets it;
+      // the page gives the one of Noto Sans CJK KR its Korean form (0.28em for 0.225em)
+      const blank = !text.trim() && !e?.variable
+      // Characters that make up one picture: what the emoji font joins them into, the page knows
+      const joined = !!e && EMOJI_JOINED_RE.test(text)
+      if ((e?.gtruth && !blank) || joined) {
+        // A face that has to be made bold: the letters as they are, and PowerPoint's step
+        const bold = style.bold && !e.font.boldStep
+        const gt = gtMeasure(text, e.family, style.fontSizePx, bold, style.italic, e.face)
+        if (gt != null) return boldWidth(gt, text, style, e.font)
+        if (joined) return inner.measure([...text][0]!, style)
       }
       return inner.measure(text, style)
     },

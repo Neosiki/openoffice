@@ -33,6 +33,10 @@ export const he = {
   appPageBreakPreviewOn: 'תצוגה מקדימה של מעברי עמוד הופעלה.',
   appPageBreakPreviewOff: 'תצוגה מקדימה של מעברי עמוד כובתה.',
   appPageWatermark: 'עמוד {page}',
+  appPageBreakDragRow: 'שורה {row}',
+  appPageBreakDragCol: 'עמודה {col}',
+  appPageBreakMoved: 'מעבר העמוד הוזז אל {target}',
+  appPageBreakFitScale: 'קנה המידה הותאם ל-{scale}% להתאמה לעמוד',
   appUnprotectWorkbook: 'הסר הגנת חוברת עבודה',
   appProtectWorkbookTitle: 'נעל את מבנה חוברת העבודה (ללא סיסמה)',
   appWorkbookProtectionWillWrite: 'הגנת מבנה חוברת העבודה תיכתב בעת השמירה (ללא סיסמה).',
@@ -124,7 +128,6 @@ export const he = {
   appDeleteChart: 'מחק תרשים',
   appMoreSeries: '+{count} סדרות נוספות…',
   appMoreItems: '+{count} נוספים…',
-  appTruncationNote: '{shown} הראשונים מתוך {total}',
   appGoToButtonTitle: 'עבור אל (⌘G)',
   appPivotChartHintIn: 'צור תרשים ציר מטבלת הציר הנוכחית',
   appPivotChartHintOut: 'בחר תחילה תא בתוך פלט טבלת הציר, ואז בחר סוג תרשים',
@@ -265,6 +268,10 @@ export const he = {
   appSaveSecondCanceled:
     'שלב השמירה השני בוטל — המבנה נשמר; טבלאות ציר/טבלאות/שמות מוגדרים טרם נכתבו.',
   appSavedTwoPhase: 'נשמר.',
+  appFormulaKeptOldResult:
+    'לא ניתן היה לחשב מחדש חלק מהנוסחאות והן עדיין מציגות את התוצאות הקודמות ({cells}). בדקו אותן לפני הדפסה או שליחה של הקובץ.',
+  appSavedFormulasStale:
+    'נשמר. חלק מהנוסחאות לא חושבו מחדש ושומרות על התוצאות הקודמות; Excel יחשב אותן מחדש בעת פתיחת הקובץ.',
   appSaveSecondFailed: 'המבנה נשמר, אך השלב השני (טבלאות ציר/טבלאות/שמות מוגדרים) נכשל: {reason}',
   appReadyInitial: 'מוכן לפקודת AI מקומית ודטרמיניסטית.',
   appAiThinking: 'ה-AI חושב…',
@@ -298,6 +305,7 @@ export const he = {
     'טווח זה מכיל נוסחאות שאינן מחושבות באופן חי בחוברת עבודה גדולה זו — מיון או הזזה ישמרו אותן כערכים רגילים. בחרו טווח ללא נוסחאות.',
   appSortRangeTooLarge: 'טווח זה גדול מכדי למיין או להזיז אותו בבת אחת — בחרו פחות תאים.',
   appDialogCancel: 'ביטול',
+  appArrayFormulaStays: 'לא ניתן להעביר או למיין תאים השייכים לנוסחת מערך.',
   appPivotSheetNoMove: 'גיליון זה מכיל טבלת ציר — הזזת טווחים אינה נתמכת עדיין.',
   appMergeOverTable: 'הבחירה חופפת לטבלת Excel — מיזוג תאים בתוך טבלה עדיין אינו נתמך.',
   appFilterToggleFailed: 'המסנן לא הוחל — בחר תחילה את הטווח שמכיל את הנתונים שלך.',
@@ -353,16 +361,17 @@ export const he = {
   appTableCreateFailed: 'לא ניתן ליצור את הטבלה.',
   appPivotOnAddedSheet: 'טבלאות ציר בגיליונות שנוספו בהפעלה זו אינן נתמכות עדיין — שמור תחילה.',
   appPivotSourceNeedsRows: 'מקור טבלת הציר דורש שורת כותרות ושורות נתונים.',
-  appPivotSourceRowLimit: 'מקור טבלת הציר מוגבל ל-10,000 שורות נתונים.',
+  appPivotSourceRowLimit: 'מקור טבלת הציר מוגבל ל-1,048,575 שורות נתונים.',
+  appPivotNoRoom: 'טבלת הציר אינה נכנסת בגיליון במקום הזה. בחרו תא גבוה יותר או גיליון אחר.',
   appPivotSourceColLimit: 'מקור טבלת הציר מוגבל ל-200 עמודות.',
   appPivotHeaderBlank: 'כל תא כותרת במקור חייב להיות לא ריק.',
   appPivotHeaderDuplicate: 'שמות הכותרות במקור חייבים להיות ייחודיים.',
   appPivotFieldNotHeader: 'השדה "{label}" אינו כותרת מקור.',
-  appPivotTooManyRowItems: 'לטבלת הציר יותר מ-10,000 פריטי שורה.',
+  appPivotTooManyRowItems: 'לטבלת הציר יותר מ-1,048,575 פריטי שורה.',
   appPivotTooManyColItems: 'לטבלת הציר יותר מ-1,000 פריטי עמודה.',
   appPivotTooManyColLines: 'לטבלת הציר יותר מ-1,000 שורות פריסת עמודות.',
   appPivotNeedsValues: 'טבלת הציר דורשת שדה ערכים אחד.',
-  appPivotTooManyRowLines: 'לטבלת הציר יותר מ-20,000 שורות פריסת שורות.',
+  appPivotTooManyRowLines: 'לטבלת הציר יותר מ-1,048,575 שורות פריסת שורות.',
   appPivotOverlapSource: 'פלט טבלת הציר יחפוף לטווח המקור — בחר תא יעד אחר.',
   appPivotOverlapExisting: 'פלט טבלת הציר יחפוף לטבלת ציר קיימת בגיליון היעד.',
   appPivotOverlapSession: 'פלט טבלת הציר יחפוף לטבלת הציר "{name}" שנוצרה בהפעלה זו.',
@@ -448,6 +457,7 @@ export const he = {
   appAutofnSelectCells: 'בחר את התאים לצבירה — {fn} נכתב בשורה שמתחת.',
   appRowBelowStreaming: 'השורה שמתחת עדיין נטענת בהזרמה — נסה שוב בעוד רגע.',
   appAutofnInserted: '{fn} הוסף מתחת לבחירה.',
+  appAutofnNoRoom: 'אין שורה ריקה מתחת לנתונים עבור התוצאה.',
   appSortedCustom: 'מוין לפי הרמות המותאמות אישית שלך.',
   appDedupeNeedsFullLoad:
     'הסרת כפילויות דורשת מצב טעינה מלאה — חוברת עבודה זו גדולה מדי ונטענת בהזרמה חלקית.',
@@ -497,6 +507,7 @@ export const he = {
   appHfUpdated: 'כותרת עליונה ותחתונה עודכנו — שמור עם ⌘S.',
   appPdfNeedsFullLoad: 'ייצוא PDF דורש חוברת עבודה טעונה במלואה — המתן לסיום הטעינה.',
   appPdfRendering: 'מעבד את ה-PDF…',
+  appPdfPages: 'יוצר PDF… {done} מתוך {total} עמודים',
   appPdfCanceled: 'ייצוא ה-PDF בוטל.',
   appPdfExported: '{path} יוצא.',
   appPdfExportFailed: 'לא ניתן לייצא את ה-PDF.',
@@ -525,6 +536,11 @@ export const he = {
   appSavingEdits: 'שומר {count} עריכות…',
   appSaveCanceled: 'השמירה בוטלה.',
   appSaved: 'נשמר.',
+  appEditWhileSaving: 'השמירה מתבצעת. נסו שוב כשתסתיים.',
+  appTypedWhileSaving: 'תאים שהוקלדו בזמן השמירה עדיין לא נשמרו.',
+  appChangeWhileSavingLost: 'שינוי שבוצע בזמן השמירה לא נשמר. נא לבצע אותו שוב.',
+  appSaveOtherWorkbook: 'השמירה הזו הייתה לחוברת עבודה שכבר אינה פתוחה, ולכן בוטלה.',
+  appPictureSheetGone: 'הגיליון שעליו שוחררה התמונה כבר לא קיים.',
   appSaveFailed: 'לא ניתן לשמור את חוברת העבודה.',
   appCfRuleUnsaveable: 'לא ניתן לשמור כלל עיצוב מותנה זה בקובץ xlsx — השתמשו בסוג כלל אחר.',
   appSaveErrMultiSelectList:
@@ -542,6 +558,10 @@ export const he = {
     'הקובץ שונה בדיסק על ידי תוכנית אחרת — השמירה הופסקה; פתחו את הקובץ מחדש ונסו שוב.',
   appSaveErrTargetLocked:
     'לא ניתן להחליף את הקובץ — נראה שהוא נעול על ידי תוכנית אחרת (פתוח ב-Excel, או בסריקה/סנכרון). סגרו אותו שם ושמרו שוב.',
+  appSaveErrProcessEnded:
+    'התוכנית שכותבת את חוברת העבודה הסתיימה לפני הזמן, אולי מחוסר זיכרון. הקובץ לא השתנה: סגרו תוכניות אחרות ושמרו שוב.',
+  appSheetTooLargeToSave:
+    'בחוברת הזו יש גיליון שגודלו אחרי פריסה עולה על {limit} מ״ב. אי אפשר לשמור שינויים שנעשים בו.',
   appSaveErrStylesheetLimited:
     'לגיליון הסגנונות של חוברת עבודה זו חסר מבנה בסיסי, ולכן לא ניתן לשמור שינויי סגנון.',
   appSaveErrPackageGuard: 'השמירה תשנה את מבנה החבילה של חוברת העבודה — הופסקה כדי להגן על הקובץ.',
@@ -553,10 +573,13 @@ export const he = {
     'סוג תרשים זה אינו תומך בעריכה זו; השמירה הופסקה — בטלו את שינוי התרשים.',
   appSaveErrMoveOverlap:
     'נוסחה, טווח מעוצב, צורה או טבלה חוצים את השורות שהוזזו; השמירה הופסקה — בטלו את ההזזה.',
+  appSaveErrPushedOff:
+    'השורות או העמודות שנוספו דוחפות תאים שבשימוש אל מעבר לסוף הגיליון; השמירה הופסקה — בטלו את ההוספה.',
   appFromTextCsvTitle: 'ייבוא קובץ CSV/טקסט אל הבחירה הנוכחית',
   appCsvImported: 'יובאו {rows} שורות × {columns} עמודות מהקובץ אל {cell}.',
   appCsvEmpty: 'אין נתונים בקובץ ה-CSV.',
-  appCsvTooLarge: 'קובץ ה-CSV גדול מדי — מעל 50,000 תאים יש להשתמש ב"פתח" כחוברת עבודה חדשה.',
+  appCsvTooLarge:
+    'קובץ ה-CSV לא נכנס בגיליון הזה. יש להשתמש ב"פתח" כדי לטעון אותו כחוברת עבודה חדשה.',
   appCsvImportFailed: 'ייבוא ה-CSV נכשל.',
   appNoNotesOnSheet: 'אין הערות בגיליון הנוכחי.',
   appNotePrevTitle: 'מעבר להערה הקודמת',
@@ -606,9 +629,12 @@ export const he = {
   appRangeTooManyCells: '{range} מכסה יותר מ-{max} תאים.',
   appCopyLoadingRange: 'טוען את {range} להעתקה…',
   appCopyValuesOnly: '{range} הועתק כערכים בלבד ({cells} תאים): העיצוב נשמר רק עד {max} תאים.',
+  appCopyPlainElsewhere:
+    'הועתקו {cells} תאים: תוכנות אחרות מקבלות רק את הערכים, בלי עיצוב. בחוברת עבודה זו מודבקים גם העיצוב והנוסחאות.',
   appSheetStillIndexing: 'הגיליון עדיין באינדוקס — נסה שוב בעוד רגע.',
   appPrintNothing: 'בגיליון אין מה להדפיס.',
-  appPrintTooLarge: 'טווח ההדפסה גדול מדי — הגדר אזור הדפסה קטן יותר בכרטיסייה פריסת עמוד.',
+  appPrintTooLarge:
+    'יש יותר מדי עמודים להדפסה בבת אחת. הדפיסו טווח עמודים בכל פעם, או ייצאו ל-PDF.',
   appPrintBadArea: 'אזור הדפסה לא חוקי "{area}".',
   appPrintBadTitles: 'כותרות הדפסה לא חוקיות "{titles}".',
   appPrintTitlesLimit: 'כותרות הדפסה חוזרות על 21 שורות לכל היותר.',
@@ -1107,6 +1133,11 @@ export const he = {
   appCalcManualOn: 'חישוב ידני פועל — השתמשו בחשב כעת לעדכון.',
   appCalcAutoOn: 'חישוב אוטומטי פועל.',
   appRecalculated: 'חושב מחדש.',
+  appCalculating: 'מחשב… נותרו {count} נוסחאות.',
+  appWaitsForLoad: 'הפעולה תתבצע כשטעינת חוברת העבודה תסתיים.',
+  appWaitsForResults: 'הפעולה תתבצע כשהחישוב יסתיים.',
+  appFormulaNotHere:
+    'חוברת העבודה הזו גדולה מכדי להיכנס כולה לזיכרון, ולכן אי אפשר לחשב כאן את הנוסחה הזו. Excel יחשב אותה כשיפתח את הקובץ.',
   appCalculateNowTitle: 'חישוב מחדש של כל החוברת',
   appCalculateSheetTitle: 'חישוב מחדש של הגיליון הפעיל בלבד',
   appCalculateNow: 'חשב כעת',
@@ -1265,6 +1296,8 @@ export const he = {
   appBorderBottom: 'גבול תחתון',
   appBorderLeft: 'גבול שמאלי',
   appBorderRight: 'גבול ימני',
+  appBorderDiagonalDown: '＼ אלכסון יורד',
+  appBorderDiagonalUp: '／ אלכסון עולה',
   appBorderNone: 'ללא גבול',
   appBorderColor: 'צבע גבול',
   appGroupAlignment: 'יישור',
@@ -1513,4 +1546,11 @@ export const he = {
   // ── ODS import ──
   appOdsImportNotice: 'קובץ ה-ODS נפתח כעותק xlsx. השמירה תכתוב קובץ xlsx.',
   appOdsFormulasDropped: 'ב-{count} נוסחאות נשמרו הערכים בלבד.',
+  appWorkbookLoadFailedTitle: 'לא ניתן לפתוח חוברת עבודה חדשה',
+  appWorkbookLoadFailedBody:
+    'יצירת או טעינת קובץ חוברת העבודה נכשלה. העריכה הושהתה כדי למנוע אובדן נתונים.',
+  appWorkbookLoadRetry: 'נסה שוב',
+  appChartFilterApplied: 'המסנן הוחל: {value}',
+  appChartFilterCleared: 'המסנן נוקה: {value}',
+  appChartFilterBroken: 'תא המסנן המקושר לא נמצא; המסנן בלחיצה נוקה.',
 } satisfies Record<keyof typeof zh, string>

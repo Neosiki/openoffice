@@ -13,7 +13,9 @@ export const zhTW = {
   trFormatEpub: '翻譯後的 EPUB',
   trBilingual:
     '雙語對照：Markdown 與 EPUB 在每段原文之後接著譯文，PDF 則把譯好的頁面放在原文頁面旁邊',
-  trPdfEncrypted: '此文件已加密，無法寫入翻譯後的 PDF。Markdown 與 EPUB 仍可使用。',
+  trPdfKeepsLock: '翻譯後的 PDF 會保留原文件的密碼與限制。Markdown 與 EPUB 檔案不帶密碼。',
+  trPdfCannotLock:
+    '此文件的加密方式無法重新套用到結果檔案，因此不會產生翻譯 PDF。Markdown 與 EPUB 仍可使用。',
   trPdfScript:
     '無法產生{language}的翻譯 PDF：PDF 寫入元件無法排版這種文字。Markdown 與 EPUB 仍可使用。',
   trFormatRequired: '請至少選擇一種格式。',

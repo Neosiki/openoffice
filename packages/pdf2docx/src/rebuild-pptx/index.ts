@@ -13,6 +13,7 @@ import {
 } from '../pipeline'
 import { applyOutputFontSubstitutions } from '../rebuild/fontmap'
 import { rebuildPptx } from './rebuild'
+import { withoutLostPages } from '../extract/lost-page'
 
 export interface ConvertPptxResult {
   pptx: Uint8Array
@@ -35,7 +36,7 @@ export async function convertPdfToPptx(
   })
   // uninstalled embedded families map to metric-compatible stand-ins (P21)
   applyOutputFontSubstitutions(irPages, [])
-  const pptx = await rebuildPptx(irPages)
+  const pptx = await rebuildPptx(withoutLostPages(irPages))
   return {
     pptx,
     pages: irPages.length,

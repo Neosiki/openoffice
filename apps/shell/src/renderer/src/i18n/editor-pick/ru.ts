@@ -27,7 +27,9 @@ export const ru = {
   itemHtml: 'HTML',
   itemMindmap: 'Интеллект-карта',
   itemDiagram: 'Диаграмма',
-  itemWhiteboard: "Доска",
+  itemWhiteboard: 'Доска',
   itemHwp: 'HWP (хангыль)',
   itemEpub: 'Электронная книга (EPUB)',
+  itemImage: 'Изображение',
+  itemVoice: 'Голосовая заметка',
 } satisfies Record<keyof typeof zh, string>

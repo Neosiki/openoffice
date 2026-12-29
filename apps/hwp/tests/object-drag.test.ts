@@ -138,61 +138,11 @@ describe('Esc while dragging an object', () => {
     expect(ih.setObjectProperties).not.toHaveBeenCalled()
   })
 
-  it('puts a moved object back where it was, without an undo step', () => {
-    const ih = inputHandler({
-      isPictureMoveDragging: true,
-      pictureMoveState: {
-        ref: picture,
-        origHorzOffset: 1000,
-        origVertOffset: 2000,
-        totalDeltaH: 750,
-        totalDeltaV: -75,
-      },
-    })
-    expect(cancelObjectDrag(ih)).toBe(true)
-    expect(ih.setObjectProperties).toHaveBeenCalledWith(expect.objectContaining(picture), {
-      horzOffset: 1000,
-      vertOffset: 2000,
-    })
-    expect(ih.isPictureMoveDragging).toBe(false)
-    expect(ih.pictureMoveState).toBeNull()
-    expect(ih.container.style.cursor).toBe('')
-    expect(ih.eventBus.emit).toHaveBeenCalledWith('document-changed')
-    expect(ih.renderPictureObjectSelection).toHaveBeenCalled()
-  })
-
-  it('puts every object of a moved selection back', () => {
-    const multiRefs = [
-      { ...picture, origHorzOffset: 10, origVertOffset: 20 },
-      { ...shape, origHorzOffset: 30, origVertOffset: 40 },
-    ]
-    const ih = inputHandler({
-      isPictureMoveDragging: true,
-      pictureMoveState: { ref: multiRefs[0], multiRefs, totalDeltaH: 5, totalDeltaV: 0 },
-    })
-    cancelObjectDrag(ih)
-    expect(ih.setObjectProperties).toHaveBeenCalledTimes(2)
-    expect(ih.setObjectProperties).toHaveBeenLastCalledWith(multiRefs[1], {
-      horzOffset: 30,
-      vertOffset: 40,
-    })
-    expect(ih.wasm.updateConnectorsInSection).toHaveBeenCalledWith(0)
-  })
-
-  it('writes nothing when the object has not moved yet', () => {
-    const ih = inputHandler({
-      isPictureMoveDragging: true,
-      pictureMoveState: {
-        ref: picture,
-        origHorzOffset: 0,
-        origVertOffset: 0,
-        totalDeltaH: 0,
-        totalDeltaV: 0,
-      },
-    })
-    expect(cancelObjectDrag(ih)).toBe(true)
+  it('leaves a move to the studio, which has only drawn an outline so far', () => {
+    const ih = inputHandler({ isPictureMoveDragging: true, pictureMoveState: { ref: picture } })
+    expect(cancelObjectDrag(ih)).toBe(false)
     expect(ih.setObjectProperties).not.toHaveBeenCalled()
-    expect(ih.isPictureMoveDragging).toBe(false)
+    expect(ih.isPictureMoveDragging).toBe(true)
   })
 
   it("ends a size drag through the studio's clean-up, which puts the size back", () => {
@@ -353,10 +303,14 @@ describe('Ctrl while moving copies the object (help: 개체 복사하기/붙이�
         dropPage: 0,
         ...stateExtra,
       } as Record<string, unknown> | null,
-      dragRafId: 0,
-      container: { style: { cursor: 'move' } },
       wasm: { ...bridge, updateConnectorsInSection: vi.fn() },
       setObjectProperties: vi.fn(),
+      // the studio's: the drag up to the pointer, and the end of it with its outline
+      updatePictureMoveDrag: vi.fn(),
+      cancelPictureMoveDrag: vi.fn(() => {
+        ih.isPictureMoveDragging = false
+        ih.pictureMoveState = null
+      }),
       getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 1, charOffset: 0 }),
       executeOperation: vi.fn((desc: { operation: (b: unknown) => unknown }) =>
         desc.operation(bridge),
@@ -366,13 +320,14 @@ describe('Ctrl while moving copies the object (help: 개체 복사하기/붙이�
     return { ih, bridge }
   }
 
-  it('puts the object back and drops a copy where the drag ended, selected', () => {
-    const { ih, bridge } = mover()
-    expect(copyObjectDrag(ih, { ctrlKey: true })).toBe(true)
-    expect(ih.setObjectProperties).toHaveBeenCalledWith(picture, {
-      horzOffset: 1000,
-      vertOffset: 2000,
+  it('leaves the object and drops a copy where the drag ended, selected', () => {
+    const { ih, bridge } = mover({ totalDeltaH: 0, totalDeltaV: 0 })
+    // the button came up before the drag's last frame
+    ih.updatePictureMoveDrag.mockImplementation(() => {
+      Object.assign(ih.pictureMoveState!, { totalDeltaH: 750, totalDeltaV: 300 })
     })
+    expect(copyObjectDrag(ih, { ctrlKey: true })).toBe(true)
+    expect(ih.setObjectProperties).not.toHaveBeenCalled()
     expect(bridge.duplicateFloatingControl).toHaveBeenCalledWith(0, 1, 0, 750, 300)
     expect(ih.executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'snapshot', operationType: 'copyObjectDrag' }),
@@ -400,13 +355,11 @@ describe('Ctrl while moving copies the object (help: 개체 복사하기/붙이�
     }
   })
 
-  it('keeps the move when the engine copies nothing', () => {
+  it('leaves the move to the studio when the engine copies nothing', () => {
     const { ih } = mover({}, { ok: false } as never)
     expect(copyObjectDrag(ih, { ctrlKey: true })).toBe(false)
-    expect(ih.setObjectProperties).toHaveBeenLastCalledWith(picture, {
-      horzOffset: 1750,
-      vertOffset: 2300,
-    })
+    expect(ih.isPictureMoveDragging).toBe(true)
+    expect(ih.cancelPictureMoveDrag).not.toHaveBeenCalled()
     expect(ih.selectPictureObject).not.toHaveBeenCalled()
   })
 })

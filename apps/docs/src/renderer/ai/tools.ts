@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core'
-import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { ChartDisplay, CommentInfo, NewChart, NoteInfo } from '@genoffice/docx-engine'
 import type { ToolDisplay } from '@genoffice/agent-core'
 import type {
@@ -14,7 +14,8 @@ import { undoDoubledEscapes } from '@genoffice/agent-core/doubled-escapes'
 import { executeOps, opNames } from './ops'
 import { odtGuardRefusalText, odtToolRefusal, startOdtToolCall } from './odt-tools'
 import { clipExcerpt, repliesOf, resolveCommentAnchor } from './comment-ops'
-import { redactTextBetween } from './redact-view'
+import { readBlocks, rewriteBlocks, rewriteSelection } from './rewrite'
+import { hasParagraphAnchors, isProtectedInlineObject } from './inherit-formatting'
 import {
   PAGE_SETUP_TOOL,
   SECTION_BREAK_TOOL,
@@ -74,12 +75,9 @@ import {
   buildRevisionsContext,
   insertBlocksAfter,
   isBlankDocument,
-  isTrackedDeleted,
+  isProtectedRewriteBlock,
   parseHtmlFragment,
-  parseInlineFragment,
   replaceBlockRange,
-  replaceInlineRange,
-  serializeRangeToHtml,
   type AiHfState,
   type AiTrack,
   type NumIds,
@@ -91,8 +89,6 @@ import {
  * channel. The "execution backend" is the in-process ProseMirror doc, split
  * into three safe primitives plus the deterministic command engine.
  */
-
-const READ_MAX_CHARS = 24_000
 
 export const AGENT_TOOLS: AgentToolDef[] = [
   {
@@ -123,7 +119,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'insert_content',
     description:
-      'Insert new content at a given position (restricted HTML, may contain multiple blocks). For writing/continuing/generating new content; to rewrite existing content use replace_blocks.',
+      'Insert new content at a given position (restricted HTML, may contain multiple blocks). For writing/continuing/generating new content. Existing-object tokens (<keep id>, <span id>, <a id>) must stay in their original range; use replace_blocks to rewrite it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -140,7 +136,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'write_document',
     description:
-      '[For long new content: a whole document, a chapter, a full report, article or translation] Hands the writing to the system writer, which streams restricted HTML straight into the document while the user watches; you never write the text yourself. Give a concrete plan (title, section outline with the key points of each, tone, target length) and put every fact, figure, name and quote the text must use into context — the writer sees only the plan and context, not the conversation. Omit afterBlockIndex on a blank document; on a document with content, pass afterBlockIndex to insert after that block, or replaceDocument=true when the user asked to rewrite everything. Short additions (a paragraph or two) use insert_content instead.',
+      '[For long new content: a whole document, a chapter, a full report, article or translation] Hands the writing to the system writer, which streams restricted HTML straight into the document while the user watches; you never write the text yourself. Give a concrete plan (title, section outline with the key points of each, tone, target length) and put every fact, figure, name and quote the text must use into context — the writer sees only the plan and context, not the conversation. Omit afterBlockIndex on a blank document; on a document with content, pass afterBlockIndex to insert after that block. Use replaceDocument=true only for a requested full rewrite of a document without protected objects or anchors. For documents with such objects or anchors, use replace_blocks on separate ranges. Short additions (a paragraph or two) use insert_content instead.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -171,13 +167,19 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'replace_blocks',
     description:
-      "Replace a block range with new content (restricted HTML). For rewriting/translating/condensing/expanding existing content; the new block count may differ from the old. New blocks inherit the replaced blocks' paragraph and text formatting (font, size, color, indent, spacing, alignment) automatically, and a rewritten <table> keeps the old table's column widths, borders, shading and cell formatting (unchanged cells keep their content); never try to restore formatting afterwards.",
+      "Replace a block range with new content (restricted HTML). For rewriting/translating/condensing/expanding existing content; the new block count may differ from the old. Write it from read_blocks HTML: new blocks take the replaced blocks' paragraph formatting and base text style (font, size, color, indent, spacing, alignment), and every keep token of the range (<keep>, <span id>, <a id>, {{…}}) must come back or be listed in drop. A rewritten <table> keeps the old table's column widths, borders, shading and cell formatting (unchanged cells keep their content).",
     inputSchema: {
       type: 'object',
       properties: {
         startBlockIndex: { type: 'integer', description: 'start block index (0-based, inclusive)' },
         endBlockIndex: { type: 'integer', description: 'end block index (inclusive)' },
         html: { type: 'string', description: 'replacement restricted HTML fragment' },
+        drop: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'keep-token ids (or {{…}} placeholders) of the range whose content the user asked to remove; every other token must appear in html',
+        },
       },
       required: ['startBlockIndex', 'endBlockIndex', 'html'],
     },
@@ -185,14 +187,20 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   {
     name: 'replace_selection',
     description:
-      "Replace exactly the user's selected text (the <sel>…</sel> span in the context) with new inline content, leaving the rest of the block untouched. For rewording/translating/correcting a selected phrase or sentence inside a paragraph. The new text inherits the selection's formatting unless the fragment styles it. Requires a range selection inside one paragraph/heading/list item; for whole blocks or several blocks use replace_blocks.",
+      "Replace exactly the user's selected text (the <sel>…</sel> span in the context) with new inline content, leaving the rest of the block untouched. For rewording/translating/correcting a selected phrase or sentence inside a paragraph. The new text inherits the selection's formatting unless the fragment styles it; every keep token inside <sel> (<keep>, <span id>, <a id>, {{…}}) must come back or be listed in drop. Requires a range selection inside one paragraph/heading/list item; for whole blocks or several blocks use replace_blocks.",
     inputSchema: {
       type: 'object',
       properties: {
         html: {
           type: 'string',
           description:
-            'replacement inline content: plain text or restricted inline HTML (strong em u s a br formula)',
+            'replacement inline content: plain text or restricted inline HTML (strong em u s a br formula and the keep tokens of the selection)',
+        },
+        drop: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'keep-token ids (or {{…}} placeholders) of the range whose content the user asked to remove; every other token must appear in html',
         },
       },
       required: ['html'],
@@ -758,9 +766,6 @@ const fail = (summary: string, output: string): ToolExecution => ({
   summary,
 })
 
-const clipText = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max)}…` : text
-
 /** Host shown in a read_url summary, from the final address after redirects. */
 function hostOfUrl(url: string): string {
   try {
@@ -834,10 +839,6 @@ function selectionRange(
   const { from, to, empty } = editor.state.selection
   return empty ? null : { from, to }
 }
-
-/** formatting the fragment expresses itself (tags), so it must not also be inherited from the old text */
-const FRAGMENT_MARK_TYPES = new Set(['bold', 'italic', 'underline', 'strike', 'link'])
-const REVISION_MARK_TYPES = new Set(['ins', 'del'])
 
 /** Doc as last seen by the AI pipeline (context build / read / own write); a differing doc means the user edited in between. */
 const docBaseline = new WeakMap<Editor, ProseMirrorNode>()
@@ -934,6 +935,28 @@ function imageSizeOf(dataUrl: string): Promise<{ width: number; height: number }
   })
 }
 
+function resolveToolCallId(callId: string): string {
+  return callId.trim() || `tool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function runWithToolCancel<T>(
+  callId: string,
+  signal: AbortSignal | undefined,
+  invoke: (id?: string) => Promise<T>,
+): Promise<T> {
+  if (!signal) return invoke()
+  const id = resolveToolCallId(callId)
+  const onAbort = () => {
+    void Promise.resolve(window.desktop.cancelToolCall?.(id)).catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await invoke(id)
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
 /** Async tools: web search / image search / insert web image. */
 async function executeAsyncTool(
   editor: Editor,
@@ -945,7 +968,13 @@ async function executeAsyncTool(
     case 'web_search': {
       const query = String(call.input.query ?? '').trim()
       if (!query) return fail(t('aiSumWebSearch'), 'query must not be empty')
-      const r = await window.desktop.webSearch(query, Number(call.input.maxResults) || 6)
+      if (signal?.aborted) return fail(t('aiSumWebSearch'), 'The search was cancelled.')
+      const maxResults = Number(call.input.maxResults) || 6
+      const r = await runWithToolCancel(call.id, signal, (id) =>
+        id !== undefined
+          ? window.desktop.webSearch(query, maxResults, id)
+          : window.desktop.webSearch(query, maxResults),
+      )
       // a backend failure must not read as "no results" — the model would fabricate conclusions
       if (r.method === 'error') {
         return fail(
@@ -965,9 +994,14 @@ async function executeAsyncTool(
       }
     }
     case 'read_url': {
-      const r = await window.desktop.readUrl(
-        String(call.input.url),
-        typeof call.input.offset === 'number' ? Math.max(0, Math.floor(call.input.offset)) : 0,
+      if (signal?.aborted) return fail(t('aiSumReadUrl'), 'The read was cancelled.')
+      const url = String(call.input.url)
+      const offset =
+        typeof call.input.offset === 'number' ? Math.max(0, Math.floor(call.input.offset)) : 0
+      const r = await runWithToolCancel(call.id, signal, (id) =>
+        id !== undefined
+          ? window.desktop.readUrl(url, offset, id)
+          : window.desktop.readUrl(url, offset),
       )
       if (!r.ok) return fail(t('aiSumReadUrl'), r.error || 'reading the page failed')
       return {
@@ -1053,7 +1087,8 @@ async function executeAsyncTool(
         })
       }
       const url = String(call.input.url ?? '')
-      if (!/^https?:\/\//.test(url)) {
+      // file:// = a locally cached/generated image in the app's validated store (the main process only resolves its own UUID files)
+      if (!/^(https?|file):\/\//.test(url)) {
         return fail(
           t('aiSumInsertImage'),
           'give either url (a direct image link) or attachment (the exact name of an image attached to this chat)',
@@ -1198,8 +1233,8 @@ async function insertPicture(
 ): Promise<ToolExecution> {
   const summary = t('aiSumInsertPicture')
   const url = String(call.input.url ?? '')
-  if (!/^https?:\/\/|^data:image\//.test(url))
-    return fail(summary, 'url must be an http(s) or data: image URL')
+  if (!/^(https?|file):\/\/|^data:image\//.test(url))
+    return fail(summary, 'url must be an http(s), local cached file:, or data: image URL')
   let float: FloatSpec | undefined
   if (call.input.float !== undefined) {
     const r = resolveFloat(call.input.float)
@@ -1357,6 +1392,7 @@ export function executeTool(
   extras?: AiDocExtras,
   notes?: AiNotesAccess,
   attachments?: AiAttachmentAccess,
+  replacementFormat?: 'literal-html',
 ): ToolExecution | Promise<ToolExecution> {
   // an ODT document: switched-off features are refused, and so are edits the
   // editor guard turned away (protected cells, locked placeholders)
@@ -1377,6 +1413,7 @@ export function executeTool(
     extras,
     notes,
     attachments,
+    replacementFormat,
   )
   const settleOdt = (exec: ToolExecution): ToolExecution => {
     const refused = odtGuardRefusalText()
@@ -1399,6 +1436,7 @@ function executeToolUnguarded(
   extras?: AiDocExtras,
   notes?: AiNotesAccess,
   attachments?: AiAttachmentAccess,
+  replacementFormat?: 'literal-html',
 ): ToolExecution | Promise<ToolExecution> {
   const scope = frozen && frozen.doc === editor.state.doc ? frozen.scope : null
   const staleSummary = staleSummaryOf(call)
@@ -1429,9 +1467,39 @@ function executeToolUnguarded(
   if (call.name === 'set_watermark' && typeof call.input.image === 'string')
     return setPictureWatermark(call, signal, extras)
   return settle(
-    executeSyncTool(editor, call, numIds, track, scope, comments, hf, pageSetup, extras, notes),
+    executeSyncTool(
+      editor,
+      call,
+      numIds,
+      track,
+      scope,
+      comments,
+      hf,
+      pageSetup,
+      extras,
+      notes,
+      replacementFormat,
+    ),
   )
 }
+
+function hasProtectedDocumentContent(doc: ProseMirrorNode): boolean {
+  let found = false
+  doc.descendants((node, _pos, parent) => {
+    if (found) return false
+    found =
+      hasParagraphAnchors(node) ||
+      isProtectedInlineObject(node) ||
+      node.type.name === 'docTable' ||
+      node.type.name === 'docProtected' ||
+      (parent === doc && isProtectedRewriteBlock(node))
+    return !found
+  })
+  return found
+}
+
+const WHOLE_WRITE_OBJECT_ERROR =
+  'This document contains protected objects or anchors. Use read_blocks and rewrite separate ranges with replace_blocks to preserve them.'
 
 async function writeDocument(
   editor: Editor,
@@ -1459,6 +1527,9 @@ async function writeDocument(
       summary,
       'the document is not blank: pass afterBlockIndex to insert the new content after a block, or replaceDocument=true when the user asked to rewrite the whole document',
     )
+  }
+  if (position.kind === 'whole' && hasProtectedDocumentContent(editor.state.doc)) {
+    return fail(summary, WHOLE_WRITE_OBJECT_ERROR)
   }
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
   const draft = new DraftLanding(editor, numIds, position)
@@ -1505,6 +1576,8 @@ async function writeDocument(
     position.kind === 'whole' &&
     (isBlankDocument(editor) || call.input.replaceDocument === true)
   ) {
+    if (hasProtectedDocumentContent(editor.state.doc))
+      return fail(summary, WHOLE_WRITE_OBJECT_ERROR)
     replaceBlockRange(editor, 0, editor.state.doc.childCount - 1, nodes, track)
   } else {
     insertBlocksAfter(editor, draft.indexBefore(), nodes, track)
@@ -1531,6 +1604,7 @@ function executeSyncTool(
   pageSetup?: AiPageSetupAccess,
   extras?: AiDocExtras,
   notes?: AiNotesAccess,
+  replacementFormat?: 'literal-html',
 ): ToolExecution {
   switch (call.name) {
     case 'get_document_context':
@@ -1568,34 +1642,11 @@ function executeSyncTool(
     case 'read_blocks': {
       const range = validRange(editor, call.input.startBlockIndex, call.input.endBlockIndex)
       if (!range) return fail(t('aiSumReadBlocks'), rangeError(editor))
-      const html = serializeRangeToHtml(editor, range.start, range.end)
       const offset = Math.max(0, Math.trunc(Number(call.input.offset)) || 0)
-      if (offset > 0 && offset >= html.length) {
-        return fail(
-          t('aiSumReadBlocks'),
-          `offset ${offset} is beyond the content (${html.length} characters in total)`,
-        )
-      }
-      const slice = html.slice(offset, offset + READ_MAX_CHARS)
-      const end = offset + slice.length
-      const note =
-        end < html.length
-          ? `\n…(truncated: ${html.length} characters in total, call read_blocks again with offset=${end} to continue)`
-          : offset > 0
-            ? `\n(end of range: ${html.length} characters in total)`
-            : ''
-      let empty = '(range is empty)'
-      if (!slice) {
-        let deletedBlocks = 0
-        for (let i = range.start; i <= range.end; i++) {
-          if (isTrackedDeleted(editor.state.doc.child(i))) deletedBlocks++
-        }
-        if (deletedBlocks > 0) {
-          empty = `(the ${deletedBlocks} block(s) in this range are pending tracked deletions — that text is already deleted and hidden from reads; do not delete or rewrite it again)`
-        }
-      }
+      const read = readBlocks(editor, range, offset)
+      if (!read.ok) return fail(t('aiSumReadBlocks'), read.output)
       return {
-        output: slice ? slice + note : empty,
+        output: read.output,
         mutated: false,
         summary: t('aiSumReadBlocksRange', { start: range.start, end: range.end }),
       }
@@ -1607,14 +1658,14 @@ function executeSyncTool(
       if (echo) return fail(t('aiSumInsertContent'), echo)
       let nodes: ReturnType<typeof parseHtmlFragment>
       try {
-        nodes = parseHtmlFragment(html, numIds)
+        nodes = parseHtmlFragment(html, numIds, 'insert')
       } catch (e) {
         return fail(t('aiSumInsertContent'), e instanceof Error ? e.message : String(e))
       }
       if (nodes.length === 0)
         return fail(t('aiSumInsertContent'), 'html did not parse into any content blocks')
       const count = editor.state.doc.childCount
-      if (isBlankDocument(editor)) {
+      if (isBlankDocument(editor) && !hasProtectedDocumentContent(editor.state.doc)) {
         // the blank template's single empty paragraph gets replaced
         replaceBlockRange(editor, 0, count - 1, nodes, track)
         return {
@@ -1643,17 +1694,30 @@ function executeSyncTool(
       const html = String(call.input.html ?? '')
       const echo = toolEchoError(html) ?? contextMarkerError(html)
       if (echo) return fail(t('aiSumReplaceContent'), echo)
-      let nodes: ReturnType<typeof parseHtmlFragment>
-      try {
-        nodes = parseHtmlFragment(html, numIds)
-      } catch (e) {
-        return fail(t('aiSumReplaceContent'), e instanceof Error ? e.message : String(e))
+      const before = editor.state.doc
+      const out = rewriteBlocks(
+        editor,
+        range,
+        { html, drop: call.input.drop },
+        { numIds, track, notes, comments, format: replacementFormat },
+      )
+      if (!out.ok) return fail(t('aiSumReplaceContent'), out.output)
+      // A rewrite that leaves the document exactly as it was is not progress.
+      // Weaker models re-send an edit they already made and loop on it; saying
+      // so lets them stop, and reporting no mutation lets the loop's stall
+      // guard finish the run instead of counting the echo as work.
+      if (editor.state.doc.eq(before)) {
+        // the rewrite still dispatched a transaction; it is the model's own
+        // echo, so the next index-based call must not read it as a user edit
+        markDocSeen(editor)
+        return {
+          output: `Blocks ${range.start}-${range.end} already contained exactly this content, so nothing changed. Do not send this edit again. If the request is done, reply with a short summary instead of calling more tools.`,
+          mutated: false,
+          summary: t('aiSumReplacedBlocks', { start: range.start, end: range.end }),
+        }
       }
-      if (nodes.length === 0)
-        return fail(t('aiSumReplaceContent'), 'html did not parse into any content blocks')
-      replaceBlockRange(editor, range.start, range.end, nodes, track)
       return {
-        output: `Replaced blocks ${range.start}-${range.end} with ${nodes.length} block(s); the new blocks kept the replaced blocks' formatting. Block indexes have changed; use get_document_context if needed.`,
+        output: out.output,
         mutated: true,
         summary: t('aiSumReplacedBlocks', { start: range.start, end: range.end }),
       }
@@ -1679,40 +1743,14 @@ function executeSyncTool(
           'the selection spans several blocks or sits in protected content (table, image, field); replace_selection only edits text inside one paragraph/heading/list item — use replace_blocks for that range',
         )
       }
-      let inline: ReturnType<typeof parseInlineFragment>
-      try {
-        inline = parseInlineFragment(html)
-      } catch (e) {
-        return fail(t('aiSumReplaceSelection'), e instanceof Error ? e.message : String(e))
-      }
-      if (inline.length === 0) {
-        return fail(t('aiSumReplaceSelection'), 'html did not parse into any text')
-      }
-      const schema = editor.schema
-      const fragmentStyled = inline.some((n) => (n.marks ?? []).length > 0)
-      const anchor = $from.parent.childAfter($from.parentOffset).node
-      const inherited = (anchor?.marks ?? []).filter(
-        (m) =>
-          !REVISION_MARK_TYPES.has(m.type.name) &&
-          !(fragmentStyled && FRAGMENT_MARK_TYPES.has(m.type.name)),
+      const out = rewriteSelection(
+        editor,
+        range,
+        { html, drop: call.input.drop },
+        { track, notes, comments },
       )
-      const nodes = inline.map((n) => {
-        if (n.type !== 'text') return schema.nodeFromJSON(n)
-        let marks: readonly Mark[] = inherited
-        for (const m of n.marks ?? []) marks = schema.markFromJSON(m).addToSet(marks)
-        return schema.text(n.text ?? '', marks)
-      })
-      const blockIndex = $from.index(0)
-      // the echo quotes what was replaced back to the model, so a selection
-      // covering a withheld span would undo the withholding right here
-      const oldText = redactTextBetween(editor.getJSON(), range.from, range.to, ' ')
-      replaceInlineRange(editor, range.from, range.to, nodes, track)
-      const newText = nodes.map((n) => n.textContent).join('')
-      return {
-        output: `Replaced the selected text in block ${blockIndex}: "${clipText(oldText, 200)}" → "${clipText(newText, 200)}". The rest of the block is unchanged; the new text is now selected.`,
-        mutated: true,
-        summary: t('aiSumReplaceSelection'),
-      }
+      if (!out.ok) return fail(t('aiSumReplaceSelection'), out.output)
+      return { output: out.output, mutated: true, summary: t('aiSumReplaceSelection') }
     }
 
     case 'insert_chart': {
@@ -2253,6 +2291,7 @@ function executeSyncTool(
         selection: scope,
         dryRun,
         styles: extras?.styles,
+        anchorCleanup: { notes, comments },
       })
       if (!outcome.ok) return fail(t('aiSumApplyCommands'), outcome.error ?? 'op execution failed')
       if (dryRun) {

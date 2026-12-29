@@ -5,6 +5,7 @@
  * sprms and folded in file order; a missing sprm stays undefined (stage 3 adds
  * the style sheet that supplies the defaults).
  */
+import { DELETED_CHAR } from './deletions'
 import { LegacyDocError } from './errors'
 import type { FibInfo } from './fib'
 import type { PieceTable } from './clx'
@@ -68,6 +69,10 @@ export interface CharacterFormatting {
   fontNames?: FontNames
   /** character style index (sprmCIstd) */
   styleIndex?: number
+  /** w:styleId the .docx writer emits for that character style (styles.ts
+      legacyStyleId); set by the resolver when the style exists and is not the
+      null style, so run references and the emitted definitions always match */
+  styleId?: string
   /** raised/lowered position in half-points (sprmCHpsPos) */
   positionHalfPoints?: number
   /** minimum kerning in half-points (sprmCHpsKern) */
@@ -139,6 +144,10 @@ export function isPositionedFrame(frame: ParagraphFrame | undefined): frame is P
 export interface ParagraphFormatting {
   /** paragraph style index (istd from the PapxInFkp) */
   styleIndex?: number
+  /** w:styleId the .docx writer emits for that paragraph style (styles.ts
+      legacyStyleId); set by the resolver when the style exists and is not
+      Normal, so paragraph references and the emitted definitions match */
+  styleId?: string
   alignment?: 'left' | 'center' | 'right' | 'justify' | 'distribute'
   /** the alignment came from sprmPJc (logical, flips in a bidi paragraph) rather than sprmPJc80 (physical) */
   alignmentLogical?: boolean
@@ -149,6 +158,10 @@ export interface ParagraphFormatting {
   /** sprmPFKeepFollow: keep with next */
   keepNext?: boolean
   pageBreakBefore?: boolean
+  /** no legacy sprm sets it: the resolver stamps it false when a mapped
+      template style turns spacing collapse on and the chain is silent, so the
+      explicit off in the written pPr beats the template's on */
+  contextualSpacing?: boolean
   indentLeftTwips?: number
   indentRightTwips?: number
   indentFirstLineTwips?: number
@@ -262,6 +275,8 @@ export interface FormattingSource {
   table: Uint8Array
   /** body text headline (stage-1 `rawText`, control marks intact) */
   rawText: string
+  /** paragraph starts joined to an earlier one by a deleted mark (deletions.ts) */
+  mergedStarts?: Map<number, number>
   /** other OLE2 streams (the Data stream for sprmPHugePapx); optional in tests */
   stream?(name: string): Uint8Array | undefined
 }
@@ -1168,22 +1183,28 @@ function collectParagraphFormatting(
   const formats = new Map<number, ParagraphFormatting>()
   const raw = new Map<number, RawParagraphSprms>()
   const spanIndexByStartCp = new Map<number, number>()
+  const recordCps = new Map<number, number>()
   spans.forEach((span, index) => spanIndexByStartCp.set(span.startCp, index))
   const plc = parsePlcBte(source.table, source.fib.fcPlcfbtePapx, source.fib.lcbPlcfbtePapx)
   for (const page of plc.pages) {
     for (const entry of readPapxFkp(source.wordDocument, page)) {
       const cp = cpAtFc(source, entry.fcStart, 'a PAPX paragraph start')
-      const index = spanIndexByStartCp.get(cp)
+      const index = spanIndexByStartCp.get(source.mergedStarts?.get(cp) ?? cp)
       if (index === undefined) {
         // a cell/row-end paragraph (after a \x07 mark) is a table unit, read by
-        // stage 3c-2; anything else is a genuinely misplaced record
-        const afterMark = cp > 0 && source.rawText[cp - 1] === '\u0007'
+        // stage 3c-2, and one after a deleted mark belongs to text that is left out;
+        // anything else is a genuinely misplaced record
+        const before = cp > 0 ? source.rawText[cp - 1] : undefined
+        const afterMark = before === '\u0007' || before === DELETED_CHAR
         if (!afterMark)
           warnings.push(
             `a paragraph formatting record starts at CP ${cp}, which is not a paragraph start; it was ignored`,
           )
         continue
       }
+      // a joined paragraph takes the properties of its last part
+      if ((recordCps.get(index) ?? cp) > cp) continue
+      recordCps.set(index, cp)
       formats.set(index, paragraphFormattingOf(entry, context))
       raw.set(index, { istd: entry.istd, sprms: entry.grpprl })
     }

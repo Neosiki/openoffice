@@ -98,11 +98,14 @@ export const EXT_FAMILY: Record<string, readonly string[]> = {
   html: ['html', 'htm'],
   hwp: ['hwp', 'hwpx'],
   // the mind map editor's own maps and the FreeMind / Freeplane maps it imports
-  xmind: ['xmind', 'mm'],
+  xmind: ['xmind', 'mm', 'twd'],
   // the diagram editor's formats, a Visio drawing it imports included
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   // the whiteboard editor's native format plus Excalidraw imports
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  voice: ['voicenote'],
+  // the image editor's formats
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
 }
 
 /** Family-aware extension match for sidebar filters (recents and starred share it). */

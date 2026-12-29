@@ -1,0 +1,52 @@
+/* Scan home: ways to start and the bundles in progress. Semantic design tokens only. */
+
+.scan-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-6);
+}
+
+.scan-home > .scan-notice {
+  margin-block-end: 0;
+}
+
+.scan-home-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--m-list-item-h) * 2);
+}
+
+.scan-draft {
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--m-space-1);
+}
+
+.scan-draft > .ds-list-row {
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--m-space-3);
+}
+
+/* the first page of a bundle or of a finished file */
+.scan-draft-thumb {
+  flex: none;
+  width: calc(var(--m-space-6) * 2);
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  overflow: hidden;
+}
+
+.scan-draft-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}

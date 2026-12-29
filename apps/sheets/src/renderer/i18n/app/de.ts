@@ -37,6 +37,10 @@ export const de = {
   appPageBreakPreviewOn: 'Umbruchvorschau aktiviert.',
   appPageBreakPreviewOff: 'Umbruchvorschau deaktiviert.',
   appPageWatermark: 'Seite {page}',
+  appPageBreakDragRow: 'Zeile {row}',
+  appPageBreakDragCol: 'Spalte {col}',
+  appPageBreakMoved: 'Seitenumbruch auf {target} verschoben',
+  appPageBreakFitScale: 'Skalierung auf {scale}% für Seitenanpassung geändert',
   appUnprotectWorkbook: 'Arbeitsmappenschutz aufheben',
   appProtectWorkbookTitle: 'Struktur der Arbeitsmappe sperren (ohne Kennwort)',
   appWorkbookProtectionWillWrite:
@@ -133,7 +137,6 @@ export const de = {
   appDeleteChart: 'Diagramm löschen',
   appMoreSeries: '+{count} weitere Reihen…',
   appMoreItems: '+{count} weitere…',
-  appTruncationNote: 'Erste {shown} von {total}',
   appGoToButtonTitle: 'Gehe zu (⌘G)',
   appPivotChartHintIn: 'PivotChart aus der aktuellen PivotTable erstellen',
   appPivotChartHintOut:
@@ -304,6 +307,10 @@ export const de = {
   appSaveSecondCanceled:
     'Die zweite Speicherphase wurde abgebrochen — die Struktur ist gespeichert; PivotTables/Tabellen/definierte Namen sind noch nicht geschrieben.',
   appSavedTwoPhase: 'Gespeichert.',
+  appFormulaKeptOldResult:
+    'Einige Formeln konnten nicht neu berechnet werden und zeigen noch ihre vorherigen Ergebnisse ({cells}). Prüfen Sie sie, bevor Sie die Datei drucken oder versenden.',
+  appSavedFormulasStale:
+    'Gespeichert. Einige Formeln konnten nicht neu berechnet werden und behalten ihre bisherigen Ergebnisse; Excel berechnet sie beim Öffnen der Datei neu.',
   appSaveSecondFailed:
     'Die Struktur ist gespeichert, aber die zweite Phase (PivotTables/Tabellen/definierte Namen) ist fehlgeschlagen: {reason}',
   appReadyInitial: 'Bereit für einen lokalen, deterministischen KI-Befehl.',
@@ -347,6 +354,8 @@ export const de = {
   appSortRangeTooLarge:
     'Dieser Bereich ist zu groß, um in einem Schritt sortiert oder verschoben zu werden — wählen Sie weniger Zellen aus.',
   appDialogCancel: 'Abbrechen',
+  appArrayFormulaStays:
+    'Zellen, die zu einer Matrixformel gehören, können nicht verschoben oder sortiert werden.',
   appPivotSheetNoMove:
     'Dieses Blatt enthält eine PivotTable — das Verschieben von Bereichen wird noch nicht unterstützt.',
   appMergeOverTable:
@@ -422,16 +431,18 @@ export const de = {
   appPivotOnAddedSheet:
     'PivotTables auf in dieser Sitzung hinzugefügten Blättern werden noch nicht unterstützt — speichern Sie zuerst.',
   appPivotSourceNeedsRows: 'Die PivotTable-Quelle benötigt eine Kopfzeile plus Datenzeilen.',
-  appPivotSourceRowLimit: 'Die PivotTable-Quelle ist auf 10.000 Datenzeilen begrenzt.',
+  appPivotSourceRowLimit: 'Die PivotTable-Quelle ist auf 1.048.575 Datenzeilen begrenzt.',
+  appPivotNoRoom:
+    'Die PivotTable passt an dieser Stelle nicht auf das Blatt. Wählen Sie eine Zelle weiter oben oder ein anderes Blatt.',
   appPivotSourceColLimit: 'Die PivotTable-Quelle ist auf 200 Spalten begrenzt.',
   appPivotHeaderBlank: 'Jede Quellüberschrift-Zelle muss ausgefüllt sein.',
   appPivotHeaderDuplicate: 'Quellüberschriften müssen eindeutig sein.',
   appPivotFieldNotHeader: 'Das Feld „{label}“ ist keine Quellüberschrift.',
-  appPivotTooManyRowItems: 'Die PivotTable hat mehr als 10.000 Zeilenelemente.',
+  appPivotTooManyRowItems: 'Die PivotTable hat mehr als 1.048.575 Zeilenelemente.',
   appPivotTooManyColItems: 'Die PivotTable hat mehr als 1.000 Spaltenelemente.',
   appPivotTooManyColLines: 'Die PivotTable hat mehr als 1.000 Spaltenlayoutlinien.',
   appPivotNeedsValues: 'Die PivotTable benötigt ein Wertfeld.',
-  appPivotTooManyRowLines: 'Die PivotTable hat mehr als 20.000 Zeilenlayoutlinien.',
+  appPivotTooManyRowLines: 'Die PivotTable hat mehr als 1.048.575 Zeilenlayoutlinien.',
   appPivotOverlapSource:
     'Die PivotTable-Ausgabe würde ihren Quellbereich überschneiden — wählen Sie eine andere Zielzelle.',
   appPivotOverlapExisting:
@@ -534,6 +545,7 @@ export const de = {
   appRowBelowStreaming:
     'Die Zeile darunter wird noch per Streaming geladen — versuchen Sie es gleich noch einmal.',
   appAutofnInserted: '{fn} unter der Auswahl eingefügt.',
+  appAutofnNoRoom: 'Unter den Daten ist keine leere Zeile für das Ergebnis.',
   appSortedCustom: 'Nach Ihren benutzerdefinierten Ebenen sortiert.',
   appDedupeNeedsFullLoad:
     'Das Entfernen von Duplikaten erfordert den Volllademodus — diese Arbeitsmappe ist zu groß und wird teilweise per Streaming geladen.',
@@ -587,6 +599,7 @@ export const de = {
   appPdfNeedsFullLoad:
     'Der PDF-Export erfordert die vollständig geladene Arbeitsmappe — warten Sie, bis das Laden abgeschlossen ist.',
   appPdfRendering: 'PDF wird gerendert…',
+  appPdfPages: 'PDF wird erstellt… {done} von {total} Seiten',
   appPdfCanceled: 'PDF-Export abgebrochen.',
   appPdfExported: '{path} exportiert.',
   appPdfExportFailed: 'PDF kann nicht exportiert werden.',
@@ -620,6 +633,13 @@ export const de = {
   appSavingEdits: '{count} Bearbeitung(en) werden gespeichert…',
   appSaveCanceled: 'Speichern abgebrochen.',
   appSaved: 'Gespeichert.',
+  appEditWhileSaving: 'Es wird gerade gespeichert. Versuchen Sie es danach erneut.',
+  appTypedWhileSaving: 'Während des Speicherns eingegebene Zellen sind noch nicht gespeichert.',
+  appChangeWhileSavingLost:
+    'Eine Änderung während des Speicherns wurde nicht übernommen. Bitte nehmen Sie sie erneut vor.',
+  appSaveOtherWorkbook:
+    'Dieses Speichern galt einer Arbeitsmappe, die nicht mehr geöffnet ist, und wurde abgebrochen.',
+  appPictureSheetGone: 'Das Blatt, auf das das Bild gezogen wurde, existiert nicht mehr.',
   appSaveFailed: 'Die Arbeitsmappe kann nicht gespeichert werden.',
   appCfRuleUnsaveable:
     'Diese Regel für bedingte Formatierung kann nicht in xlsx gespeichert werden — verwenden Sie einen anderen Regeltyp.',
@@ -639,6 +659,10 @@ export const de = {
     'Die Datei wurde auf dem Datenträger von einem anderen Programm geändert — Speichern abgebrochen; öffnen Sie die Datei erneut und versuchen Sie es noch einmal.',
   appSaveErrTargetLocked:
     'Die Datei konnte nicht ersetzt werden — sie scheint von einem anderen Programm gesperrt zu sein (in Excel geöffnet oder wird gescannt/synchronisiert). Schließen Sie sie dort und speichern Sie erneut.',
+  appSaveErrProcessEnded:
+    'Das Programm, das die Arbeitsmappe schreibt, wurde vorzeitig beendet, möglicherweise aus Speichermangel. Die Datei ist unverändert: Schließen Sie andere Programme und speichern Sie erneut.',
+  appSheetTooLargeToSave:
+    'Ein Blatt dieser Arbeitsmappe ist entpackt größer als {limit} MB. Änderungen darauf können nicht gespeichert werden.',
   appSaveErrStylesheetLimited:
     'Dem Stylesheet dieser Arbeitsmappe fehlt die Grundstruktur; Stiländerungen können nicht gespeichert werden.',
   appSaveErrPackageGuard:
@@ -651,11 +675,13 @@ export const de = {
     'Dieser Diagrammtyp unterstützt diese Bearbeitung nicht; Speichern abgebrochen — machen Sie die Diagrammänderung rückgängig.',
   appSaveErrMoveOverlap:
     'Eine Formel, ein formatierter Bereich, eine Form oder eine Tabelle erstreckt sich über die verschobenen Zeilen; Speichern abgebrochen — machen Sie die Verschiebung rückgängig.',
+  appSaveErrPushedOff:
+    'Die eingefügten Zeilen oder Spalten schieben verwendete Zellen über das Ende des Blatts hinaus; Speichern abgebrochen — machen Sie das Einfügen rückgängig.',
   appFromTextCsvTitle: 'CSV-/Textdatei in die aktuelle Auswahl importieren',
   appCsvImported: '{rows} Zeilen × {columns} Spalten aus der Datei nach {cell} importiert.',
   appCsvEmpty: 'Die CSV-Datei enthält keine Daten.',
   appCsvTooLarge:
-    'CSV zu groß — bei mehr als 50.000 Zellen verwenden Sie „Öffnen“ für eine neue Arbeitsmappe.',
+    'Die CSV-Datei passt nicht in dieses Blatt. Laden Sie sie mit „Öffnen“ als neue Arbeitsmappe.',
   appCsvImportFailed: 'CSV-Import fehlgeschlagen.',
   appNoNotesOnSheet: 'Auf dem aktuellen Blatt gibt es keine Kommentare.',
   appNotePrevTitle: 'Zum vorherigen Kommentar springen',
@@ -712,10 +738,12 @@ export const de = {
   appCopyLoadingRange: '{range} wird zum Kopieren geladen…',
   appCopyValuesOnly:
     '{range} nur als Werte kopiert ({cells} Zellen): Formate bleiben nur bis {max} Zellen erhalten.',
+  appCopyPlainElsewhere:
+    '{cells} Zellen kopiert: Andere Programme erhalten nur die Werte ohne Formate. In dieser Arbeitsmappe werden Formate und Formeln mit eingefügt.',
   appSheetStillIndexing: 'Das Blatt wird noch indiziert — versuchen Sie es gleich noch einmal.',
   appPrintNothing: 'Das Blatt enthält nichts zu drucken.',
   appPrintTooLarge:
-    'Der Druckbereich ist zu groß — legen Sie auf der Registerkarte „Seitenlayout“ einen kleineren Druckbereich fest.',
+    'Das sind zu viele Seiten für einen Druckauftrag. Drucken Sie jeweils einen Seitenbereich oder exportieren Sie als PDF.',
   appPrintBadArea: 'Ungültiger Druckbereich „{area}“.',
   appPrintBadTitles: 'Ungültige Drucktitel „{titles}“.',
   appPrintTitlesLimit: 'Drucktitel wiederholen höchstens 21 Zeilen.',
@@ -1220,6 +1248,11 @@ export const de = {
   appCalcManualOn: 'Manuelle Berechnung aktiv — mit Jetzt berechnen aktualisieren.',
   appCalcAutoOn: 'Automatische Berechnung aktiv.',
   appRecalculated: 'Neu berechnet.',
+  appCalculating: 'Wird berechnet… noch {count} Formeln.',
+  appWaitsForLoad: 'Wird ausgeführt, sobald die ganze Arbeitsmappe geladen ist.',
+  appWaitsForResults: 'Wird ausgeführt, sobald die Berechnung fertig ist.',
+  appFormulaNotHere:
+    'Diese Arbeitsmappe ist zu groß, um ganz im Speicher zu sein. Diese Formel kann hier daher nicht berechnet werden. Excel berechnet sie beim Öffnen der Datei.',
   appCalculateNowTitle: 'Gesamte Arbeitsmappe neu berechnen',
   appCalculateSheetTitle: 'Nur das aktive Blatt neu berechnen',
   appCalculateNow: 'Jetzt berechnen',
@@ -1380,6 +1413,8 @@ export const de = {
   appBorderBottom: 'Rahmenlinie unten',
   appBorderLeft: 'Rahmenlinie links',
   appBorderRight: 'Rahmenlinie rechts',
+  appBorderDiagonalDown: '＼ Diagonale abwärts',
+  appBorderDiagonalUp: '／ Diagonale aufwärts',
   appBorderNone: 'Kein Rahmen',
   appBorderColor: 'Rahmenfarbe',
   appGroupAlignment: 'Ausrichtung',
@@ -1640,4 +1675,11 @@ export const de = {
   appOdsImportNotice:
     'Die ODS-Datei wurde als xlsx-Kopie geöffnet. Beim Speichern wird eine xlsx-Datei geschrieben.',
   appOdsFormulasDropped: 'Bei {count} Formeln blieben nur die Werte erhalten.',
+  appWorkbookLoadFailedTitle: 'Neue Arbeitsmappe konnte nicht geöffnet werden',
+  appWorkbookLoadFailedBody:
+    'Das Erstellen oder Laden der Arbeitsmappendatei ist fehlgeschlagen. Die Bearbeitung wurde pausiert, um Datenverlust zu verhindern.',
+  appWorkbookLoadRetry: 'Erneut versuchen',
+  appChartFilterApplied: 'Filter angewendet: {value}',
+  appChartFilterCleared: 'Filter aufgehoben: {value}',
+  appChartFilterBroken: 'Verknüpfte Filterzelle nicht gefunden; der Klickfilter wurde entfernt.',
 } satisfies Record<keyof typeof zh, string>

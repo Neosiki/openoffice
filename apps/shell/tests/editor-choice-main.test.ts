@@ -178,8 +178,11 @@ describe('the one-time picker', () => {
 describe('the ai-off check', () => {
   it('refuses a run from an app screen while AI is off', async () => {
     expect(aiRunRefusal({ senderId: 1, provider: 'codex', model: '' })).toBeNull()
+    expect(aiRunRefusal({ taskId: 't', provider: 'codex', model: '' })).toBeNull()
     await invoke(APP_CHOICE_CHANNELS.set, { aiFeatures: false })
     expect(aiRunRefusal({ senderId: 1, provider: 'codex', model: '' })).toBe('AI is off')
+    // work of the main process has no window, and AI is off for it too
+    expect(aiRunRefusal({ taskId: 't', provider: 'codex', model: '' })).toBe('AI is off')
     // not a window of this app: not this check's business
     expect(aiRunRefusal({ senderId: 99, provider: 'codex', model: '' })).toBeNull()
   })

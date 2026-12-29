@@ -36,6 +36,10 @@ export const it = {
   appPageBreakPreviewOn: 'Anteprima interruzioni di pagina attivata.',
   appPageBreakPreviewOff: 'Anteprima interruzioni di pagina disattivata.',
   appPageWatermark: 'Pagina {page}',
+  appPageBreakDragRow: 'Riga {row}',
+  appPageBreakDragCol: 'Colonna {col}',
+  appPageBreakMoved: 'interruzione di pagina spostata a {target}',
+  appPageBreakFitScale: 'scala regolata al {scale}% per adattare alla pagina',
   appUnprotectWorkbook: 'Rimuovi protezione cartella di lavoro',
   appProtectWorkbookTitle: 'Blocca la struttura della cartella di lavoro (senza password)',
   appWorkbookProtectionWillWrite:
@@ -132,7 +136,6 @@ export const it = {
   appDeleteChart: 'Elimina grafico',
   appMoreSeries: '+{count} serie…',
   appMoreItems: '+{count} altri…',
-  appTruncationNote: 'Primi {shown} di {total}',
   appGoToButtonTitle: 'Vai a (⌘G)',
   appPivotChartHintIn: 'Crea un grafico pivot dalla tabella pivot corrente',
   appPivotChartHintOut:
@@ -307,6 +310,10 @@ export const it = {
   appSaveSecondCanceled:
     'La seconda fase di salvataggio è stata annullata — la struttura è salvata; tabelle pivot/tabelle/nomi definiti non sono ancora stati scritti.',
   appSavedTwoPhase: 'Salvato.',
+  appFormulaKeptOldResult:
+    'Non è stato possibile ricalcolare alcune formule, che mostrano ancora i risultati precedenti ({cells}). Controllale prima di stampare o inviare il file.',
+  appSavedFormulasStale:
+    'Salvato. Non è stato possibile ricalcolare alcune formule, che mantengono i risultati precedenti; Excel le ricalcola all’apertura del file.',
   appSaveSecondFailed:
     'La struttura è salvata, ma la seconda fase (tabelle pivot/tabelle/nomi definiti) non è riuscita: {reason}',
   appReadyInitial: 'Pronto per un comando IA locale e deterministico.',
@@ -349,6 +356,8 @@ export const it = {
   appSortRangeTooLarge:
     'Questo intervallo è troppo grande per essere ordinato o spostato in una volta: selezionare meno celle.',
   appDialogCancel: 'Annulla',
+  appArrayFormulaStays:
+    'Le celle che appartengono a una formula di matrice non possono essere spostate né ordinate.',
   appPivotSheetNoMove:
     'Questo foglio contiene una tabella pivot — lo spostamento di intervalli non è ancora supportato.',
   appMergeOverTable:
@@ -418,16 +427,18 @@ export const it = {
     'Le tabelle pivot su fogli aggiunti in questa sessione non sono ancora supportate — salva prima.',
   appPivotSourceNeedsRows:
     "L'origine della tabella pivot richiede una riga di intestazione più righe di dati.",
-  appPivotSourceRowLimit: "L'origine della tabella pivot è limitata a 10.000 righe di dati.",
+  appPivotSourceRowLimit: "L'origine della tabella pivot è limitata a 1.048.575 righe di dati.",
+  appPivotNoRoom:
+    'La tabella pivot non entra nel foglio in quel punto. Scegli una cella più in alto o un altro foglio.',
   appPivotSourceColLimit: "L'origine della tabella pivot è limitata a 200 colonne.",
   appPivotHeaderBlank: "Nessuna cella di intestazione dell'origine può essere vuota.",
   appPivotHeaderDuplicate: "I nomi delle intestazioni dell'origine devono essere univoci.",
   appPivotFieldNotHeader: 'Il campo "{label}" non è un\'intestazione dell\'origine.',
-  appPivotTooManyRowItems: 'La tabella pivot ha più di 10.000 elementi di riga.',
+  appPivotTooManyRowItems: 'La tabella pivot ha più di 1.048.575 elementi di riga.',
   appPivotTooManyColItems: 'La tabella pivot ha più di 1.000 elementi di colonna.',
   appPivotTooManyColLines: 'La tabella pivot ha più di 1.000 linee di layout di colonna.',
   appPivotNeedsValues: 'La tabella pivot richiede un campo valori.',
-  appPivotTooManyRowLines: 'La tabella pivot ha più di 20.000 linee di layout di riga.',
+  appPivotTooManyRowLines: 'La tabella pivot ha più di 1.048.575 linee di layout di riga.',
   appPivotOverlapSource:
     "L'output della tabella pivot si sovrapporrebbe all'intervallo di origine — scegli un'altra cella di destinazione.",
   appPivotOverlapExisting:
@@ -524,6 +535,7 @@ export const it = {
   appAutofnSelectCells: 'Seleziona le celle da aggregare — {fn} va nella riga sottostante.',
   appRowBelowStreaming: 'La riga sottostante è ancora in caricamento streaming — riprova tra poco.',
   appAutofnInserted: '{fn} inserita sotto la selezione.',
+  appAutofnNoRoom: "Sotto i dati non c'è una riga vuota per il risultato.",
   appSortedCustom: 'Ordinato in base ai tuoi livelli personalizzati.',
   appDedupeNeedsFullLoad:
     'La rimozione dei duplicati richiede la modalità a caricamento completo — questa cartella di lavoro è troppo grande e viene caricata parzialmente in streaming.',
@@ -576,6 +588,7 @@ export const it = {
   appPdfNeedsFullLoad:
     "L'esportazione in PDF richiede la cartella di lavoro completamente caricata — attendi la fine del caricamento.",
   appPdfRendering: 'Rendering del PDF in corso…',
+  appPdfPages: 'Creazione del PDF… {done} pagine su {total}',
   appPdfCanceled: 'Esportazione PDF annullata.',
   appPdfExported: '{path} esportato.',
   appPdfExportFailed: 'Impossibile esportare il PDF.',
@@ -607,6 +620,13 @@ export const it = {
   appSavingEdits: 'Salvataggio di {count} modifica/e…',
   appSaveCanceled: 'Salvataggio annullato.',
   appSaved: 'Salvato.',
+  appEditWhileSaving: 'Salvataggio in corso. Riprova quando è finito.',
+  appTypedWhileSaving: 'Le celle inserite durante il salvataggio non sono ancora salvate.',
+  appChangeWhileSavingLost:
+    'Una modifica fatta durante il salvataggio non è stata mantenuta. Ripetila.',
+  appSaveOtherWorkbook:
+    'Questo salvataggio riguardava una cartella di lavoro non più aperta ed è stato annullato.',
+  appPictureSheetGone: 'Il foglio su cui è stata rilasciata l’immagine non esiste più.',
   appSaveFailed: 'Impossibile salvare la cartella di lavoro.',
   appCfRuleUnsaveable:
     'Questa regola di formattazione condizionale non può essere salvata in xlsx — usa un altro tipo di regola.',
@@ -626,6 +646,10 @@ export const it = {
     'Il file è stato modificato su disco da un altro programma — salvataggio interrotto; riapri il file e riprova.',
   appSaveErrTargetLocked:
     'Impossibile sostituire il file: sembra bloccato da un altro programma (aperto in Excel o in scansione/sincronizzazione). Chiudilo e salva di nuovo.',
+  appSaveErrProcessEnded:
+    'Il programma che scrive la cartella di lavoro è terminato prima della fine, forse per mancanza di memoria. Il file non è cambiato: chiudi altri programmi e salva di nuovo.',
+  appSheetTooLargeToSave:
+    'Un foglio di questa cartella di lavoro supera {limit} MB una volta decompresso. Le modifiche fatte su di esso non possono essere salvate.',
   appSaveErrStylesheetLimited:
     'Il foglio di stile di questa cartella di lavoro manca della struttura di base; le modifiche di stile non possono essere salvate.',
   appSaveErrPackageGuard:
@@ -638,11 +662,13 @@ export const it = {
     'Questo tipo di grafico non supporta tale modifica; salvataggio interrotto — annulla la modifica del grafico.',
   appSaveErrMoveOverlap:
     'Una formula, un intervallo formattato, una forma o una tabella attraversa le righe spostate; salvataggio interrotto — annulla lo spostamento.',
+  appSaveErrPushedOff:
+    "Le righe o le colonne inserite spingono celle in uso oltre la fine del foglio; salvataggio interrotto — annulla l'inserimento.",
   appFromTextCsvTitle: 'Importa un file CSV/di testo nella selezione corrente',
   appCsvImported: 'Importate {rows} righe × {columns} colonne dal file in {cell}.',
   appCsvEmpty: 'Il file CSV non contiene dati.',
   appCsvTooLarge:
-    'CSV troppo grande — oltre 50.000 celle, usa "Apri" come nuova cartella di lavoro.',
+    'Il file CSV non entra in questo foglio. Usa «Apri» per caricarlo come nuova cartella di lavoro.',
   appCsvImportFailed: 'Importazione del CSV non riuscita.',
   appNoNotesOnSheet: 'Nessun commento nel foglio corrente.',
   appNotePrevTitle: 'Vai al commento precedente',
@@ -697,10 +723,12 @@ export const it = {
   appCopyLoadingRange: 'Caricamento di {range} per la copia…',
   appCopyValuesOnly:
     '{range} copiato solo come valori ({cells} celle): gli stili sono mantenuti solo fino a {max} celle.',
+  appCopyPlainElsewhere:
+    '{cells} celle copiate: gli altri programmi ricevono solo i valori, senza formati. In questa cartella di lavoro vengono incollati anche formati e formule.',
   appSheetStillIndexing: 'Il foglio è ancora in fase di indicizzazione — riprova tra poco.',
   appPrintNothing: 'Il foglio non ha nulla da stampare.',
   appPrintTooLarge:
-    "L'intervallo di stampa è troppo grande — imposta un'area di stampa più piccola nella scheda Layout di pagina.",
+    'Ci sono troppe pagine per stamparle in una volta. Stampa un intervallo di pagine alla volta o esporta in PDF.',
   appPrintBadArea: 'Area di stampa non valida "{area}".',
   appPrintBadTitles: 'Titoli di stampa non validi "{titles}".',
   appPrintTitlesLimit: 'I titoli di stampa ripetono al massimo 21 righe.',
@@ -1206,6 +1234,11 @@ export const it = {
   appCalcManualOn: 'Calcolo manuale attivo — usa Calcola adesso.',
   appCalcAutoOn: 'Calcolo automatico attivo.',
   appRecalculated: 'Ricalcolato.',
+  appCalculating: 'Calcolo in corso… {count} formule rimanenti.',
+  appWaitsForLoad: 'Verrà eseguito appena la cartella di lavoro sarà caricata per intero.',
+  appWaitsForResults: 'Verrà eseguito appena il calcolo sarà terminato.',
+  appFormulaNotHere:
+    'Questa cartella di lavoro è troppo grande per stare tutta in memoria, quindi questa formula non può essere calcolata qui. Excel la calcola quando apre il file.',
   appCalculateNowTitle: "Ricalcola l'intera cartella",
   appCalculateSheetTitle: 'Ricalcola solo il foglio attivo',
   appCalculateNow: 'Calcola adesso',
@@ -1367,6 +1400,8 @@ export const it = {
   appBorderBottom: 'Bordo inferiore',
   appBorderLeft: 'Bordo sinistro',
   appBorderRight: 'Bordo destro',
+  appBorderDiagonalDown: '＼ Diagonale discendente',
+  appBorderDiagonalUp: '／ Diagonale ascendente',
   appBorderNone: 'Nessun bordo',
   appBorderColor: 'Colore bordo',
   appGroupAlignment: 'Allineamento',
@@ -1621,4 +1656,11 @@ export const it = {
   // ── ODS import ──
   appOdsImportNotice: "L'ODS è stato aperto come copia xlsx. Il salvataggio scriverà un file xlsx.",
   appOdsFormulasDropped: 'Di {count} formule sono stati mantenuti solo i valori.',
+  appWorkbookLoadFailedTitle: 'Impossibile aprire la nuova cartella di lavoro',
+  appWorkbookLoadFailedBody:
+    'Creazione o caricamento del file della cartella di lavoro non riusciti. La modifica è in pausa per evitare la perdita di dati.',
+  appWorkbookLoadRetry: 'Riprova',
+  appChartFilterApplied: 'Filtro applicato: {value}',
+  appChartFilterCleared: 'Filtro rimosso: {value}',
+  appChartFilterBroken: 'Cella filtro collegata non trovata; il filtro al clic è stato rimosso.',
 } satisfies Record<keyof typeof zh, string>

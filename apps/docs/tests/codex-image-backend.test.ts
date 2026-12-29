@@ -48,6 +48,9 @@ interface GeneratorOptions {
 const fakeGenerator = { generate: vi.fn(), models: vi.fn() }
 const createCodexImageGenerator = vi.fn((_options: GeneratorOptions) => fakeGenerator)
 const registerCodexImageGenerator = vi.fn()
+const fakeAntigravity = vi.fn()
+const registerAntigravityImageGenerator = vi.fn()
+const registerSubscriptionStatusSettler = vi.fn()
 const generateImageTool = vi.fn()
 vi.mock('@genoffice/ai-search', async () => ({
   ...(await import('../../../packages/ai-search/src/media-call-abort')),
@@ -56,6 +59,11 @@ vi.mock('@genoffice/ai-search', async () => ({
   documentMediaRoots: () => [],
   createCodexImageGenerator: (options: GeneratorOptions) => createCodexImageGenerator(options),
   registerCodexImageGenerator: (generator: unknown) => registerCodexImageGenerator(generator),
+  createAntigravityImageGenerator: () => fakeAntigravity,
+  registerAntigravityImageGenerator: (generator: unknown) =>
+    registerAntigravityImageGenerator(generator),
+  registerSubscriptionStatusSettler: (settler: unknown) =>
+    registerSubscriptionStatusSettler(settler),
 }))
 
 const setCodexImageGenerationAvailable = vi.fn()
@@ -65,10 +73,11 @@ vi.mock('@genoffice/ai-provider', async (importOriginal) => ({
     setCodexImageGenerationAvailable(available),
 }))
 
+const subscriptionService = { getStatuses: vi.fn(), check: vi.fn(async () => ({})) }
 // no status check either: registering the subscription channels would look for the CLIs
 vi.mock('@genoffice/ai-provider/subscription', () => ({
-  ensureSubscriptionIpc: () => ({}),
-  sharedSubscriptionStatuses: () => ({}),
+  ensureSubscriptionIpc: () => ({ service: subscriptionService }),
+  sharedSubscriptionStatuses: () => ({ codex: { state: 'ready' } }),
   detectSubscriptionLogin: async () => ({}),
   listSubscriptionModels: async () => [],
   subscriptionStatusErrorText: () => '',
@@ -110,6 +119,25 @@ describe('the Codex image generator of the app', () => {
     expect(registerCodexImageGenerator).toHaveBeenCalledWith(fakeGenerator)
     expect(setCodexImageGenerationAvailable).toHaveBeenCalledTimes(1)
     expect(setCodexImageGenerationAvailable).toHaveBeenCalledWith(true)
+  })
+
+  it('comes with the Antigravity one, registered once as well', () => {
+    expect(registerAntigravityImageGenerator).toHaveBeenCalledTimes(1)
+    expect(registerAntigravityImageGenerator).toHaveBeenCalledWith(fakeAntigravity)
+  })
+
+  it('waits for the programs that have not answered yet, and asks no other one again', async () => {
+    const settle = registerSubscriptionStatusSettler.mock.calls.at(-1)![0] as (
+      providers: string[],
+    ) => Promise<unknown>
+    subscriptionService.getStatuses.mockReturnValue({
+      codex: { state: 'ready' },
+      antigravity: { state: 'error', rechecking: true },
+    })
+    expect(await settle(['codex'])).toEqual({ codex: { state: 'ready' } })
+    expect(subscriptionService.check).not.toHaveBeenCalled()
+    await settle(['codex', 'antigravity'])
+    expect(subscriptionService.check.mock.calls).toEqual([[['antigravity']]])
   })
 
   it('reads the app settings file on each call', () => {

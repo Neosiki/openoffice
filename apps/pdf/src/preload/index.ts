@@ -1,8 +1,13 @@
+import { documentReaderBridge } from '@genoffice/electron-utils/doc-attach-bridge'
+import { DOC_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/doc-attach-channels'
 import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
+import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
 import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
 import { outboundBridge } from '@genoffice/electron-utils/outbound-bridge'
+import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
+import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
 import {
   PROJECT_FOLDER_BRIDGE_KEY,
@@ -12,10 +17,19 @@ import { USER_SKILLS_BRIDGE_KEY } from '@genoffice/electron-utils/user-skills-ch
 import type { Lang } from '@genoffice/i18n'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import {
+  DROP_OPEN_CHANNEL,
+  KNOWN_UNSUPPORTED_DOC_RE,
+  MAX_DROP_PATH_CHARS,
+  MAX_RESOLVED_DROP_PATHS,
+  OPENABLE_DOC_RE,
+  SKILL_DROP_RE,
+  installDropOpenBridge,
+} from '@genoffice/electron-utils/drop-open'
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { AI_CHANNELS, PDF_CHANNELS } from '../shared/ipc'
 import type {
   PdfApi,
@@ -186,13 +200,40 @@ const api: PdfApi = {
     ipcRenderer.invoke(PDF_CHANNELS.canDrawText, text, font, bold, italic),
   listPageImages: (path) => ipcRenderer.invoke(PDF_CHANNELS.listPageImages, path),
   listStaticFormFills: (path) => ipcRenderer.invoke(PDF_CHANNELS.listStaticFormFills, path),
-  ocrPage: (png) => ipcRenderer.invoke(PDF_CHANNELS.ocrPage, png),
+  ocrPage: (image) => ipcRenderer.invoke(PDF_CHANNELS.ocrPage, image),
   pageImagePng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pageImagePng, request),
   pagePreviewPng: (request) => ipcRenderer.invoke(PDF_CHANNELS.pagePreviewPng, request),
   extractPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.extractPages, request),
   insertPdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertPdf, request),
   copyPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.copyPages, request),
   pastePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.pastePages, request),
+  insertImagePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertImagePages, request),
+  insertDroppedPages: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertDroppedPages, request),
+  // A page zone that claimed the drop hands its documents back here: the paths are
+  // resolved in the preload and sent the way the drop-open bridge sends them, so
+  // no path reaches the page.
+  openDroppedDocuments: (files) => {
+    const paths: string[] = []
+    for (const file of files.slice(0, MAX_RESOLVED_DROP_PATHS)) {
+      let path = ''
+      try {
+        path = webUtils.getPathForFile(file).trim()
+      } catch {
+        // not a file on disk
+      }
+      if (!path || path.length > MAX_DROP_PATH_CHARS) continue
+      // the same files the drop-open bridge forwards, skill files included
+      if (
+        OPENABLE_DOC_RE.test(path) ||
+        KNOWN_UNSUPPORTED_DOC_RE.test(path) ||
+        SKILL_DROP_RE.test(path)
+      )
+        paths.push(path)
+    }
+    if (paths.length === 0) return false
+    ipcRenderer.send(DROP_OPEN_CHANNEL, paths)
+    return true
+  },
   copiedPageCount: () =>
     (ipcRenderer.invoke(PDF_CHANNELS.copiedPageCount) as Promise<number>).catch(() => 0),
   compareReadPdf: () => ipcRenderer.invoke(PDF_CHANNELS.compareReadPdf),
@@ -201,6 +242,26 @@ const api: PdfApi = {
   reduceFileSize: (path) => ipcRenderer.invoke(PDF_CHANNELS.reduceFileSize, path),
   insertBlankPage: (request) => ipcRenderer.invoke(PDF_CHANNELS.insertBlankPage, request),
   splitPdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.splitPdf, request),
+  cancelSplitPdf: () => ipcRenderer.invoke(PDF_CHANNELS.splitPdfCancel),
+  onSplitPdfProgress: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, value: unknown) => {
+      const v = (value ?? {}) as { done?: unknown; total?: unknown }
+      if (typeof v.done === 'number' && typeof v.total === 'number') {
+        handler({ done: v.done, total: v.total })
+      }
+    }
+    ipcRenderer.on(PDF_CHANNELS.splitPdfProgress, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.splitPdfProgress, listener)
+  },
+  onSplitDialogRequest: (handler) => {
+    const listener = () => handler()
+    ipcRenderer.on(PDF_CHANNELS.splitDialogRequest, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.splitDialogRequest, listener)
+  },
+  takeSplitDialogRequest: () =>
+    (ipcRenderer.invoke(PDF_CHANNELS.takeSplitDialogRequest) as Promise<boolean>).catch(
+      () => false,
+    ),
   mergePdf: (request) => ipcRenderer.invoke(PDF_CHANNELS.mergePdf, request),
   mergePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.mergePages, request),
   replacePages: (request) => ipcRenderer.invoke(PDF_CHANNELS.replacePages, request),
@@ -255,8 +316,15 @@ const api: PdfApi = {
     ),
   imageSearch: (query, maxResults) =>
     ipcRenderer.invoke(AI_CHANNELS.imageSearch, query, maxResults),
-  webSearch: (query, maxResults) => ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
-  readUrl: (url, offset) => ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  webSearch: (query, maxResults, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
+  readUrl: (url, offset, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  cancelToolCall: (callId) => ipcRenderer.invoke(AI_CHANNELS.toolCancel, callId),
   fetchImage: (url) => ipcRenderer.invoke(AI_CHANNELS.fetchImage, url),
   generateImage: (op) => ipcRenderer.invoke(PDF_CHANNELS.generateImage, op),
   listDigitalSignatures: (path) => ipcRenderer.invoke(PDF_CHANNELS.listDigitalSignatures, path),
@@ -272,6 +340,7 @@ const api: PdfApi = {
   removeSavedSignature: (id) => ipcRenderer.invoke(PDF_CHANNELS.removeSignature, id),
   getUsername: () => ipcRenderer.invoke(PDF_CHANNELS.getUsername),
   annotSubjects: (path) => ipcRenderer.invoke(PDF_CHANNELS.annotSubjects, path),
+  savedAnnots: (request) => ipcRenderer.invoke(PDF_CHANNELS.savedAnnots, request),
   // no path crosses: the main process uses the view's own PDF and its linked note
   noteOpen: (request) =>
     (
@@ -445,12 +514,14 @@ const projectApi = {
     ipcRenderer.invoke('project:rebindChat', args),
 }
 
+contextBridge.exposeInMainWorld(DOC_ATTACH_BRIDGE_KEY, documentReaderBridge())
 contextBridge.exposeInMainWorld('pdfApi', api)
 // The split-pane role and focus calls the shell drives this pane with
 contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 // Google Drive for this editor's AI: search and read only (decision 0033)
 contextBridge.exposeInMainWorld('aiOfficeDriveAi', driveAiBridge())
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())
+contextBridge.exposeInMainWorld(ACP_TOOL_BRIDGE_KEY, acpToolBridge())
 // the person's MCP servers for this editor's AI: list and call approved tools (the shell checks each)
 contextBridge.exposeInMainWorld('aiOfficeMcpTools', mcpToolsBridge())
 // the person's skills: the AI panel's `/` list and skill reads, skill cards (shell main checks each)
@@ -458,6 +529,8 @@ contextBridge.exposeInMainWorld(USER_SKILLS_BRIDGE_KEY, userSkillsBridge())
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 // whether AI features are on (Settings): read and follow only, this tab never changes it
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,
@@ -465,5 +538,6 @@ contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
 // project folders (decision 0088): main identifies this window, the bridge forwards ids only
 contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
 
+contextBridge.exposeInMainWorld('aiOfficeGenerateEditor', generateEditorBridge())
 // open documents dragged from the OS onto this tab as a new shell tab
 installDropOpenBridge()

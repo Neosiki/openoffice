@@ -167,7 +167,7 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
   sharedSubscriptionStatuses: () => ({}),
 }))
 
-import { createSheetsView } from '../src/main/sheets-main'
+import { createSheetsView, queueWorkbookForView } from '../src/main/sheets-main'
 
 let dir: string
 
@@ -185,7 +185,11 @@ function writeWorkbook(name = 'book.xlsx', bytes = 'original-bytes'): string {
 }
 
 async function openWorkbook(path: string): Promise<{ sessionId: string }> {
-  return (await call(IPC_CHANNELS.reopenWorkbook, path)) as { sessionId: string }
+  // the way a shell-routed open reaches the tab: the crash re-open channel
+  // only continues a workbook this view already has open (path grants)
+  if (!lastContents) createSheetsView({ includeAiHandlers: false })
+  queueWorkbookForView(lastContents as never, path)
+  return (await call(IPC_CHANNELS.selectWorkbook)) as { sessionId: string }
 }
 
 /** an in-place save with one real cell edit, the way the renderer sends it */
@@ -370,5 +374,18 @@ describe('save opens its output back before replacing the file', () => {
     const again = await saveWorkbook(saved.file!.sessionId)
     expect(again.canceled).toBe(false)
     expect(readFileSync(path)).toEqual(savedFrom('original-bytes-saved'))
+  })
+
+  it('reopens a plain open workbook after a sidecar crash while refusing unopened paths', async () => {
+    const path = writeWorkbook('plain.xlsx')
+    const unopened = writeWorkbook('other.xlsx')
+    const session = await openWorkbook(path)
+
+    const reopened = (await call(IPC_CHANNELS.reopenWorkbook, path)) as { sessionId: string }
+    expect(reopened.sessionId).toBeTruthy()
+    expect(reopened.sessionId).not.toBe(session.sessionId)
+    await expect(call(IPC_CHANNELS.reopenWorkbook, unopened)).rejects.toThrow(
+      'Workbook is not open in this view.',
+    )
   })
 })

@@ -281,6 +281,35 @@ describe('content read/write tools', () => {
     expect(editor.state.doc.childCount).toBe(4)
   })
 
+  it('replace_blocks that repeats an edit already made reports no change', async () => {
+    const editor = createEditor(fixture())
+    const call = {
+      id: 't',
+      name: 'replace_blocks',
+      input: {
+        startBlockIndex: 1,
+        endBlockIndex: 2,
+        html: '<p>Intro rewritten.</p><h2>Risks</h2>',
+      },
+    }
+    const first = await executeTool(editor, call, NUM_IDS)
+    expect(first.mutated).toBe(true)
+    const after = editor.state.doc
+    // weaker models re-send the same edit and loop on it
+    const again = await executeTool(editor, { ...call, id: 't2' }, NUM_IDS)
+    expect(again.isError).toBeFalsy()
+    expect(again.mutated).toBe(false)
+    expect(again.output).toContain('nothing changed')
+    expect(editor.state.doc.eq(after)).toBe(true)
+    // a different rewrite of the same blocks is still an edit
+    const changed = await executeTool(
+      editor,
+      { ...call, id: 't3', input: { ...call.input, html: '<p>Intro again.</p><h2>Risks</h2>' } },
+      NUM_IDS,
+    )
+    expect(changed.mutated).toBe(true)
+  })
+
   it('insert_content inserts after the specified block', async () => {
     const editor = createEditor(fixture())
     const exec = await executeTool(

@@ -1,4 +1,4 @@
-import type { AgentToolCall } from '@genoffice/agent-core'
+import type { AgentToolCall, AgentToolResult } from '@genoffice/agent-core'
 import type { AiSubscriptionUsage, AiTokenUsage } from '../types'
 
 // ---- endpoint URL composition ----
@@ -164,6 +164,17 @@ export interface SseDataEvent {
 }
 
 /**
+ * Max accumulated size of one assembled SSE data event: providers may split one
+ * JSON body across several `data:` lines, so fragments are held and joined — but
+ * a broken gateway streaming opener fragments forever (never a complete body, no
+ * blank line to flush) would otherwise grow the held buffer without bound. The
+ * bound matches the response body cap: no single event can legitimately carry
+ * more than one whole capped body. Throwing aborts the turn; sseLines cancels
+ * the underlying stream on the way out.
+ */
+export const MAX_SSE_DATA_EVENT_CHARS = MAX_SSE_LINE_BYTES
+
+/**
  * Frames the `data:` payloads of an SSE stream into whole events.
  *
  * A server may split one JSON body across several `data:` lines (one event, joined
@@ -178,10 +189,12 @@ export async function* sseDataEvents(
   onBytes?: () => void,
 ): AsyncGenerator<SseDataEvent> {
   let parts: string[] = []
+  let eventChars = 0
   const flush = (): SseDataEvent | undefined => {
     if (!parts.length) return undefined
     const raw = parts.join('\n')
     parts = []
+    eventChars = 0
     return { raw, json: parseJson(raw) }
   }
   for await (const line of sseLines(body, onBytes)) {
@@ -204,13 +217,25 @@ export async function* sseDataEvents(
       yield { raw, json }
       continue
     }
+    eventChars += raw.length + (parts.length ? 1 : 0)
     parts.push(raw)
+    if (eventChars > MAX_SSE_DATA_EVENT_CHARS) {
+      throw new Error(
+        `SSE data event exceeded buffer limit (${eventChars} chars, cap ${MAX_SSE_DATA_EVENT_CHARS}); ` +
+          'the gateway kept streaming fragments without finishing the event.',
+      )
+    }
+    // A fragment not ending in `}` or `]` cannot complete the (object- or
+    // array-shaped) document, so the O(n) re-join is skipped: a flood of opener
+    // fragments must not re-copy the held buffer on every line.
+    if (!raw.endsWith('}') && !raw.endsWith(']')) continue
     // Dispatch as soon as the joined fragments form a body, so a later keep-alive
     // is not glued onto it.
     const joined = parts.join('\n')
     const whole = parseJson(joined)
     if (whole !== undefined) {
       parts = []
+      eventChars = 0
       yield { raw: joined, json: whole }
     }
   }
@@ -251,6 +276,30 @@ export function throwIfToolCountOverBudget(count: number, provider: string): voi
   }
 }
 
+/**
+ * The calls of a complete reply that are run: a subscription CLI hands over its turn whole,
+ * so a long list is work, not a stream without end. The calls past the cap are not run, and
+ * the first of them comes back as `leftOut`, to be passed on with the error that tells the
+ * model so.
+ */
+export function callsWithinCap<T>(calls: T[]): {
+  calls: T[]
+  leftOut?: { call: T; error: string }
+} {
+  const left = calls.length - MAX_STREAM_TOOL_CALLS
+  if (left <= 0) return { calls }
+  return {
+    calls: calls.slice(0, MAX_STREAM_TOOL_CALLS),
+    leftOut: {
+      call: calls[MAX_STREAM_TOOL_CALLS]!,
+      error:
+        `one reply runs at most ${MAX_STREAM_TOOL_CALLS} tool calls. The first ${MAX_STREAM_TOOL_CALLS} were run; ` +
+        `this one and the ${left - 1} after it were not. Send what is still missing in your next reply, ` +
+        'and use the tools that take many places in one call where there are such.',
+    },
+  }
+}
+
 export interface StreamCallbacks {
   onDelta: (text: string) => void
   onToolCall: (call: AgentToolCall) => void
@@ -268,6 +317,13 @@ export interface StreamCallbacks {
   onActivity?: () => void
   /** Stable renderer transport id for providers with native sessions. */
   sessionId?: string
+  /**
+   * Live tool executor for ACP-native providers (Google Antigravity) where the
+   * ACP agent runs its own tool loop and calls editor tools via loopback MCP.
+   */
+  onAcpToolCall?: (call: AgentToolCall) => Promise<AgentToolResult>
+  /** Signals that an ACP-native provider completed the full multi-step run */
+  onAcpNativeDone?: () => void
   signal: AbortSignal
 }
 

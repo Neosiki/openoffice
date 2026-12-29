@@ -3,10 +3,12 @@
  * fntdata parts are EOT containers. PowerPoint renders missing families with these faces,
  * so fidelity needs them registered for measuring and drawing. Only uncompressed payloads
  * are usable directly; MicroType-Express-compressed EOTs (flag 0x4) inflate through the
- * vendored MTX decoder (vendor/mtx).
+ * vendored MTX decoder (vendor/mtx). A whole Korean font takes that up to a second and a half,
+ * and a deck may bring twenty: only what something asks for is taken out of its part.
  */
 import { XMLParser } from 'fast-xml-parser'
 import { mtxToSfnt } from './vendor/mtx'
+import { partBytes, type Part } from './parts'
 import { PackageArchive, resolveTarget } from './zip'
 import { asXmlNode, xmlArray } from './xml-utils'
 import type { GroupElement, Slide, SlideElement, TableElement, TextElement, TextRun } from './types'
@@ -16,8 +18,8 @@ export type EmbeddedFontStyle = 'regular' | 'bold' | 'italic' | 'boldItalic'
 export interface EmbeddedFontFace {
   typeface: string
   style: EmbeddedFontStyle
-  /** Single-face sfnt bytes (TTF/OTF), ready for opentype.js / FontFace */
-  sfnt: Uint8Array
+  /** The part it is in; eotToSfnt takes the font out of its bytes */
+  part: Part
 }
 
 const EOT_FLAG_COMPRESSED = 0x00000004 // TTEMBED_TTCOMPRESSED (MicroType Express)
@@ -25,7 +27,7 @@ const EOT_FLAG_XOR = 0x10000000 // TTEMBED_XORENCRYPTDATA (payload XORed with 0x
 
 const SFNT_MAGICS = [0x00010000, 0x4f54544f, 0x74727565, 0x74746366] // TrueType / 'OTTO' / 'true' / 'ttcf'
 
-/** Unwrap an EOT container to its sfnt payload; null when compressed or malformed. */
+/** Unwrap an EOT container to its sfnt payload, a font file of one face; null when malformed. */
 export function eotToSfnt(bytes: Uint8Array): Uint8Array | null {
   if (bytes.length < 16) return null
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -75,6 +77,9 @@ function runStyle(r: TextRun): EmbeddedFontStyle {
 const EAST_ASIAN_RE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u3000-\u303F\uFF00-\uFFEF]/u
 
+/** Characters of a symbol font: they draw with a:sym where the text names one */
+const SYMBOL_SIGN_RE = /[\uf000-\uf0ff]/
+
 function collectRuns(el: SlideElement, out: TextRun[]): void {
   if (el.type === 'group') {
     for (const c of (el as GroupElement).children) collectRuns(c, out)
@@ -109,10 +114,12 @@ export function editedGlyphDemand(deck: { slides: Slide[] }): GlyphDemand | null
     const style = runStyle(r)
     const fam = r.fontFamily ?? '*'
     const latin = r.latinFamily
+    const faceOf = (ch: string): string =>
+      SYMBOL_SIGN_RE.test(ch) ? (r.symFamily ?? fam) : EAST_ASIAN_RE.test(ch) ? fam : (latin ?? fam)
     for (const ch of r.text) {
       const cp = ch.codePointAt(0)!
       if (cp <= 0x20 || /\s/u.test(ch)) continue
-      const key = demandKey(latin && !EAST_ASIAN_RE.test(ch) ? latin : fam, style)
+      const key = demandKey(faceOf(ch), style)
       let set = demand.get(key)
       if (!set) demand.set(key, (set = new Set()))
       set.add(cp)
@@ -121,26 +128,58 @@ export function editedGlyphDemand(deck: { slides: Slide[] }): GlyphDemand | null
   return demand
 }
 
-/** Code-point lookup over the sfnt's cmap (formats 4 and 12); null when unreadable. */
+/** A table of an sfnt's (first) face, up to the end of the file where it says it is longer; null
+ *  when it has none. */
+function sfntTable(sfnt: Uint8Array, tag: number): Uint8Array | null {
+  const dv = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength)
+  const base = dv.getUint32(0, false) === 0x74746366 ? dv.getUint32(12, false) : 0
+  const numTables = dv.getUint16(base + 4, false)
+  for (let i = 0; i < numTables; i++) {
+    const rec = base + 12 + 16 * i
+    if (dv.getUint32(rec, false) !== tag) continue
+    const at = dv.getUint32(rec + 8, false)
+    return sfnt.subarray(at, at + dv.getUint32(rec + 12, false))
+  }
+  return null
+}
+
+/** ulUnicodeRange bits of East Asian scripts: jamo, CJK symbols, kana, hangul, han, fullwidth */
+const EAST_ASIAN_RANGES = [28, 48, 49, 50, 51, 52, 54, 55, 56, 59, 61, 68]
+/** ulCodePageRange1 bits 17-21: Japanese, Chinese and Korean code pages */
+const EAST_ASIAN_CODE_PAGES = 0x003e0000
+
+/**
+ * Whether the font says it is made for East Asian text. A subset keeps the statement of the
+ * whole font, so this tells a Latin font from the Latin letters cut out of a Korean one. True
+ * when the font does not say.
+ */
+export function sfntServesEastAsian(sfnt: Uint8Array): boolean {
+  try {
+    const os2 = sfntTable(sfnt, 0x4f532f32)
+    if (!os2) return true
+    const dv = new DataView(os2.buffer, os2.byteOffset, os2.byteLength)
+    const range = (bit: number) => (dv.getUint32(42 + 4 * (bit >> 5)) >>> (bit & 31)) & 1
+    if (EAST_ASIAN_RANGES.some(range)) return true
+    return dv.getUint16(0) >= 1 && (dv.getUint32(78) & EAST_ASIAN_CODE_PAGES) !== 0
+  } catch {
+    return true
+  }
+}
+
+/** Code-point lookup over the sfnt's cmap (formats 4 and 12); null when unreadable. It holds on to
+ *  a copy of the table, not to the font. */
 export function sfntCmapLookup(sfnt: Uint8Array): ((cp: number) => boolean) | null {
   try {
-    const dv = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength)
+    const cmap = sfntTable(sfnt, 0x636d6170)?.slice()
+    if (!cmap) return null
+    const dv = new DataView(cmap.buffer)
     // The lookups pushed below are invoked after this try has returned, so a
     // crafted idRangeOffset/numRanges would throw out of the caller's frame.
-    const inBounds = (off: number, len: number) => off >= 0 && off + len <= sfnt.byteLength
-    let base = 0
-    if (dv.getUint32(0, false) === 0x74746366) base = dv.getUint32(12, false)
-    const numTables = dv.getUint16(base + 4, false)
-    let cmap = -1
-    for (let i = 0; i < numTables; i++) {
-      const rec = base + 12 + 16 * i
-      if (dv.getUint32(rec, false) === 0x636d6170) cmap = dv.getUint32(rec + 8, false)
-    }
-    if (cmap < 0) return null
+    const inBounds = (off: number, len: number) => off >= 0 && off + len <= cmap.byteLength
     const lookups: ((cp: number) => boolean)[] = []
-    const n = dv.getUint16(cmap + 2, false)
+    const n = dv.getUint16(2, false)
     for (let i = 0; i < n; i++) {
-      const sub = cmap + dv.getUint32(cmap + 4 + 8 * i + 4, false)
+      const sub = dv.getUint32(4 + 8 * i + 4, false)
       const format = dv.getUint16(sub, false)
       if (format === 4) {
         const segCount = dv.getUint16(sub + 6, false) >> 1
@@ -188,6 +227,28 @@ export function sfntCmapLookup(sfnt: Uint8Array): ((cp: number) => boolean) | nu
   }
 }
 
+type Coverage = ((cp: number) => boolean) | null
+
+/** What the font in a part has glyphs for, by the part: a deck is saved many times */
+const coverages = new WeakMap<Part, { covers: Coverage }>()
+
+/** Whether an embedded font covers a character, one that was never asked of it included (see
+ *  staleEmbeddedTypefaces); null when that cannot be told. */
+function coverageOf(part: Part): Coverage {
+  let known = coverages.get(part)
+  if (!known) {
+    const sfnt = eotToSfnt(partBytes(part))
+    const has = sfnt && sfntCmapLookup(sfnt)
+    const latinOnly = !!sfnt && !sfntServesEastAsian(sfnt)
+    known = {
+      covers:
+        has && ((cp) => has(cp) || (latinOnly && EAST_ASIAN_RE.test(String.fromCodePoint(cp)))),
+    }
+    coverages.set(part, known)
+  }
+  return known.covers
+}
+
 interface EmbeddedFontBlock {
   xml: string
   typeface: string
@@ -213,22 +274,19 @@ function embeddedFontBlocks(pres: string): EmbeddedFontBlock[] {
  * part of its own renders from the regular one (synthetic bold/italic). A part
  * that cannot be decoded or has no readable cmap counts as stale when anything
  * demands it: unverifiable is not safe.
+ *
+ * East Asian text is not asked of a font that was never made for it: whatever draws the
+ * Hangul of a run set in Montserrat, it was not the embedded Montserrat, and dropping that
+ * would take the font from every Latin letter of the deck.
  */
 export function staleEmbeddedTypefaces(archive: PackageArchive, demand: GlyphDemand): string[] {
   const pres = archive.readText('ppt/presentation.xml')
   if (!pres || !pres.includes('embeddedFont')) return []
   const rels = archive.readRels('ppt/presentation.xml')
-  const lookups = new Map<string, ((cp: number) => boolean) | null>()
-  const lookupFor = (relId: string) => {
-    if (!lookups.has(relId)) {
-      const rel = rels.get(relId)
-      const bytes = rel
-        ? archive.readBytes(resolveTarget('ppt/presentation.xml', rel.target))
-        : null
-      const sfnt = bytes ? eotToSfnt(bytes) : null
-      lookups.set(relId, sfnt ? sfntCmapLookup(sfnt) : null)
-    }
-    return lookups.get(relId) ?? null
+  const lookupFor = (relId: string): Coverage => {
+    const rel = rels.get(relId)
+    const part = rel && archive.entries.part(resolveTarget('ppt/presentation.xml', rel.target))
+    return part ? coverageOf(part) : null
   }
   const stale: string[] = []
   for (const face of embeddedFontBlocks(pres)) {
@@ -333,7 +391,7 @@ export function stripStaleEmbeddedFonts(
   return stale
 }
 
-/** Usable (uncompressed) embedded faces of a package; empty when none are declared. */
+/** The embedded faces a package declares and has the parts of. */
 export function listEmbeddedFonts(archive: PackageArchive): EmbeddedFontFace[] {
   const presXml = archive.readText('ppt/presentation.xml')
   if (!presXml || !presXml.includes('embeddedFont')) return []
@@ -360,11 +418,8 @@ export function listEmbeddedFonts(archive: PackageArchive): EmbeddedFontFace[] {
       if (relId == null) continue
       const rel = rels.get(String(relId))
       if (!rel) continue
-      const part = resolveTarget('ppt/presentation.xml', rel.target)
-      const bytes = archive.readBytes(part)
-      if (!bytes) continue
-      const sfnt = eotToSfnt(bytes)
-      if (sfnt) out.push({ typeface, style, sfnt })
+      const part = archive.entries.part(resolveTarget('ppt/presentation.xml', rel.target))
+      if (part) out.push({ typeface, style, part })
     }
   }
   return out

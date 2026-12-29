@@ -15,27 +15,27 @@ test.describe('home lists the new-document kinds Settings keeps', () => {
     const cardTitles = () => launched.page.locator('.quick-cards .quick-title').allTextContents()
     try {
       const page = launched.page
-      await expect(page.locator('.quick-card', { hasText: 'AI Sheets' }).first()).toBeVisible()
-      expect((await cardTitles()).slice(0, 3)).toEqual(['AI Docs', 'AI Sheets', 'AI Slides'])
+      await expect(page.locator('.quick-card', { hasText: 'Sheets' }).first()).toBeVisible()
+      expect((await cardTitles()).slice(0, 3)).toEqual(['Docs', 'Sheets', 'Slides'])
 
       await page.getByRole('button', { name: 'Settings', exact: true }).click()
       await page.locator('.set-nav-item').filter({ hasText: 'General' }).click()
       const field = page.getByTestId('home-kinds')
-      await field.getByRole('switch', { name: 'AI Sheets' }).click()
-      await expect(field.getByRole('switch', { name: 'AI Sheets' })).toHaveAttribute(
+      await field.getByRole('switch', { name: 'Sheets' }).click()
+      await expect(field.getByRole('switch', { name: 'Sheets' })).toHaveAttribute(
         'aria-checked',
         'false',
       )
-      // twice: past AI Sheets, then past AI Docs
-      const up = field.getByRole('button', { name: 'Move AI Slides up' })
+      // twice: past Sheets, then past Docs
+      const up = field.getByRole('button', { name: 'Move Slides up' })
       await up.click()
       await expect(field.locator('.set-home-kind').nth(1)).toHaveAttribute('data-kind', 'pptx')
       await up.click()
       await expect(field.locator('.set-home-kind').first()).toHaveAttribute('data-kind', 'pptx')
       await page.locator('.set-close').click()
 
-      await expect(page.locator('.quick-card', { hasText: 'AI Sheets' })).toHaveCount(0)
-      expect((await cardTitles()).slice(0, 2)).toEqual(['AI Slides', 'AI Docs'])
+      await expect(page.locator('.quick-card', { hasText: 'Sheets' })).toHaveCount(0)
+      expect((await cardTitles()).slice(0, 2)).toEqual(['Slides', 'Docs'])
 
       const saved = JSON.parse(
         await readFile(join(launched.userDataDir, 'app-settings.json'), 'utf8'),
@@ -51,12 +51,10 @@ test.describe('home lists the new-document kinds Settings keeps', () => {
       videoDir: 'home-kinds-again',
     })
     try {
-      await expect(
-        again.page.locator('.quick-card', { hasText: 'AI Slides' }).first(),
-      ).toBeVisible()
-      await expect(again.page.locator('.quick-card', { hasText: 'AI Sheets' })).toHaveCount(0)
+      await expect(again.page.locator('.quick-card', { hasText: 'Slides' }).first()).toBeVisible()
+      await expect(again.page.locator('.quick-card', { hasText: 'Sheets' })).toHaveCount(0)
       const titles = await again.page.locator('.quick-cards .quick-title').allTextContents()
-      expect(titles.slice(0, 2)).toEqual(['AI Slides', 'AI Docs'])
+      expect(titles.slice(0, 2)).toEqual(['Slides', 'Docs'])
     } finally {
       await closeAndSaveVideo(again, 'home-kinds-again')
     }

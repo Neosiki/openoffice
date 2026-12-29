@@ -22,6 +22,7 @@
 
 - 이 프로젝트는 원본의 수정을 병합할 때만 이 크레이트의 동작을 바꾼다. 예외는 사람이 정해 아래 "원본과 다른 점"에 적은 수정뿐이다(결정 0111). 그 밖에는 같은 파일에서 나오는 결과가 원본이 내는 것과 같아야 한다. 이름(`xlsx-sidecar`, 명령과 필드 이름, 기본 로캘 `"zh"`, 임시 폴더 접두사)을 고치지 않고, 파일을 옮기거나 다시 포맷하지 않는다. 그래야 원본의 수정이 충돌 없이 들어온다.
 - 예외: calamine은 원본보다 먼저 0.38로 올렸다(결정 0126). 0.37까지는 Excel 5.0/95 `.xls`의 2바이트 코드페이지(949·932·936·950) 글자를 모두 `�`로 읽었다. 원본을 받아오다 calamine 줄이 충돌하면 더 높은 판을 남기고, `convert.rs`의 `a_biff5_workbook_in_a_double_byte_code_page_keeps_its_text`가 통과하는지 본다.
+- Calamine 0.39.0은 BIFF8 공유 수식, 시트 간 참조와 비교 연산을 고친 원본 릴리스다. 새 판이 반환하는 배열 수식은 결과 범위 없이 보통 수식으로 쓸 수 없으므로, 비공유 `PtgExp` 셀은 종전처럼 저장된 결과를 옮긴다. `convert.rs`의 `preserves_shared_formulas_and_cached_array_results_from_xls`가 두 동작을 함께 확인한다. [Calamine 0.39.0](https://github.com/tafia/calamine/releases/tag/v0.39.0)
 - 요청과 응답은 한 줄에 JSON 하나다. 요청은 `version`, `requestId`, `command`(snake_case 값)와 그 명령의 필드(camelCase)를 한 객체에 평평하게 담는다. 응답은 `version`, `requestId`, `ok`와 `result` 또는 `error: { code, message }` 중 하나다. 이 모양과 이름을 바꾸지 않는다.
 - `PROTOCOL_VERSION`(지금 1)은 `src/main.rs`와 `xlsx-sidecar-client.ts`에 따로 있다. 한쪽만 올리지 않는다. 클라이언트는 버전이 다른 줄을 잡음으로 버리므로, 어긋나면 오류가 아니라 모든 요청의 시간 초과로 나타난다. 깨진 JSON 요청도 같다. `invalid_json` 응답은 `requestId`가 비어 있어 짝이 맞지 않는다.
 - stdout에는 `write_response`로만 쓴다. `println!` 같은 출력을 넣지 않는다. 응답은 요청 루프, `xlsx-reader`, `xlsx-recalc` 세 스레드가 한 잠금 아래에서 쓰므로 요청 순서와 다르게 나올 수 있고, 짝은 `requestId`로만 맞춘다.
@@ -75,6 +76,11 @@
 
 - **`.xls`의 인쇄 설정.** `xls_print.rs`가 시트의 `WSBOOL`, `SETUP`, 여백, 가운데, 눈금선·머리글, `HEADER`·`FOOTER`, 쪽 나누기 기록과 전역의 Print_Area·Print_Titles `NAME` 기록을 읽는다. `convert.rs`가 그것을 `sheetPr/pageSetUpPr`, `printOptions`부터 `colBreaks`까지(`mergeCells` 뒤, `drawing` 앞), `definedNames`로 쓴다. `xls_biff.rs`에서는 전역의 `0x0018`과 시트 기록의 나머지 갈래(`print.take_record`)만 이 모듈로 넘긴다. 시험 `xls_print::tests` 전체, `convert::tests`의 `carries_print_settings_from_a_legacy_workbook`, `print_area_and_titles_become_defined_names`.
 - **`.xls`의 글꼴에 맞춘 줄 높이.** 원본은 손으로 정한 줄 높이(`ROW`의 0x40)만 쓴다. 여기서는 시트 기본 높이(`DEFAULTROWHEIGHT`, `default_row_twips`)와 다른 높이도 `customHeight` 없이 `ht`로 쓴다. 시험 `carries_print_settings_from_a_legacy_workbook`의 1행.
+- **`.xls` CFB 디렉터리 형제 순서 어긋남의 메모리 복구.** `cfb` 0.15/0.16의 `Directory::validate`는 permissive 모드에서도 형제 이름 순서(MS-CFB shortlex: UTF-16 길이 먼저, 같으면 대문자 비교)를 강제해, 일부 기관·은행 내보내기 `.xls`가 `Malformed directory (name ordering, ...)`로 열리지 않는다(외부 사용자 신고, 2026-12-11, 0.13.9, Windows). 정상 파일은 기존 경로를 그대로 타고, 디렉터리 검증 오류일 때만 `cfb_repair::repair_directory_tree`가 메모리 사본(최대 512 MiB)의 디렉터리 트리를 재정렬·균형화(모두 검은 노드)해 `calamine`과 `xls_biff::read_xls_binary_from_bytes`에 넘긴다(원본 파일은 건드리지 않는다). 시험 `cfb_repair::tests` 전체, `convert::tests`의 `opens_xls_with_misordered_cfb_directory_siblings`·`opens_uppercase_xls_and_preserves_styles_after_cfb_directory_repair`.
+- **BIFF8 `.xls`의 CODEPAGE는 글자 읽기에 쓰지 않는다.** BIFF8 문자열은 CODEPAGE 값과 무관하게 UTF-16(또는 그 아래 바이트만 적은 Latin-1)이고 Excel도 이 값을 무시한다. `calamine` 0.39는 이 값을 믿고 2바이트 글자를 그 코드페이지로 풀어, CODEPAGE를 1252로 적은 은행 내보내기 파일의 한글이 `üÈ`처럼 깨졌다(외부 사용자 신고, 2026-12-14). `xls_biff`가 BIFF8인데 1200이 아닌 CODEPAGE를 찾으면(`biff8_codepage_misdeclared`) `convert_to_xlsx`가 `force_codepage: Some(1200)`으로 다시 연다. BIFF5는 CODEPAGE를 그대로 따른다. 시험 `a_biff8_workbook_that_misdeclares_its_code_page_keeps_its_text`.
+- **Excel 365 `_xlpm.` 매개변수 표지 벗기기.** `worksheet.rs`의 `strip_future_function_markers`가 `_xlfn.`·`_xlws.`뿐 아니라 `LET`/`LAMBDA` 매개변수 앞의 `_xlpm.` 표지도 따옴표·구조적 참조 바깥에서 벗겨 렌더러와 수식 엔진이 일반 변수 이름으로 계산할 수 있게 한다(`packages/xlsx-gateway/src/gateway/future-functions.ts`가 저장 시 다시 붙인다). 시험 `tests::strips_xlpm_parameter_markers_outside_strings_and_brackets`.
+- **범위로 걸린 하이퍼링크의 끝 칸(2026-12-28 저장소 주인 허락).** 원본은 `<hyperlink ref="A4:C4">`를 첫 칸의 링크로만 알려 준다. 그래서 나머지 칸을 누르면 아무 일도 없었다(#1093). `HyperlinkRecord`에 `endRow`·`endColumn`을 더했다. 한 칸짜리 링크에는 두 값이 없어 응답이 원본과 같다. 링크는 지금도 첫 칸이 든 범위를 읽을 때 한 번만 나온다. `types.rs`, `worksheet.rs`. 시험 `a_hyperlink_over_a_range_reports_its_last_cell`.
+- **셀 잠금·수식 숨김은 셀 서식에 적힌 것만 따른다(2026-12-28 저장소 주인 허락).** 원본은 `cellXfs`의 `xf`에 `applyProtection`이 없으면 이름 있는 스타일(`cellStyleXfs`)의 `<protection>`을 읽는다. Excel 16은 `applyProtection`과 상관없이 셀 `xf`의 `<protection>`을 따르고, 거기에 없으면 잠긴 칸으로 본다. 원본대로면 잠금을 푼 칸에 입력이 막히거나(#1087), Excel에서 잠긴 칸이 풀린 칸으로 보인다. `visuals/styles.rs`. 시험 `tests.rs`의 `metadata.styles[3]`·`styles[4]` 잠금 확인.
 - 원본 2026-11-04 묶음 커밋의 `.xls` 셀 서식(`xls_styles.rs` 등)은 원본 코드를 미리 받아온 것이다. 다음 원본 받아오기에서 같은 내용이 들어오면 충돌은 원본 쪽으로 푼다.
 - **ODS 불러오기.** ODF 스프레드시트를 옮길 때 `convert.rs`가 원본(calamine이 주는 값만 쓰는 변환)과 다르게 하는 것들이다(결정 [0119](../../../../docs/tracking/decisions/0119-ods-open-and-export.md)). `.xls`·XML 스프레드시트의 결과는 그대로다.
   - `odf_formula.rs`가 `table:formula`의 OpenFormula(`of:=` 접두사, `[.B1:.B2]` 참조, `;` 인수 구분)를 엑셀 문법으로 번역한다. 함수 이름은 `odf_functions.rs`의 표로 바꾼다. 표는 ODF를 읽는 다른 프로그램에 엑셀 함수를 하나씩 넣어 보고 받아 적은 것이다. 이름이 같아도 뜻이 다른 것이 있어서다. OpenFormula의 `FDIST`는 엑셀의 `F.DIST`(왼쪽 꼬리)이고 엑셀의 `FDIST`는 `LEGACY.FDIST`다. 2007년 뒤에 생긴 함수에는 엑셀이 파일에 붙이는 `_xlfn.`(`FILTER`·`SORT`는 `_xlfn._xlws.`)을 붙인다. 빼먹으면 엑셀이 `#NAME?`으로 읽는다.
@@ -125,6 +131,13 @@
   - 인쇄 가운데 맞춤, 시작 쪽 번호, 인쇄 순서, 메모 인쇄는 세션 모델이 읽지 않는다. 내보내기가 시트 파트에서 `</sheetData>` 뒤만 따로 읽어 옮긴다(`read_print_extras`). 칸을 다시 훑지 않도록 압축을 풀면서 그 자리만 찾고, 못 읽으면 기본값으로 둔다. 시작 쪽 번호가 없으면 `continue`를 적는다(적지 않으면 판독기가 시트마다 1쪽부터 센다).
   - 옮기지 않는 것: 머리글 그림, 시트 보호 암호, 와일드카드·색·상위 N 필터 조건, 채우기 무늬.
   - 시험: `ods_export::tests` 전체, `ods_styles::tests` 전체, `ods_print::tests` 전체, `odf_formula::tests`의 `to_odf` 시험들, `main.rs`의 `convert_to_ods_reports_the_package_it_wrote`.
+- **큰 시트를 통째로 읽기(결정 0290).** 읽기만 한다. 저장과 변환의 결과는 그대로다.
+  - `read_block`(`block.rs`)은 행 묶음 하나를 열별로 묶어 준다. 숫자·글·서식 번호를 칸마다 객체로 만들지 않고 열마다 배열로 적고, 열에 담지 못하는 칸(글자별 서식, 배열 수식 등)만 따로 적는다. 요청을 받는 줄과 떨어진 스레드에서 읽고 답도 직접 쓴다. 세션을 닫을 때는 그 스레드가 끝나기를 기다린다.
+  - 색인한 칸은 묶음마다 파일을 만들지 않고 시트마다 파일 하나에 이진으로 이어 쓴다(`chunks.rs`, `ChunkPlace`). `read_range`·`find_cells`·`filter_rows`가 돌려주는 값은 전과 같다.
+  - 속성이 `r`·`s`·`t`뿐이고 내용이 `<v>` 하나인 칸은 XML 이벤트를 거치지 않고 바이트에서 바로 읽는다(`plain_cells.rs`). 하나라도 다르면 전의 길로 읽는다.
+  - 칸 수(`storedCellCount`, `valueCellCount`)와 값이 있는 범위는 열 때 한 번 훑으며 센다. 그래서 큰 문서에서도 늘 있다. 원본은 정해 둔 수를 넘으면 세지 않았다.
+  - 조건부 서식 "평균 초과·미만"의 연산자를 알려 준다(`worksheet.rs`의 `average_operator`). 차트의 저장된 값은 점이 든 만큼 자리를 펴서, 4,096점이 넘는 차트도 빈 칸 자리를 지킨다.
+  - 시험: `block::tests`·`chunks::tests`·`plain_cells::tests` 전체, `apps/sheets/tests/block-load.test.ts`(실제 실행 파일).
 
 ## 테스트
 

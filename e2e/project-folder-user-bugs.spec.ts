@@ -3,11 +3,14 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } from './helpers'
 import {
+  openSection,
+  projectTab,
   queueTurns,
   recorded,
   removeRun,
   scratch,
   shot,
+  showProjectTab,
   stubEverything,
 } from './project-folder-user-lib'
 
@@ -23,12 +26,14 @@ interface Setup {
   launched: LaunchedApp
   app: ElectronApplication
   page: Page
+  /** the project's own tab */
+  tab: Page
   proj: string
   /** this test's scratch folder name under PF_ROOT */
   run: string
 }
 
-/** a running app with one project "P" holding a.md and b.html, on the project screen */
+/** a running app with one project "P" holding a.md and b.html, in the project's tab */
 async function setup(name: string): Promise<Setup> {
   const run = `${name}-${Date.now()}`
   const ud = await scratch(run, 'userdata')
@@ -48,11 +53,11 @@ async function setup(name: string): Promise<Setup> {
   await page.getByRole('button', { name: '새 프로젝트' }).click()
   await page.locator('.projects-create input').fill('P')
   await page.getByRole('button', { name: '만들기', exact: true }).click()
-  await expect(page.locator('.projects-name-field input')).toHaveValue('P')
+  const tab = await projectTab(app, 'P')
   const proj = join(docs, 'P')
   await writeFile(join(proj, 'a.md'), '# A\n')
   await writeFile(join(proj, 'b.html'), '<h1>B</h1>')
-  return { launched, app, page, proj, run }
+  return { launched, app, page, tab, proj, run }
 }
 
 async function send(page: Page, text: string): Promise<void> {
@@ -66,11 +71,12 @@ async function openDoc(s: Setup, file: string, urlPart: string): Promise<Page> {
 }
 
 test.describe('project folder problems a first-time user hit', () => {
-  // Was: the home project screen read memory once; what the AI remembered
+  // Was: the project's memory was read once; what the AI remembered
   // meanwhile only showed after leaving the project and opening it again.
-  test('home project screen shows memory the AI just wrote', async () => {
+  test('the settings of the project show memory the AI just wrote', async () => {
     const s = await setup('stale-memory')
     try {
+      await openSection(s.tab, '기억')
       const md = await openDoc(s, 'a.md', '://markdown/')
       await queueTurns(s.app, [
         {
@@ -89,10 +95,9 @@ test.describe('project folder problems a first-time user hit', () => {
       expect(await readFile(join(s.proj, '.ieumoffice', 'memory.md'), 'utf8')).toContain(
         '결재는 화요일',
       )
-      await s.page.locator('.tab-bar .tab-home').click()
-      await s.page.locator('.projects-tabs [role=tab]', { hasText: '기억' }).click()
-      await shot(s.page, 'b01-home-memory-stale')
-      await expect(s.page.locator('.projects-pane')).toContainText('결재는 화요일', {
+      await showProjectTab(s.page, 'P')
+      await shot(s.tab, 'b01-memory-stale')
+      await expect(s.tab.locator('.settings-pane')).toContainText('결재는 화요일', {
         timeout: 5_000,
       })
     } finally {
@@ -101,15 +106,16 @@ test.describe('project folder problems a first-time user hit', () => {
     }
   })
 
-  // Was: "지침이 바뀌었습니다 [보기]" opened the project screen with the OLD
+  // Was: "지침이 바뀌었습니다 [보기]" showed the OLD
   // instructions; editing and saving there silently threw away the change
   // made outside the app.
   test('[보기] after an outside change shows the new instructions and saving keeps them', async () => {
     const s = await setup('stale-instructions')
     try {
-      await s.page.locator('.projects-textarea').fill('개조식으로 쓴다.')
-      await s.page.getByRole('button', { name: '저장', exact: true }).click()
-      await expect(s.page.getByText('저장했습니다.')).toBeVisible()
+      await openSection(s.tab, '지침')
+      await s.tab.locator('.settings-text').fill('개조식으로 쓴다.')
+      await s.tab.getByRole('button', { name: '저장', exact: true }).click()
+      await expect(s.tab.getByText('저장했습니다.')).toBeVisible()
       const md = await openDoc(s, 'a.md', '://markdown/')
       await send(md, '첫 요청')
       await expect.poll(async () => (await recorded(s.app)).streams.length).toBe(1)
@@ -121,14 +127,14 @@ test.describe('project folder problems a first-time user hit', () => {
       expect((await recorded(s.app)).streams[1]).toContain('날짜는 2026. 10. 30.')
       const notice = md.locator('.ai-project-notice', { hasText: '지침이 바뀌었습니다' })
       await notice.getByRole('button', { name: '보기' }).click()
-      // the screen reads the folder again for the request
-      await expect(s.page.locator('.projects-textarea')).toHaveValue(/날짜는 2026\. 10\. 30\./)
-      await shot(s.page, 'b02-view-shows-new-instructions')
-      const shown = await s.page.locator('.projects-textarea').inputValue()
-      // the person adds one more rule on the screen [보기] opened and saves
-      await s.page.locator('.projects-textarea').fill(`${shown}\n표는 쓰지 않는다.`)
-      await s.page.getByRole('button', { name: '저장', exact: true }).click()
-      await expect(s.page.getByText('저장했습니다.')).toBeVisible()
+      // the project's tab comes to the front and reads the folder again
+      await expect(s.tab.locator('.settings-text')).toHaveValue(/날짜는 2026\. 10\. 30\./)
+      await shot(s.tab, 'b02-view-shows-new-instructions')
+      const shown = await s.tab.locator('.settings-text').inputValue()
+      // the person adds one more rule where [보기] led and saves
+      await s.tab.locator('.settings-text').fill(`${shown}\n표는 쓰지 않는다.`)
+      await s.tab.getByRole('button', { name: '저장', exact: true }).click()
+      await expect(s.tab.getByText('저장했습니다.')).toBeVisible()
       const after = await readFile(file, 'utf8')
       expect(shown).toContain('날짜는 2026. 10. 30.')
       expect(after).toContain('날짜는 2026. 10. 30.')

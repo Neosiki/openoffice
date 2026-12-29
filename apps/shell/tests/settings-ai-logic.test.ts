@@ -381,6 +381,10 @@ describe('the Advanced key pane', () => {
   it('opens on the selected provider, or on the first one that takes a key', () => {
     expect(initialAdvancedProvider({ provider: 'openai' }, AI_PROVIDERS)).toBe('openai')
     expect(initialAdvancedProvider({ provider: 'codex' }, AI_PROVIDERS)).toBe('codex')
+    expect(initialAdvancedProvider({ provider: 'codex' }, AI_PROVIDERS, true)).toBe('gemini')
+    expect(initialAdvancedProvider({ provider: 'openrouter' }, AI_PROVIDERS, true)).toBe(
+      'openrouter',
+    )
     const first = initialAdvancedProvider({ provider: 'auto' }, AI_PROVIDERS)
     expect(first).toBe(AI_PROVIDERS.find((m) => !m.needsCliPath)!.id)
     // a CLI selected: its own pane opens, where its path is
@@ -445,9 +449,9 @@ describe('the ChatGPT plan line under image generation', () => {
 })
 
 describe('media choices', () => {
-  it('offers the Codex subscription for image generation only when the build can do it', () => {
-    expect(mediaSpecialChoices('image', true)).toEqual(['codex', 'none'])
-    expect(mediaSpecialChoices('image', false)).toEqual(['none'])
+  it('offers Antigravity for image generation, and Codex only when the build can do it', () => {
+    expect(mediaSpecialChoices('image', true)).toEqual(['codex', 'antigravity', 'none'])
+    expect(mediaSpecialChoices('image', false)).toEqual(['antigravity', 'none'])
   })
 
   it('offers "ask the current AI" for image analysis and "none" for video analysis', () => {

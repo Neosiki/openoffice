@@ -47,12 +47,14 @@ export const nl = {
     'Deze aanmelding gebruikt een API-sleutel of een account met betaling per verbruik, of het type kon niet worden vastgesteld. Met ‘Toch gebruiken’ draait AI via deze verbinding en wordt elk verzoek bij dat account in rekening gebracht.',
   connectTitle: 'Koppel een AI om te beginnen',
   connectBody:
-    'AI draait op het Claude- of ChatGPT-abonnement dat je al hebt. Een API-sleutel is niet nodig.',
+    'De AI werkt met het Claude-, ChatGPT- of Google Antigravity-abonnement dat je al hebt. Er is geen API-sleutel nodig.',
   connectProviderTitle: 'De verbinding {provider} is nu niet bruikbaar',
+  connectRequestHeld:
+    'Uw verzoek wordt verzonden zodra de verbinding werkt. Als u de tekst wijzigt, wordt het niet automatisch verzonden.',
   connectKeyBody:
     'De configuratie van {provider} is nog niet af. Rond die af in Instellingen of kies een andere AI.',
   errNotConnected:
-    'Er is geen AI verbonden. Koppel eerst een Claude- of Codex-abonnement, of een gratis AI.',
+    'Er is geen AI verbonden. Verbind eerst een Claude-, ChatGPT-, Codex- of Antigravity-abonnement, of een gratis AI.',
   errNotInstalled: 'Het programma {provider} is niet gevonden op deze pc.',
   errSignedOut: 'De aanmelding bij {provider} is verlopen. Meld je opnieuw aan om door te gaan.',
   errRateLimit: 'De limiet van het abonnement {provider} is bereikt.',
@@ -71,7 +73,7 @@ export const nl = {
     'De uurlimiet voor automatische verzoeken is bereikt. Verzoeken zijn weer mogelijk om {time}.',
   connectFreeHint:
     'Geen abonnement? In Instellingen koppel je in ongeveer een minuut een gratis AI.',
-  actionConnectFree: 'Gratis AI koppelen',
+  actionConnectFree: 'Verbinden met een API-sleutel',
   errFreeLimit:
     'Het gratis tegoed van vandaag is op. Probeer het morgen opnieuw of kies een andere AI in Instellingen.',
   errFreeLimitReset: 'Het gratis tegoed van vandaag is op. Je kunt het weer gebruiken om {time}.',
@@ -85,7 +87,7 @@ export const nl = {
   usageWindowSevenDay: 'Limiet per 7 dagen',
   noticeTitle: 'Voordat je AI met je abonnement gebruikt',
   noticeSend:
-    'De inhoud van het document en je gesprek worden onder je eigen account naar Anthropic of OpenAI verzonden. Elk verzoek bevat ook de naam, titel en beschrijving van elke vaardigheid die op ‘AI beslist’ staat; gebruikte vaardigheden en vaardigheidsbestanden die de AI leest, worden ook verzonden.',
+    'De inhoud van het document en je gesprek worden onder je eigen account naar Anthropic, OpenAI of Google verzonden. Elk verzoek bevat ook de naam, titel en beschrijving van elke vaardigheid die op ‘AI beslist’ staat; gebruikte vaardigheden en vaardigheidsbestanden die de AI leest, worden ook verzonden.',
   noticeTraining:
     'Of die inhoud wordt gebruikt om AI te trainen, wordt bepaald door de instellingen van je eigen account bij dat bedrijf.',
   noticeCodexHistory:
@@ -112,7 +114,7 @@ export const nl = {
   guidePathCodexTitle: 'Ik gebruik ChatGPT',
   guidePathCodexBody:
     'Meld je met je ChatGPT-account aan bij het Codex-programma van OpenAI. Met het gratis abonnement kun je maar weinig gebruiken.',
-  guidePathFreeTitle: 'Nog geen van beide',
+  guidePathFreeTitle: 'Nog geen van deze',
   guidePathFreeBody:
     'Koppel in ongeveer een minuut een gratis AI. Zolang je die gratis gebruikt, kan wat je verstuurt worden gebruikt om de AI van dat bedrijf te verbeteren.',
   guideBack: 'Een andere manier kiezen',
@@ -178,7 +180,9 @@ export const nl = {
     'AI in deze app draait op je ChatGPT-abonnement. Als je de verbinding verbreekt, geldt dat alleen voor deze app; andere programma’s op deze pc blijven aangemeld.',
   actionContinueWithChatGpt: 'Doorgaan met ChatGPT',
   actionManageUsage: 'Gebruik beheren',
-  browserPageDoneBody: 'Je kunt dit tabblad sluiten en teruggaan naar de app.',
+  browserPageDoneTitle: 'Wordt afgerond in de app',
+  browserPageDoneBody:
+    'Sluit dit tabblad en ga terug naar de app. De app rondt de verbinding af en laat je het resultaat zien.',
   browserPageFailedTitle: 'De verbinding is niet gelukt',
   browserPageFailedBody: 'Ga terug naar de app en probeer het opnieuw.',
   cardOff: 'Uit in deze app',
@@ -195,4 +199,123 @@ export const nl = {
   errOffInApp:
     '{provider} staat uit in deze app, dus er is niets uitgevoerd. Je kunt het weer gebruiken via Instellingen → AI.',
   guideBadgeOff: 'Uit',
+  guidePathAntigravityTitle: 'Ik gebruik Google Antigravity',
+  guidePathAntigravityBody:
+    'Log met je Google-account in bij het Antigravity-programma van Google om je Google AI-abonnement te gebruiken.',
+  antigravityCardNote:
+    'Werkt in het AI-paneel en in de agentmodus via het officiële ACP-protocol van Antigravity CLI. Volgens de voorwaarden van Google kunnen medewerkers en contractanten van Google bekijken wat wordt uitgewisseld en kan het worden gebruikt om Google-producten te verbeteren. Stuur daarom geen vertrouwelijk materiaal. Of het voor verbetering wordt gebruikt, stel je in bij Antigravity. Alleen voor 18 jaar en ouder. Vanuit deze app wordt na het bereiken van de limiet van je abonnement geen AI-tegoed gebruikt.',
+  copilotCardNote:
+    'Deze verbinding is een proef. ‘Automatisch’ kiest deze niet; selecteer de verbinding zelf om haar te gebruiken. Ze werkt alleen in het AI-paneel. Elk verzoek kost AI-tegoed van je Copilot-abonnement, en een gratis abonnement kan snel aan de limiet zitten. Bij individuele abonnementen kan wat je uitwisselt worden gebruikt om modellen te trainen, tenzij je dat in de GitHub-instellingen uitzet. Stuur dus niets vertrouwelijks. Als je bij de GitHub CLI bent aangemeld, wordt die aanmelding gebruikt. Google Drive-documenten worden niet via deze verbinding verzonden.',
+  errChatOnly:
+    'De verbinding met {provider} werkt alleen in de AI-chat. Kies voor deze taak een andere AI in Instellingen → AI.',
+  freeSolarDesc:
+    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Een lange taak kan als meerdere gesprekken tellen. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
+  freeSolarTurnOn: 'Aanzetten',
+  freeSolarTurnOff: 'Uitzetten',
+  freeSolarOn: 'Aan',
+  freeSolarOff: 'Uit',
+  freeSolarStarting: 'Bezig met starten…',
+  freeSolarQuota:
+    'Gratis gesprekken over vandaag: {remaining}/{limit} (reset om middernacht Koreaanse tijd)',
+  freeSolarPrivacy:
+    'Zolang het aanstaat, worden je gesprek en het gratis gebruikstoken van deze installatie naar de dienst Solar Free gestuurd. De dienst bepaalt land en netwerk aan de hand van het verbindingsadres. Zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+  errSolarDaily:
+    'De gratis gesprekken van vandaag zijn op. Ze worden om middernacht Koreaanse tijd gereset.',
+  errSolarDailyReset:
+    'De gratis gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gebruiken.',
+  errSolarNetworkDaily:
+    'Het gratis gebruik van dit netwerk voor vandaag is op. Gebruik een ander netwerk of probeer het na middernacht Koreaanse tijd opnieuw.',
+  errSolarMonth:
+    'Het Solar Free-tegoed van deze maand is op. Volgende maand kun je het weer gebruiken.',
+  errSolarShared:
+    'Het gratis gebruik is op dit netwerk beperkt omdat het vandaag vanaf meerdere netwerken is gebruikt. Op de netwerken die je vandaag al gebruikte, werkt het nog.',
+  errSolarTooNew:
+    'Het gratis gebruik is een tijdje beperkt. Probeer het over een paar uur opnieuw.',
+  errSolarRevoked:
+    'De toestemming voor gratis gebruik is ingetrokken. Zet Solar Free opnieuw aan via Instellingen → AI.',
+  errSolarRegion:
+    'Solar Free kan nu niet vanuit het buitenland worden gestart. Probeer het later opnieuw.',
+  errSolarNetwork: 'Solar Free kan niet worden gebruikt op dit netwerk (cloud of hosting).',
+  errSolarInstallLimit:
+    'Te veel installaties op dit netwerk zijn met gratis gebruik begonnen. Probeer het morgen opnieuw.',
+  errSolarPaused:
+    'Solar Free is gepauzeerd. Bij de volgende start van de app wordt het opnieuw gecontroleerd.',
+  errSolarInstallsPaused: 'Solar Free kan nu niet worden gestart. Probeer het later opnieuw.',
+  errSolarTooLarge: 'De inhoud is te lang. Maak het gesprek korter en probeer het opnieuw.',
+  errSolarRejected:
+    'Het verzoek kon niet worden verwerkt. Maak de inhoud korter of laat afbeeldingen weg en probeer het opnieuw.',
+  errSolarFailed: 'Het verzoek kon niet worden verwerkt.',
+  errSolarUnavailable: 'Er is een tijdelijke fout opgetreden. Probeer het zo opnieuw.',
+  errSolarUnreachable: 'Solar Free was niet bereikbaar. Controleer je internetverbinding.',
+  errSolarOffTopic:
+    'Solar Free is alleen voor documentwerk in deze app. Ging je verzoek over het document, zet er dan “in dit document” bij en stuur het opnieuw.',
+  connectFreeSolarTitle: 'Solar Free staat uit',
+  connectFreeSolarBody:
+    'Zet Solar Free aan via Instellingen → AI om het meteen te gebruiken, zonder inloggen. Je kunt ook een andere AI kiezen.',
+  freeSolarQuotaLine: 'Vandaag nog {remaining} van {limit} gratis gesprekken',
+  freeSolarQuotaTip: 'Vandaag nog {remaining} gratis gesprekken',
+  freeSolarStatusOn: 'Verbonden',
+  freeSolarStatusInUse: 'Verbonden · in gebruik',
+  freeSolarStatusOff: 'Niet verbonden',
+  freeSolarBadgeFree: 'Gratis',
+  freeSolarBadgeKey: 'Eigen sleutel',
+  freeSolarKeyOpen: 'Mijn eigen Upstage-sleutel gebruiken',
+  freeSolarKeyTitle: 'Upstage-API-sleutel',
+  freeSolarKeyMake: 'Sleutel maken',
+  freeSolarKeyConnect: 'Verbinden',
+  freeSolarKeyCost: 'Met je eigen Upstage-sleutel wordt je Upstage-account belast.',
+  freeSolarKeyInUse: 'Je Upstage-sleutel · geen daglimiet, kosten op je Upstage-account',
+  freeSolarKeyDisconnect: 'Sleutel loskoppelen',
+  freeSolarKeyInvalid:
+    'Deze sleutel kan niet worden gebruikt. Controleer of je de hele sleutel hebt gekopieerd.',
+  freeSolarKeyNetwork:
+    'De sleutel kon niet worden gecontroleerd. Controleer je internetverbinding en druk nogmaals.',
+  freeSolarOtherAi: 'Andere AI-instellingen',
+  freeSolarExhausted:
+    'De {limit} Solar Free-gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gratis gebruiken.',
+  freeSolarStartTitle: 'Beginnen met Solar Free',
+  freeSolarStartBody:
+    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Een lange taak kan als meerdere gesprekken tellen. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+  guideOtherFreeTitle: 'Andere gratis AI verbinden',
+  guideOtherFreeBody: 'OpenRouter of Google Gemini verbinden.',
+  freeSolarSectionTitle: 'Gratis gebruiken',
+  freeSolarSectionBody:
+    'Ook zonder abonnement kun je een gratis AI verbinden en meteen gebruiken. Er geldt een daglimiet.',
+  freeSolarProvidedBy: 'Gratis AI aangeboden door Upstage',
+  freeSolarOfferTitle: 'Nu met Solar Free versturen?',
+  freeSolarOfferBody:
+    'Tot 100 gesprekken per dag gratis, zonder inloggen. Een lange taak kan als meerdere gesprekken tellen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+  freeSolarOfferSend: 'Versturen met Solar Free',
+  freeSolarOfferOther: 'Andere AI koppelen',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Verzameld door: Upstage',
+  freeSolarNoticeLead:
+    'Voor het leveren van Solar Free worden de volgende gegevens automatisch verzameld, ongeacht of je toestemming geeft.',
+  freeSolarNoticeItems:
+    'Gegevens: verbindingsgegevens (IP), installatietoken van de app, gebruiksgegevens van de dienst\nDoel: authenticatie voor Solar Free, beheer van de gebruikslimiet, voorkomen van misbruik\nBewaartermijn: 1 jaar',
+  freeSolarPrivacyPolicy: 'Privacybeleid',
+  freeSolarDataLead:
+    'Je gesprekken worden alleen opgeslagen als je met beide punten hieronder instemt. Anders worden ze alleen gebruikt om antwoorden te maken en niet opgeslagen.',
+  freeSolarDataAll: 'Met alle optionele punten instemmen',
+  freeSolarDataUse: '[Optioneel] 1. Toestemming voor het gebruik van gesprekken',
+  freeSolarDataUseDetail:
+    'Je gesprekken (verzoeken en antwoorden) worden opgeslagen en gebruikt voor diagnose van de dienst, evaluatie van modellen en training van modellen.\nBewaartermijn: 1 jaar\nModellen die ermee zijn getraind, worden niet verwijderd.\nJe kunt toestemming weigeren; weigeren beperkt het gebruik van Solar Free niet.',
+  freeSolarDataUseTerms: 'Gebruiksvoorwaarden, artikel 22',
+  freeSolarDataPersonal:
+    '[Optioneel] 2. Toestemming voor het verzamelen en gebruiken van persoonsgegevens',
+  freeSolarDataPersonalDetail:
+    'Gegevens: persoonsgegevens in je gesprekken\nDoel: diagnose van de dienst, evaluatie van modellen, training van modellen\nPersoonsgegevens zoals telefoonnummers en e-mailadressen worden afgeschermd voordat ze worden opgeslagen.\nBewaartermijn: 1 jaar\nJe kunt toestemming weigeren; weigeren beperkt het gebruik van Solar Free niet.',
+  freeSolarDataDetails: 'Meer details',
+  freeSolarDataWithdraw:
+    'Je kunt dit altijd uitzetten in Instellingen. Daarna wordt niets meer opgeslagen en worden de opgeslagen oorspronkelijke gegevens na 5 dagen verwijderd.',
+  freeSolarDataNoDrive:
+    'Zolang de toestemming aanstaat, worden Google Drive-bestanden niet naar Solar Free gestuurd.',
+  freeSolarDataAgreedOn: 'Ingestemd op {date}',
+  freeSolarDataWithdrawn:
+    'Vanaf nu wordt niets meer opgeslagen. De opgeslagen oorspronkelijke gegevens worden over 5 dagen verwijderd.',
+  freeSolarMinAge:
+    'Solar Free is alleen voor mensen van 14 jaar en ouder. Onder de 14 jaar is toestemming van een wettelijke vertegenwoordiger nodig.',
+  freeSolarTermsName: 'de gebruiksvoorwaarden van Upstage',
+  freeSolarTermsPress: 'Door op [{button}] te drukken, ga je akkoord met {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

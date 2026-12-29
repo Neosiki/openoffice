@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  cleanupAbandonedWorkbookTemps,
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
   cleanupSessionResources,
   PASTED_FILE_TTL_MS,
+  workbookTempName,
 } from '../src/main/temp-files'
 
 const roots: string[] = []
@@ -61,6 +63,41 @@ describe('session temporary resources', () => {
     await cleanupImportTempDirectory(root, arbitrary)
 
     expect(existsSync(join(arbitrary, 'keep.txt'))).toBe(true)
+  })
+})
+
+describe('abandoned workbook temporary resources', () => {
+  it('removes dead owners and preserves active owners, old names and junctions', async () => {
+    const root = await tempRoot()
+    const snapshots = join(root, 'genoffice-sheets-sessions')
+    const imports = join(root, 'genoffice-imports')
+    const external = join(root, 'external')
+    const deadPid = process.pid === 22 ? 23 : 22
+    const active = join(snapshots, `${workbookTempName()}.xlsx`)
+    const orphan = join(snapshots, `sheets-${deadPid}-${randomUUID()}.xlsx`)
+    const legacy = join(snapshots, `${randomUUID()}.xlsx`)
+    const orphanImport = join(imports, `sheets-${deadPid}-${randomUUID()}`)
+    const link = join(imports, `sheets-${deadPid}-${randomUUID()}`)
+    await mkdir(snapshots, { recursive: true })
+    await mkdir(orphanImport, { recursive: true })
+    await mkdir(external, { recursive: true })
+    await symlink(external, link, process.platform === 'win32' ? 'junction' : 'dir')
+    await Promise.all([
+      writeFile(active, 'live'),
+      writeFile(orphan, 'dead'),
+      writeFile(legacy, 'unknown'),
+      writeFile(join(orphanImport, 'plain.xlsx'), 'dead'),
+      writeFile(join(external, 'keep.xlsx'), 'keep'),
+    ])
+
+    await cleanupAbandonedWorkbookTemps(root, (pid) => pid !== deadPid)
+
+    expect(existsSync(orphan)).toBe(false)
+    expect(existsSync(orphanImport)).toBe(false)
+    expect(existsSync(active)).toBe(true)
+    expect(existsSync(legacy)).toBe(true)
+    expect(existsSync(link)).toBe(true)
+    expect(existsSync(join(external, 'keep.xlsx'))).toBe(true)
   })
 })
 

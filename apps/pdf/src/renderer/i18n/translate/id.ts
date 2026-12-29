@@ -14,8 +14,10 @@ export const id = {
   trFormatEpub: 'EPUB terjemahan',
   trBilingual:
     'Dwibahasa: di Markdown dan EPUB setiap paragraf asli diikuti terjemahannya; di PDF setiap halaman terjemahan diletakkan di samping halaman aslinya',
-  trPdfEncrypted:
-    'Dokumen ini terenkripsi, jadi PDF terjemahan tidak bisa ditulis ke dalamnya. Markdown dan EPUB tetap bisa.',
+  trPdfKeepsLock:
+    'PDF terjemahan tetap memakai kata sandi dan pembatasan dokumen asli. File Markdown dan EPUB tidak memakai kata sandi.',
+  trPdfCannotLock:
+    'Perlindungan dokumen ini tidak bisa diterapkan kembali pada hasilnya, jadi PDF terjemahan tidak dibuat. Markdown dan EPUB tetap bisa.',
   trPdfScript:
     'PDF terjemahan dalam {language} tidak bisa dibuat: komponen penulis PDF tidak bisa menata aksara ini. Markdown dan EPUB tetap bisa.',
   trFormatRequired: 'Pilih setidaknya satu format.',

@@ -190,9 +190,9 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 9px;
+  gap: 8px;
   min-height: 46px;
-  padding-inline: 20px 10px;
+  padding-inline: 24px 12px;
   background: var(--ieum-dialog-title-surface);
   border-bottom: 1px solid var(--ieum-dialog-line);
   color: var(--ieum-dialog-title-ink);
@@ -234,7 +234,7 @@
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  padding: 18px 20px 16px;
+  padding: 16px 24px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -242,7 +242,7 @@
 .memo-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .memo-field-label {
@@ -257,7 +257,7 @@
 }
 
 .memo-selection {
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--ieum-dialog-line-soft);
   border-radius: var(--ieum-dialog-radius-control);
   background: var(--ieum-dialog-surface-sunken);
@@ -268,7 +268,7 @@
 
 .memo-textarea {
   min-height: 180px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--ieum-dialog-field-line);
   border-radius: var(--ieum-dialog-radius-control);
   background: var(--ieum-dialog-field-surface);
@@ -296,7 +296,7 @@
 }
 
 .memo-modal-error {
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--ieum-dialog-danger) 35%, transparent);
   border-radius: var(--ieum-dialog-radius-control);
   background: color-mix(in srgb, var(--ieum-dialog-danger) 8%, var(--ieum-dialog-surface));
@@ -322,8 +322,8 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 13px 20px 15px;
+  gap: 8px;
+  padding: 12px 24px 16px;
   background: var(--ieum-dialog-surface-sunken);
   border-top: 1px solid var(--ieum-dialog-line-soft);
 }
@@ -340,7 +340,7 @@
 
 .memo-modal-actions .memo-button {
   min-width: 74px;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 16px;
   border: 1px solid var(--ieum-dialog-field-line);
   border-radius: var(--ieum-dialog-radius-control);

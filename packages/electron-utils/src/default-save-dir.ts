@@ -118,13 +118,14 @@ function usableNow(dir: string): boolean {
  */
 export function resolveDefaultSaveDir(
   configured: string | null,
-  fallbackDir: string | readonly string[],
+  fallback: string | readonly string[] | (() => string | readonly string[]),
 ): string {
   const state = saveDirState()
   if (configured && usableNow(configured)) {
     state.fallback = null
     return configured
   }
+  const fallbackDir = typeof fallback === 'function' ? fallback() : fallback
   const fallbacks = typeof fallbackDir === 'string' ? [fallbackDir] : fallbackDir
   const first = fallbacks[0]
   for (const dir of fallbacks) {
@@ -168,16 +169,18 @@ export function documentsDirOrFallback(app: PathProvider): string {
 
 /** convenience for the Electron mains: settings lookup + fallback in one call */
 export function configuredDefaultSaveDir(app: PathProvider): string {
-  const settingsPath = join(app.getPath('userData'), 'app-settings.json')
-  const documents = pathOrNull(app, 'documents')
-  const home = pathOrNull(app, 'home')
-  const fallbacks = [
-    // an unreportable Documents folder is left out instead of failing every caller
-    ...(documents ? [join(documents, PRODUCT_NAME)] : []),
-    // outside the folders Controlled Folder Access protects by default
-    ...(home ? [join(home, PRODUCT_NAME)] : []),
-    // always writable for the app itself
-    join(app.getPath('userData'), PRODUCT_NAME),
-  ]
-  return resolveDefaultSaveDir(readDefaultSaveDirSetting(settingsPath), fallbacks)
+  const userData = app.getPath('userData')
+  const settingsPath = join(userData, 'app-settings.json')
+  return resolveDefaultSaveDir(readDefaultSaveDirSetting(settingsPath), () => {
+    const documents = pathOrNull(app, 'documents')
+    const home = pathOrNull(app, 'home')
+    return [
+      // an unreportable Documents folder is left out instead of failing every caller
+      ...(documents ? [join(documents, PRODUCT_NAME)] : []),
+      // outside the folders Controlled Folder Access protects by default
+      ...(home ? [join(home, PRODUCT_NAME)] : []),
+      // always writable for the app itself
+      join(userData, PRODUCT_NAME),
+    ]
+  })
 }

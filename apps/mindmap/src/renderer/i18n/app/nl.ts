@@ -69,6 +69,9 @@ export const nl = {
   zoomReset: 'Werkelijke grootte',
   tbExport: 'Exporteren',
   exportPng: 'Exporteren als afbeelding (PNG)…',
+  copyAsImage: 'Kopiëren als afbeelding',
+  copyImageDone: 'Afbeelding gekopieerd',
+  copyImageFailed: 'Afbeelding kon niet worden gekopieerd',
   exportSvg: 'Exporteren als afbeelding (SVG)…',
   exportPdf: 'Exporteren als PDF…',
   exportMarkdown: 'Exporteren als Markdown-overzicht…',
@@ -104,6 +107,8 @@ export const nl = {
     'Dit bestand bevat {count} elementen die hier niet worden getoond. Bij opslaan worden ze niet verwijderd. Alleen wat hoort bij een onderwerp dat u zelf verwijdert, wordt mee verwijderd.',
   noticeTheme:
     'Deze mindmap wordt hier met het standaarduiterlijk getoond. Het thema van het bestand wordt niet gewijzigd.',
+  noticeThinkWiseImport:
+    'De onderwerptitels en hun hiërarchie zijn geïmporteerd uit het ThinkWise-bestand (.twd). De mindmap wordt opgeslagen als {ext}.',
   noticeImported:
     'Dit is een nieuwe map, geïmporteerd uit een FreeMind- of Freeplane-bestand (.mm). Opslaan maakt een nieuw bestand; het .mm-bestand blijft ongewijzigd. Afbeeldingen, pictogrammen, kleuren en lettertypen worden niet overgenomen.',
   importedPicture: '(afbeelding)',
@@ -112,6 +117,8 @@ export const nl = {
   openUnreadable: 'Dit bestand kan niet worden gelezen',
   openRejected: 'Dit bestand kan vanwege de grootte of structuur niet worden geopend',
   labelHint: "Scheid meerdere labels met komma's",
+  hiddenLinkChangeBody:
+    'Als je doorgaat, gaat de verborgen link naar een ander onderwerp of een bijlage verloren. Doorgaan?',
   linkHint: 'Voer een webadres (http, https) of een e-mailadres (mailto) in',
   linkPreviewOption: 'Voorbeeldafbeelding en titel ophalen',
   linkPreviewNote:

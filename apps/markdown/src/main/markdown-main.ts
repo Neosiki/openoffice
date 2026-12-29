@@ -16,7 +16,6 @@ import type { WebContents } from 'electron'
 import {
   MAX_REMOTE_IMAGE_BYTES,
   configuredDefaultSaveDir,
-  confirmOverwriteIfConflicted,
   fetchRemoteImage,
   readBodyCapped,
   readHwpDefaultFormat,
@@ -25,12 +24,11 @@ import {
   installContextMenu,
   installNavigationGuard,
   isHeadlessMode,
-  isPathOpenElsewhere,
   recordDiskState,
   safeExternalUrl,
-  shouldDeferAutoSave,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  splitCopyGuard,
   installRendererProtocol,
   registerRecoveryEditor,
   registerRendererScheme,
@@ -40,6 +38,7 @@ import type { RecoveryIdentity, SaveDiskState } from '@genoffice/electron-utils'
 import {
   LABEL_SPEC_FILE_NAME,
   ensurePrintLayoutIpc,
+  imageSaveDialogSpec,
 } from '@genoffice/electron-utils/print-arranged'
 import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
 import { createI18n, getUiLang } from '@genoffice/i18n'
@@ -53,9 +52,15 @@ import {
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { ImageExportSessions } from './image-export'
-import { printMarkdownDocument } from './print-document'
+import { plainPrintWindow, printMarkdownDocument } from './print-document'
 import { printMarkdownPdf } from './print-pdf'
 import { registerMarkdownPrintLayout } from './print-layout'
+import {
+  overwriteDocument,
+  withDocumentWriteLock,
+  type OverwriteGuard,
+} from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import {
   copyImageIntoOwnedAssets,
@@ -700,25 +705,19 @@ export function markdownRecoveryIdentity(webContentsId: number): RecoveryIdentit
   return recovery.identityOf(webContentsId)
 }
 
-/** True when this save must stop instead of writing: the sibling copy changed
- *  the disk since this view's last read or write, and either the automatic
- *  save defers or the user chose to keep the disk copy. */
-async function conflictStopsSave(
-  contents: WebContents,
-  path: string,
-  auto: boolean,
-): Promise<boolean> {
-  if (!isPathOpenElsewhere(path)) return false
-  const recorded = docDiskStates.get(contents.id)?.get(path)
-  if (auto) return shouldDeferAutoSave(path, recorded)
-  return (
-    (await confirmOverwriteIfConflicted({
-      parent: BrowserWindow.fromWebContents(contents),
-      path,
-      recorded,
-      lang: getUiLang(),
-    })) === 'cancel'
-  )
+/**
+ * The conflict check of a save onto the view's own file (`overwriteDocument`):
+ * a change by the sibling copy makes an automatic save stand down and a manual
+ * one ask, and so does what another writer left while the save waited.
+ */
+function ownFileGuard(contents: WebContents, path: string, auto: boolean): OverwriteGuard {
+  return splitCopyGuard({
+    parent: BrowserWindow.fromWebContents(contents),
+    path,
+    recorded: () => docDiskStates.get(contents.id)?.get(path),
+    auto,
+    lang: getUiLang(),
+  })
 }
 
 /** Fired after a save lands on a NEW path (untitled first save / Save As) — the shell syncs tab title, recents, projects */
@@ -1190,7 +1189,11 @@ async function aiImageCall<T>(
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
   if (!aiFeaturesOn()) return { error: AI_OFF_ERROR }
-  const end = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(senderId) })
+  const end = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(senderId),
+    owner: senderId,
+  })
   try {
     return await run()
   } finally {
@@ -1348,15 +1351,6 @@ function registerMarkdownIpc(): void {
           : undefined
       const pathAtRequest = savePathByWc.get(e.sender.id)
       const recoveryAtRequest = recovery.identityOf(e.sender.id)
-      // A copy pair saving onto the document's own path settles the conflict
-      // before anything is prepared or written
-      if (
-        mode === 'save' &&
-        pathAtRequest &&
-        (await conflictStopsSave(e.sender, pathAtRequest, auto))
-      ) {
-        return done({ ok: false, error: 'external-modified' })
-      }
       const pendingAtRequest = pathAtRequest
         ? await pendingOwnedAssetsForDocument(pathAtRequest)
         : []
@@ -1379,6 +1373,7 @@ function registerMarkdownIpc(): void {
           try {
             const pdf = await printMarkdownPdf(pdfHtml)
             await writeFile(target, pdf)
+            noteDocumentMade({ path: target, webContentsId: e.sender.id })
             openExportedPdf(target)
             return done({ ok: true, path: target, exported: 'pdf' })
           } catch (err) {
@@ -1411,9 +1406,26 @@ function registerMarkdownIpc(): void {
             : null
         const textToWrite = prepared?.text ?? request.text
         const savedImageSources = prepared?.imageSources ?? imageSources
+        const write = async () => {
+          await writeTextAtomic(target, textToWrite)
+          // before the lock is free: the record is of these bytes, not of the next writer's
+          await rememberDiskState(e.sender.id, target)
+        }
         try {
-          // a note placed in the project was written by the project's write guard
-          if (!placed) await writeTextAtomic(target, textToWrite)
+          if (placed) {
+            // a note placed in the project was written by the project's write guard
+            await rememberDiskState(e.sender.id, target)
+          } else if (mode === 'save' && !isNewPath) {
+            const guard = ownFileGuard(e.sender, target, auto)
+            const saved = await overwriteDocument(target, guard, async () => {
+              // renamed or closed while this save asked or waited: this is not its file any more
+              if (savePathByWc.get(e.sender.id) !== target) throw new Error('external-modified')
+              await write()
+            })
+            if (!saved) return done({ ok: false, error: 'external-modified' })
+          } else {
+            await withDocumentWriteLock(target, write)
+          }
         } catch (error) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
           throw error
@@ -1428,8 +1440,7 @@ function registerMarkdownIpc(): void {
         dirtyByWc.delete(e.sender.id)
         // the document is saved: its recovery copy goes ('saved' passes even while quitting)
         recovery.saved(e.sender.id, recoveryAtRequest)
-        // Refresh the record for the written bytes; the view no longer edits a moved-away path
-        await rememberDiskState(e.sender.id, target)
+        // the view no longer edits a moved-away path
         if (currentPath && currentPath !== target) forgetDiskState(e.sender.id, currentPath)
         const pendingNames = prepared
           ? prepared.created.map((record) => record.name)
@@ -1453,6 +1464,9 @@ function registerMarkdownIpc(): void {
           }
         }
         if (isNewPath) fileSavedHook?.(e.sender, target)
+        // the hook may have moved a new file into a folder: the path is the view's now
+        const path = savePathByWc.get(e.sender.id) ?? target
+        noteDocumentWritten({ path, webContentsId: e.sender.id, auto })
         return done({
           ok: true,
           path: target,
@@ -1516,6 +1530,7 @@ function registerMarkdownIpc(): void {
             {
               mediaRoots: documentMediaRoots(markdownFilePath(e.sender.id), undefined),
               context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+              owner: { senderId: e.sender.id },
               signal,
             },
           ),
@@ -1660,6 +1675,7 @@ function registerMarkdownIpc(): void {
             let target = join(dir, `${safeName}.docx`)
             for (let n = 2; existsSync(target); n++) target = join(dir, `${safeName}-${n}.docx`)
             await writeFile(target, bytes)
+            noteDocumentMade({ path: target, webContentsId: e.sender.id })
             shell.showItemInFolder(target)
             return { ok: true, path: target }
           }
@@ -1671,6 +1687,7 @@ function registerMarkdownIpc(): void {
             safeName,
             bytes,
           )
+          noteDocumentMade({ path: target, webContentsId: e.sender.id })
           docxExportedHook?.(target)
           return { ok: true, path: target }
         }
@@ -1692,6 +1709,7 @@ function registerMarkdownIpc(): void {
             )
         if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
         await writeFile(picked.filePath, bytes)
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         return { ok: true, path: picked.filePath }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -1736,7 +1754,10 @@ function registerMarkdownIpc(): void {
           confirmOdtReport(report, (options) =>
             win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options),
           ),
-        write: (path, bytes) => writeFile(path, bytes),
+        write: async (path, bytes) => {
+          await writeFile(path, bytes)
+          noteDocumentMade({ path, webContentsId: e.sender.id })
+        },
       })
     },
   )
@@ -1795,6 +1816,7 @@ function registerMarkdownIpc(): void {
           return { ok: true, canceled: true }
         }
         await writeFile(target, bytes)
+        noteDocumentMade({ path: target, webContentsId: e.sender.id })
         // opened in a Hangul tab (shell) or shown in its folder, like the PDF copy
         openExportedPdf(target)
         return { ok: true, path: target }
@@ -1834,6 +1856,7 @@ function registerMarkdownIpc(): void {
       try {
         const pdf = await printMarkdownPdf(request.html)
         await writeFile(picked.filePath, pdf)
+        noteDocumentMade({ path: picked.filePath, webContentsId: e.sender.id })
         openExportedPdf(picked.filePath)
         return { ok: true, path: picked.filePath }
       } catch (err) {
@@ -1909,6 +1932,7 @@ function registerMarkdownIpc(): void {
     ipcMain,
     // no preload, sandboxed; scripts on for the shared readiness check (the page has none)
     createPrintWindow: () => new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    createPlainWindow: plainPrintWindow,
     pickSavePath: async (event, job) => {
       const safeName =
         String(job?.name || tm('untitledFile'))
@@ -1925,6 +1949,28 @@ function registerMarkdownIpc(): void {
         {
           defaultPath: `${safeName}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        },
+        configuredDefaultSaveDir(app),
+      )
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
+    pickImageSavePath: async (event, job, image) => {
+      const safeName =
+        String(job?.name || tm('untitledFile'))
+          .replace(/[/\\:*?"<>|]/g, '_')
+          .slice(0, 80)
+          .trim() || tm('untitledFile')
+      const spec = imageSaveDialogSpec(safeName, image)
+      const win =
+        BrowserWindow.fromWebContents(event.sender as WebContents) ??
+        BrowserWindow.getFocusedWindow() ??
+        undefined
+      const picked = await showSaveDialogWithMemory(
+        dialog,
+        win,
+        {
+          defaultPath: spec.defaultFileName,
+          filters: spec.filters,
         },
         configuredDefaultSaveDir(app),
       )

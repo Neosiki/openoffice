@@ -1,23 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createEditor } from '@rhwp/editor'
 import type { ChromeVisibility, RhwpEditor } from '@rhwp/editor'
 import type { Params } from '@genoffice/i18n'
 import { IconClose } from '@genoffice/ui/icons'
+import { DocumentPasswordDialog, documentPasswordText } from '@genoffice/ui'
+import type { DocumentPasswordStatus } from '@genoffice/electron-utils/document-password'
+import '@genoffice/ui/image-dialogs.css'
+import '@genoffice/ui/document-password.css'
 import {
   aiPanelInitiallyOpen,
   aiVisible,
+  printLayoutText,
+  QuickPrintButton,
   rememberAiPanelOpen,
   skillTemplateText,
   templateDocumentOf,
+  useAlignMarks,
   useAppChoice,
   useAutoSavePref,
   useSplitPaneFocusPing,
   type TemplateDocument,
 } from '@genoffice/ui'
+import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { HwpAiDock } from './ai/AiDock'
 import { DocCheckPanel } from './check/DocCheckPanel'
+import { createFormReviewSession } from './check/form-review-session'
+import { useMenuDock } from './menu-dock'
 import { createAgentBridge } from './ai/agent-bridge'
+import { alignMarksOn } from './align-marks'
 import { afterPrefillTaken, easyWordsRequest, type AiPrefill } from './ai/easy-words'
+import { placeBuiltDocument, type BuiltPlacement, type BuiltSpot } from './ai/gosu-build-tool'
 import {
   DIRTY_EVENT,
   EASY_WORDS_EVENT,
@@ -27,13 +39,60 @@ import {
   MEMO_REMOVED_EVENT,
   MISSING_FONTS_EVENT,
 } from '../../studio-plugin/agent-plugin.mjs'
+import {
+  BIBLIOGRAPHY_COMMAND_EVENT,
+  MACRO_COMMAND_EVENT,
+  MACRO_RECORDING_EVENT,
+  WORKPANE_COMMAND_EVENT,
+  type BibliographyCommandAction,
+  type MacroCommandDetail,
+  type MacroRecordingEventDetail,
+} from '../../studio-plugin/workpane-menu.mjs'
 import blankHwpUrl from './assets/blank.hwp?url'
+import { bibliographyMenuLabelsFor, translateBiblio } from './i18n/biblio'
 import { t as translateNow, useI18n, type StringKey } from './i18n/locale'
+import { localizeSkippedCommandLabel, macroMenuLabelsFor, translateMacro } from './i18n/macro'
+import { translateSubmission } from './i18n/submission'
+import { tocDialogLabelsFor } from './i18n/toc'
+import { translateWorkpane } from './i18n/workpane'
+import {
+  MacroEditorModal,
+  MacroManagerModal,
+  formatMacroRunOutcome,
+  shortcutLabelForSlot,
+  type MacroEditorRequest,
+  type MacroEditorSavePayload,
+  type MacroNearLimitInfo,
+  type MacroStoreErrorInfo,
+} from './macro'
+import { formatMacroRunException } from './macro/MacroManagerModal'
+import { StalenessModal, type StalenessModalState } from './StalenessModal'
 import { MEMO_INSERT_EVENT, memoNoticeOf, type MemoNotice } from './MemoPanel'
 import { MemoSide, MemoToggle, memoPanelInitiallyOpen, rememberMemoPanelOpen } from './MemoSide'
+import {
+  BibliographyTab,
+  FindTab,
+  OutlineTab,
+  WorkpaneSide,
+  WorkpaneToggle,
+  isWorkpaneFindShortcut,
+  loadWorkpaneOpen,
+  loadWorkpaneTab,
+  parseWorkpaneCommand,
+  saveWorkpaneOpen,
+  saveWorkpaneTab,
+  type BibliographyCommandRequest,
+  type WorkpaneTabId,
+} from './workpane'
+import type { BibLibraryErrorInfo, BibNearLimitInfo } from './workpane/BibliographyTab'
 import { openDocumentsDroppedOn } from './editor-drop'
 import { hwpPresentationKeyOf } from './presentation-keys'
-import { gatherPrintJob } from './print-flow'
+import {
+  checkStalenessBeforePrint,
+  gatherPrintJob,
+  resolveInitialPrintPage,
+  runWithPrintStalenessCheck,
+} from './print-flow'
 import { PrintPreview } from './preview/PrintPreview'
 import {
   RECOVERY_TICK_MS,
@@ -41,14 +100,34 @@ import {
   withChangeNotes,
   type RecoveryCopier,
 } from './recovery-flow'
-import { runSave, type SaveEditorPort } from './save-flow'
+import {
+  checkStalenessBeforeAction,
+  isBackupBesideDocument,
+  runSave,
+  runSubmissionSave,
+  type SaveEditorPort,
+  type StaleCheckReport,
+  type StalenessAction,
+  type StalenessPromptChoice,
+  type SubmissionSaveEditorPort,
+} from './save-flow'
 import { AUTOSAVE_IDLE_MS, startAutosave } from './autosave-flow'
 import { PASSWORD_FLAG } from '../../scripts/rhwp-patches.mjs'
-import { STUDIO_SETTINGS_KEY, seededStudioSettings, studioUrl } from './studio-settings'
+import {
+  STUDIO_SETTINGS_KEY,
+  defaultZoomCommand,
+  seededStudioSettings,
+  studioUrl,
+} from './studio-settings'
+import { loadDocDefaultZoom } from '@genoffice/ui/doc-zoom-pref'
 import { hwpFormatOfPath } from '../shared/ipc'
 import type {
   BeginSaveMode,
+  BibEntry,
+  BibKeyRenameInfo,
   HwpFormat,
+  MacroRecord,
+  OutlineStyleMap,
   PreviewAction,
   PrintJob,
   PrintMode,
@@ -105,6 +184,16 @@ const isBridgeTimeout = (error: unknown) =>
 /** The user closed the editor's PDF import dialog (a PDF opened to be converted, decision 0116). */
 const isPdfImportCancelled = (error: unknown) => detailOf(error).includes('PDF_IMPORT_CANCELLED')
 
+/**
+ * Settings → General "Default document zoom", applied once the document is laid
+ * out. A failed command leaves the studio's own zoom: the document is still usable.
+ */
+async function applyDefaultZoom(editor: RhwpEditor): Promise<void> {
+  const percent = await loadDocDefaultZoom(window.hwpApi.getDocDefaultZoom)
+  const command = defaultZoomCommand(localStorage.getItem(STUDIO_SETTINGS_KEY), percent)
+  if (command) await editor.commands.execute(command).catch(() => undefined)
+}
+
 function savePortOf(editor: RhwpEditor): SaveEditorPort {
   const agent = createAgentBridge(() => editor)
   return {
@@ -118,6 +207,7 @@ function savePortOf(editor: RhwpEditor): SaveEditorPort {
     exportHwp: () => editor.exportHwp(),
     exportHwpx: () => editor.exportHwpx(),
     exportHwpVerify: () => editor.exportHwpVerify(),
+    savedCopiesAgree: () => agent.savedCopiesAgree(),
     listMemos: async () => {
       const listed = await agent.listMemos()
       return listed.memos.map((memo) => ({
@@ -132,13 +222,36 @@ function savePortOf(editor: RhwpEditor): SaveEditorPort {
         path: memo.path,
       }))
     },
-    setMemoLock: (locked) => agent.setMemoLock(locked),
+    documentRevision: () => agent.documentRevision(),
     measureTabs: async (spots) => (await agent.measureTabs(spots)).tabs,
     savePreview: async () => {
       const made = await agent.savePreview()
       return { text: made.text, image: made.png === null ? null : bytesOfBase64(made.png) }
     },
-    notifySaved: (fileName) => editor.notifySaved(fileName),
+    notifySaved: (fileName, expectedRevision) =>
+      expectedRevision === undefined
+        ? editor.notifySaved(fileName)
+        : agent.notifySavedAtRevision(fileName, expectedRevision),
+  }
+}
+
+function submissionPortOf(editor: RhwpEditor): SubmissionSaveEditorPort {
+  const agent = createAgentBridge(() => editor)
+  return {
+    isPasswordProtected: async () => {
+      const password = await window.hwpApi.passwordStatus?.()
+      if (password?.protected || password?.willProtect) return true
+      const flag = (await editor.commands.context())[PASSWORD_FLAG]
+      if (typeof flag !== 'boolean')
+        throw new Error('the editor did not report password protection')
+      return flag
+    },
+    exportSubmissionCopy: (format) => agent.exportSubmissionCopy(format),
+    measureTabs: async (spots) => (await agent.measureTabs(spots)).tabs,
+    savePreview: async () => {
+      const made = await agent.savePreview()
+      return { text: made.text, image: made.png === null ? null : bytesOfBase64(made.png) }
+    },
   }
 }
 
@@ -150,7 +263,9 @@ function bytesOfBase64(text: string): Uint8Array {
 }
 
 export default function App() {
+  const [recoverLateOpen, setRecoverLateOpen] = useState(false)
   const { t, lang } = useI18n()
+  const appRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<RhwpEditor | null>(null)
   const savingRef = useRef(false)
@@ -167,7 +282,11 @@ export default function App() {
   const [presenting, setPresenting] = useState(false)
   const presentingRef = useRef(false)
   /** the print preview covers the editor; 0-based page it opens on */
-  const [preview, setPreview] = useState<{ open: boolean; initialPage: number }>({
+  const [preview, setPreview] = useState<{
+    open: boolean
+    initialPage: number
+    initialDestination?: string
+  }>({
     open: false,
     initialPage: 0,
   })
@@ -176,6 +295,7 @@ export default function App() {
   const [printSignal, setPrintSignal] = useState(0)
   const prePresentChromeRef = useRef<ChromeVisibility | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [passwordDialog, setPasswordDialog] = useState<DocumentPasswordStatus | null>(null)
   const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen(AI_OPEN_KEY))
   /**
    * AI turned off in Settings takes every AI entrance away: the dock and its rail, the
@@ -184,6 +304,13 @@ export default function App() {
    */
   const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
   const [checkOpen, setCheckOpen] = useState(false)
+  const [reviewFocus, setReviewFocus] = useState(0)
+  const checkButton = useRef<HTMLButtonElement>(null)
+  const closeCheck = useRef<(() => void) | null>(null)
+  const showFormReview = useCallback(() => {
+    setCheckOpen(true)
+    setReviewFocus((n) => n + 1)
+  }, [])
   /**
    * a request for the AI panel; `nonce` says it is a new one. The check panel's waits in the
    * input box, the editor's 쉬운 말로 풀기 runs at once (`autoRun`)
@@ -201,6 +328,20 @@ export default function App() {
   const [docRevision, setDocRevision] = useState(0)
   /** the memo column beside the document: out or not, independent of the AI dock */
   const [memoOpen, setMemoOpen] = useState(memoPanelInitiallyOpen)
+  /** the left workpane (Outline / Find) beside the document: independent of AI and Memo */
+  const [workpaneOpen, setWorkpaneOpen] = useState(loadWorkpaneOpen)
+  const [workpaneTab, setWorkpaneTab] = useState<WorkpaneTabId>(() => loadWorkpaneTab())
+  const workpaneTabRef = useRef<WorkpaneTabId>(workpaneTab)
+  workpaneTabRef.current = workpaneTab
+  /** bumped when Ctrl+F or View > Workpane > Find asks the Find tab to focus its input */
+  const [focusFindTick, setFocusFindTick] = useState(0)
+  const openWorkpane = useCallback((tab?: WorkpaneTabId, focus = false) => {
+    if (tab) setWorkpaneTab(tab)
+    setWorkpaneOpen(true)
+    if (focus && (tab === 'find' || (!tab && workpaneTabRef.current === 'find'))) {
+      setFocusFindTick((tick) => tick + 1)
+    }
+  }, [])
   /** a memo editor is open here or in another tab: save, close and quit must wait */
   const [memoBlocked, setMemoBlocked] = useState(false)
   const memoBlockedRef = useRef(false)
@@ -222,6 +363,39 @@ export default function App() {
   const copierRef = useRef<RecoveryCopier | null>(null)
   /** the editor holds a restored recovery copy that has not been saved since */
   const restoredRef = useRef(false)
+  /** true when this view runs as a hidden `--headless-export` window (never prompts) */
+  const headlessRef = useRef(false)
+  /** app-wide outline style-to-level mapping shared with TOC/Index dialogs and staleness checks */
+  const [outlineStyleMap, setOutlineStyleMap] = useState<OutlineStyleMap | null>(null)
+  const outlineStyleMapRef = useRef<OutlineStyleMap | null>(null)
+  outlineStyleMapRef.current = outlineStyleMap
+  /** app-wide bibliography library shared with the Bibliography tab and staleness checks */
+  const [bibEntries, setBibEntries] = useState<BibEntry[]>([])
+  const bibEntriesRef = useRef<BibEntry[]>([])
+  bibEntriesRef.current = bibEntries
+  /** non-null when the bibliography library file is corrupt, oversized, or unreadable */
+  const [bibLibraryError, setBibLibraryError] = useState<BibLibraryErrorInfo | null>(null)
+  /** non-null when the bibliography library file size is nearing its limit */
+  const [bibNearLimit, setBibNearLimit] = useState<BibNearLimitInfo | null>(null)
+  /** external command from Tool > References menu forwarded to the Bibliography tab */
+  const [bibCommand, setBibCommand] = useState<BibliographyCommandRequest | null>(null)
+  const bibCommandNonceRef = useRef(0)
+  /** pending citation-key rename banner when the open document cites `oldKey` */
+  const [pendingKeyRename, setPendingKeyRename] = useState<BibKeyRenameInfo | null>(null)
+  /** modal state for pre-save / pre-print staleness confirmation */
+  const [staleModal, setStaleModal] = useState<StalenessModalState | null>(null)
+  const stalePromptActiveRef = useRef(false)
+  /** app-wide macros shared across Hangul tabs */
+  const [macros, setMacros] = useState<MacroRecord[]>([])
+  const macrosRef = useRef<MacroRecord[]>([])
+  macrosRef.current = macros
+  const [macroStoreError, setMacroStoreError] = useState<MacroStoreErrorInfo | null>(null)
+  const [macroNearLimit, setMacroNearLimit] = useState<MacroNearLimitInfo | null>(null)
+  const [macroRecording, setMacroRecording] = useState(false)
+  const macroRecordingRef = useRef(false)
+  macroRecordingRef.current = macroRecording
+  const [macroManagerOpen, setMacroManagerOpen] = useState(false)
+  const [macroEditor, setMacroEditor] = useState<MacroEditorRequest | null>(null)
   /** the app's plugin inside the editor, for the calls that change no document */
   const pluginBridge = useMemo(() => createAgentBridge(() => editorRef.current), [])
   /** the AI panel's way into the document: the same plugin, telling of each possible change */
@@ -233,6 +407,21 @@ export default function App() {
       }),
     [pluginBridge],
   )
+  const formReview = useMemo(() => createFormReviewSession(agentBridge), [agentBridge])
+  useEffect(() => () => formReview.reset(), [formReview])
+
+  /** the app's buttons over the right end of the editor's menu-tab row (menu-dock.ts) */
+  const editorFrame = useCallback(() => editorRef.current?.element ?? null, [])
+  const reserveMenuSpace = useCallback(
+    (width: number) => pluginBridge.reserveMenuSpace(width),
+    [pluginBridge],
+  )
+  const { toolsRef: topbarToolsRef, dock: menuDock } = useMenuDock({
+    active: phase === 'ready',
+    reserve: reserveMenuSpace,
+    frame: editorFrame,
+    container: appRef,
+  })
 
   // the shell's split panes: tell it whenever this pane gains focus
   useSplitPaneFocusPing()
@@ -244,6 +433,14 @@ export default function App() {
   useEffect(() => {
     rememberMemoPanelOpen(memoOpen)
   }, [memoOpen])
+
+  useEffect(() => {
+    saveWorkpaneOpen(workpaneOpen)
+  }, [workpaneOpen])
+
+  useEffect(() => {
+    saveWorkpaneTab(workpaneTab)
+  }, [workpaneTab])
 
   // boot the editor once and load the file queued for this view
   useEffect(() => {
@@ -259,6 +456,7 @@ export default function App() {
           (window.hwpApi.fontFileReads?.() ?? Promise.resolve(null)).catch(() => null),
           (window.hwpApi.isHeadlessExport?.() ?? Promise.resolve(false)).catch(() => false),
         ])
+        headlessRef.current = headless === true
         // the studio reads its settings before first paint, so they are seeded before it exists
         localStorage.setItem(
           STUDIO_SETTINGS_KEY,
@@ -281,6 +479,7 @@ export default function App() {
           // its first save (Save As)
           const blank = new Uint8Array(await (await fetch(blankHwpUrl)).arrayBuffer())
           await editor.loadFile(blank, BLANK_NAME, { skipUnsavedGuard: true })
+          await applyDefaultZoom(editor)
           if (!disposed) setPhase('ready')
           return
         }
@@ -300,14 +499,23 @@ export default function App() {
           skipUnsavedGuard: true,
         })
         if (disposed) return
+        await applyDefaultZoom(editor)
+        if (disposed) return
+        // a document the AI built is unsaved from the start: closing it asks to save
+        if (copy?.built) {
+          restoredRef.current = true
+          window.hwpApi.setDirty(true)
+        }
         setPhase('ready')
         if (await window.hwpApi.trackingDropped().catch(() => false)) {
           if (!disposed) setNotice({ tone: 'info', key: 'openedTracked', sticky: true })
         }
       } catch (error) {
         if (disposed) return
+        if (editor) setRecoverLateOpen(true)
         if (editor && isBridgeTimeout(error)) return
         setPhase('failed')
+        if (detailOf(error).includes('HWP_PASSWORD_CANCELLED')) return
         if (editor && isPdfImportCancelled(error)) {
           setNotice({ tone: 'info', key: 'pdfImportCancelled', sticky: true })
           return
@@ -330,19 +538,25 @@ export default function App() {
   // a document can arrive after the load call gave up or failed (a password
   // entered late, a second try in the editor's own prompt): notice it and go on
   useEffect(() => {
-    if (phase !== 'loading' && phase !== 'failed') return
+    if (!recoverLateOpen || phase === 'ready') return
+    let disposed = false
     const timer = setInterval(() => {
       void editorRef.current?.commands
         .context()
         .then((context) => {
-          if (context.hasDocument !== true) return
+          // Parsing sets hasDocument before initialization clears the dirty flag.
+          // Allowing edits in that gap can make the next manual save a no-op.
+          if (disposed || context.documentReady !== true) return
           setPhase('ready')
           setNotice((current) => (current?.key === 'openFailed' ? null : current))
         })
         .catch(() => {})
     }, ARRIVAL_POLL_MS)
-    return () => clearInterval(timer)
-  }, [phase])
+    return () => {
+      disposed = true
+      clearInterval(timer)
+    }
+  }, [phase, recoverLateOpen])
 
   // mirror the editor's unsaved state to the main process, which owns the close prompt: the
   // app's plugin passes each change on in the same task as the edit, so an edit followed at
@@ -362,6 +576,8 @@ export default function App() {
     }
     const check = async () => {
       if (asking || savingRef.current) return
+      // Typing, undo and document swaps can all leave the dirty bit unchanged.
+      void formReview.checkRevision()
       asking = true
       const seen = changes
       try {
@@ -379,6 +595,7 @@ export default function App() {
     let memoTick: ReturnType<typeof setTimeout> | null = null
     const onChange = (event: Event) => {
       changes += 1
+      void formReview.checkRevision()
       // the memo list may have gained or lost a memo (a paste adds one)
       if (memoTick) clearTimeout(memoTick)
       memoTick = setTimeout(() => setDocTick((tick) => tick + 1), MEMO_TICK_MS)
@@ -408,7 +625,7 @@ export default function App() {
       frame?.removeEventListener(MEMO_REMOVED_EVENT, onMemoEvent)
       frame?.removeEventListener(MEMO_NOT_COPIED_EVENT, onMemoEvent)
     }
-  }, [phase, agentBridge])
+  }, [phase, agentBridge, formReview])
 
   /** Save, close and quit wait for the memo editor (spec 3.2): say so, do not discard its text. */
   const showMemoBlocked = useCallback(() => {
@@ -423,7 +640,451 @@ export default function App() {
   }, [])
 
   // Save As > PDF: the PDF export, set once it exists below (it is made after the save)
-  const pdfCopyRef = useRef<(path: string) => Promise<void>>(async () => {})
+  const pdfCopyRef = useRef<(path: string, skipStaleCheck?: boolean) => Promise<void>>(
+    async () => {},
+  )
+
+  // Keep the app-wide outline style map in sync for TOC dialogs and staleness checks.
+  useEffect(() => {
+    let active = true
+    void window.hwpApi
+      .getOutlineStyleMap?.()
+      .then((map) => {
+        if (active) setOutlineStyleMap(map)
+      })
+      .catch(() => {})
+    const off = window.hwpApi.onOutlineStyleMapChanged?.((map) => {
+      if (active) setOutlineStyleMap(map)
+    })
+    return () => {
+      active = false
+      off?.()
+    }
+  }, [])
+
+  const bibMountedRef = useRef(true)
+  useEffect(() => {
+    bibMountedRef.current = true
+    return () => {
+      bibMountedRef.current = false
+    }
+  }, [])
+
+  const refreshBibLibraryState = useCallback(async () => {
+    try {
+      if (window.hwpApi.bibReadState) {
+        const res = await window.hwpApi.bibReadState()
+        if (!bibMountedRef.current) return
+        if (res.ok) {
+          setBibEntries(res.entries)
+          setBibLibraryError(null)
+          setBibNearLimit(
+            res.nearLimit ? { sizeBytes: res.sizeBytes, maxBytes: res.maxBytes } : null,
+          )
+        } else if (
+          res.reason === 'library_corrupt' ||
+          res.reason === 'library_too_large' ||
+          res.reason === 'library_read_error'
+        ) {
+          setBibEntries([])
+          setBibLibraryError({
+            reason: res.reason,
+            error: res.error,
+            corruptBackupPath: res.corruptBackupPath,
+            sizeBytes: res.sizeBytes,
+            maxBytes: res.maxBytes,
+          })
+          setBibNearLimit(null)
+        }
+        return
+      }
+      const res = await window.hwpApi.bibList?.()
+      if (!bibMountedRef.current || !res) return
+      if (res.ok) {
+        setBibEntries(res.entries)
+        setBibLibraryError(null)
+        setBibNearLimit(
+          res.nearLimit && res.sizeBytes !== undefined && res.maxBytes !== undefined
+            ? { sizeBytes: res.sizeBytes, maxBytes: res.maxBytes }
+            : null,
+        )
+      } else if (
+        res.reason === 'library_corrupt' ||
+        res.reason === 'library_too_large' ||
+        res.reason === 'library_read_error'
+      ) {
+        setBibEntries([])
+        setBibLibraryError({
+          reason: res.reason,
+          error: res.error,
+          corruptBackupPath: res.corruptBackupPath,
+          sizeBytes: res.sizeBytes,
+          maxBytes: res.maxBytes,
+        })
+        setBibNearLimit(null)
+      }
+    } catch {
+      // Ignore transient IPC read errors.
+    }
+  }, [])
+
+  // Keep the app-wide bibliography library in sync across Hangul tabs.
+  useEffect(() => {
+    let active = true
+    void refreshBibLibraryState()
+    const off = window.hwpApi.onBibChanged?.((entries) => {
+      if (!active) return
+      setBibEntries(entries)
+      setBibLibraryError(null)
+      if (window.hwpApi.bibReadState) {
+        void refreshBibLibraryState()
+      }
+    })
+    return () => {
+      active = false
+      off?.()
+    }
+  }, [refreshBibLibraryState])
+
+  const refreshMacroStoreState = useCallback(async () => {
+    try {
+      const res = await window.hwpApi.macrosReadState?.()
+      if (!bibMountedRef.current || !res) return
+      if (res.ok) {
+        setMacros(res.macros)
+        setMacroStoreError(null)
+        setMacroNearLimit(
+          res.nearLimit ? { sizeBytes: res.sizeBytes, maxBytes: res.maxBytes } : null,
+        )
+      } else if (
+        res.reason === 'library_corrupt' ||
+        res.reason === 'library_too_large' ||
+        res.reason === 'library_read_error'
+      ) {
+        setMacros([])
+        setMacroStoreError({
+          reason: res.reason,
+          error: res.error,
+          corruptBackupPath: res.corruptBackupPath,
+          sizeBytes: res.sizeBytes,
+          maxBytes: res.maxBytes,
+        })
+        setMacroNearLimit(null)
+      }
+    } catch {
+      // Ignore transient IPC read errors.
+    }
+  }, [])
+
+  // Keep the app-wide macro store in sync across Hangul tabs.
+  useEffect(() => {
+    let active = true
+    void refreshMacroStoreState()
+    const off = window.hwpApi.onMacrosChanged?.((nextMacros) => {
+      if (!active) return
+      setMacros(nextMacros)
+      setMacroStoreError(null)
+      if (window.hwpApi.macrosReadState) {
+        void refreshMacroStoreState()
+      }
+    })
+    return () => {
+      active = false
+      off?.()
+    }
+  }, [refreshMacroStoreState])
+
+  // Sync assigned macro shortcut slots to the editor plugin so unassigned Alt+slots
+  // pass through undisturbed.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const sync = (pluginBridge as { syncMacroSlots?: (slots: number[]) => Promise<unknown> })
+      .syncMacroSlots
+    if (typeof sync !== 'function') return
+    const assignedSlots = macros
+      .map((item) => item.slot)
+      .filter((slot): slot is number => typeof slot === 'number')
+    void sync(assignedSlots).catch(() => {})
+  }, [phase, pluginBridge, macros])
+
+  const runMacroInEditor = useCallback(
+    async (macro: { name: string; script: string }) => {
+      const result = await agentBridge.runMacro(macro.script, {
+        appStyleMap: outlineStyleMapRef.current,
+        bibEntries: bibEntriesRef.current,
+      })
+      if (result.ok && result.changed) {
+        setDocTick((tick) => tick + 1)
+      }
+      return result
+    },
+    [agentBridge],
+  )
+
+  const stopRecordingAndOpenEditor = useCallback(async (): Promise<void> => {
+    try {
+      const stopped = await pluginBridge.stopMacroRecording()
+      setMacroRecording(false)
+      setMacroEditor({
+        mode: 'recorded',
+        draft: {
+          origin: 'recorded',
+          script: stopped.script,
+          skipped: stopped.skipped,
+        },
+      })
+    } catch (error) {
+      setMacroRecording(false)
+      setNotice({
+        tone: 'error',
+        text: translateMacro(lang, 'errorActionFailed', { error: detailOf(error) }),
+      })
+    }
+  }, [lang, pluginBridge])
+
+  const toggleMacroRecording = useCallback(async (): Promise<void> => {
+    if (macroRecordingRef.current) {
+      await stopRecordingAndOpenEditor()
+      return
+    }
+    try {
+      const res = (await pluginBridge.startMacroRecording()) as
+        { ok?: boolean; recording?: boolean; reason?: string; error?: string } | undefined
+      if (res && res.ok === false) {
+        setNotice({
+          tone: 'error',
+          text:
+            res.reason === 'unsupported_place'
+              ? translateMacro(lang, 'noticeMacroOutsideBody')
+              : translateMacro(lang, 'errorActionFailed', { error: res.error || 'start_failed' }),
+        })
+        return
+      }
+      setMacroRecording(true)
+      setNotice({ tone: 'info', text: translateMacro(lang, 'noticeRecordingStarted') })
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: translateMacro(lang, 'errorActionFailed', { error: detailOf(error) }),
+      })
+    }
+  }, [lang, pluginBridge, stopRecordingAndOpenEditor])
+
+  const saveMacroFromEditor = useCallback(
+    async (payload: MacroEditorSavePayload): Promise<{ ok: boolean; error?: string }> => {
+      const res = payload.id
+        ? await window.hwpApi.macrosUpdate?.(payload.id, {
+            name: payload.name,
+            description: payload.description || null,
+            script: payload.script,
+            slot: payload.slot,
+          })
+        : await window.hwpApi.macrosAdd?.({
+            name: payload.name,
+            ...(payload.description ? { description: payload.description } : {}),
+            script: payload.script,
+            slot: payload.slot,
+            origin: payload.origin,
+          })
+      if (!res) {
+        return { ok: false, error: 'Macro store API is not available.' }
+      }
+      if (res.ok) {
+        setMacros(res.macros)
+        setMacroStoreError(null)
+        setMacroNearLimit(
+          res.nearLimit ? { sizeBytes: res.sizeBytes, maxBytes: res.maxBytes } : null,
+        )
+        setMacroEditor(null)
+        setNotice({
+          tone: 'info',
+          text: translateMacro(lang, 'noticeMacroSaved', { name: res.macro.name }),
+        })
+        return { ok: true }
+      }
+      if (
+        res.reason === 'library_corrupt' ||
+        res.reason === 'library_too_large' ||
+        res.reason === 'library_read_error'
+      ) {
+        setMacroStoreError({
+          reason: res.reason,
+          error: res.error,
+          corruptBackupPath: res.corruptBackupPath,
+          sizeBytes: res.sizeBytes,
+          maxBytes: res.maxBytes,
+        })
+        setMacroNearLimit(null)
+      }
+      return { ok: false, error: res.error }
+    },
+    [lang],
+  )
+
+  // Offer to rewrite citation marks in the open document when a library citation key is renamed.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    let active = true
+    const off = window.hwpApi.onBibKeyRenamed?.((info) => {
+      void pluginBridge
+        .listCitationMarks(bibEntriesRef.current)
+        .then((res) => {
+          if (!active || !res?.ok) return
+          const cited = res.marks.some((mark) => mark.keys.includes(info.oldKey))
+          if (cited) setPendingKeyRename(info)
+        })
+        .catch(() => {})
+    })
+    return () => {
+      active = false
+      off?.()
+    }
+  }, [phase, pluginBridge])
+
+  // Pre-action staleness check for manual save, print, PDF export, and submission copy.
+  // Skipped automatically in headless export mode and never called by auto-save.
+  const runStalePrompt = useCallback(
+    async (action: StalenessAction): Promise<'continue' | 'cancel'> => {
+      if (headlessRef.current || phase !== 'ready') return 'continue'
+      if (stalePromptActiveRef.current) return 'cancel'
+      stalePromptActiveRef.current = true
+      try {
+        let latestManualEdits: Awaited<
+          ReturnType<typeof agentBridge.checkStaleItems>
+        >['manualEdits'] = []
+        const checkStale = async () => {
+          const report = await agentBridge.checkStaleItems({
+            appStyleMap: outlineStyleMapRef.current ?? undefined,
+            bibEntries: bibEntriesRef.current,
+          })
+          latestManualEdits = Array.isArray(report.manualEdits) ? report.manualEdits : []
+          return report
+        }
+
+        const promptUser = (
+          report: StaleCheckReport,
+          act: StalenessAction,
+        ): Promise<StalenessPromptChoice> =>
+          new Promise((resolve) => {
+            setStaleModal({
+              phase: 'stale',
+              action: act,
+              items: report.items,
+              initialManualEdits: latestManualEdits,
+              busy: false,
+              onChoice: (choice) => {
+                if (choice === 'refresh') {
+                  if (latestManualEdits.length === 0) {
+                    setStaleModal((cur) => (cur ? { ...cur, busy: true } : cur))
+                  }
+                } else {
+                  setStaleModal(null)
+                }
+                resolve(choice)
+              },
+            })
+          })
+
+        const confirmManualOverwrite = (manualItems: typeof latestManualEdits): Promise<boolean> =>
+          new Promise<boolean>((resolve) => {
+            setStaleModal({
+              phase: 'manual',
+              action,
+              manualItems,
+              busy: false,
+              onDecide: (decision) => {
+                if (decision) {
+                  setStaleModal((cur) => (cur ? { ...cur, busy: true } : cur))
+                } else {
+                  setStaleModal(null)
+                }
+                resolve(decision)
+              },
+            })
+          })
+
+        const refreshAll = async (): Promise<'continue' | 'cancel'> => {
+          const appStyleMap = outlineStyleMapRef.current ?? undefined
+          let allowOverwriteManual = false
+
+          // When read-only check already detected manual edits, confirm before calling
+          // refreshAllStale so refreshing produces strictly one undo step (or zero on skip).
+          if (latestManualEdits.length > 0) {
+            const overwrite = await confirmManualOverwrite(latestManualEdits)
+            if (!overwrite) {
+              setStaleModal(null)
+              return 'continue'
+            }
+            allowOverwriteManual = true
+          }
+
+          let res = await agentBridge.refreshAllStale({
+            appStyleMap,
+            bibEntries: bibEntriesRef.current,
+            allowOverwriteManual,
+          })
+
+          // Fallback if a manual edit occurred between checkStaleItems and the user's click:
+          // the first attempt rolled back atomically (0 undo steps), so a confirmed retry is still 1 step.
+          if (
+            !allowOverwriteManual &&
+            res.ok === false &&
+            res.reason === 'manual_edits' &&
+            res.manualEdits.length > 0
+          ) {
+            const overwrite = await confirmManualOverwrite(res.manualEdits)
+            if (!overwrite) {
+              setStaleModal(null)
+              return 'continue'
+            }
+            res = await agentBridge.refreshAllStale({
+              appStyleMap,
+              bibEntries: bibEntriesRef.current,
+              allowOverwriteManual: true,
+            })
+          }
+
+          setStaleModal(null)
+          if (res.ok === false) {
+            if (res.reason === 'has_objects' || res.reason === 'memo_removal_requires_approval') {
+              setNotice({
+                tone: 'error',
+                text: translateSubmission(lang, 'staleRefreshBlockedObjects'),
+              })
+            } else {
+              const errText =
+                (res.failed ?? []).map((entry) => entry.error).join('; ') || (res.reason ?? '')
+              setNotice({
+                tone: 'error',
+                text: translateSubmission(lang, 'staleRefreshFailed', {
+                  error: errText,
+                }),
+              })
+            }
+            return 'cancel'
+          }
+
+          if (res.refreshed > 0) {
+            setDocTick((tick) => tick + 1)
+            setNotice({
+              tone: 'info',
+              text: translateSubmission(lang, 'staleRefreshDone', { count: res.refreshed }),
+            })
+          }
+          return 'continue'
+        }
+
+        if (action === 'print' || action === 'pdf') {
+          return await checkStalenessBeforePrint(action, checkStale, promptUser, { refreshAll })
+        }
+        return await checkStalenessBeforeAction(action, checkStale, promptUser, { refreshAll })
+      } finally {
+        setStaleModal(null)
+        stalePromptActiveRef.current = false
+      }
+    },
+    [phase, agentBridge, lang],
+  )
 
   const save = useCallback(
     async (mode: BeginSaveMode, automatic = false): Promise<boolean> => {
@@ -449,10 +1110,18 @@ export default function App() {
       const done = new Promise<void>((resolve) => (release = resolve))
       savingDoneRef.current = done
       try {
-        const outcome = await runSave(savePortOf(editor), window.hwpApi, mode, automatic)
+        const outcome = await runSave(
+          savePortOf(editor),
+          window.hwpApi,
+          mode,
+          automatic,
+          automatic
+            ? undefined
+            : { onStaleCheck: () => runStalePrompt(mode === 'save' ? 'save' : 'saveAs') },
+        )
         if (outcome.kind === 'export') {
           // a copy, as File > Export as PDF writes it; nothing about the document changes
-          await pdfCopyRef.current(outcome.path)
+          await pdfCopyRef.current(outcome.path, true)
           return false
         }
         if (outcome.kind === 'saved') {
@@ -464,24 +1133,33 @@ export default function App() {
             formatRef.current = savedFormat
             setDocFormat(savedFormat)
           }
-          const backup = outcome.backupPath ? { name: fileNameOf(outcome.backupPath) } : null
+          const backupNotice: { key: 'backupKept' | 'backupKeptAt'; params: Params } | null =
+            outcome.backupPath
+              ? isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? { key: 'backupKept', params: { name: fileNameOf(outcome.backupPath) } }
+                : { key: 'backupKeptAt', params: { path: outcome.backupPath } }
+              : null
           if (outcome.memosLost) {
             // stays until dismissed: the file is written, but some memos are not in it
             setNotice({
               tone: 'error',
               key: 'memoHwpxLost',
               params: { count: outcome.memosLost },
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (outcome.tailsLost) {
             // stays until dismissed: the file is written, but may not open in Hangul
             setNotice({
               tone: 'error',
               key: 'savedTailsLost',
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (!automatic) {
-            setNotice(backup ? { tone: 'info', key: 'backupKept', params: backup } : null)
+            setNotice(
+              backupNotice
+                ? { tone: 'info', key: backupNotice.key, params: backupNotice.params }
+                : null,
+            )
           }
           return true
         }
@@ -508,7 +1186,9 @@ export default function App() {
                     ? 'saveTracked'
                     : outcome.reason === 'verify'
                       ? 'saveVerifyFailed'
-                      : 'saveFailed',
+                      : outcome.reason === 'backup_dir'
+                        ? 'saveBackupDirFailed'
+                        : 'saveFailed',
               ...(verifyDetail
                 ? { detail: verifyDetail, action: 'saveAsHwpx' as const }
                 : outcome.detail
@@ -524,8 +1204,123 @@ export default function App() {
         if (savingDoneRef.current === done) savingDoneRef.current = null
       }
     },
-    [t, showMemoBlocked],
+    [t, showMemoBlocked, runStalePrompt],
   )
+
+  const saveSubmission = useCallback(async (): Promise<boolean> => {
+    const editor = editorRef.current
+    if (!editor) {
+      window.hwpApi.abortSubmissionSave()
+      return false
+    }
+    if (memoBlockedRef.current) {
+      showMemoBlocked()
+      window.hwpApi.abortSubmissionSave()
+      return false
+    }
+    while (savingRef.current) {
+      const done = savingDoneRef.current
+      if (!done) break
+      await done
+    }
+    if (savingRef.current || editorRef.current !== editor) {
+      window.hwpApi.abortSubmissionSave()
+      return false
+    }
+    savingRef.current = true
+    let release!: () => void
+    const done = new Promise<void>((resolve) => (release = resolve))
+    savingDoneRef.current = done
+    try {
+      const outcome = await runSubmissionSave(submissionPortOf(editor), window.hwpApi, {
+        onStaleCheck: () => runStalePrompt('submission'),
+      })
+      if (outcome.kind === 'saved') {
+        const name = fileNameOf(outcome.path)
+        const backupDetail = outcome.backupPath
+          ? translateSubmission(lang, 'submissionBackupKept', {
+              name: isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? fileNameOf(outcome.backupPath)
+                : outcome.backupPath,
+            })
+          : undefined
+        if (outcome.tailsLost) {
+          setNotice({
+            tone: 'error',
+            text: translateSubmission(lang, 'submissionSavedTailsLost', { name }),
+            ...(backupDetail ? { detail: backupDetail } : {}),
+          })
+        } else {
+          setNotice({
+            tone: 'info',
+            text: translateSubmission(lang, 'submissionSaved', { name }),
+            ...(backupDetail ? { detail: backupDetail } : {}),
+          })
+        }
+        return true
+      }
+      if (outcome.kind === 'failed') {
+        const text =
+          outcome.reason === 'protected'
+            ? translateSubmission(lang, 'submissionFailedProtected')
+            : outcome.reason === 'tracked'
+              ? translateSubmission(lang, 'submissionFailedTracked')
+              : outcome.reason === 'same_as_open'
+                ? translateSubmission(lang, 'submissionFailedSameAsOpen')
+                : outcome.reason === 'strip_failed'
+                  ? translateSubmission(lang, 'submissionFailedStrip', {
+                      marks: (outcome.failedMarks ?? []).join(', '),
+                    })
+                  : outcome.reason === 'verify'
+                    ? translateSubmission(lang, 'submissionFailedVerify', {
+                        before: outcome.verify?.pageCountBefore ?? 0,
+                        after: outcome.verify?.pageCountAfter ?? 0,
+                      })
+                    : outcome.reason === 'backup_dir'
+                      ? translateSubmission(lang, 'submissionFailedBackupDir', {
+                          error: outcome.detail ?? '',
+                        })
+                      : outcome.reason === 'export'
+                        ? translateSubmission(lang, 'submissionFailedExport', {
+                            error: outcome.detail ?? '',
+                          })
+                        : translateSubmission(lang, 'submissionFailedWrite', {
+                            error: outcome.detail ?? '',
+                          })
+        setNotice({ tone: 'error', text })
+      }
+      return false
+    } finally {
+      savingRef.current = false
+      release()
+      if (savingDoneRef.current === done) savingDoneRef.current = null
+    }
+  }, [lang, showMemoBlocked, runStalePrompt])
+
+  // 창 나누기 (docs/plans/live-split.md): the shell's split view hands the split of this one
+  // document to the editor, which shows it in two panes of one document instead of a second copy
+  // of the file. A request that comes before the editor is up waits for it.
+  const pendingDocumentSplitRef = useRef<'side' | 'stack' | null>(null)
+  const runDocumentSplit = useCallback((orientation: 'side' | 'stack'): boolean => {
+    const frame = editorRef.current?.element.contentWindow as
+      (Window & { __ieumSplitWindow?: (orientation: string) => boolean }) | null | undefined
+    if (typeof frame?.__ieumSplitWindow !== 'function') return false
+    frame.__ieumSplitWindow(orientation)
+    frame.focus()
+    return true
+  }, [])
+  useEffect(() => {
+    const off = window.aiOfficeSplit?.onDocumentSplit?.((orientation) => {
+      if (phase === 'ready' && runDocumentSplit(orientation)) return
+      pendingDocumentSplitRef.current = orientation
+    })
+    return () => off?.()
+  }, [phase, runDocumentSplit])
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const pending = pendingDocumentSplitRef.current
+    if (pending && runDocumentSplit(pending)) pendingDocumentSplitRef.current = null
+  }, [phase, runDocumentSplit])
 
   // the embedded editor drops its own Save and Print, so its File menu gets the app's: they
   // go to the main process and come back as the requests Ctrl+S and Ctrl+P make
@@ -538,6 +1333,8 @@ export default function App() {
         open: t('fileOpen'),
         save: t('fileSave'),
         saveAs: t('fileSaveAs'),
+        password: documentPasswordText(lang).title,
+        saveSubmission: translateSubmission(lang, 'submissionMenuLabel'),
         importPdf: t('fileImportPdf'),
         pdf: t('fileExportPdf'),
         preview: t('filePreview'),
@@ -546,10 +1343,18 @@ export default function App() {
       .catch(() => {})
     const onCommand = (event: Event) => {
       const command = (event as CustomEvent<unknown>).detail
+      if (command === 'password') {
+        void window.hwpApi.passwordStatus().then((status) => {
+          if (status) setPasswordDialog(status)
+          else setNotice({ tone: 'error', text: documentPasswordText(lang).failed })
+        })
+        return
+      }
       if (
         command === 'open' ||
         command === 'save' ||
         command === 'saveAs' ||
+        command === 'saveSubmission' ||
         command === 'importPdf' ||
         command === 'pdf' ||
         command === 'preview' ||
@@ -569,7 +1374,15 @@ export default function App() {
       frame.removeEventListener(FILE_COMMAND_EVENT, onCommand)
       frame.removeEventListener(MEMO_INSERT_EVENT, onMemoInsert)
     }
-  }, [phase, agentBridge, t])
+  }, [phase, agentBridge, t, lang])
+
+  // Tool menu > Table of Contents / Index entries and context-menu probes.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    void pluginBridge
+      .installTocIndexMenu(tocDialogLabelsFor(lang), { appStyleMap: outlineStyleMap })
+      .catch(() => {})
+  }, [phase, pluginBridge, lang, outlineStyleMap])
 
   // the editor's right-click 쉬운 말로 풀기 (studio-easy-words-context-menu): named in the app's
   // language, it hands the selected text over, and the AI panel explains it in plain words at
@@ -594,6 +1407,12 @@ export default function App() {
     frame.addEventListener(EASY_WORDS_EVENT, onEasyWords)
     return () => frame.removeEventListener(EASY_WORDS_EVENT, onEasyWords)
   }, [phase, pluginBridge, t, aiOn])
+
+  // the places an alignment changed are marked with AI on or off
+  const showAlignMarks = useMemo(() => alignMarksOn(pluginBridge), [pluginBridge])
+  useAlignMarks(phase === 'ready' ? phase : null, (marks) => {
+    void showAlignMarks(marks).catch(() => {})
+  })
 
   // the plugin tells when the pages come to carry marks of the AI's changes or lose them: the
   // AI panel's button to clear them is there only while they are
@@ -739,6 +1558,7 @@ export default function App() {
         // rather than trust the polled flag, which may not have seen the last key
         const dirty =
           mode === 'saveAs' ||
+          (await window.hwpApi.passwordStatus?.())?.pending ||
           (await editorRef.current?.commands
             .context()
             .then((context) => context.isDirty !== false || restoredRef.current)
@@ -748,6 +1568,18 @@ export default function App() {
         if (dirty) await save(mode)
         else window.hwpApi.abortSave()
       })()
+    })
+    const offSubmissionSave = window.hwpApi.onSubmissionSaveRequest(() => {
+      if (memoBlockedRef.current) {
+        showMemoBlocked()
+        window.hwpApi.abortSubmissionSave()
+        return
+      }
+      if (!ready()) {
+        window.hwpApi.abortSubmissionSave()
+        return
+      }
+      void saveSubmission()
     })
     const offClose = window.hwpApi.onCloseSaveRequest(() => {
       if (memoBlockedRef.current) {
@@ -763,18 +1595,24 @@ export default function App() {
         // an autosave already running may be exactly what the close prompt is about
         const running = savingDoneRef.current
         if (savingRef.current && running) await running
-        const dirty = await editorRef.current?.commands
-          .context()
-          .then((context) => context.isDirty !== false || restoredRef.current)
-          .catch(() => true)
-        window.hwpApi.sendCloseSaveResult(dirty ? await save('save') : true)
+        const isClean = async () => {
+          const context = await editorRef.current?.commands.context().catch(() => null)
+          return context?.isDirty === false && !restoredRef.current && !memoBlockedRef.current
+        }
+        const passwordPending = async () =>
+          (await window.hwpApi.passwordStatus?.())?.pending === true
+        const clean =
+          ((await isClean()) && !(await passwordPending())) ||
+          ((await save('save')) && (await isClean()))
+        window.hwpApi.sendCloseSaveResult(clean && !(await passwordPending()))
       })()
     })
     return () => {
       offSave()
+      offSubmissionSave()
       offClose()
     }
-  }, [phase, save, showMemoBlocked])
+  }, [phase, save, saveSubmission, showMemoBlocked])
 
   // Print and PDF: the pages are gathered here, and the main process makes the PDF or
   // opens the print dialog. Print now goes through the preview, which calls runPrint.
@@ -816,18 +1654,76 @@ export default function App() {
     previewRef.current = preview.open
   }, [preview.open])
 
-  const openPreview = useCallback(async (): Promise<void> => {
-    if (phase !== 'ready' || previewRef.current || printingRef.current) return
-    let page = 1
+  const openPreview = useCallback(
+    async (initialDestination?: string): Promise<void> => {
+      if (phase !== 'ready' || previewRef.current || printingRef.current) return
+      if (!headlessRef.current) {
+        const verdict = await runStalePrompt('print')
+        if (verdict === 'cancel') return
+        if (previewRef.current || printingRef.current) return
+      }
+      const initialPage = await resolveInitialPrintPage({
+        caretPage: () => pluginBridge.caretPage(),
+        getSelectionContext: editorRef.current
+          ? () => editorRef.current!.getSelectionContext()
+          : undefined,
+      })
+      if (previewRef.current || printingRef.current) return
+      previewRef.current = true
+      setPreview({ open: true, initialPage, initialDestination })
+    },
+    [phase, pluginBridge, runStalePrompt],
+  )
+
+  const runQuickPrintHwp = useCallback(
+    async (printerLabel: string): Promise<void> => {
+      if (phase !== 'ready' || printingRef.current) return
+      if (!headlessRef.current) {
+        const verdict = await runStalePrompt('print')
+        if (verdict === 'cancel') return
+        if (printingRef.current) return
+      }
+      printingRef.current = true
+      setNotice({
+        tone: 'info',
+        text: printLayoutText(lang, 'quickPrintSending', { printer: printerLabel }),
+        sticky: true,
+      })
+      try {
+        const job = await gatherLayoutJob(() => {})
+        const result = await window.hwpApi.printLayout.print({
+          options: createDefaultOptions(),
+          editor: job,
+          job: { deviceName: '', copies: 1, collate: true, duplex: 'simplex' },
+        })
+        if (result.ok) {
+          setNotice({
+            tone: 'info',
+            text: printLayoutText(lang, 'quickPrintSent', { printer: printerLabel }),
+          })
+        } else if (!('aborted' in result)) {
+          setNotice({ tone: 'error', key: 'printFailed', detail: result.error })
+        } else {
+          setNotice(null)
+        }
+      } catch (error) {
+        setNotice({ tone: 'error', key: 'printFailed', detail: detailOf(error) })
+      } finally {
+        printingRef.current = false
+      }
+    },
+    [phase, lang, gatherLayoutJob, runStalePrompt],
+  )
+
+  const getHwpPageCount = useCallback(async (): Promise<number | null> => {
+    if (phase !== 'ready') return null
     try {
-      const context = await editorRef.current?.getSelectionContext()
-      if (context && Number.isInteger(context.page) && context.page > 0) page = context.page
+      const batch = await agentBridge.printPageSizes(0)
+      return typeof batch.pageCount === 'number' ? batch.pageCount : null
     } catch {
-      // no caret yet: open at the first page
+      return null
     }
-    previewRef.current = true
-    setPreview({ open: true, initialPage: page - 1 })
-  }, [phase])
+  }, [phase, agentBridge])
 
   const closePreview = useCallback((): void => {
     previewRef.current = false
@@ -867,21 +1763,27 @@ export default function App() {
 
   /** File > Export as PDF, and Save As with PDF picked (`path`: no second dialog). */
   const exportPdf = useCallback(
-    async (path?: string): Promise<void> => {
-      const result = await runPrint(
-        'pdf',
-        (done, total) =>
-          setNotice({
-            tone: 'info',
-            key: 'printPreparing',
-            params: { done, total },
-            sticky: true,
-          }),
-        path,
+    async (path?: string, skipStaleCheck = false): Promise<void> => {
+      const outcome = await runWithPrintStalenessCheck(
+        !skipStaleCheck && !headlessRef.current ? () => runStalePrompt('pdf') : undefined,
+        () =>
+          runPrint(
+            'pdf',
+            (done, total) =>
+              setNotice({
+                tone: 'info',
+                key: 'printPreparing',
+                params: { done, total },
+                sticky: true,
+              }),
+            path,
+          ),
       )
+      if (outcome.canceled) return
+      const result = outcome.value
       setNotice(result.ok ? null : { tone: 'error', key: 'pdfFailed', detail: result.error })
     },
-    [runPrint],
+    [runPrint, runStalePrompt],
   )
 
   useEffect(() => {
@@ -1057,6 +1959,168 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', onFullScreenChange)
   }, [presenting])
 
+  // Left workpane: register View-menu and Tool-menu bibliography entries when supported,
+  // listen for editor-frame commands (View > Workpane > Outline/Find/References, Tool >
+  // References actions, and Ctrl+F inside the iframe), and handle Ctrl+F / Cmd+F when
+  // focus is outside the editor iframe.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const frame = editorRef.current?.element.contentWindow
+    if (frame) {
+      void pluginBridge
+        .installWorkpaneMenu({
+          outline: translateWorkpane(lang, 'workpaneMenuOutline'),
+          find: translateWorkpane(lang, 'workpaneMenuFind'),
+          bibliography: translateWorkpane(lang, 'workpaneMenuBibliography'),
+        })
+        .catch(() => {})
+      void pluginBridge.installBibliographyMenu(bibliographyMenuLabelsFor(lang)).catch(() => {})
+      void pluginBridge.installMacroMenu(macroMenuLabelsFor(lang)).catch(() => {})
+    }
+    const onWorkpaneCommand = (event: Event): void => {
+      if (presentingRef.current || previewRef.current) return
+      const command = parseWorkpaneCommand((event as CustomEvent<unknown>).detail)
+      if (!command) return
+      if (command.action === 'close') {
+        setWorkpaneOpen(false)
+        return
+      }
+      if (command.action === 'toggle') {
+        if (command.tab) setWorkpaneTab(command.tab)
+        setWorkpaneOpen((open) => !open)
+        return
+      }
+      openWorkpane(command.tab, command.focus === true)
+    }
+    const onBibliographyCommand = (event: Event): void => {
+      if (presentingRef.current || previewRef.current) return
+      const action = (event as CustomEvent<{ action?: unknown }>).detail?.action
+      if (
+        action !== 'insert-citation' &&
+        action !== 'insert-bibliography' &&
+        action !== 'refresh-bibliography' &&
+        action !== 'open-tab'
+      ) {
+        return
+      }
+      openWorkpane('bibliography', true)
+      bibCommandNonceRef.current += 1
+      setBibCommand({
+        action: action as BibliographyCommandAction,
+        nonce: bibCommandNonceRef.current,
+      })
+    }
+    const onMacroCommand = (event: Event): void => {
+      if (presentingRef.current || previewRef.current) return
+      const detail = (event as CustomEvent<MacroCommandDetail | undefined>).detail
+      if (!detail || typeof detail.action !== 'string') return
+      if (detail.action === 'toggle-record') {
+        void toggleMacroRecording()
+        return
+      }
+      if (detail.action === 'stop-record') {
+        if (macroRecordingRef.current) {
+          void stopRecordingAndOpenEditor()
+        }
+        return
+      }
+      if (detail.action === 'open-manager') {
+        setMacroManagerOpen(true)
+        return
+      }
+      if (detail.action === 'run-slot' && typeof detail.slot === 'number') {
+        const slot = detail.slot
+        const macro = macrosRef.current.find((item) => item.slot === slot)
+        if (!macro) {
+          setNotice({
+            tone: 'info',
+            text: translateMacro(lang, 'noticeSlotEmpty', {
+              shortcut: shortcutLabelForSlot(slot),
+            }),
+          })
+          return
+        }
+        const wasRecording = macroRecordingRef.current
+        void runMacroInEditor(macro)
+          .then((result) => {
+            const outcome = formatMacroRunOutcome(lang, macro.name, result, {
+              whileRecording: wasRecording || macroRecordingRef.current,
+            })
+            setNotice({ tone: outcome.tone, text: outcome.text })
+          })
+          .catch((error) => {
+            setNotice(
+              formatMacroRunException(lang, error, {
+                whileRecording: wasRecording || macroRecordingRef.current,
+              }),
+            )
+          })
+      }
+    }
+    const onMacroRecordingEvent = (event: Event): void => {
+      const detail = (event as CustomEvent<MacroRecordingEventDetail | undefined>).detail
+      if (!detail || typeof detail !== 'object') return
+      if ('state' in detail) {
+        if (detail.state === 'started') {
+          setMacroRecording(true)
+        } else if (detail.state === 'stopped') {
+          setMacroRecording(false)
+        }
+        return
+      }
+      if (detail.kind === 'unsupported_command') {
+        setNotice({
+          tone: 'info',
+          text: translateMacro(lang, 'noticeUnsupportedCommand', {
+            label: localizeSkippedCommandLabel(lang, detail.commandId, detail.label),
+          }),
+        })
+      } else if (detail.kind === 'mouse_ignored') {
+        setNotice({
+          tone: 'info',
+          text: translateMacro(lang, 'noticeMouseIgnored'),
+        })
+      } else if (detail.kind === 'outside_body_ignored') {
+        setNotice({
+          tone: 'info',
+          text: translateMacro(lang, 'noticeOutsideBodyIgnored'),
+        })
+      } else if (detail.kind === 'slot_run_ignored') {
+        setNotice({
+          tone: 'info',
+          text: translateMacro(lang, 'noticeMacroRunNotRecorded'),
+        })
+      }
+    }
+    const onWorkpaneKeyDown = (event: KeyboardEvent): void => {
+      if (presentingRef.current || previewRef.current) return
+      if (!isWorkpaneFindShortcut(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+      openWorkpane('find', true)
+    }
+    frame?.addEventListener(WORKPANE_COMMAND_EVENT, onWorkpaneCommand)
+    frame?.addEventListener(BIBLIOGRAPHY_COMMAND_EVENT, onBibliographyCommand)
+    frame?.addEventListener(MACRO_COMMAND_EVENT, onMacroCommand)
+    frame?.addEventListener(MACRO_RECORDING_EVENT, onMacroRecordingEvent)
+    window.addEventListener('keydown', onWorkpaneKeyDown, true)
+    return () => {
+      frame?.removeEventListener(WORKPANE_COMMAND_EVENT, onWorkpaneCommand)
+      frame?.removeEventListener(BIBLIOGRAPHY_COMMAND_EVENT, onBibliographyCommand)
+      frame?.removeEventListener(MACRO_COMMAND_EVENT, onMacroCommand)
+      frame?.removeEventListener(MACRO_RECORDING_EVENT, onMacroRecordingEvent)
+      window.removeEventListener('keydown', onWorkpaneKeyDown, true)
+    }
+  }, [
+    phase,
+    pluginBridge,
+    lang,
+    openWorkpane,
+    runMacroInEditor,
+    stopRecordingAndOpenEditor,
+    toggleMacroRecording,
+  ])
+
   useEffect(() => {
     if (notice?.tone !== 'info' || notice.sticky) return
     const timer = setTimeout(() => setNotice(null), INFO_NOTICE_MS)
@@ -1110,6 +2174,7 @@ export default function App() {
       if (res.mode === 'current') {
         if (!editor) return { ok: false, error: 'The editor is not ready.' }
         await editor.loadFile(res.bytes, res.name, { skipUnsavedGuard: true })
+        formReview.reset()
         formatRef.current = res.format
         setDocFormat(res.format)
         copyNameRef.current = res.name
@@ -1119,31 +2184,164 @@ export default function App() {
       }
       return { ok: true, mode: res.mode, title: res.name }
     },
-    [agentBridge, filePath],
+    [agentBridge, filePath, formReview],
   )
 
+  /** shows a built document in this tab: unsaved, offered as .hwpx on its first save */
+  const showBuiltDocument = useCallback(
+    async (bytes: Uint8Array, name: string, unsaved: boolean): Promise<void> => {
+      const editor = editorRef.current
+      if (!editor) throw new Error('The editor is not ready.')
+      await editor.loadFile(bytes, name, { skipUnsavedGuard: true })
+      formReview.reset()
+      formatRef.current = 'hwpx'
+      setDocFormat('hwpx')
+      copyNameRef.current = name
+      if (unsaved) {
+        restoredRef.current = true
+        window.hwpApi.setDirty(true)
+      }
+      setDocTick((tick) => tick + 1)
+    },
+    [formReview],
+  )
+
+  /** the AI's build_document: where its result may go (gosu-build-tool.ts decides with main) */
+  const placeBuilt = useCallback(
+    (bytes: Uint8Array, name: string, earlier: BuiltSpot | null): Promise<BuiltPlacement> => {
+      const place = window.hwpApi.placeBuiltDocument
+      if (!place) return Promise.resolve({ ok: false, error: 'no tab can be opened here' })
+      return placeBuiltDocument(
+        {
+          hasFile: () => !!filePath || openedFileRef.current,
+          saved: () => !!filePath,
+          editorDirty: async () => {
+            const editor = editorRef.current
+            if (!editor) return true
+            return (await editor.commands.context()).isDirty === true
+          },
+          documentText: () => agentBridge.readText(),
+          place,
+          load: (loaded, loadedName) => showBuiltDocument(loaded, loadedName, true),
+          settle: async (commit, loaded) => {
+            await window.hwpApi.settleBuiltDocument?.(commit, loaded)
+          },
+        },
+        bytes,
+        name,
+        earlier,
+      )
+    },
+    [agentBridge, filePath, showBuiltDocument],
+  )
+
+  // a tab a build opened shows the same conversation's next build while nobody edited or
+  // saved it; the editor's own flag says whether its document changed since it was loaded
+  const filePathRef = useRef(filePath)
+  filePathRef.current = filePath
+  useEffect(() => {
+    const listen = window.hwpApi.onReplaceBuiltDocument
+    if (!listen) return
+    return listen(async ({ bytes, name }, claim) => {
+      const editor = editorRef.current
+      if (!editor || filePathRef.current) return false
+      if ((await editor.commands.context()).isDirty === true) return false
+      // too late (the result went to a new tab meanwhile): leave this one as it is
+      if (!(await claim())) return false
+      await showBuiltDocument(bytes, name, true)
+      return true
+    })
+  }, [showBuiltDocument])
+
   return (
-    <div className={`hwp-app${presenting ? ' hwp-presenting' : ''}`} data-phase={phase}>
+    <div
+      ref={appRef}
+      className={`hwp-app${presenting ? ' hwp-presenting' : ''}`}
+      data-phase={phase}
+      style={
+        menuDock.mode === 'docked'
+          ? ({
+              '--hwp-menu-row-end': `${menuDock.top + menuDock.height}px`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
+      {phase === 'ready' && passwordDialog && (
+        <DocumentPasswordDialog
+          lang={lang}
+          protected={passwordDialog.protected}
+          canRemove={passwordDialog.willProtect}
+          onClose={() => setPasswordDialog(null)}
+          onRequest={async (value) => {
+            const state = await window.hwpApi.requestPassword(value)
+            if (state) setNotice({ tone: 'info', text: documentPasswordText(lang).hint })
+            return state !== null
+          }}
+        />
+      )}
       {phase === 'ready' && (
-        <div className="hwp-topbar">
-          <button
-            type="button"
-            className="hwp-topbar-button"
-            aria-pressed={checkOpen}
-            onClick={() => setCheckOpen((open) => !open)}
-          >
-            {t('checkTitle')}
-          </button>
-          <MemoToggle open={memoOpen} onToggle={() => setMemoOpen((open) => !open)} />
-          <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
-            <span className="autosave-knob" />
-            <span className="autosave-text">{t('autoSave')}</span>
-            <input
-              type="checkbox"
-              checked={autoSave}
-              onChange={(e) => setAutoSave(e.target.checked)}
+        // the app's own buttons: over the right end of the editor's menu-tab row when they
+        // fit there (menu-dock.ts), else a row of their own above the editor
+        <div
+          className={`hwp-topbar hwp-topbar-${menuDock.mode}`}
+          data-testid="hwp-topbar"
+          data-dock={menuDock.mode}
+          style={
+            menuDock.mode === 'docked'
+              ? { top: menuDock.top, right: menuDock.right, height: menuDock.height }
+              : undefined
+          }
+        >
+          <div ref={topbarToolsRef} className="hwp-topbar-tools">
+            <WorkpaneToggle open={workpaneOpen} onToggle={() => setWorkpaneOpen((open) => !open)} />
+            <button
+              type="button"
+              className="hwp-topbar-button"
+              ref={checkButton}
+              aria-pressed={checkOpen}
+              onClick={() => (checkOpen ? closeCheck.current?.() : setCheckOpen(true))}
+            >
+              {t('checkTitle')}
+            </button>
+            <MemoToggle open={memoOpen} onToggle={() => setMemoOpen((open) => !open)} />
+            {macroRecording && (
+              <div className="hwp-macro-recording-badge" data-testid="macro-recording-badge">
+                <span className="hwp-macro-recording-dot" aria-hidden="true" />
+                <span>{translateMacro(lang, 'recordingBadge')}</span>
+                <button
+                  type="button"
+                  className="hwp-macro-recording-stop"
+                  data-testid="macro-recording-stop-btn"
+                  onClick={() => void stopRecordingAndOpenEditor()}
+                >
+                  {translateMacro(lang, 'recordingStopBtn')}
+                </button>
+              </div>
+            )}
+            <QuickPrintButton
+              lang={lang}
+              align="right"
+              disabled={preview.open}
+              listPrinters={window.hwpApi?.printLayout?.listPrinters}
+              prefStore={window.hwpApi?.printLayout}
+              getPageCount={getHwpPageCount}
+              onOpenDialog={(dest) => void openPreview(dest)}
+              onQuickPrint={runQuickPrintHwp}
+              onNoPrinter={(text) => setNotice({ tone: 'info', text })}
             />
-          </label>
+            <label
+              className={`autosave-toggle${autoSave ? ' on' : ''}`}
+              data-tip={t('autoSaveTip')}
+            >
+              <span className="autosave-knob" />
+              <span className="autosave-text">{t('autoSave')}</span>
+              <input
+                type="checkbox"
+                checked={autoSave}
+                onChange={(e) => setAutoSave(e.target.checked)}
+              />
+            </label>
+          </div>
         </div>
       )}
       <div className="app-main">
@@ -1151,6 +2349,8 @@ export default function App() {
             both can be out at once, and both need an open document. The preview covers both. */}
         {phase === 'ready' && !preview.open && aiOn && (
           <HwpAiDock
+            formReview={formReview}
+            onOpenFormReview={showFormReview}
             open={aiOpen}
             setOpen={setAiOpen}
             bridge={agentBridge}
@@ -1160,6 +2360,7 @@ export default function App() {
             onPrefillTaken={takeAiPrefill}
             marksOnPage={marksOnPage}
             loadGeneratedHwpx={loadGeneratedHwpx}
+            placeBuiltDocument={placeBuilt}
           />
         )}
         {phase === 'ready' && (
@@ -1173,6 +2374,75 @@ export default function App() {
             onNotice={showMemoNotice}
           />
         )}
+        {phase === 'ready' && !preview.open && (
+          <WorkpaneSide
+            open={workpaneOpen}
+            activeTab={workpaneTab}
+            onSelectTab={setWorkpaneTab}
+            onClose={() => setWorkpaneOpen(false)}
+            focusFindTick={focusFindTick}
+            layoutHint={`${aiOn ? (aiOpen ? 'a1' : 'a0') : 'ax'}-${memoOpen ? 'm1' : 'm0'}`}
+            renderTab={(tab, ctx) => {
+              if (tab === 'outline') {
+                return (
+                  <OutlineTab
+                    bridge={agentBridge}
+                    changeTick={docTick}
+                    visible={ctx.visible && ctx.activeTab === 'outline'}
+                  />
+                )
+              }
+              if (tab === 'find') {
+                return (
+                  <FindTab
+                    bridge={agentBridge}
+                    changeTick={docTick}
+                    focusTick={ctx.focusFindTick}
+                    visible={ctx.visible && ctx.activeTab === 'find'}
+                  />
+                )
+              }
+              if (tab === 'bibliography') {
+                return (
+                  <BibliographyTab
+                    bridge={agentBridge}
+                    entries={bibEntries}
+                    changeTick={docTick}
+                    visible={ctx.visible && ctx.activeTab === 'bibliography'}
+                    aiEnabled={aiOn}
+                    onRequestAiParseLines={
+                      aiOn
+                        ? (lines) => {
+                            if (lines.length === 0) return
+                            const safeLines = lines
+                              .map(
+                                (line, index) => `${index + 1}. ${line.replace(/```/g, '` ` `')}`,
+                              )
+                              .join('\n')
+                            const prompt =
+                              `${translateBiblio(lang, 'importAiPromptPrefix')}\n\n` +
+                              '```text\n' +
+                              `${safeLines}\n` +
+                              '```'
+                            setAiPrefill({ text: prompt, nonce: Date.now() })
+                            setAiOpen(true)
+                          }
+                        : undefined
+                    }
+                    command={bibCommand}
+                    pendingKeyRename={pendingKeyRename}
+                    onDismissKeyRename={() => setPendingKeyRename(null)}
+                    libraryError={bibLibraryError}
+                    nearLimit={bibNearLimit}
+                    onReloadLibrary={() => void refreshBibLibraryState()}
+                    onDocumentChanged={() => setDocTick((tick) => tick + 1)}
+                  />
+                )
+              }
+              return undefined
+            }}
+          />
+        )}
         <div className="hwp-stage">
           <div ref={hostRef} className="hwp-editor-host" />
           {phase === 'ready' && checkOpen && (
@@ -1180,7 +2450,14 @@ export default function App() {
               bridge={agentBridge}
               format={docFormat}
               revision={docRevision}
-              onClose={() => setCheckOpen(false)}
+              formReview={formReview}
+              focusRequest={reviewFocus}
+              closeRef={closeCheck}
+              onClose={() => {
+                setCheckOpen(false)
+                setReviewFocus(0)
+                checkButton.current?.focus()
+              }}
               onHandOff={
                 aiOn
                   ? (request) => {
@@ -1226,12 +2503,56 @@ export default function App() {
         <PrintPreview
           bridge={agentBridge}
           initialPage={preview.initialPage}
+          initialDestination={preview.initialDestination}
           printSignal={printSignal}
           onClose={closePreview}
           onPrint={runPrint}
           onEditPage={editPage}
           printLayout={window.hwpApi.printLayout}
           gatherJob={gatherLayoutJob}
+        />
+      )}
+      {staleModal && <StalenessModal lang={lang} state={staleModal} dismissLabel={t('dismiss')} />}
+      {macroManagerOpen && (
+        <MacroManagerModal
+          macros={macros}
+          recording={macroRecording}
+          storeError={macroStoreError}
+          nearLimit={macroNearLimit}
+          onReloadStore={() => refreshMacroStoreState()}
+          onMacrosUpdated={setMacros}
+          onRunMacro={runMacroInEditor}
+          onToggleRecording={toggleMacroRecording}
+          onOpenEditor={(request) => setMacroEditor(request)}
+          onClose={() => setMacroManagerOpen(false)}
+        />
+      )}
+      {macroEditor && (
+        <MacroEditorModal
+          mode={macroEditor.mode}
+          initialMacro={macroEditor.macro}
+          initialDraft={macroEditor.draft}
+          existingMacros={macros}
+          aiEnabled={aiOn}
+          disabled={macroStoreError !== null}
+          onSave={saveMacroFromEditor}
+          onRun={async (script, name) => {
+            const wasRecording = macroRecordingRef.current
+            try {
+              const result = await runMacroInEditor({ name, script })
+              const outcome = formatMacroRunOutcome(lang, name, result, {
+                whileRecording: wasRecording || macroRecordingRef.current,
+              })
+              setNotice({ tone: outcome.tone, text: outcome.text })
+            } catch (error) {
+              setNotice(
+                formatMacroRunException(lang, error, {
+                  whileRecording: wasRecording || macroRecordingRef.current,
+                }),
+              )
+            }
+          }}
+          onClose={() => setMacroEditor(null)}
         />
       )}
     </div>

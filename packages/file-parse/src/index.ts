@@ -34,6 +34,7 @@ export {
   type SidecarTokens,
 } from './sidecar-client'
 export {
+  allowVoiceNotes,
   ATTACHABLE_EXTS,
   ATTACHABLE_IMAGE_EXTS,
   ATTACHABLE_MAX_BYTES,
@@ -52,9 +53,29 @@ export { pptToText } from './ppt'
 export { pptxToText } from './pptx'
 export { xlsxToText } from './xlsx'
 export { pdfToText } from './pdf'
+export { readVoiceNote, voiceNoteToText } from './voicenote'
 export { whiteboardToText } from './whiteboard'
 export { xmindToText } from './xmind'
 export { readZipTextParts } from './zip-text-parts'
 export { redactHtmlSource } from './html-redaction'
 export { redactMarkdownSource } from './markdown-redaction'
 export { RedactionMarkError } from './redaction-error'
+export { hidingMarksOf, type HidingMarks } from './hiding-marks'
+export { docxPartHasMarks, redactDocxPartXml } from './docx-redaction'
+export {
+  hwpHiddenRangesOf,
+  hwpMemoListOf,
+  type HwpCellStep,
+  type HwpHiddenRange,
+  type HwpListedMemo,
+} from './hwp-redaction'
+export {
+  createXlsxRedactor,
+  formulaReferences,
+  xlsxHidingMarksOf,
+  type XlsxArea,
+  type XlsxDefinedName,
+  type XlsxDependent,
+  type XlsxHidingMark,
+  type XlsxRedactor,
+} from './xlsx-redaction'

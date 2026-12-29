@@ -7,10 +7,12 @@ El editor de PDF tiene cinco pestañas en la cinta de opciones: **Inicio / Anota
 - Barra lateral izquierda: **Miniaturas** (haga clic para saltar, el intervalo visible aparece resaltado) o **Esquema** (los marcadores, cuando existen).
 - Zoom: el control de proporción de la esquina inferior derecha; ctrl+rueda ajusta el zoom por pasos.
 - Zoom al abrir: **Al abrir**, en la pestaña Vista, elige la vista inicial de un PDF recién abierto: ajustar al ancho, ajustar a la página o un zoom del 50 % al 200 %. Un PDF cuyo zoom cambió usted se vuelve a abrir con ese zoom.
-- Mover la vista: active la **Herramienta Mano** (pestañas Inicio y Vista) y arrastre para mover la página en cualquier dirección. Mientras está activa, arrastrar no selecciona texto y un clic simple sigue abriendo los enlaces. Arrastrar con el botón central (rueda) pulsado mueve la vista sin la herramienta. Esc u otra herramienta la desactiva. Sin texto seleccionado, H la activa o la desactiva.
+- Mover la vista: active la **Herramienta Mano** (pestañas Inicio y Vista) y arrastre para mover la página en cualquier dirección. Mientras está activa, arrastrar no selecciona texto y un clic simple sigue abriendo los enlaces. Arrastrar con el botón central (rueda) pulsado mueve la vista sin la herramienta. Esc u otra herramienta la desactiva. Sin texto seleccionado, H la activa o la desactiva. Un solo clic con el botón central inicia el desplazamiento automático.
 - Rotación: por página o de todas las páginas desde el menú Páginas; las rotaciones se vuelven a escribir al guardar.
 - Búsqueda: ctrl+F en texto completo, con todas las coincidencias resaltadas.
-- PDF cifrados: una solicitud de contraseña (en su propia ventana pequeña) los abre; la contraseña solo se usa en esta sesión. Puede editar y guardar un documento así; al guardar se conserva su contraseña. **Anotar → Proteger** establece, cambia o quita la contraseña y lo que pueden hacer los lectores.
+- Reemplazar: haga clic en la flecha a la izquierda de la barra de búsqueda o pulse ctrl+H para abrir la fila de reemplazo. **Reemplazar** cambia la coincidencia actual y **Reemplazar todo**, el documento entero; basta con deshacer una vez. Si el texto nuevo tiene otra longitud, el resto de la línea se desplaza, pero nada pasa a la línea siguiente. El resultado indica las páginas en las que una línea puede salirse del área de texto o tapar el texto contiguo. Las palabras dentro de imágenes escaneadas no se reemplazan.
+- PDF cifrados: una solicitud de contraseña (en su propia ventana pequeña) los abre; la contraseña solo se usa en esta sesión. Puede editar y guardar un documento así; al guardar se conserva su contraseña. Un PDF traducido con **Traducir documento** conserva la misma contraseña y las mismas restricciones; los archivos Markdown y EPUB no llevan contraseña. **Anotar → Proteger** establece, cambia o quita la contraseña y lo que pueden hacer los lectores.
+- En la pestaña **Vista**, elige **Presentar** o pulsa F5 para empezar desde la primera página a pantalla completa. Ctrl+F5 empieza en la página actual. Usa Re Pág (Page Up) y Av Pág (Page Down) para retroceder o avanzar una página. Pulsa Esc para salir.
 
 ## Selección de texto y marcado (Anotar)
 
@@ -32,10 +34,10 @@ Referencia:
 
 ## Herramientas de dibujo (Anotar)
 
-Seis herramientas: **Dibujar, Rectángulo, Elipse, Flecha, Nota**, más **Censurar área** en la pestaña Anotar.
+Herramientas de dibujo: **Dibujar, Rectángulo, Elipse, Línea, Flecha, Nota**, más **Censurar área** en la pestaña Anotar.
 
 - Cada herramienta es un conmutador: pulse para activarla; **se desactiva sola en cuanto se coloca una forma** (vuelva a pulsar la herramienta para seguir); pulsar la herramienta activa también la desactiva.
-- El dibujo libre sigue el grosor del trazo; rectángulo/elipse/flecha se trazan arrastrando; los colores salen de la paleta de dibujo.
+- El dibujo libre sigue el grosor del trazo; rectángulo/elipse/línea/flecha se trazan arrastrando; los colores salen de la paleta de dibujo.
 - Las formas colocadas se pueden seleccionar, borrar, arrastrar y (rectángulo/elipse) cambiar de tamaño.
 - **La censura, el procedimiento completo** (para ocultar una línea de texto):
 
@@ -45,6 +47,16 @@ Seis herramientas: **Dibujar, Rectángulo, Elipse, Flecha, Nota**, más **Censur
   3. Haga clic en **Aplicar censura** y confirme: el resultado es una copia de trabajo en la que el texto y las imágenes cubiertos se han eliminado físicamente (no solo ocultos) y no se puede deshacer; el documento original queda intacto.
 
   ¿Se equivocó? El botón de borrar marcas elimina las marcas actuales para que pueda volver a dibujar.
+
+## Pluma y escritura a mano (Anotar)
+
+La pestaña Anotar tiene cuatro herramientas para escribir a mano: **Pluma ▾**, **Resaltador a mano**, **Cuadro de texto de anotación** y **Borrador**. La pluma y los ajustes elegidos se guardan en este PC, y lo que escribes entra en el archivo al guardar.
+
+- **Pluma**: en ▾ elige **Pluma estilográfica** o **Bolígrafo**, el grosor y el color. La estilográfica cambia de grosor según la presión sobre una tableta gráfica; el bolígrafo escribe siempre con el mismo grosor.
+- **Resaltador a mano**: traza a mano una línea translúcida que no sigue el texto. Haz una pausa al final para que quede recta. Con clic derecho eliges el color y el grosor.
+- **Cuadro de texto de anotación**: haz clic en la página para colocar un cuadro y escribe. Puedes elegir la fuente, el tamaño, el color del texto y la negrita. Arrástralo para moverlo, arrastra su borde derecho para cambiar el ancho y haz doble clic para editar el texto. Otras apps de PDF lo muestran como anotación y el texto del documento no cambia. Es una herramienta distinta de **Añadir texto**, que pone texto en el documento. Un cuadro con respuestas solo se puede mover o eliminar. Si otra app edita un cuadro y lo vuelve a dibujar con su propia fuente, el texto en alfabetos no latinos, como el coreano o el chino, puede verse ilegible.
+- **Borrador**: quita enteros los trazos que toca, también la escritura, las formas y los resaltados ya guardados en el archivo. Nunca borra firmas, y omite los resaltados que tienen una nota; haz clic en ellos para eliminarlos.
+- Si borras solo algunos trazos de una escritura hecha en otra app, el resto se vuelve a dibujar al modo de esta app y puede verse algo distinto.
 
 ## Notas adhesivas y cadenas de comentarios
 
@@ -65,13 +77,15 @@ Seis herramientas: **Dibujar, Rectángulo, Elipse, Flecha, Nota**, más **Censur
 - **Firma de imagen**: coloque una imagen como firma.
 - Las firmas guardadas se pueden reutilizar.
 - **Firma con certificado** (pestaña Anotar): firma con un certificado del almacén del sistema o un archivo .p12/.pfx; muestra opcionalmente la firma en la página y certifica opcionalmente el documento contra cambios posteriores.
-- Firmar escribe siempre un **archivo nuevo** (actualización incremental — las firmas anteriores siguen válidas) y abre la copia firmada en su lugar. Guarda antes: una firma cubre el archivo tal cual está en disco.
+- Firmar escribe siempre un **archivo nuevo** (actualización incremental — las firmas anteriores siguen válidas) y abre la copia firmada en su lugar. Guarda antes: una firma cubre el archivo tal cual está en disco. Modificar un PDF firmado y guardarlo invalida su firma. Antes se te pregunta, y el guardado automático no toca el archivo. Usa **Guardar como** para conservar el archivo firmado.
 - Un banner sobre el documento lista las firmas existentes; **Ver firmas** muestra la validez, cobertura y cadena de certificados de cada una. La revocación (CRL/OCSP) no se comprueba.
 
 ## Operaciones de página (Páginas)
 
 - **Girar / eliminar / reordenar**: arrastre las miniaturas para reordenar; la eliminación pide confirmación.
 - **Varias páginas a la vez**: haga clic en las miniaturas con Ctrl o Mayús pulsado para seleccionar varias páginas. Supr las elimina; Ctrl+C, Ctrl+X y Ctrl+V las copian, las cortan y las pegan. Las páginas copiadas también se pueden pegar en otra pestaña de PDF, y lo pegado se guarda en el archivo de inmediato. Si las miniaturas están cerradas, el botón del borde izquierdo del área de páginas las vuelve a abrir.
+- **Imágenes como páginas**: arrastre archivos de imagen (JPG, PNG, WebP, GIF, BMP) desde el explorador de archivos. Si los suelta entre miniaturas, se insertan en ese lugar; si los suelta sobre una página de la vista principal, van antes de ella desde la mitad superior o después desde la mitad inferior. Cada imagen se convierte en una página del tamaño de la página vecina, en horizontal si la imagen es ancha. El resultado se guarda en el archivo de inmediato.
+- **PDF como páginas**: arrastre archivos PDF desde el explorador de archivos y suéltelos entre miniaturas; todas las páginas de cada PDF se insertan en ese lugar con su tamaño original. Varios archivos a la vez, aunque mezclen PDF e imágenes, entran en el orden en que se soltaron (un PDF con todas sus páginas, una imagen como una página). Un PDF protegido con contraseña la pide; Cancelar omite solo ese archivo y el resto entra igualmente. Si algún archivo no se pudo añadir, un aviso dice cuántos. Un PDF soltado en la vista principal se abre en una pestaña nueva, como antes; si se suelta junto con imágenes, las imágenes se convierten en páginas y los PDF se abren en pestañas nuevas. Si el documento abierto es de solo lectura o está protegido con contraseña, no se añade nada y un aviso explica por qué. El resultado se guarda en el archivo de inmediato, y un solo Deshacer (Ctrl+Z) quita todo lo que añadió ese arrastre.
 - **Importar páginas**: arrastre páginas desde otro PDF. **Insertar página en blanco** añade una página vacía.
 - **Reemplazar páginas** cambia un intervalo por páginas de otro documento; **Recortar páginas** recorta los bordes, con una opción para aplicarlo a todas las páginas.
 - **Tamaño de página** reescala todas las páginas a un mismo tamaño de papel; **Invertir orden** da la vuelta al documento de principio a fin.

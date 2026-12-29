@@ -11,13 +11,18 @@ import {
 import { PDFDict, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  imageSaveDialogSpec,
   inProcessRunner,
   previewArranged,
   printArranged,
   printFacesHtml,
+  printsPlainPages,
+  registerPrintLayoutIpc,
+  saveArrangedImages,
   saveArrangedPdf,
   workerRunner,
   type PrintArrangedRequest,
+  type PrintLayoutIpcHandlers,
   type PrintLayoutPrintOptions,
   type PrintLayoutRunner,
   type PrintLayoutWindow,
@@ -221,6 +226,40 @@ describe('printing arranged faces', () => {
     expect(win.calls).not.toContain('show')
   })
 
+  it('honors collate: false for an unarranged silent print job', async () => {
+    const win = new FakeWindow()
+    const { outcome } = await print(win, {
+      options: opts(),
+      job: { deviceName: 'Office', copies: 2, collate: false, duplex: 'longEdge' },
+    })
+    expect(outcome).toEqual({ ok: true })
+    expect(win.printOptions).toMatchObject({
+      silent: true,
+      deviceName: 'Office',
+      copies: 2,
+      collate: false,
+      duplexMode: 'longEdge',
+    })
+
+    const sent: unknown[] = []
+    const mac = await print(new FakeWindow(), {
+      platform: 'darwin',
+      options: opts(),
+      job: { deviceName: 'Queue', copies: 2, collate: false, duplex: 'longEdge' },
+      sendCups: async (_pdf, job) => {
+        sent.push(job)
+        return { ok: true }
+      },
+    })
+    expect(mac.outcome).toEqual({ ok: true })
+    expect(sent[0]).toEqual({
+      deviceName: 'Queue',
+      copies: 2,
+      collate: false,
+      duplexMode: 'longEdge',
+    })
+  })
+
   it('sends a macOS in-app printer job to the queue as a PDF with landscape faces turned', async () => {
     const win = new FakeWindow()
     const created = vi.fn(() => win)
@@ -368,6 +407,131 @@ describe('printing arranged faces', () => {
   })
 })
 
+describe('printing the pages as they are', () => {
+  const page = { html: '<!doctype html><p>page</p>', widthPt: A4.w, heightPt: A4.h }
+
+  /** One editor's print channel, its job PDF and images counted. */
+  function editorWith(patch: Partial<PrintLayoutIpcHandlers> = {}) {
+    const handlers = new Map<string, (event: unknown, raw: unknown) => unknown>()
+    const win = new FakeWindow()
+    const dirs: string[] = []
+    const { runner, kinds } = recordingRunner()
+    const buildJobPdf = vi.fn(async () => fourA4())
+    const remove = registerPrintLayoutIpc('plain-test', {
+      ipcMain: { handle: (channel, listener) => void handlers.set(channel, listener) },
+      buildJobPdf,
+      writePlainPages: async (_event, _editor, dir) => {
+        dirs.push(dir)
+        return page
+      },
+      createPrintWindow: () => win,
+      pickSavePath: async () => null,
+      runner,
+      platform: 'win32',
+      ...patch,
+    })
+    const event = { sender: { id: 1, send: () => {}, isDestroyed: () => false } }
+    const print = (request: object) =>
+      handlers.get('plain-test:print-layout-print')!(event, request)
+    return { win, dirs, kinds, buildJobPdf, print, remove }
+  }
+  const silent = { options: opts(), job: { deviceName: 'Office', copies: 3 } }
+
+  it('loads the page the editor wrote and prints it to the chosen printer', async () => {
+    const e = editorWith()
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.win.html).toBe(page.html)
+    expect(e.win.calls).toEqual(['loadFile', 'ready', 'print', 'destroy'])
+    expect(e.win.printOptions).toEqual({
+      silent: true,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      collate: true,
+      deviceName: 'Office',
+      copies: 3,
+      pageSize: { width: 210_000, height: 297_000 },
+    })
+    // neither a job PDF nor an image was made, and the folder is gone
+    expect(e.buildJobPdf).not.toHaveBeenCalled()
+    expect(e.kinds).toEqual([])
+    expect(e.dirs).toHaveLength(1)
+    expect(existsSync(e.dirs[0]!)).toBe(false)
+  })
+
+  it("takes the pages' own orientation, margins and range, and their own window", async () => {
+    const own = new FakeWindow()
+    const margins = { marginType: 'custom', top: 43, bottom: 43, left: 43, right: 43 } as const
+    const e = editorWith({
+      writePlainPages: async () => ({
+        ...page,
+        options: { landscape: true, margins, pageRanges: [{ from: 1, to: 2 }] },
+      }),
+      createPlainWindow: () => own,
+    })
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.win.calls).toEqual([])
+    expect(own.printOptions).toMatchObject({
+      landscape: true,
+      margins,
+      pageRanges: [{ from: 1, to: 2 }],
+      deviceName: 'Office',
+    })
+  })
+
+  it('leaves the paper to the system dialog, and reports its cancel as one', async () => {
+    const e = editorWith()
+    e.win.printResult = { success: false, reason: 'Print job canceled' }
+    expect(await e.print({ options: opts() })).toEqual({ ok: true, canceled: true })
+    expect(e.win.printOptions).not.toHaveProperty('pageSize')
+    expect(e.win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print', 'destroy'])
+  })
+
+  it('opens no window and leaves no folder when the pages cannot be written', async () => {
+    let dir = ''
+    const e = editorWith({
+      writePlainPages: async (_event, _editor, at) => {
+        dir = at
+        throw new Error('no pages')
+      },
+    })
+    expect(await e.print(silent)).toEqual({ ok: false, error: 'no pages' })
+    expect(e.win.calls).toEqual([])
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('prints images as before for a job the editor cannot print that way', async () => {
+    const e = editorWith({ writePlainPages: async () => null })
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.buildJobPdf).toHaveBeenCalledTimes(1)
+    expect(e.kinds).toEqual(['print-images'])
+    expect(e.win.images).toHaveLength(4)
+  })
+
+  it('is for default options without overlays, and not for a macOS in-app printer', () => {
+    const job = { deviceName: '' }
+    expect(printsPlainPages(opts(), undefined, job, 'win32')).toBe(true)
+    expect(printsPlainPages(opts(), undefined, undefined, 'darwin')).toBe(true)
+    expect(printsPlainPages(opts(), undefined, job, 'darwin')).toBe(false)
+    expect(
+      printsPlainPages(
+        opts((o) => (o.dpi = 300)),
+        undefined,
+        job,
+        'win32',
+      ),
+    ).toBe(false)
+    expect(
+      printsPlainPages(
+        opts((o) => (o.grayscale = true)),
+        undefined,
+        job,
+        'win32',
+      ),
+    ).toBe(false)
+    expect(printsPlainPages(opts(), { stamps: [], perFace: [] }, job, 'win32')).toBe(false)
+  })
+})
+
 describe('result preview', () => {
   it('returns one small PNG per face, landscape faces not turned', async () => {
     const result = await previewArranged({
@@ -476,7 +640,10 @@ describe('worker runner', () => {
     const run = workerRunner(() => worker).run(request(), {
       onProgress: (p) => progress.push(`${p.done}/${p.total}`),
     })
-    expect(worker.posted[0]!.jobPdf).toEqual(new Uint8Array([1, 2, 3]))
+    expect(worker.posted[0]!.kind).toBe('pdf')
+    if (worker.posted[0]!.kind === 'pdf') {
+      expect(worker.posted[0]!.jobPdf).toEqual(new Uint8Array([1, 2, 3]))
+    }
     worker.emit('message', { type: 'progress', done: 1, total: 2 })
     worker.emit('message', { type: 'done', result: { kind: 'pdf', pdf: new Uint8Array([9]) } })
     await expect(run).resolves.toEqual({ kind: 'pdf', pdf: new Uint8Array([9]) })
@@ -533,5 +700,107 @@ describe('worker runner', () => {
       workerRunner(spawn).run(request(), { signal: controller.signal }),
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(spawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('preview session cache, image export and save restriction IPC', () => {
+  it('caches jobPdf and arrangedPdf across previewFaces calls and enforces canSave on save & saveImages', async () => {
+    const handlers = new Map<string, (event: any, ...args: any[]) => unknown>()
+    const ipcMain = {
+      handle(ch: string, fn: (event: any, ...args: any[]) => unknown) {
+        handlers.set(ch, fn)
+      },
+      removeHandler(ch: string) {
+        handlers.delete(ch)
+      },
+    }
+    const pdf = await fourA4()
+    const buildJobPdf = vi.fn(async () => pdf)
+    let allowSave = true
+    const dir = await mkdtemp(join(tmpdir(), 'ieum-eu-print-img-'))
+    scratch.push(dir)
+
+    const unregister = registerPrintLayoutIpc('test', {
+      ipcMain,
+      buildJobPdf,
+      createPrintWindow: () => new FakeWindow(),
+      pickSavePath: async () => join(dir, 'out.pdf'),
+      pickImageSavePath: async (_e, _ed, image) =>
+        join(dir, imageSaveDialogSpec('report', image).defaultFileName),
+      canSave: () => allowSave,
+      runner: inProcessRunner,
+    })
+
+    const sender = { id: 42, send: () => {}, isDestroyed: () => false }
+    const event = { sender }
+
+    try {
+      const pf = handlers.get('test:print-layout-preview-faces')!
+      const r1 = (await pf(event, {
+        options: opts(),
+        editorKey: 'rev1',
+        optionsKey: 'opt1',
+        faceIndices: [0],
+        longSidePx: 200,
+      })) as any
+      expect(r1.ok).toBe(true)
+      expect(r1.totalFaces).toBe(4)
+      expect(r1.faces).toHaveLength(1)
+      expect(r1.faces[0].index).toBe(0)
+      expect(buildJobPdf).toHaveBeenCalledTimes(1)
+
+      // Flipping to face 2 with the same editorKey reuses cached jobPdf
+      const r2 = (await pf(event, {
+        options: opts(),
+        editorKey: 'rev1',
+        optionsKey: 'opt1',
+        faceIndices: [2],
+        longSidePx: 200,
+      })) as any
+      expect(r2.ok).toBe(true)
+      expect(r2.faces[0].index).toBe(2)
+      expect(buildJobPdf).toHaveBeenCalledTimes(1)
+
+      // Close session clears cache
+      await handlers.get('test:print-layout-close-preview')!(event)
+
+      // Save images as ZIP works when allowed
+      const saveImg = handlers.get('test:print-layout-save-images')!
+      const imgRes = (await saveImg(event, {
+        options: opts((o) => (o.dpi = 150)),
+        image: { format: 'jpg', quality: 80, bundle: 'zip' },
+      })) as any
+      expect(imgRes.ok).toBe(true)
+      expect(imgRes.paths).toEqual([join(dir, 'report.zip')])
+      expect(existsSync(join(dir, 'report.zip'))).toBe(true)
+
+      // Permission-restricted document rejects both save and saveImages
+      allowSave = false
+      const deniedPdf = (await handlers.get('test:print-layout-save')!(event, {
+        options: opts(),
+      })) as any
+      expect(deniedPdf.ok).toBe(false)
+      const deniedImg = (await saveImg(event, {
+        options: opts(),
+        image: { format: 'png', quality: 90, bundle: 'files' },
+      })) as any
+      expect(deniedImg.ok).toBe(false)
+
+      // Direct saveArrangedImages smoke test
+      const direct = await saveArrangedImages({
+        jobPdf: pdf,
+        options: opts((o) => (o.dpi = 150)),
+        image: { format: 'png', quality: 90, bundle: 'files' },
+        path: join(dir, 'direct.png'),
+        runner: inProcessRunner,
+      })
+      expect(direct.ok).toBe(true)
+      if (direct.ok && 'paths' in direct) {
+        expect(direct.paths).toHaveLength(4)
+        expect(existsSync(direct.paths[0]!)).toBe(true)
+      }
+    } finally {
+      unregister()
+    }
   })
 })

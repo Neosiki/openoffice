@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
-import { safeExternalUrl } from '@genoffice/electron-utils'
+import { safeExternalUrl, withRecentFileDialogPolicy } from '@genoffice/electron-utils'
 import {
   GENERATE_CHANNELS,
   type AiTargetKind,
@@ -85,6 +85,8 @@ export interface GenerateWindowDeps {
    * where new documents go, show it in its folder, answer its path
    */
   saveConvertedFile?(fileName: string, bytes: Uint8Array): Promise<string>
+  /** a page other than home (a project's own tab) may start the window with this file */
+  mayOpenFrom?(webContentsId: number, path: string): boolean
   /** every starred file in a Starred-view group */
   starredGroupPaths(group: string): string[]
   /** the shell tab id behind a webContents, for the run-started records */
@@ -96,7 +98,7 @@ export interface GenerateWindowDeps {
 let deps: GenerateWindowDeps | null = null
 let win: BrowserWindow | null = null
 let session: GenerateSession | null = null
-/** where the open window was opened from (home or an editor window) */
+/** where the open window was opened from */
 let opener: NewDocumentOpener | null = null
 let ipcRegistered = false
 
@@ -133,19 +135,23 @@ function registerIpc(): void {
   ipcMain.handle(GENERATE_CHANNELS.setKind, (event, kind: unknown) => {
     if (fromWindow(event)) session?.setKind(kind)
   })
+  ipcMain.handle(GENERATE_CHANNELS.setSpeakerNotesSeparate, (event, enabled: unknown) => {
+    if (fromWindow(event)) session?.setSpeakerNotesSeparate(enabled)
+  })
   ipcMain.handle(GENERATE_CHANNELS.setConvert, (event, kind: unknown) => {
     if (fromWindow(event)) session?.setConvert(kind)
   })
   ipcMain.handle(GENERATE_CHANNELS.addMaterials, async (event) => {
     if (!fromWindow(event) || !session || !win || !deps) return
     const lang = deps.lang()
-    const result = await dialog.showOpenDialog(win, {
+    const options = withRecentFileDialogPolicy<Electron.OpenDialogOptions>({
       title: generateText(lang, 'dialogAddTitle'),
       filters: [
         { name: generateText(lang, 'filterSupported'), extensions: [...SUPPORTED_MATERIAL_EXTS] },
       ],
       properties: ['openFile', 'multiSelections'],
     })
+    const result = await dialog.showOpenDialog(win, options)
     if (!result.canceled) await session?.addPaths(result.filePaths)
   })
   ipcMain.handle(GENERATE_CHANNELS.removeMaterial, (event, key: unknown) => {
@@ -165,18 +171,22 @@ function registerIpc(): void {
     if (fromWindow(event)) closeGenerateWindow()
   })
 
-  // Home's entry points. Only the shell window's own page (Home) may ask.
+  // The entry points of the shell's own pages: Home, and a project's tab for the
+  // files of its project.
   const fromHome = (event: IpcMainInvokeEvent): boolean => {
     const parent = deps?.parentWindow()
     return !!parent && !parent.isDestroyed() && event.sender === parent.webContents
   }
   ipcMain.handle(GENERATE_HOME_CHANNELS.openWithPaths, (event, paths: unknown) => {
-    if (!fromHome(event)) return
-    openGenerateWindowWithPaths(stringList(paths))
+    const asked = stringList(paths)
+    if (fromHome(event)) return openGenerateWindowWithPaths(asked, { kind: 'home' })
+    const id = event.sender.id
+    if (asked.length === 0 || !asked.every((path) => deps?.mayOpenFrom?.(id, path))) return
+    openGenerateWindowWithPaths(asked, { kind: 'window', webContentsId: id })
   })
   ipcMain.handle(GENERATE_HOME_CHANNELS.openWithGroup, (event, group: unknown) => {
     if (!fromHome(event) || !deps || typeof group !== 'string' || !group) return
-    openGenerateWindowWithPaths(deps.starredGroupPaths(group))
+    openGenerateWindowWithPaths(deps.starredGroupPaths(group), { kind: 'home' })
   })
 }
 
@@ -233,7 +243,7 @@ export function openGenerateWindow(init: {
   refs: MaterialRef[]
   kind?: AiTargetKind
   parent?: BrowserWindow | null
-  /** the entry point's window (home or an editor); the new tab follows its project */
+  /** the entry point's window (home, an editor or a project's tab); the new tab follows its project */
   opener?: NewDocumentOpener | null
 }): void {
   const d = deps
@@ -320,9 +330,9 @@ export function openGenerateWindow(init: {
   void current.refresh()
 }
 
-/** Home: these files as the starting materials */
-export function openGenerateWindowWithPaths(paths: string[], parent?: BrowserWindow | null): void {
-  openGenerateWindow({ refs: paths.map((path) => ({ path })), parent, opener: { kind: 'home' } })
+/** These files as the starting materials */
+function openGenerateWindowWithPaths(paths: string[], opener: NewDocumentOpener): void {
+  openGenerateWindow({ refs: paths.map((path) => ({ path })), opener })
 }
 
 /**

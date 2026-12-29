@@ -78,9 +78,20 @@ export function recordOutcome(
           spineIndex: result.spineIndex,
           blockId: edit.blockId,
         })
+      } else if (edit.op === 'insert_picture') {
+        // the picture is no block of its own (a div in EPUB 2 is): the block before it is shown
+        record.changed.add(`${key}:picture:${edit.path}`)
+        pushLine({
+          kind: 'insert',
+          to: `${chLabel} ▣ ${clipEpubText(edit.alt)}`.trim(),
+          showable: alive.has(edit.blockId),
+          spineIndex: result.spineIndex,
+          blockId: edit.blockId,
+        })
       }
     }
-    for (const id of result.created) {
+    const created = group.edits.every((edit) => edit.op === 'insert_picture') ? [] : result.created
+    for (const id of created) {
       record.changed.add(`${result.spineIndex}:${id}:created`)
       const showable = alive.has(id)
       if (showable) marks.add(id)

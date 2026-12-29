@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import {
   MIN_CELL_SIZE,
-  coveringRange,
-  equalExtents,
+  cellExtents,
+  changeColumns,
+  equalColumns,
   gridOf,
-  moveBoundary,
-  moveCellEdge,
-  resizeAll,
-  resizeLines,
+  leastCellWidth,
+  lineDragBounds,
+  moveBlockEdge,
+  moveColumnLine,
+  shareBySize,
+  sharePlaces,
   spanUpdates,
-  textLeast,
 } from '../studio-plugin/table-sizes.mjs'
 
 /**
- * Row and column sizes in tables with merged cells. The expectations for merged cells follow
- * what Hancom Hangul 2024 wrote for the same keys on 3×3 tables (2026-10-31): a merged cell takes
- * the step for each selected column/row it spans, and stays as it is across a moved boundary.
+ * Column widths and cell places in tables with merged cells. The expectations for merged cells
+ * follow what Hancom Hangul 2024 wrote for the same keys on 3×3 tables (2026-10-31): a merged cell
+ * takes the step for each selected column it spans, and stays as it is across a moved line. How
+ * tall rows come out is engine-table-size-keys.test.ts.
  */
 
 interface Cell {
@@ -74,15 +77,10 @@ function changes(
 }
 
 describe('the grid of a table with merged cells', () => {
-  it('reads columns and rows from the cells that span one', () => {
+  it('reads the columns from the cells that span one', () => {
     const cells = grid([[0, 0, 1, 2]])
     cells[2].width = 1500 // (1,0)
-    expect(gridOf(cells)).toMatchObject({
-      colCount: 3,
-      rowCount: 3,
-      colWidth: [1500, 1000, 1000],
-      rowStored: [1000, 1000, 1000],
-    })
+    expect(gridOf(cells)).toEqual({ colCount: 3, colWidth: [1500, 1000, 1000] })
   })
 
   it('gives a merged cell the sum over what it spans', () => {
@@ -95,32 +93,15 @@ describe('the grid of a table with merged cells', () => {
       '21:20',
     ])
   })
-
-  it('grows a block over the merged cells it cuts through', () => {
-    const cells = grid([
-      [0, 0, 1, 2],
-      [1, 1, 2, 1],
-    ])
-    expect(coveringRange(cells, { startRow: 0, startCol: 0, endRow: 0, endCol: 0 })).toEqual({
-      startRow: 0,
-      startCol: 0,
-      endRow: 0,
-      endCol: 1,
-    })
-    // through the first merge into the second, and on
-    expect(coveringRange(cells, { startRow: 0, startCol: 1, endRow: 1, endCol: 1 })).toEqual({
-      startRow: 0,
-      startCol: 0,
-      endRow: 2,
-      endCol: 1,
-    })
-  })
 })
 
-describe('Ctrl+arrow: the selected columns/rows and the table change size', () => {
+/** The same change for some columns. */
+const each = (columns: number[], step: number) => new Map(columns.map((col) => [col, step]))
+
+describe('Ctrl+arrow: the selected columns and the table change size', () => {
   it('widens a column under a merge, the merged cell with it (Hangul: 00 +283, 10 +283, 20 +283)', () => {
     const cells = grid([[0, 0, 1, 2]])
-    expect(changes(cells, resizeLines(cells, 'col', 0, 0, 300))).toEqual([
+    expect(changes(cells, changeColumns(cells, each([0], 300)))).toEqual([
       '00:300',
       '10:300',
       '20:300',
@@ -129,7 +110,7 @@ describe('Ctrl+arrow: the selected columns/rows and the table change size', () =
 
   it('widens both columns of a merged cell by a step each (Hangul: 00 +566)', () => {
     const cells = grid([[0, 0, 1, 2]])
-    expect(changes(cells, resizeLines(cells, 'col', 0, 1, 300))).toEqual([
+    expect(changes(cells, changeColumns(cells, each([0, 1], 300)))).toEqual([
       '00:600',
       '10:300',
       '11:300',
@@ -138,39 +119,26 @@ describe('Ctrl+arrow: the selected columns/rows and the table change size', () =
     ])
   })
 
-  it('heightens a row through a cell merged down over it', () => {
-    const cells = grid([[1, 2, 2, 1]])
-    expect(changes(cells, resizeLines(cells, 'row', 1, 1, 300))).toEqual([
+  it('sizes columns that do not lie together, and all of them on a selected table', () => {
+    const cells = grid([[0, 0, 1, 2]])
+    expect(changes(cells, changeColumns(cells, each([0, 2], 300)))).toEqual([
+      '00:300',
+      '02:300',
       '10:300',
-      '11:300',
       '12:300',
-    ])
-    expect(changes(cells, resizeLines(cells, 'row', 1, 2, 300))).toEqual([
-      '10:300',
-      '11:300',
-      '12:600',
       '20:300',
-      '21:300',
+      '22:300',
     ])
-  })
-
-  it('grows a row from the height its text draws it at, as Hangul does', () => {
-    const cells = grid([], 282)
-    for (const cell of cells) cell.drawnHeight = 1275
-    // 282 stored, 1275 drawn: one press draws it 300 taller
-    expect(changes(cells, resizeLines(cells, 'row', 1, 1, 300))).toEqual([
-      '10:1293',
-      '11:1293',
-      '12:1293',
+    expect(changes(cells, changeColumns(cells, each([0, 1, 2], 300))).slice(0, 2)).toEqual([
+      '00:600',
+      '02:300',
     ])
-    // shrinking below the text only lowers what is stored, never raises it
-    expect(resizeLines(cells, 'row', 1, 1, -300)).toEqual([])
   })
 
   it('shrinks only as far as every cell stays at the least size', () => {
     const cells = grid([[0, 0, 1, 2]], 400)
     // the merged cell (800) takes two steps, the single cells (400) one: 400 - 200 = 200 room
-    expect(changes(cells, resizeLines(cells, 'col', 0, 1, -300))).toEqual([
+    expect(changes(cells, changeColumns(cells, each([0, 1], -300)))).toEqual([
       '00:-400',
       '10:-200',
       '11:-200',
@@ -178,14 +146,60 @@ describe('Ctrl+arrow: the selected columns/rows and the table change size', () =
       '21:-200',
     ])
     const thin = grid([], MIN_CELL_SIZE)
-    expect(resizeLines(thin, 'col', 0, 0, -300)).toEqual([])
+    expect(changeColumns(thin, each([0], -300))).toEqual([])
+  })
+})
+
+describe('the least width of a cell: its left and right margins and 1 mm', () => {
+  it('is what Hancom Hangul 2024 stops at, whatever the margins', () => {
+    expect(leastCellWidth(0, 0)).toBe(283)
+    expect(leastCellWidth(300, 200)).toBe(783)
+    expect(leastCellWidth(510, 510)).toBe(1303)
+    expect(leastCellWidth(1000, 900)).toBe(2183)
+  })
+
+  const withLeast = (width: number) =>
+    grid([], width).map((cell) => ({ ...cell, leastWidth: leastCellWidth(510, 510) }))
+
+  it('stops Ctrl+arrow and Alt+arrow there', () => {
+    const cells = withLeast(1500)
+    expect(changes(cells, changeColumns(cells, each([0], -300)))).toEqual([
+      '00:-197',
+      '10:-197',
+      '20:-197',
+    ])
+    expect(changes(cells, moveColumnLine(cells, 0, 300))[1]).toBe('01:-197')
+  })
+
+  it('stops Shift+arrow there, and leaves a cell that is already narrower as it is', () => {
+    const block = { startRow: 0, startCol: 0, endRow: 0, endCol: 0 }
+    const widthOf = (cells: ReturnType<typeof withLeast>, step: number) => {
+      const extent = moveBlockEdge(cells, 'col', block, step)?.[0]
+      return extent ? extent.end - extent.start : null
+    }
+    expect(widthOf(withLeast(1500), -283)).toBe(1303)
+    expect(widthOf(withLeast(1500), 283)).toBe(1697)
+    expect(widthOf(withLeast(900), -283)).toBeNull()
+  })
+
+  it('bounds a dragged border by the cells on both sides of it', () => {
+    const boxes = [
+      { x: 0, w: 100 },
+      { x: 100, w: 60 },
+      { x: 300, w: 50 },
+    ]
+    const free = { min: -Infinity, max: Infinity }
+    expect(lineDragBounds(boxes, 100, () => 20, free)).toEqual({ min: 20, max: 140 })
+    // a cell below its least width does not jump open, and does not get thinner
+    expect(lineDragBounds(boxes, 100, () => 80, free)).toEqual({ min: 80, max: 100 })
+    expect(lineDragBounds(boxes, 100, () => Number.NaN, free)).toEqual(free)
   })
 })
 
 describe('Alt+arrow: the boundary after the block moves, the table keeps its size', () => {
   it('moves the boundary after the last column only', () => {
     const cells = grid()
-    expect(changes(cells, moveBoundary(cells, 'col', 0, 300))).toEqual([
+    expect(changes(cells, moveColumnLine(cells, 0, 300))).toEqual([
       '00:300',
       '01:-300',
       '10:300',
@@ -197,7 +211,7 @@ describe('Alt+arrow: the boundary after the block moves, the table keeps its siz
 
   it('leaves a merged cell across the boundary as it is (Hangul: merged 00 unchanged)', () => {
     const cells = grid([[0, 0, 1, 2]])
-    expect(changes(cells, moveBoundary(cells, 'col', 0, 300))).toEqual([
+    expect(changes(cells, moveColumnLine(cells, 0, 300))).toEqual([
       '10:300',
       '11:-300',
       '20:300',
@@ -207,7 +221,7 @@ describe('Alt+arrow: the boundary after the block moves, the table keeps its siz
 
   it('moves the boundary after a merged block (Hangul: 00 +283, 02 -283, 11 +283, 12 -283)', () => {
     const cells = grid([[0, 0, 1, 2]])
-    expect(changes(cells, moveBoundary(cells, 'col', 1, 300))).toEqual([
+    expect(changes(cells, moveColumnLine(cells, 1, 300))).toEqual([
       '00:300',
       '02:-300',
       '11:300',
@@ -219,36 +233,18 @@ describe('Alt+arrow: the boundary after the block moves, the table keeps its siz
 
   it('does nothing at the table edge, or where the neighbour has no room', () => {
     const cells = grid()
-    expect(moveBoundary(cells, 'col', 2, 300)).toEqual([])
+    expect(moveColumnLine(cells, 2, 300)).toEqual([])
     const thin = grid([], MIN_CELL_SIZE)
-    expect(moveBoundary(thin, 'col', 0, 300)).toEqual([])
+    expect(moveColumnLine(thin, 0, 300)).toEqual([])
   })
 
-  it('moves a row boundary from the drawn heights', () => {
-    const cells = grid([], 282)
-    for (const cell of cells) cell.drawnHeight = 1275
-    // row 1 draws 300 taller; row 2 cannot draw lower than its text, so its stored minimum
-    // stays (the table grows there, as the text asks)
-    expect(changes(cells, moveBoundary(cells, 'row', 1, 300))).toEqual([
-      '10:1293',
-      '11:1293',
-      '12:1293',
-    ])
-  })
-})
-
-describe('Shift+arrow on a selected table: every column/row', () => {
-  it('widens merged cells by the columns they span', () => {
-    const cells = grid([[0, 0, 1, 2]])
-    expect(changes(cells, resizeAll(cells, 'col', 300))).toEqual([
-      '00:600',
-      '02:300',
-      '10:300',
-      '11:300',
-      '12:300',
-      '20:300',
-      '21:300',
-      '22:300',
+  it('shares a change out by the sizes the lines have, to the last unit', () => {
+    const widths = [1000, 2000, 3001]
+    const shares = shareBySize([0, 1, 2], (line: number) => widths[line], 100)
+    expect([...shares]).toEqual([
+      [0, 17],
+      [1, 33],
+      [2, 50],
     ])
   })
 })
@@ -261,36 +257,19 @@ function places(cells: Cell[], extents: { cellIdx: number; start: number; end: n
   })
 }
 
-describe('Ctrl/Alt+arrow on rows: the heights the growing rows should draw at', () => {
-  it('names each growing row with its drawn height plus the step, out of sight of toEqual', () => {
-    const cells = grid([[1, 2, 2, 1]], 282)
-    for (const cell of cells) cell.drawnHeight = 1275 * cell.rowSpan
-    const grown = resizeLines(cells, 'row', 1, 1, 300) as ReturnType<typeof resizeLines> & {
-      rowTargets?: Map<number, number>
-    }
-    expect([...(grown.rowTargets ?? [])]).toEqual([[1, 1575]])
-    expect(Object.keys(grown)).not.toContain('rowTargets')
-    const moved = moveBoundary(cells, 'row', 0, 300) as typeof grown
-    expect([...(moved.rowTargets ?? [])]).toEqual([[0, 1575]])
-    // a shrinking row is not looked at again
-    const shrunk = resizeLines(grid(), 'row', 1, 1, -300) as typeof grown
-    expect(shrunk.rowTargets).toBeUndefined()
-  })
-})
-
 /**
  * H/W as Hancom Hangul 2024 writes them over the whole table (2026-10-31, 3×3 tables, one or two
  * merges): every row's cells (W) or every column's cells (H) come out equally sized, so where
  * rows hold different numbers of cells the grid splits.
  */
-describe('H/W: equal cells in each row (W) or column (H)', () => {
+describe('W: equal cells in each row', () => {
   it('splits the columns when the top row merges two cells (Hangul: four columns)', () => {
     const cells = grid([[0, 0, 1, 2]])
     for (const cell of cells) if (cell.col === 0 && cell.colSpan === 1) cell.width = 1600
     cells[0].width = 2600 // the merged cell spans 1600 + 1000
     for (const cell of cells) if (cell.col === 2) cell.width = 1300
     // 3900 wide: the top row's two cells take 1950 each, the other rows' three 1300 each
-    expect(places(cells, equalExtents(cells, 'col')!)).toEqual([
+    expect(places(cells, equalColumns(cells)!)).toEqual([
       '00:0-1950',
       '02:1950-3900',
       '10:0-1300',
@@ -302,71 +281,41 @@ describe('H/W: equal cells in each row (W) or column (H)', () => {
     ])
   })
 
-  it('gives each column the average drawn height, not the tallest', () => {
-    const cells = grid([[1, 2, 2, 1]], 282)
-    for (const cell of cells) cell.drawnHeight = 1275 * cell.rowSpan
-    for (const cell of cells) if (cell.row === 0) cell.drawnHeight = 2000
-    // 4550 tall: three cells down the left columns, two down the right one
-    expect(places(cells, equalExtents(cells, 'row')!)).toEqual([
-      '00:0-1517',
-      '01:0-1517',
-      '02:0-2275',
-      '10:1517-3033',
-      '11:1517-3033',
-      '12:2275-4550',
-      '20:3033-4550',
-      '21:3033-4550',
-    ])
-  })
-
-  it('keeps a line the columns share as one, though each column rounds on its own', () => {
+  it('keeps a line the columns share as one, though each column rounds on its own (H)', () => {
     // Hangul's own case: rows drawn 1282, 1848, 1282 under a top row that merges A and B
     const cells = grid([[0, 0, 1, 2]], 282)
     const drawn = [1282, 1848, 1282]
     for (const cell of cells) cell.drawnHeight = drawn[cell.row]
-    expect(places(cells, equalExtents(cells, 'row')!)).toEqual([
-      '00:0-1471',
-      '02:0-1471',
-      '10:1471-2941',
-      '11:1471-2941',
-      '12:1471-2941',
-      '20:2941-4412',
-      '21:2941-4412',
-      '22:2941-4412',
+    const shared = sharePlaces(cells, cellExtents(cells, 'row'), 'row', {
+      firstLine: 0,
+      lineEnd: 3,
+      origin: 0,
+      total: 4412,
+    }) as [number, number][]
+    expect([...new Set(shared.map(([start, end]) => `${start}-${end}`))]).toEqual([
+      '0-1471',
+      '1471-2941',
+      '2941-4412',
     ])
   })
 
-  it('grows the table so no cell gets shorter than its text (Hangul: four lines in A1, 6082 each)', () => {
-    const cells = grid([], 282)
-    for (const cell of cells) cell.drawnHeight = cell.row === 0 ? 6082 : 1282
-    // row 0 is held up by its text: three cells down each column must each hold 6082
-    expect(textLeast(cells)).toBe(18246)
-    const rows = places(cells, equalExtents(cells, 'row', textLeast(cells))!)
-    expect(rows.filter((p) => p.endsWith(':0-6082'))).toHaveLength(3)
-    expect(rows.filter((p) => p.endsWith(':12164-18246'))).toHaveLength(3)
-    // a row drawn at what it stores tells nothing about its text
-    const stored = grid([], 1500)
-    expect(textLeast(stored)).toBe(0)
-  })
-
   it('writes nothing when the sizes are already equal', () => {
-    expect(equalExtents(grid(), 'col')).toEqual([])
-    expect(equalExtents(grid([[1, 0, 1, 3]]), 'row')).toEqual([])
+    expect(equalColumns(grid())).toEqual([])
   })
 
   it('cannot place cells whose lines no size tells', () => {
     // one cell merged over columns 0 and 1: where column 1 starts, nothing says
     const [merged] = grid([[0, 0, 1, 2]])
-    expect(equalExtents([merged, { ...merged, cellIdx: 1, col: 1, colSpan: 2 }], 'col')).toBeNull()
+    expect(equalColumns([merged, { ...merged, cellIdx: 1, col: 1, colSpan: 2 }])).toBeNull()
   })
 })
 
 /**
- * H/W on a block that is part of the table (issue #299): Hangul's help sizes the block's cells
+ * W on a block that is part of the table (issue #299): Hangul's help sizes the block's cells
  * ("셀 블록으로 설정한 셀들의 너비가 같아집니다"), so the same rule runs inside the block, which
  * keeps its outer edges, and every cell outside it stays.
  */
-describe('H/W on part of the table: only the cells of the block', () => {
+describe('W on part of the table: only the cells of the block', () => {
   const widened = () => {
     const cells = grid()
     for (const cell of cells) cell.width = [1000, 2000, 3000][cell.col]
@@ -377,10 +326,7 @@ describe('H/W on part of the table: only the cells of the block', () => {
     const cells = widened()
     const range = { startRow: 0, startCol: 0, endRow: 0, endCol: 1 }
     // the cells outside the block are not in the plan: the engine keeps what they store
-    expect(places(cells, equalExtents(cells, 'col', 0, range)!)).toEqual([
-      '00:0-1500',
-      '01:1500-3000',
-    ])
+    expect(places(cells, equalColumns(cells, range)!)).toEqual(['00:0-1500', '01:1500-3000'])
   })
 
   it('does not pull a line outside the block onto one of its own (half-pixel snapping)', () => {
@@ -391,14 +337,14 @@ describe('H/W on part of the table: only the cells of the block', () => {
       if (cell.row === 0) cell.width = [800, 2200, 3000][cell.col]
       if (cell.row === 2) cell.width = [1020, 1980, 3000][cell.col]
     }
-    const plan = equalExtents(cells, 'col', 0, { startRow: 0, startCol: 0, endRow: 0, endCol: 1 })!
+    const plan = equalColumns(cells, { startRow: 0, startCol: 0, endRow: 0, endCol: 1 })!
     expect(places(cells, plan)).toEqual(['00:0-1500', '01:1500-3000'])
   })
 
   it('keeps the left edge of a block that does not start at the edge of the table', () => {
     const cells = widened()
     const range = { startRow: 0, startCol: 1, endRow: 2, endCol: 2 }
-    const after = places(cells, equalExtents(cells, 'col', 0, range)!)
+    const after = places(cells, equalColumns(cells, range)!)
     for (const row of [0, 1, 2]) {
       expect(after).not.toContain(`${row}0:0-1000`)
       expect(after).toContain(`${row}1:1000-3500`)
@@ -415,7 +361,7 @@ describe('H/W on part of the table: only the cells of the block', () => {
       else if (cell.col === 1) cell.width = 1400
     }
     const range = { startRow: 0, startCol: 0, endRow: 1, endCol: 1 }
-    const after = places(cells, equalExtents(cells, 'col', 0, range)!)
+    const after = places(cells, equalColumns(cells, range)!)
     // the merged cell fills its row of the block already; the row under it shares the 2000
     expect(after).toContain('00:0-2000')
     expect(after).toContain('10:0-1000')
@@ -424,20 +370,10 @@ describe('H/W on part of the table: only the cells of the block', () => {
     expect(after).toHaveLength(3)
   })
 
-  it('shares the height of a block down each of its columns from the drawn heights', () => {
-    const cells = grid([], 282)
-    for (const cell of cells) cell.drawnHeight = [1000, 2000, 1000][cell.row]
-    const range = { startRow: 0, startCol: 0, endRow: 1, endCol: 0 }
-    const after = places(cells, equalExtents(cells, 'row', 0, range)!)
-    expect(after).toEqual(['00:0-1500', '10:1500-3000'])
-  })
-
   it('writes nothing where the cells of the block are already equal', () => {
     const cells = widened()
     // one cell in each row: nothing to share
-    expect(
-      equalExtents(cells, 'col', 0, { startRow: 0, startCol: 1, endRow: 2, endCol: 1 }),
-    ).toEqual([])
+    expect(equalColumns(cells, { startRow: 0, startCol: 1, endRow: 2, endCol: 1 })).toEqual([])
   })
 })
 
@@ -451,10 +387,13 @@ describe('Shift+Up/Down: one cell from the heights the cells draw at', () => {
     return cells
   }
 
+  /** The bottom of one cell moved, as with a block of that cell alone. */
+  const moveBottom = (cells: Cell[], row: number, col: number, step: number) =>
+    moveBlockEdge(cells, 'row', { startRow: row, startCol: col, endRow: row, endCol: col }, step)
+
   it('moves the cell bottom and the top of the cell below, the rows splitting (Hangul: C1 1565, C2:C3 2281)', () => {
     const cells = tall()
-    const c1 = cells.find((c) => c.row === 0 && c.col === 2)!
-    expect(places(cells, moveCellEdge(cells, c1.cellIdx, 283)!)).toEqual([
+    expect(places(cells, moveBottom(cells, 0, 2, 283)!)).toEqual([
       '00:0-1282',
       '01:0-1282',
       '02:0-1565',
@@ -468,8 +407,7 @@ describe('Shift+Up/Down: one cell from the heights the cells draw at', () => {
 
   it('moves up too, leaving whether the text fits to the drawing', () => {
     const cells = tall()
-    const c1 = cells.find((c) => c.row === 0 && c.col === 2)!
-    const up = moveCellEdge(cells, c1.cellIdx, -283)!
+    const up = moveBottom(cells, 0, 2, -283)!
     expect(places(cells, up).filter((p) => p.startsWith('02') || p.startsWith('12'))).toEqual([
       '02:0-999',
       '12:999-3846',
@@ -478,15 +416,252 @@ describe('Shift+Up/Down: one cell from the heights the cells draw at', () => {
 
   it('refuses the last row, a cell below reaching past the columns, and the least size', () => {
     const cells = tall()
-    expect(
-      moveCellEdge(cells, cells.find((c) => c.row === 2 && c.col === 0)!.cellIdx, 283),
-    ).toBeNull()
+    expect(moveBottom(cells, 2, 0, 283)).toBeNull()
     const wide = grid([[2, 1, 1, 2]])
-    expect(
-      moveCellEdge(wide, wide.find((c) => c.row === 1 && c.col === 1)!.cellIdx, 283),
-    ).toBeNull()
+    expect(moveBottom(wide, 1, 1, 283)).toBeNull()
     const thin = grid([], MIN_CELL_SIZE)
-    expect(moveCellEdge(thin, 0, 283)).toBeNull()
-    expect(moveCellEdge(thin, 0, -100)).toBeNull()
+    expect(moveBottom(thin, 0, 0, 283)).toBeNull()
+    expect(moveBottom(thin, 0, 0, -100)).toBeNull()
+  })
+})
+
+/**
+ * Multi-cell and merged-cell Shift+arrow (moveBlockEdge), matching Hancom Hangul 2024
+ * TableResizeCellRight/Left/Down/Up measurements.
+ */
+describe('Shift+arrow on cell blocks (moveBlockEdge)', () => {
+  it('moves every row in a multi-row single-column block horizontally, leaving other rows alone', () => {
+    const cells = grid()
+    const plan = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 0 },
+      283,
+      { row: 1, col: 0 },
+    )!
+    expect(places(cells, plan)).toEqual([
+      '00:0-1283',
+      '01:1283-2000',
+      '02:2000-3000',
+      '10:0-1283',
+      '11:1283-2000',
+      '12:2000-3000',
+      '20:0-1000',
+      '21:1000-2000',
+      '22:2000-3000',
+    ])
+  })
+
+  it('moves the right boundary of a 2x2 block on forward focus and the inner boundary on reverse focus', () => {
+    const cells = grid()
+    const forward = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 1 },
+      283,
+      { row: 1, col: 1 },
+    )!
+    expect(places(cells, forward).filter((p) => p.includes('283'))).toEqual([
+      '01:1000-2283',
+      '02:2283-3000',
+      '11:1000-2283',
+      '12:2283-3000',
+    ])
+    const reverse = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 1 },
+      283,
+      { row: 0, col: 0 },
+    )!
+    expect(places(cells, reverse).filter((p) => p.includes('283'))).toEqual([
+      '00:0-1283',
+      '01:1283-2000',
+      '10:0-1283',
+      '11:1283-2000',
+    ])
+  })
+
+  it('moves every column in a multi-column block vertically', () => {
+    const cells = grid()
+    const plan = moveBlockEdge(
+      cells,
+      'row',
+      { startRow: 0, startCol: 0, endRow: 0, endCol: 1 },
+      283,
+      { row: 0, col: 1 },
+    )!
+    expect(places(cells, plan).filter((p) => p.includes('283'))).toEqual([
+      '00:0-1283',
+      '01:0-1283',
+      '10:1283-2000',
+      '11:1283-2000',
+    ])
+  })
+
+  it('allows Shift+Right when a multi-row block covers a vertically merged neighbour, and refuses partial overlap', () => {
+    // B3:C3 (rows 1..2, col 2) merged vertically
+    const cells = grid([[1, 2, 2, 1]])
+    // single cell B2 (1,1) -> neighbour B3:C3 extends to row 2 -> refused
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 1, startCol: 1, endRow: 1, endCol: 1 }, 283, {
+        row: 1,
+        col: 1,
+      }),
+    ).toBeNull()
+    // A2:B2 (rows 0..1, col 1) -> neighbour B3:C3 extends to row 2 -> refused
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 1, endRow: 1, endCol: 1 }, 283, {
+        row: 1,
+        col: 1,
+      }),
+    ).toBeNull()
+    // B2:C2 (rows 1..2, col 1) -> matches B3:C3 -> succeeds
+    const matched = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 1, startCol: 1, endRow: 2, endCol: 1 },
+      283,
+      { row: 2, col: 1 },
+    )!
+    expect(places(cells, matched).filter((p) => p.includes('283'))).toEqual([
+      '11:1000-2283',
+      '12:2283-3000',
+      '21:1000-2283',
+    ])
+  })
+
+  it('refuses whole-table and outer-edge blocks', () => {
+    const cells = grid()
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 0, endRow: 2, endCol: 2 }, 283),
+    ).toBeNull()
+    expect(
+      moveBlockEdge(cells, 'row', { startRow: 0, startCol: 0, endRow: 2, endCol: 2 }, 283),
+    ).toBeNull()
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 1, endRow: 1, endCol: 2 }, -283),
+    ).toBeNull()
+  })
+
+  it('handles staggered grids (re-aligning B1:C1 and focus-selected uneven edge) and Alt/Ctrl on staggered columns', () => {
+    // 3x4 staggered grid after A1 moved right +566: col 1 (width 566) has no 1-span cell
+    const staggered: Cell[] = [
+      {
+        cellIdx: 0,
+        row: 0,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1566,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 1,
+        row: 0,
+        col: 2,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 434,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 2,
+        row: 0,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 3,
+        row: 1,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 4,
+        row: 1,
+        col: 1,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 5,
+        row: 1,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 6,
+        row: 2,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 7,
+        row: 2,
+        col: 1,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 8,
+        row: 2,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+    ]
+    // gridOf solves virtual col 1 = 566
+    expect(gridOf(staggered).colWidth).toEqual([1000, 566, 434, 1000])
+    // Alt+Right on A1 (last col = 1) moves A1 +200, A2 -200, leaving B2/C2 unchanged (Hangul staggered A1)
+    expect(changes(staggered, moveColumnLine(staggered, 1, 200))).toEqual(['00:200', '02:-200'])
+    // Ctrl+Right on A1 (cols 0..1) gives A1 +600, B1 +300, B2 +300, C1 +300, C2 +300
+    expect(changes(staggered, changeColumns(staggered, each([0, 1], 300)))).toEqual([
+      '00:600',
+      '10:300',
+      '11:300',
+      '20:300',
+      '21:300',
+    ])
+    // Shift+Right on uneven A1:B1 with focus B1 moves B1/B2 only
+    const focusB1 = moveBlockEdge(
+      staggered,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 0 },
+      283,
+      { row: 1, col: 0 },
+    )!
+    expect(
+      places(staggered, focusB1).filter(
+        (p) => p.startsWith('00') || p.startsWith('10') || p.startsWith('11'),
+      ),
+    ).toEqual(['00:0-1566', '10:0-1283', '11:1283-2000'])
   })
 })

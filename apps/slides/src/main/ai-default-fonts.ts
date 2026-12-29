@@ -64,6 +64,13 @@ export function fillMissingRunFonts(spec: PageSpec, roles: SlidesAiFontRoles): P
       }),
     }))
   const elements = spec.elements.map((el) => {
+    if (el.type === 'table')
+      return {
+        ...el,
+        rows: el.rows.map((row) =>
+          row.map((cell) => ({ ...cell, paragraphs: fillParagraphs(cell.paragraphs) })),
+        ),
+      }
     if (el.type === 'image' || !el.paragraphs) return el
     return { ...el, paragraphs: fillParagraphs(el.paragraphs) }
   })

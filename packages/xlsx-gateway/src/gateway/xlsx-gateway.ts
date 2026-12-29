@@ -12,6 +12,7 @@ import type {
   WorkbookSnapshot,
   WorksheetState,
 } from '../domain/workbook.types'
+import { offsetFormulaRefs } from '../domain/formula-shift'
 import type {
   WorkbookChartEdit,
   WorkbookRichRun,
@@ -19,7 +20,12 @@ import type {
   WorkbookVisualEdit,
 } from '../shared/edit-schemas'
 import { spillsDynamicArray, withFutureFunctionMarkers } from './future-functions'
-import { decodeXlsxEscapes, decodeXmlText, encodeXlsxEscapes } from './xlsx-escapes'
+import {
+  decodeXlsxEscapes,
+  decodeXmlText,
+  encodeXlsxEscapes,
+  isTrueBooleanCell,
+} from './xlsx-escapes'
 import { MINIMAL_STYLESHEET_XML } from './xlsx-default-styles'
 import {
   applyWorkbookLinkBreak,
@@ -73,6 +79,7 @@ import {
 import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
 import { resolvedStyleEntries } from './xlsx-style-entries'
 import { escapeRegExp } from './xlsx-sheets'
+import { cloneSheetParts, renameTablesInWorksheet } from './xlsx-sheet-clone'
 import type { SheetAllocation, SheetEditPlan, SheetElement } from './xlsx-sheets'
 import {
   addWorksheetOverride,
@@ -92,7 +99,6 @@ import {
   parseSheetElements,
   partPathForRels,
   pivotCacheReadsFromSheet,
-  prepareClonedSheetRels,
   removePartOverride,
   removeRelationshipById,
   tableDisplayName,
@@ -122,6 +128,8 @@ import {
   type ProtectedRangeState,
   type SheetProtectionWrite,
 } from './xlsx-protection'
+import { applyRangeStyles, readColumnStyles, type RangeStyle } from './xlsx-range-styles'
+import { cellEnd, nextCell, rangesOverRows, rowSpans, sheetDataSpan } from './xlsx-rows'
 import { applyTabColor } from './xlsx-tab-color'
 import { applyThemeState, type WorkbookThemeState } from './xlsx-theme'
 import { applySheetNotes, type SheetNote } from './xlsx-notes'
@@ -139,9 +147,11 @@ import {
 } from './xlsx-hyperlinks'
 import {
   applyStructuralOps,
+  formulaOnGrid,
   inferWorksheetAddresses,
   isShiftingOp,
   materializeSharedFormulaGroups,
+  placeAfter,
   type SharedFormulaCell,
   shiftChartReferences,
   shiftCrossSheetFormulas,
@@ -239,6 +249,15 @@ export interface SheetFormulaValues {
     readonly column: number
     readonly value: FormulaCachedValue
   }[]
+  /// The results of filled-down formulas: those of a column from `row` on, where
+  /// undefined leaves the one a cell has.
+  readonly columns?:
+    | readonly {
+        readonly column: number
+        readonly row: number
+        readonly values: readonly (FormulaCachedValue | undefined)[]
+      }[]
+    | undefined
 }
 
 export interface ImportedXlsx {
@@ -260,13 +279,24 @@ export interface CellEdit {
   readonly styleReset?: boolean | undefined
 }
 
+/// Content for a whole rectangle: `value` in every cell of it; or `values`, one
+/// for each cell row by row, where undefined leaves a cell as it is; or
+/// `formula`, which is the first cell's and is filled into the others.
 export interface BulkConstantFill {
   readonly sheetName: string
   readonly startRow: number
   readonly endRow: number
   readonly startColumn: number
   readonly endColumn: number
-  readonly value: string | number | boolean | null
+  readonly value: CellState['value']
+  readonly values?: readonly (CellState['value'] | undefined)[] | undefined
+  readonly formula?: string | undefined
+}
+
+/// A format for a whole rectangle of a sheet (xlsx-range-styles.ts). Edits of
+/// single cells apply on top of it.
+export interface SheetRangeStyle extends RangeStyle {
+  readonly sheetName: string
 }
 
 /// Read access to the entries of a source package, independent of whether
@@ -346,6 +376,10 @@ class PackageEditor {
   remove(path: string): void {
     this.overlay.delete(path)
     if (!this.addedPaths.delete(path)) this.removed.add(path)
+  }
+
+  removedPaths(): readonly string[] {
+    return [...this.removed]
   }
 
   async canPatch(path: string): Promise<boolean> {
@@ -686,7 +720,7 @@ function cellText(
   if (rawValue === undefined) return ''
   if (type === 's') return sharedStrings[Number(rawValue)] ?? ''
   if (type === 'str') return decodeCellText(rawValue)
-  if (type === 'b') return rawValue === '1' ? 'TRUE' : 'FALSE'
+  if (type === 'b') return isTrueBooleanCell(rawValue) ? 'TRUE' : 'FALSE'
   // a number keeps the file's own spelling, except that a date-formatted
   // cell reads as a date, not as the serial the file holds
   const text = decodeCellText(rawValue)
@@ -1048,11 +1082,9 @@ export async function planCellEditsToXlsx(
   tableEdits: readonly SheetTableEdit[] = [],
   cellImageAdditions: readonly SheetCellImageAddition[] = [],
   externalLinkOps: ExternalLinkOps | null = null,
-  /// CLI-only opt-in: desktop saves must ignore values from sheets the user merely viewed.
-  /// A caller — or a test's positional placeholder for a slot that does not
-  /// exist yet — may also pass null here; treat that the same as the default.
-  options: { readonly refreshUntouchedSheets?: boolean } | null = {},
+  rangeStyleStates: readonly SheetRangeStyle[] | null = null,
 ): Promise<MutationPlan> {
+  const rangeStyles = rangeStyleStates ?? []
   // A pending pivot pins final coordinates for its source and output; shifts
   // on either sheet, and sheet renames (worksheetSource@sheet), would desync
   // the recorded ranges. Fail closed, mirroring the table-add guard.
@@ -1131,6 +1163,7 @@ export async function planCellEditsToXlsx(
       tabColorStates,
       tableEdits,
       cellImageAdditions,
+      rangeStyles,
     ]
     assertAddedSheetsKeepRenamedNames(
       sheetPlan,
@@ -1167,17 +1200,17 @@ export async function planCellEditsToXlsx(
     }
     assertNoSheetScopedDefinedNames(await pkg.readText('xl/workbook.xml'), sourceSheetName)
     let cloneXml = sanitizeClonedWorksheetXml(await pkg.readText(sourcePath))
-    const sourceRelsPath = sourcePath.replace(/^(xl\/worksheets\/)([^/]+)$/, '$1_rels/$2.rels')
-    if (await pkg.has(sourceRelsPath)) {
-      const rels = prepareClonedSheetRels(await pkg.readText(sourceRelsPath), sourceSheetName)
-      if (rels.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
-      if (rels.relsXml !== null) {
-        pkg.add(
-          addition.path.replace(/^(xl\/worksheets\/)([^/]+)$/, '$1_rels/$2.rels'),
-          rels.relsXml,
-        )
-      }
-    }
+    const parts = await cloneSheetParts(
+      pkg,
+      sourcePath,
+      addition.path,
+      sourceSheetName,
+      addition.name,
+      touchedEntries,
+    )
+    if (parts.droppedPrinterSettings) cloneXml = stripPageSetupRelIds(cloneXml)
+    cloneXml = renameTablesInWorksheet(cloneXml, parts.tableNames)
+    if (parts.relsXml !== null) pkg.add(relsPathFor(addition.path), parts.relsXml)
     pkg.add(addition.path, cloneXml)
   }
 
@@ -1188,6 +1221,7 @@ export async function planCellEditsToXlsx(
     // a cached-value-only save (no cell edits) still patches its sheets
     ...formulaValues.map((sheet) => sheet.sheetName),
     ...bulkConstantFills.map((fill) => fill.sheetName),
+    ...rangeStyles.map((range) => range.sheetName),
     ...structuralOps.map((sheet) => sheet.sheetName),
     ...filterStates.map((state) => state.sheetName),
     ...hyperlinkEdits.map((sheet) => sheet.sheetName),
@@ -1197,7 +1231,6 @@ export async function planCellEditsToXlsx(
     ...tabColorStates.map((state) => state.sheetName),
     ...pageSetupStates.map((state) => state.sheetName),
     ...protectedRangeStates.map((state) => state.sheetName),
-    ...(options?.refreshUntouchedSheets ? formulaValues.map((sheet) => sheet.sheetName) : []),
   ])
   const worksheetXmls = new Map<string, string>()
   const worksheetPaths = new Map<string, string>()
@@ -1246,6 +1279,7 @@ export async function planCellEditsToXlsx(
   const stylesPath = 'xl/styles.xml'
   if (
     edits.some((edit) => edit.style !== undefined) ||
+    rangeStyles.length > 0 ||
     cfStates.length > 0 ||
     structuralOps.some(({ ops }) => ops.some((op) => op.kind === 'set-col-style'))
   ) {
@@ -1276,7 +1310,28 @@ export async function planCellEditsToXlsx(
         /^xl\/pivotCache\/pivotCacheDefinition[^/]*\.xml$/.test(path),
       )
     : []
-  for (const { sheetName, ops } of structuralOps) {
+  const editsBySheet = groupBySheet(edits)
+  const fillsBySheet = groupBySheet(bulkConstantFills)
+  /// A formula that reads a deleted column stops the save, unless this very save
+  /// writes something else into its cell: results took the place of formulas,
+  /// and then the column those had read was deleted.
+  const shiftedSheet = (
+    sheetName: string,
+    toCome: readonly StructuralOp[],
+    shift: (xml: string) => string,
+  ): string => {
+    const xml = worksheetXmls.get(sheetName) ?? ''
+    try {
+      return shift(xml)
+    } catch (error) {
+      if (!(error instanceof StructuralShiftError)) throw error
+      const [fills, sheetEdits] = [fillsBySheet.get(sheetName), editsBySheet.get(sheetName)]
+      const left = withoutReplacedFormulas(xml, toCome, fills ?? [], sheetEdits ?? [])
+      if (left === null) throw error
+      return shift(left)
+    }
+  }
+  for (const [at, { sheetName, ops }] of structuralOps.entries()) {
     if (ops.length === 0) continue
     for (const cachePath of ops.some(isShiftingOp) ? pivotCacheDefinitionPaths : []) {
       if (pivotCacheReadsFromSheet(await pkg.readText(cachePath), sheetName)) {
@@ -1288,7 +1343,9 @@ export async function planCellEditsToXlsx(
     }
     worksheetXmls.set(
       sheetName,
-      applyStructuralOps(worksheetXmls.get(sheetName) ?? '', ops, sheetName, resolveColStyle),
+      shiftedSheet(sheetName, ops, (xml) =>
+        applyStructuralOps(xml, ops, sheetName, resolveColStyle),
+      ),
     )
     const editedPath = worksheetPaths.get(sheetName)
     if (editedPath !== undefined) {
@@ -1329,9 +1386,17 @@ export async function planCellEditsToXlsx(
         trackedName !== undefined
           ? (worksheetXmls.get(trackedName) ?? '')
           : await pkg.readText(path)
+      const inFormulas = (given: string): string => shiftCrossSheetFormulas(given, sheetName, ops)
+      const toCome = structuralOps.slice(at + 1).filter((other) => other.sheetName === trackedName)
       const shifted = isChart
         ? shiftChartReferences(xml, sheetName, ops)
-        : shiftCrossSheetFormulas(xml, sheetName, ops)
+        : trackedName === undefined
+          ? inFormulas(xml)
+          : shiftedSheet(
+              trackedName,
+              toCome.flatMap((other) => other.ops),
+              inFormulas,
+            )
       if (shifted === xml) continue
       if (trackedName !== undefined) {
         worksheetXmls.set(trackedName, shifted)
@@ -1348,14 +1413,22 @@ export async function planCellEditsToXlsx(
     }
   }
 
+  const stylesBySheet = groupBySheet(rangeStyles)
+  for (const [sheetName, ranges] of stylesBySheet) {
+    const { xml, lastRow, lastColumn } = applyRangeStyles(
+      inferWorksheetAddresses(worksheetXmls.get(sheetName) ?? ''),
+      ranges,
+      (baseXfIndex, delta) => stylesheet!.resolveStyle(baseXfIndex, delta),
+    )
+    worksheetXmls.set(sheetName, lastRow < 0 ? xml : growDimension(xml, lastRow, lastColumn))
+  }
+
   const spillEdits = edits.filter(
     (edit) => edit.writeValue && edit.cell.formula && spillsDynamicArray(edit.cell.formula),
   )
   const dynamicArrayCm =
     spillEdits.length > 0 ? await ensureDynamicArrayMetadata(pkg, touchedEntries) : null
 
-  const editsBySheet = groupBySheet(edits)
-  const fillsBySheet = groupBySheet(bulkConstantFills)
   // (stylesheet was created before the structural pass — see above)
   // Apply declarative fills and explicit edits in one worksheet pass. A
   // per-cell edit runs after the fill and remains authoritative, while a
@@ -1363,44 +1436,44 @@ export async function planCellEditsToXlsx(
   const cellMutationSheets = new Set([...fillsBySheet.keys(), ...editsBySheet.keys()])
   for (const sheetName of cellMutationSheets) {
     const worksheetXml = inferWorksheetAddresses(worksheetXmls.get(sheetName) ?? '')
-    const cellMutations = groupCellMutations(
-      fillsBySheet.get(sheetName) ?? [],
-      editsBySheet.get(sheetName) ?? [],
-    )
-    const materialized = materializeEditedSharedFormulaGroups(worksheetXml, cellMutations)
-    const dimensionPatch = worksheetDimensionPatcher(cellMutations, materialized)
+    const fills = fillsBySheet.get(sheetName) ?? []
+    const sheetEdits = editsBySheet.get(sheetName) ?? []
+    const cellMutations = groupCellMutations(fills, sheetEdits)
+    const materialized = materializeEditedSharedFormulaGroups(worksheetXml, fills, sheetEdits)
+    const { rows, lastColumn } = cellMutations
+    const dimensionPatch = worksheetDimensionPatcher(rows.at(-1) ?? 1, lastColumn, materialized)
+    // A cell written into a column that got a format as a whole has it too.
+    const columns = (stylesBySheet.get(sheetName) ?? []).filter((range) => range.wholeColumns)
+    const columnStyles = columns.length > 0 ? readColumnStyles(materialized) : () => 0
+    const newCell = (address: string, column: number): string => {
+      const isFormatted = columns.some(
+        (one) => column >= one.startColumn && column <= one.endColumn,
+      )
+      const style = isFormatted ? columnStyles(column) : 0
+      return style === 0 ? '' : `<c r="${address}" s="${style}"/>`
+    }
     const edited = transformWorksheetCells(
       materialized,
       cellMutations,
       (cellXml, rowNumber, column, mutation) => {
-        let result = cellXml
-        if (mutation.fill) {
-          result = applyEditToCellXml(
-            result,
-            toA1Address(rowNumber - 1, column),
-            {
-              sheetName,
-              row: rowNumber - 1,
-              column,
-              writeValue: true,
-              cell: { value: mutation.fill.value },
-            },
-            stylesheet,
-          )
+        const address = toA1Address(rowNumber - 1, column)
+        let result = cellXml === '' ? newCell(address, column) : cellXml
+        if (mutation.filled) {
+          const openTag = result.slice(0, result.indexOf('>') + 1)
+          result = serializeStyledCell(address, mutation.filled, OWN_STYLE.exec(openTag)?.[1])
         }
-        return mutation.edits
-          ? applyCellEdits(result, rowNumber, column, mutation.edits, stylesheet)
-          : result
+        for (const edit of mutation.edits ?? []) {
+          result = applyEditToCellXml(result, address, edit, stylesheet)
+        }
+        return result
       },
       true,
-      dimensionPatch?.patch,
+      dimensionPatch.patch,
     )
     // No <dimension> tag to grow in place: fall back to a full-scan rebuild.
     worksheetXmls.set(
       sheetName,
-      dimensionPatch !== null && !dimensionPatch.matched()
-        ? expandWorksheetDimensionToCells(edited)
-        : edited,
+      dimensionPatch.matched() ? edited : expandWorksheetDimensionToCells(edited),
     )
   }
   if (dynamicArrayCm !== null) {
@@ -1419,16 +1492,30 @@ export async function planCellEditsToXlsx(
   // Recalculated formula results: refresh each formula cell's cached
   // <v> while leaving its <f> alone. Applied after the value edits so a cell the
   // user turned into a literal keeps that literal.
-  for (const sheet of formulaValues) {
-    if (sheet.cells.length === 0) continue
-    const worksheetXml = worksheetXmls.get(sheet.sheetName)
+  for (const { sheetName, cells, columns = [] } of formulaValues) {
+    if (cells.length === 0 && columns.length === 0) continue
+    const worksheetXml = worksheetXmls.get(sheetName)
     if (worksheetXml === undefined) continue
+    const results = itemsOverRanges(
+      itemsByCell(cells, (all) => ({ value: all.at(-1)!.value })),
+      columns.map(({ column, row, values }) => ({
+        startRow: row,
+        endRow: row + values.length - 1,
+        startColumn: column,
+        endColumn: column,
+        values,
+      })),
+      ({ startRow, values }, row) => {
+        const value = values[row - startRow]
+        return value === undefined ? undefined : { value }
+      },
+    )
     worksheetXmls.set(
-      sheet.sheetName,
+      sheetName,
       transformWorksheetCells(
         worksheetXml,
-        groupFormulaValuesByCell(sheet.cells),
-        (cellXml, rowNumber, column, value) =>
+        results,
+        (cellXml, rowNumber, column, { value }) =>
           patchFormulaCachedValue(cellXml, toA1Address(rowNumber - 1, column), value),
         false,
       ),
@@ -2572,7 +2659,8 @@ function readHeaderCellText(
     const text = sharedStrings[Number(rawValue)] ?? ''
     return text === '' ? { kind: 'blank' } : { kind: 'text', text, plain: true }
   }
-  if (type === 'b') return { kind: 'text', text: rawValue === '1' ? 'TRUE' : 'FALSE', plain: false }
+  if (type === 'b')
+    return { kind: 'text', text: isTrueBooleanCell(rawValue) ? 'TRUE' : 'FALSE', plain: false }
   const text = type === 'str' ? decodeCellText(rawValue) : decodeXmlText(rawValue)
   if (text === '') return { kind: 'blank' }
   return { kind: 'text', text, plain: type === 'str' }
@@ -2642,67 +2730,6 @@ function renameTableColumn(tableXml: string, id: number, name: string): string {
   )
 }
 
-function readCellStyleIndex(worksheetXml: string, address: string): number | undefined {
-  const match = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*?)[/>]`).exec(worksheetXml)
-  if (!match) return undefined
-  const index = readXmlAttribute(`${match[1] ?? ''} ${match[2] ?? ''}`, 's')
-  return index === undefined ? undefined : Number(index)
-}
-
-/// Sets only the style index of a cell, leaving its stored content (value,
-/// type, formula) byte-for-byte untouched. Missing cells become empty styled
-/// cells so formatting applies to blanks too.
-function patchCellStyleOnly(
-  worksheetXml: string,
-  address: string,
-  styleIndex: number | undefined,
-): string {
-  if (styleIndex === undefined) return worksheetXml
-  const cellPattern = new RegExp(`(<c\\b[^>]*?\\br="${address}"[^>]*?)(\\s*/>|>)`)
-  const existing = cellPattern.exec(worksheetXml)
-  if (existing) {
-    const opening = existing[1] ?? ''
-    const patched = /\bs="[^"]*"/.test(opening)
-      ? opening.replace(/\bs="[^"]*"/, () => `s="${styleIndex}"`)
-      : opening.replace(`r="${address}"`, () => `r="${address}" s="${styleIndex}"`)
-    return worksheetXml.replace(cellPattern, () => `${patched}${existing[2] ?? ''}`)
-  }
-  return insertMissingCell(worksheetXml, address, `<c r="${address}" s="${styleIndex}"/>`)
-}
-
-/// Rewrites one cell in worksheet XML. The original cell's style index is
-/// kept (or replaced by styleOverride) so edits don't strip formatting, and
-/// missing cells or rows are inserted in ascending order (Excel expects
-/// sorted sheetData).
-function patchCellKeepingStyle(
-  worksheetXml: string,
-  address: string,
-  cell: CellState,
-  styleOverride?: number,
-  rich?: readonly WorkbookRichRun[],
-): string {
-  const cellPattern = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`)
-  const existing = cellPattern.exec(worksheetXml)
-  const styleIndex =
-    styleOverride !== undefined
-      ? String(styleOverride)
-      : existing
-        ? readXmlAttribute(`${existing[1] ?? ''} ${existing[2] ?? ''}`, 's')
-        : undefined
-  const replacement = serializeStyledCell(
-    address,
-    cell,
-    styleIndex,
-    rich,
-    existingArrayRef(existing?.[0] ?? ''),
-  )
-  // Function replacements throughout: user text can contain `$1`/`$&`, which
-  // string replacements would expand as backreferences and corrupt the XML.
-  if (existing) return worksheetXml.replace(cellPattern, () => replacement)
-  if (replacement === '') return worksheetXml
-  return insertMissingCell(worksheetXml, address, replacement)
-}
-
 /**
  * Refresh a formula cell's cached value: replace (or insert) <v> inside the existing
  * <c>, keeping <f> and every attribute. Cells that don't exist or aren't formulas are
@@ -2710,21 +2737,21 @@ function patchCellKeepingStyle(
  * turned into a literal must keep the literal.
  */
 function patchFormulaCachedValue(
-  worksheetXml: string,
+  cellXml: string,
   address: string,
   value: FormulaCachedValue,
 ): string {
-  // A self-closing <c/> has no formula to keep; it must match itself rather
-  // than run on into the next cell.
-  const cellPattern = new RegExp(`<c\\b([^>]*?)\\br="${address}"([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`)
-  const existing = cellPattern.exec(worksheetXml)
-  if (!existing || existing[3] === undefined) return worksheetXml
-  const body = existing[3] ?? ''
-  if (!/<f[\s/>]/.test(body)) return worksheetXml
-  const attrs = `${existing[1] ?? ''}${existing[2] ?? ''}`
+  // A self-closing <c/> has no formula to keep.
+  const openEnd = cellXml.indexOf('>') + 1
+  if (cellXml.charCodeAt(openEnd - 2) === 47 /* / */) return cellXml
+  const body = cellXml.slice(openEnd, -'</c>'.length)
+  if (!/<f[\s/>]/.test(body)) return cellXml
+  const attrs = cellXml.slice('<c'.length, openEnd - 1).replace(`r="${address}"`, '')
   // Formula results carry t="str" for text, t="e" for an engine-typed error,
-  // no t (numeric default) otherwise; booleans use t="b" with 1/0. A null
-  // result drops the cached value entirely.
+  // no t (numeric default) otherwise; booleans use t="b" with 1/0. The empty
+  // string is text too, cached as Excel writes it (t="str" with an empty <v>),
+  // so a reader tells it from a formula never computed. A null result drops the
+  // cached value entirely.
   const numeric = typeof value === 'number' && Number.isFinite(value)
   // Collapse the leftover whitespace too: group1's space before r= survives
   // the strip, and re-splicing it per rewrite grew one blank per rewrite.
@@ -2743,52 +2770,65 @@ function patchFormulaCachedValue(
   } else if (typeof value === 'object' && value !== null) {
     typeAttr = ' t="e"'
     valueXml = `<v>${escapeCellText(value.error)}</v>`
-  } else if (value !== null && value !== undefined && value !== '') {
+  } else if (value !== null && value !== undefined) {
     typeAttr = ' t="str"'
     valueXml = `<v>${escapeCellText(String(value))}</v>`
   }
   // Keep <f> (and any other children apart from the cached value) verbatim.
   const kept = body.replace(/<v\b[^>]*\/>|<v\b[^>]*>[\s\S]*?<\/v>/g, '')
-  const replacement = `<c r="${address}"${stripped ? ` ${stripped}` : ''}${typeAttr}>${kept}${valueXml}</c>`
-  return worksheetXml.replace(cellPattern, () => replacement)
+  return `<c r="${address}"${stripped ? ` ${stripped}` : ''}${typeAttr}>${kept}${valueXml}</c>`
 }
 
-/// Row number (1-based, as in <row r=…>) → column (0-based) → the pending
-/// item for that cell (edits, a cached formula value, …). One applier
-/// function per sheet consumes the items — deliberately not a closure per
-/// cell, which at millions of edits costs more memory than the edits
-/// themselves. '' in = the cell does not exist; '' out = the cell is removed
-/// (or stays absent).
-type SheetCellItems<T> = Map<number, Map<number, T>>
+/// What is to be done to the cells of a sheet (edits, a cached formula value,
+/// …). `rows` are the numbers of their rows (1-based, as in <row r=…>) from the
+/// top, `at` gives the cells of one of them from the left. One applier function
+/// per sheet consumes the items — deliberately not a closure per cell, which at
+/// millions of edits costs more memory than the edits themselves. '' in = the
+/// cell does not exist; '' out = the cell is removed (or stays absent).
+interface SheetCellItems<T> {
+  readonly rows: readonly number[]
+  readonly lastColumn: number
+  at(rowNumber: number): readonly CellItem<T>[]
+}
+interface CellItem<T> {
+  readonly column: number
+  readonly item: T
+}
 type CellItemApply<T> = (cellXml: string, rowNumber: number, column: number, item: T) => string
 
-/// One journaled edit applied to a single cell's XML — the same
-/// patchCellKeepingStyle / patchCellStyleOnly semantics the save path always
-/// had, minus the whole-worksheet rescan per edit.
+/// One journaled edit applied to a single cell's XML. The original cell's style
+/// index is kept (or replaced by the edit's) so edits don't strip formatting,
+/// and a style-only edit leaves the stored content (value, type, formula)
+/// byte-for-byte untouched. A missing cell becomes an empty styled one, so
+/// formatting applies to blanks too.
 function applyEditToCellXml(
   cellXml: string,
   address: string,
   edit: CellEdit,
   stylesheet: StylesheetEditor | null,
 ): string {
+  const openTag = cellXml.slice(0, cellXml.indexOf('>') + 1)
+  const ownStyle = OWN_STYLE.exec(openTag)?.[1]
   let styleOverride: number | undefined
   if (edit.styleReset) {
     styleOverride = edit.style && stylesheet ? stylesheet.resolveStyle(0, edit.style) : 0
   } else if (edit.style && stylesheet) {
-    const baseIndex = (cellXml === '' ? undefined : readCellStyleIndex(cellXml, address)) ?? 0
+    const baseIndex = ownStyle === undefined ? 0 : Number(ownStyle)
     styleOverride = stylesheet.resolveStyle(baseIndex, edit.style)
   }
   if (edit.writeValue) {
-    if (cellXml !== '') {
-      return patchCellKeepingStyle(cellXml, address, edit.cell, styleOverride, edit.rich)
-    }
-    const styleIndex = styleOverride === undefined ? undefined : String(styleOverride)
-    return serializeStyledCell(address, edit.cell, styleIndex, edit.rich)
+    const styleIndex = styleOverride === undefined ? ownStyle : String(styleOverride)
+    return serializeStyledCell(address, edit.cell, styleIndex, edit.rich, existingArrayRef(cellXml))
   }
   if (styleOverride === undefined) return cellXml
   if (cellXml === '') return `<c r="${address}" s="${styleOverride}"/>`
-  return patchCellStyleOnly(cellXml, address, styleOverride)
+  const styled =
+    ownStyle === undefined
+      ? openTag.replace(`r="${address}"`, () => `r="${address}" s="${styleOverride}"`)
+      : openTag.replace(OWN_STYLE, (attribute) => `${attribute[0]}s="${styleOverride}"`)
+  return styled + cellXml.slice(openTag.length)
 }
+const OWN_STYLE = /\ss="([^"]*)"/
 
 function groupBySheet<T extends { readonly sheetName: string }>(
   items: readonly T[],
@@ -2803,8 +2843,8 @@ function groupBySheet<T extends { readonly sheetName: string }>(
 }
 
 interface CellMutation {
-  fill?: BulkConstantFill
-  edits?: CellEdit | CellEdit[]
+  readonly filled?: CellState
+  readonly edits?: readonly CellEdit[]
 }
 
 /// Rewriting a shared-formula master as a plain formula orphans its
@@ -2814,25 +2854,24 @@ interface CellMutation {
 /// translated formulas (cached <v> and attributes stay untouched).
 function materializeEditedSharedFormulaGroups(
   worksheetXml: string,
-  cellMutations: SheetCellItems<CellMutation>,
+  fills: readonly BulkConstantFill[],
+  edits: readonly CellEdit[],
 ): string {
   if (!worksheetXml.includes('t="shared"')) return worksheetXml
-  const rewritten = new Set<string>()
-  for (const [rowNumber, columns] of cellMutations) {
-    for (const [column, mutation] of columns) {
-      const edits =
-        mutation.edits === undefined
-          ? []
-          : Array.isArray(mutation.edits)
-            ? mutation.edits
-            : [mutation.edits]
-      if (mutation.fill !== undefined || edits.some((edit) => edit.writeValue)) {
-        rewritten.add(toA1Address(rowNumber - 1, column))
-      }
-    }
+  const rewritten = new Set<number>()
+  for (const edit of edits) {
+    if (edit.writeValue) rewritten.add(edit.row * MAX_GRID_COLUMNS + edit.column)
   }
-  if (rewritten.size === 0) return worksheetXml
-  const isRewritten = (cell: SharedFormulaCell) => rewritten.has(toA1Address(cell.row, cell.column))
+  if (rewritten.size === 0 && fills.length === 0) return worksheetXml
+  const isRewritten = ({ row, column }: SharedFormulaCell) =>
+    rewritten.has(row * MAX_GRID_COLUMNS + column) ||
+    fills.some(
+      (fill) =>
+        row >= fill.startRow &&
+        row <= fill.endRow &&
+        column >= fill.startColumn &&
+        column <= fill.endColumn,
+    )
   // Untranslatable follower (a shifted reference would leave the sheet —
   // impossible for a group Excel itself wrote, but never leave a bare
   // shared tag): degrade to its cached static value instead.
@@ -2844,73 +2883,173 @@ function materializeEditedSharedFormulaGroups(
   )
 }
 
+const CELL_FORMULA = /<f\b[^>]*(?:\/>|>[\s\S]*?<\/f>)/
+
+/// The sheet without the formulas of cells the save gives other content; null
+/// when there are none. Fills and edits name the cells by where `ops` put them.
+function withoutReplacedFormulas(
+  worksheetXml: string,
+  ops: readonly StructuralOp[],
+  fills: readonly BulkConstantFill[],
+  edits: readonly CellEdit[],
+): string | null {
+  const keyOf = (row: number, column: number): number => row * MAX_GRID_COLUMNS + column
+  const written = new Set(
+    edits.flatMap((edit) => (edit.writeValue ? [keyOf(edit.row, edit.column)] : [])),
+  )
+  const isFilled = (row: number, column: number): boolean =>
+    fills.some((fill) => {
+      const { startRow, endRow, startColumn, endColumn, values } = fill
+      if (row < startRow || row > endRow || column < startColumn || column > endColumn) return false
+      const width = endColumn - startColumn + 1
+      return !values || values[(row - startRow) * width + column - startColumn] !== undefined
+    })
+  const xml = inferWorksheetAddresses(worksheetXml)
+  const data = sheetDataSpan(xml)
+  const replaced: { row: number; column: number }[] = []
+  for (const { row, openEnd, cellsEnd } of data ? rowSpans(xml, data.start, data.end) : []) {
+    for (let cell = nextCell(xml, openEnd, cellsEnd); cell;) {
+      const end = cellEnd(xml, cell.openEnd)
+      const { column } = cell
+      if (CELL_FORMULA.test(xml.slice(cell.open, end))) {
+        const place = placeAfter(row, column, ops)
+        const isReplaced =
+          place &&
+          (written.has(keyOf(place.row, place.column)) || isFilled(place.row, place.column))
+        if (isReplaced) replaced.push({ row, column })
+      }
+      cell = nextCell(xml, end, cellsEnd)
+    }
+  }
+  if (replaced.length === 0) return null
+  const gone = new Set(replaced.map(({ row, column }) => keyOf(row, column)))
+  const isGone = ({ row, column }: SharedFormulaCell): boolean => gone.has(keyOf(row, column))
+  const plain = materializeSharedFormulaGroups(
+    xml,
+    ({ anchor }) => isGone(anchor),
+    isGone,
+    'cached-value',
+  )
+  return transformWorksheetCells(
+    plain,
+    itemsByCell(replaced, () => null),
+    (cellXml) => cellXml.replace(CELL_FORMULA, ''),
+    false,
+  )
+}
+
+/// Items by row and column; the ones of one cell are joined in their order.
+function itemsByCell<S extends { readonly row: number; readonly column: number }, T>(
+  cells: readonly S[],
+  itemOf: (inOneCell: readonly S[]) => T,
+): SheetCellItems<T> {
+  const before = (a: S, b: S): number => a.row - b.row || a.column - b.column
+  const inOrder = cells.every((cell, at) => at === 0 || before(cells[at - 1]!, cell) <= 0)
+  const sorted = inOrder ? cells : [...cells].sort(before)
+  const rows: number[] = []
+  const starts: number[] = []
+  let lastColumn = 0
+  sorted.forEach((cell, at) => {
+    lastColumn = Math.max(lastColumn, cell.column)
+    if (at > 0 && sorted[at - 1]!.row === cell.row) return
+    rows.push(cell.row + 1)
+    starts.push(at)
+  })
+  return {
+    rows,
+    lastColumn,
+    at(rowNumber) {
+      const row = positionOf(rows, rowNumber)
+      if (rows[row] !== rowNumber) return []
+      const items: CellItem<T>[] = []
+      const end = starts[row + 1] ?? sorted.length
+      for (let at = starts[row]!; at < end;) {
+        const { column } = sorted[at]!
+        let next = at + 1
+        while (next < end && sorted[next]!.column === column) next += 1
+        items.push({ column, item: itemOf(sorted.slice(at, next)) })
+        at = next
+      }
+      return items
+    },
+  }
+}
+
+/// Where a number is in an ascending list, or would be.
+function positionOf(ascending: readonly number[], value: number): number {
+  let low = 0
+  let high = ascending.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (ascending[middle]! < value) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
 function groupCellMutations(
   fills: readonly BulkConstantFill[],
   edits: readonly CellEdit[],
 ): SheetCellItems<CellMutation> {
-  const cells: SheetCellItems<CellMutation> = new Map()
-  for (const fill of fills) {
-    for (let row = fill.startRow; row <= fill.endRow; row += 1) {
-      const rowNumber = row + 1
-      let columns = cells.get(rowNumber)
-      if (!columns) {
-        columns = new Map()
-        cells.set(rowNumber, columns)
+  return itemsOverRanges(
+    itemsByCell(edits, (all): CellMutation => ({ edits: all })),
+    fills.map((fill) => ({ ...fill, everywhere: { filled: { value: fill.value } } })),
+    ({ startRow, startColumn, endColumn, values, formula, everywhere }, row, column) => {
+      const [down, right] = [row - startRow, column - startColumn]
+      if (formula !== undefined) {
+        return { filled: { value: null, formula: offsetFormulaRefs(formula, down, right) } }
       }
-      for (let column = fill.startColumn; column <= fill.endColumn; column += 1) {
-        columns.set(column, { ...columns.get(column), fill })
-      }
-    }
-  }
-  for (const edit of edits) {
-    const rowNumber = edit.row + 1
-    let columns = cells.get(rowNumber)
-    if (!columns) {
-      columns = new Map()
-      cells.set(rowNumber, columns)
-    }
-    const mutation = columns.get(edit.column) ?? {}
-    const existing = mutation.edits
-    mutation.edits =
-      existing === undefined
-        ? edit
-        : Array.isArray(existing)
-          ? [...existing, edit]
-          : [existing, edit]
-    columns.set(edit.column, mutation)
-  }
-  return cells
-}
-
-function applyCellEdits(
-  cellXml: string,
-  rowNumber: number,
-  column: number,
-  item: CellEdit | CellEdit[],
-  stylesheet: StylesheetEditor | null,
-): string {
-  const address = toA1Address(rowNumber - 1, column)
-  if (!Array.isArray(item)) return applyEditToCellXml(cellXml, address, item, stylesheet)
-  return item.reduce(
-    (current, edit) => applyEditToCellXml(current, address, edit, stylesheet),
-    cellXml,
+      if (!values) return everywhere
+      const value = values[down * (endColumn - startColumn + 1) + right]
+      return value === undefined ? undefined : { filled: { value } }
+    },
   )
 }
 
-function groupFormulaValuesByCell(
-  cells: SheetFormulaValues['cells'],
-): SheetCellItems<SheetFormulaValues['cells'][number]['value']> {
-  const valuesByCell: SheetCellItems<SheetFormulaValues['cells'][number]['value']> = new Map()
-  for (const cell of cells) {
-    const rowNumber = cell.row + 1
-    let columns = valuesByCell.get(rowNumber)
-    if (columns === undefined) {
-      columns = new Map()
-      valuesByCell.set(rowNumber, columns)
-    }
-    columns.set(cell.column, cell.value)
+/// Items of single cells on top of those that ranges give to theirs (`itemAt`;
+/// undefined: none), a later range before an earlier one. Ranges are taken
+/// apart row by row as the sheet is gone over: one over a whole column would
+/// otherwise be half a million entries.
+function itemsOverRanges<R extends CellBounds, T extends object>(
+  single: SheetCellItems<T>,
+  ranges: readonly R[],
+  itemAt: (range: R, row: number, column: number) => T | undefined,
+): SheetCellItems<T> {
+  if (ranges.length === 0) return single
+  const lastRow = ranges.reduce((last, range) => Math.max(last, range.endRow), 0)
+  const touched = new Uint8Array(Math.max(lastRow + 1, single.rows.at(-1) ?? 0) + 1)
+  for (const rowNumber of single.rows) touched[rowNumber] = 1
+  for (const range of ranges) touched.fill(1, range.startRow + 1, range.endRow + 2)
+  const rows: number[] = []
+  touched.forEach((is, rowNumber) => {
+    if (is === 1) rows.push(rowNumber)
+  })
+  const rangesOver = rangesOverRows(ranges)
+  return {
+    rows,
+    lastColumn: ranges.reduce((last, range) => Math.max(last, range.endColumn), single.lastColumn),
+    at(rowNumber) {
+      const cells = new Map<number, T>()
+      for (const range of rangesOver(rowNumber - 1)) {
+        for (let column = range.startColumn; column <= range.endColumn; column += 1) {
+          const item = itemAt(range, rowNumber - 1, column)
+          if (item !== undefined) cells.set(column, item)
+        }
+      }
+      for (const { column, item } of single.at(rowNumber)) {
+        cells.set(column, { ...cells.get(column), ...item })
+      }
+      return [...cells]
+        .sort((left, right) => left[0] - right[0])
+        .map(([column, item]) => ({ column, item }))
+    },
   }
-  return valuesByCell
+}
+interface CellBounds {
+  readonly startRow: number
+  readonly endRow: number
+  readonly startColumn: number
+  readonly endColumn: number
 }
 
 /// Applies all cell transforms to a worksheet in one pass over <sheetData>,
@@ -2930,223 +3069,103 @@ function transformWorksheetCells<T>(
   /// more full-size generation afterwards.
   patchPrefix?: (prefix: string) => string,
 ): string {
-  if (cellItems.size === 0) return worksheetXml
-  worksheetXml = inferWorksheetAddresses(worksheetXml)
-  const remainingRows = new Map(cellItems)
-  const targetRows = [...cellItems.keys()].sort((left, right) => left - right)
+  const { rows } = cellItems
+  if (rows.length === 0) return worksheetXml
+  const xml = inferWorksheetAddresses(worksheetXml)
   const buildRow = (rowNumber: number): string => {
-    const rowItems = remainingRows.get(rowNumber)
-    if (!rowItems) return ''
-    remainingRows.delete(rowNumber)
-    const cells = [...rowItems.entries()]
-      .sort((left, right) => left[0] - right[0])
-      .map(([column, item]) => applyItem('', rowNumber, column, item))
-      .filter((cellXml) => cellXml !== '')
-    return cells.length === 0 ? '' : `<row r="${rowNumber}">${cells.join('')}</row>`
+    const cells = cellItems
+      .at(rowNumber)
+      .map(({ column, item }) => applyItem('', rowNumber, column, item))
+      .join('')
+    return cells === '' ? '' : `<row r="${rowNumber}">${cells}</row>`
   }
 
-  const openIndex = worksheetXml.indexOf('<sheetData')
-  const emptySheetData = /<sheetData\s*\/>/.exec(worksheetXml)
+  const openIndex = xml.indexOf('<sheetData')
+  const emptySheetData = /<sheetData\s*\/>/.exec(xml)
   if (emptySheetData || openIndex === -1) {
-    if (!insertMissing) return worksheetXml
-    const rowsXml = targetRows.map(buildRow).join('')
-    if (rowsXml === '') return worksheetXml
+    if (!insertMissing) return xml
+    const rowsXml = rows.map(buildRow).join('')
+    if (rowsXml === '') return xml
     if (emptySheetData) {
-      const grown = worksheetXml.replace(
-        /<sheetData\s*\/>/,
-        () => `<sheetData>${rowsXml}</sheetData>`,
-      )
+      const grown = xml.replace(/<sheetData\s*\/>/, () => `<sheetData>${rowsXml}</sheetData>`)
       return patchPrefix ? patchPrefix(grown) : grown
     }
     throw new Error('Worksheet has no sheetData element.')
   }
-  const closeIndex = worksheetXml.lastIndexOf('</sheetData>')
+  const closeIndex = xml.lastIndexOf('</sheetData>')
   if (closeIndex === -1) throw new Error('Worksheet has no sheetData element.')
-  const bodyStart = worksheetXml.indexOf('>', openIndex) + 1
-  const body = worksheetXml.slice(bodyStart, closeIndex)
+  const bodyStart = xml.indexOf('>', openIndex) + 1
 
-  const documentPrefix = worksheetXml.slice(0, bodyStart)
+  const documentPrefix = xml.slice(0, bodyStart)
   const parts: string[] = [patchPrefix ? patchPrefix(documentPrefix) : documentPrefix]
-  let cursor = 0
-  let pendingIndex = 0
-  const rowOpenPattern = /<row\b[^>]*>/g
-  let openMatch: RegExpExecArray | null
-  while ((openMatch = rowOpenPattern.exec(body)) !== null) {
-    const openTag = openMatch[0]
-    let rowEnd: number
-    if (openTag.endsWith('/>')) {
-      rowEnd = openMatch.index + openTag.length
-    } else {
-      const closePosition = body.indexOf('</row>', openMatch.index + openTag.length)
-      if (closePosition === -1) break
-      rowEnd = closePosition + '</row>'.length
-    }
-    const rowXml = body.slice(openMatch.index, rowEnd)
-    parts.push(body.slice(cursor, openMatch.index))
-    cursor = rowEnd
-    rowOpenPattern.lastIndex = rowEnd
-    const rowNumber = Number(/\br="([1-9][0-9]*)"/.exec(openTag)?.[1])
-    if (!Number.isFinite(rowNumber)) {
-      parts.push(rowXml)
-      continue
-    }
+  let cursor = bodyStart
+  /// Puts text in place of what is between two offsets.
+  const put = (start: number, end: number, text: string): void => {
+    parts.push(xml.slice(cursor, start), text)
+    cursor = end
+  }
+  let pendingRow = 0
+  for (const span of rowSpans(xml, bodyStart, closeIndex)) {
+    const rowNumber = span.row + 1
+    if (!(rowNumber > 0)) continue
     if (insertMissing) {
-      while (pendingIndex < targetRows.length && (targetRows[pendingIndex] ?? 0) < rowNumber) {
-        parts.push(buildRow(targetRows[pendingIndex] ?? 0))
-        pendingIndex += 1
+      while (pendingRow < rows.length && rows[pendingRow]! < rowNumber) {
+        const rowXml = buildRow(rows[pendingRow]!)
+        if (rowXml !== '') put(span.open, span.open, rowXml)
+        pendingRow += 1
       }
-      if (targetRows[pendingIndex] === rowNumber) pendingIndex += 1
+      if (rows[pendingRow] !== rowNumber) continue
+      pendingRow += 1
     }
-    const rowItems = remainingRows.get(rowNumber)
-    if (rowItems === undefined) {
-      parts.push(rowXml)
+    const items = cellItems.at(rowNumber)
+    if (items.length === 0) continue
+    if (span.openEnd === span.end) {
+      put(span.openEnd - 2, span.openEnd, '>')
+      for (const { column, item } of insertMissing ? items : []) {
+        parts.push(applyItem('', rowNumber, column, item))
+      }
+      parts.push('</row>')
       continue
     }
-    remainingRows.delete(rowNumber)
-    parts.push(transformRowCells(rowXml, rowNumber, rowItems, applyItem, insertMissing))
-  }
-  parts.push(body.slice(cursor))
-  if (insertMissing) {
-    while (pendingIndex < targetRows.length) {
-      parts.push(buildRow(targetRows[pendingIndex] ?? 0))
-      pendingIndex += 1
+    let pending = 0
+    for (let at = span.openEnd; pending < items.length;) {
+      const cell = nextCell(xml, at, span.cellsEnd)
+      if (!cell) break
+      const end = cellEnd(xml, cell.openEnd)
+      at = end
+      if (cell.column < 0) continue
+      if (insertMissing) {
+        while (pending < items.length && items[pending]!.column < cell.column) {
+          const { column, item } = items[pending]!
+          put(cell.open, cell.open, applyItem('', rowNumber, column, item))
+          pending += 1
+        }
+      }
+      const found = insertMissing
+        ? items[pending]?.column === cell.column && items[pending]
+        : items.find(({ column }) => column === cell.column)
+      if (!found) continue
+      if (insertMissing) pending += 1
+      put(cell.open, end, applyItem(xml.slice(cell.open, end), rowNumber, cell.column, found.item))
+    }
+    if (!insertMissing) continue
+    for (const { column, item } of items.slice(pending)) {
+      put(span.cellsEnd, span.cellsEnd, applyItem('', rowNumber, column, item))
     }
   }
-  parts.push(worksheetXml.slice(closeIndex))
+  if (insertMissing) {
+    for (const rowNumber of rows.slice(pendingRow)) put(closeIndex, closeIndex, buildRow(rowNumber))
+  }
+  parts.push(xml.slice(cursor))
   return parts.join('')
 }
 
-/// One row's share of transformWorksheetCells: walk the row's cells once,
-/// transforming matches and (with insertMissing) splicing new cells in
-/// column order.
-function transformRowCells<T>(
-  rowXml: string,
-  rowNumber: number,
-  rowItems: ReadonlyMap<number, T>,
-  applyItem: CellItemApply<T>,
-  insertMissing: boolean,
-): string {
-  const openEnd = rowXml.indexOf('>') + 1
-  const selfClosing = rowXml.slice(0, openEnd).endsWith('/>')
-  const openTag = selfClosing ? `${rowXml.slice(0, openEnd - 2)}>` : rowXml.slice(0, openEnd)
-  const body = selfClosing ? '' : rowXml.slice(openEnd, rowXml.length - '</row>'.length)
-  const remaining = new Map(rowItems)
-  const targetColumns = [...rowItems.keys()].sort((left, right) => left - right)
-  const insertColumn = (column: number): string => {
-    const item = remaining.get(column)
-    if (item === undefined) return ''
-    remaining.delete(column)
-    return applyItem('', rowNumber, column, item)
-  }
-
-  const parts: string[] = []
-  let cursor = 0
-  let pendingIndex = 0
-  const cellOpenPattern = /<c\b[^>]*>/g
-  let openMatch: RegExpExecArray | null
-  while ((openMatch = cellOpenPattern.exec(body)) !== null) {
-    const openCell = openMatch[0]
-    let cellEnd: number
-    if (openCell.endsWith('/>')) {
-      cellEnd = openMatch.index + openCell.length
-    } else {
-      const closePosition = body.indexOf('</c>', openMatch.index + openCell.length)
-      if (closePosition === -1) break
-      cellEnd = closePosition + '</c>'.length
-    }
-    const cellXml = body.slice(openMatch.index, cellEnd)
-    parts.push(body.slice(cursor, openMatch.index))
-    cursor = cellEnd
-    cellOpenPattern.lastIndex = cellEnd
-    const letters = /\br="([A-Z]{1,3})[1-9][0-9]*"/.exec(openCell)?.[1]
-    const column = letters === undefined ? undefined : lettersToColumn(letters)
-    if (column === undefined) {
-      parts.push(cellXml)
-      continue
-    }
-    if (insertMissing) {
-      while (pendingIndex < targetColumns.length && (targetColumns[pendingIndex] ?? 0) < column) {
-        parts.push(insertColumn(targetColumns[pendingIndex] ?? 0))
-        pendingIndex += 1
-      }
-      if (targetColumns[pendingIndex] === column) pendingIndex += 1
-    }
-    const item = remaining.get(column)
-    if (item === undefined) {
-      parts.push(cellXml)
-      continue
-    }
-    remaining.delete(column)
-    parts.push(applyItem(cellXml, rowNumber, column, item))
-  }
-  parts.push(body.slice(cursor))
-  if (insertMissing) {
-    while (pendingIndex < targetColumns.length) {
-      parts.push(insertColumn(targetColumns[pendingIndex] ?? 0))
-      pendingIndex += 1
-    }
-  }
-  return `${openTag}${parts.join('')}</row>`
-}
-
-function insertMissingCell(worksheetXml: string, address: string, cellXml: string): string {
-  const rowNumber = Number(/[1-9][0-9]*$/.exec(address)?.[0])
-  if (!Number.isFinite(rowNumber)) throw new Error(`Invalid cell address: ${address}`)
-  const targetColumn = parseA1Column(address)
-  const rowPattern = new RegExp(`<row\\b([^>]*?\\br="${rowNumber}"[^>]*?)(/>|>([\\s\\S]*?)</row>)`)
-  const rowMatch = rowPattern.exec(worksheetXml)
-  if (rowMatch) {
-    const attributes = rowMatch[1] ?? ''
-    const body = rowMatch[2] === '/>' ? '' : (rowMatch[3] ?? '')
-    return worksheetXml.replace(
-      rowPattern,
-      () => `<row${attributes}>${insertCellInColumnOrder(body, cellXml, targetColumn)}</row>`,
-    )
-  }
-  return insertRowInOrder(worksheetXml, rowNumber, cellXml)
-}
-
-function insertCellInColumnOrder(rowBody: string, cellXml: string, targetColumn: number): string {
-  const siblingPattern = /<c\b[^>]*?\br="([A-Z]{1,3})[1-9][0-9]*"/g
-  let match: RegExpExecArray | null
-  while ((match = siblingPattern.exec(rowBody)) !== null) {
-    if (lettersToColumn(match[1] ?? '') > targetColumn) {
-      return rowBody.slice(0, match.index) + cellXml + rowBody.slice(match.index)
-    }
-  }
-  return rowBody + cellXml
-}
-
-function insertRowInOrder(worksheetXml: string, rowNumber: number, cellXml: string): string {
-  const newRow = `<row r="${rowNumber}">${cellXml}</row>`
-  const rowStartPattern = /<row\b[^>]*?\br="([1-9][0-9]*)"/g
-  let match: RegExpExecArray | null
-  while ((match = rowStartPattern.exec(worksheetXml)) !== null) {
-    if (Number(match[1]) > rowNumber) {
-      return worksheetXml.slice(0, match.index) + newRow + worksheetXml.slice(match.index)
-    }
-  }
-  if (worksheetXml.includes('</sheetData>')) {
-    return worksheetXml.replace('</sheetData>', () => `${newRow}</sheetData>`)
-  }
-  const emptySheetData = /<sheetData\s*\/>/
-  if (emptySheetData.test(worksheetXml)) {
-    return worksheetXml.replace(emptySheetData, () => `<sheetData>${newRow}</sheetData>`)
-  }
-  throw new Error('Worksheet has no sheetData element.')
-}
-
-function worksheetDimensionPatcher<T>(
-  items: SheetCellItems<T>,
+/// `targetRow` (1-based) and `targetColumn` (0-based): how far the sheet is written.
+function worksheetDimensionPatcher(
+  targetRow: number,
+  targetColumn: number,
   worksheetXml: string,
-): { patch: (prefix: string) => string; matched: () => boolean } | null {
-  if (items.size === 0) return null
-  let targetRow = 1
-  let targetColumn = 0
-  for (const [row, columns] of items) {
-    targetRow = Math.max(targetRow, row)
-    for (const column of columns.keys()) targetColumn = Math.max(targetColumn, column)
-  }
+): { patch: (prefix: string) => string; matched: () => boolean } {
   let sawDimension = false
   const patch = (prefix: string): string => {
     // Also consume a paired empty form (<dimension ref="..."></dimension>) —
@@ -3185,6 +3204,16 @@ function worksheetDimensionPatcher<T>(
     )
   }
   return { patch, matched: () => sawDimension }
+}
+
+/// The sheet with a `<dimension>` that takes in this cell.
+function growDimension(worksheetXml: string, row: number, column: number): string {
+  const dimension = worksheetDimensionPatcher(row + 1, column, worksheetXml)
+  const bodyStart = worksheetXml.indexOf('<sheetData')
+  const prefix = dimension.patch(worksheetXml.slice(0, bodyStart))
+  return dimension.matched()
+    ? prefix + worksheetXml.slice(bodyStart)
+    : expandWorksheetDimensionToCells(worksheetXml)
 }
 
 /// Largest explicit ` r="XX9"` reference in the document (rows contribute
@@ -3256,7 +3285,17 @@ function expandWorksheetDimensionToCells(worksheetXml: string): string {
   if (dimension) {
     return worksheetXml.replace(/(<dimension\b[^>]*\bref=")[^"]+("[^>]*\/?>)/, `$1${reference}$2`)
   }
-  return worksheetXml.replace(/(<worksheet\b[^>]*>)/, `$1<dimension ref="${reference}"/>`)
+  // CT_Worksheet order is sheetPr?, dimension?, sheetViews?, sheetFormatPr?, cols*,
+  // sheetData. Excel refuses a workbook whose dimension precedes sheetPr, so the new
+  // element goes before the first later sibling. Comments and processing
+  // instructions are skipped so a commented-out tag is never the anchor.
+  const anchor = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<(?:sheetViews|sheetFormatPr|cols|sheetData)\b/g
+  for (const match of worksheetXml.matchAll(anchor)) {
+    if (match[0].startsWith('<!') || match[0].startsWith('<?')) continue
+    const at = match.index
+    return worksheetXml.slice(0, at) + `<dimension ref="${reference}"/>` + worksheetXml.slice(at)
+  }
+  return worksheetXml
 }
 
 function serializeStyledCell(
@@ -3302,7 +3341,9 @@ function serializeRunProperties(run: WorkbookRichRun): string {
   if (run.bold) parts.push('<b/>')
   if (run.italic) parts.push('<i/>')
   if (run.strikethrough) parts.push('<strike/>')
-  if (run.underline) parts.push('<u/>')
+  if (run.underline) {
+    parts.push(run.underlineStyle === 'double' ? '<u val="double"/>' : '<u/>')
+  }
   if (run.size !== undefined) parts.push(`<sz val="${run.size}"/>`)
   if (run.color !== undefined) {
     const hex = run.color.replace(/^#/, '').toUpperCase()
@@ -3365,7 +3406,7 @@ function existingArrayRef(cellXml: string): string | undefined {
 }
 
 function formulaXml(address: string, formula: string, arrayRef?: string): string {
-  const text = escapeXmlText(withFutureFunctionMarkers(formula))
+  const text = escapeXmlText(withFutureFunctionMarkers(formulaOnGrid(formula)))
   // An existing array extent wins over the spill heuristic, which can only
   // guess the master's own address.
   const ref = arrayRef ?? (spillsDynamicArray(formula) ? address : undefined)
@@ -3405,7 +3446,7 @@ function parseCell(worksheetXml: string, address: string): CellState {
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return { value: null }
-  if (type === 'b') return { value: rawValue === '1' }
+  if (type === 'b') return { value: isTrueBooleanCell(rawValue) }
   const numericValue = Number(rawValue)
   if (!Number.isFinite(numericValue))
     throw new Error(`Cell ${address} has an unsupported numeric value.`)
@@ -3444,7 +3485,7 @@ function parseWorksheetCells(
       const index = Number(rawValue)
       cells[address] = { value: sharedStrings[index] ?? '' }
     } else if (type === 'b') {
-      cells[address] = { value: rawValue === '1' }
+      cells[address] = { value: isTrueBooleanCell(rawValue) }
     } else if (type === 'str') {
       cells[address] = { value: decodeCellText(rawValue) }
     } else {

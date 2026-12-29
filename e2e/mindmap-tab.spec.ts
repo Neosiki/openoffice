@@ -24,8 +24,8 @@ import {
  * Every map opened here is built in this file with the engine.
  */
 
-/** the colour of the mind map icon's spine, as drawn in file-mindmap.svg (the tab shows that SVG) */
-const TILE_FILL = '#B04E83'
+/** the colour of the mind map icon's color block, as drawn in file-mindmap.svg (the tab shows that SVG) */
+const TILE_FILL = '#D23F86'
 
 /** the tab shows the same bundled icon as the Home card, and that icon is the mind map's */
 async function expectMindMapTabIcon(tab: Locator, cardIconSrc: string | null): Promise<void> {
@@ -143,7 +143,7 @@ test.describe('mind map editor in the shell', () => {
       // ── the Home card
       const card = page.locator('.quick-card', { hasText: 'Mind Map' })
       await expect(card).toHaveCount(1)
-      await expect(card.locator('.quick-sub')).toHaveText('.xmind')
+      await expect(card).toHaveAttribute('data-tip', '.xmind')
       // the card is named for the editor, never after another product
       await expect(card.locator('.quick-title')).toHaveText('Mind Map')
       await expect(card.locator('img')).toBeVisible()
@@ -321,7 +321,7 @@ test.describe('mind map editor in the shell', () => {
       })
       const labels = items.map((item) => item.label)
       expect(labels).toContain('Mind Map')
-      expect(labels.indexOf('Mind Map')).toBe(labels.indexOf('AI HTML') + 1)
+      expect(labels.indexOf('Mind Map')).toBe(labels.indexOf('HTML') + 1)
       expect(items.find((item) => item.label === 'Mind Map')!.hasIcon).toBe(true)
       expect(labels.join(' ')).not.toMatch(/xmind/i)
 
@@ -511,22 +511,21 @@ test.describe('mind map editor in the shell', () => {
         },
         join(outside, 'picked.xmind'),
       )
-      // the browse card (the only one with a tip); the PDF tools card comes after it
-      await page.locator('.quick-card[data-tip]').click()
+      // the Open file button under the tiles
+      await page.locator('.quick-open').click()
       await expect(tab.locator('.tab-title')).toHaveText('picked.xmind')
       const asked = (
         await app.evaluate(
           () => (globalThis as unknown as { __openDialogs: unknown[] }).__openDialogs,
         )
       )[0] as { filters: Array<{ name: string; extensions: string[] }> }
-      expect(asked.filters[0]!.extensions).toEqual(expect.arrayContaining(['xmind', 'mm']))
+      expect(asked.filters[0]!.extensions).toEqual(expect.arrayContaining(['xmind', 'mm', 'twd']))
       const own = asked.filters.filter((filter) => filter.extensions.includes('xmind'))
-      // one filter for the editor besides "supported files", naming the
-      // programs whose maps it takes: XMind's own, FreeMind's and Freeplane's
+      // One format-specific filter names the supported mind map programs.
       expect(own).toHaveLength(2)
       expect(own[1]).toEqual({
-        name: 'Mind Maps (XMind, FreeMind, Freeplane)',
-        extensions: ['xmind', 'mm'],
+        name: 'Mind Maps (XMind, FreeMind, Freeplane, ThinkWise)',
+        extensions: ['xmind', 'mm', 'twd'],
       })
       // File > Open asks the same way
       expect(await clickMenuItem(app, 'File', 'Open…')).toBe(true)
@@ -543,7 +542,12 @@ test.describe('mind map editor in the shell', () => {
       // message the drop bridge sends from the preload is sent here instead
       await app.evaluate(
         ({ ipcMain }, dropped) => {
-          ipcMain.emit('app:open-dropped-files', {}, [dropped, 'C:\\not-a-document.png'])
+          // a real preload message carries its window as the sender; the drop
+          // handler records the dropped paths as granted to that window
+          ipcMain.emit('app:open-dropped-files', { sender: { id: -1 } }, [
+            dropped,
+            'C:\\not-a-document.png',
+          ])
         },
         join(outside, 'dropped.xmind'),
       )
@@ -558,7 +562,7 @@ test.describe('mind map editor in the shell', () => {
     }
   })
 
-  test('a headless export of a .xmind is refused with the input-file exit code', async () => {
+  test('a headless export of a .xmind writes a PDF file', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-mindmap-headless-'))
     const mapPath = join(dir, 'trip.xmind')
     const outPath = join(dir, 'trip.pdf')
@@ -588,15 +592,15 @@ test.describe('mind map editor in the shell', () => {
           },
         )
       })
-      // 2 = the input cannot be exported: reported, not crashed
-      expect(result.code).toBe(2)
+      expect(result.code).toBe(0)
       const envelope = JSON.parse(result.stdout.trim().split('\n').at(-1)!) as {
         status: string
-        error?: string
+        output_path?: string
       }
-      expect(envelope.status).toBe('error')
-      expect(envelope.error).toMatch(/cannot export/)
-      expect(existsSync(outPath)).toBe(false)
+      expect(envelope.status).toBe('ok')
+      expect(existsSync(outPath)).toBe(true)
+      const bytes = await readFile(outPath)
+      expect(bytes.subarray(0, 5).toString('latin1')).toBe('%PDF-')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

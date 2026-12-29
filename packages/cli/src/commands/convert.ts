@@ -6,6 +6,7 @@ import { assertOptionValues, flagBool, flagString, type ParsedArgs } from '../ar
 import { csvToXlsx, sheetNameFromStem } from '../formats/csv'
 import { convertLegacyDoc } from '../formats/legacy-doc'
 import { convertLegacyPpt } from '../formats/legacy-ppt'
+import { formatPartPages } from '../../../pdf-ops/src/split-plan'
 import { convertPdf, type PdfTarget } from '../formats/pdf'
 import { convertLegacyWorkbook, convertToOds, sheetToCsv } from '../formats/xlsx'
 import { exportViaApp, type AppExportTarget } from '../formats/app-export'
@@ -120,7 +121,7 @@ export const convertCommand: CommandDef = {
   name: 'convert',
   summary: 'Convert a document to another format using the GenOffice engines.',
   usage:
-    'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>] [--pages <list>] [--title <text>] [--author <text>] [--no-cover] [--page-breaks] [--page <id|name>]',
+    'convert <file> --to <format> [--out <path>] [--force] [--password <pw>] [--sheet <name>] [--neutralize-formulas] [--pages <list>] [--title <text>] [--author <text>] [--no-cover] [--page-breaks] [--page <id|name>]',
   options: [
     { name: 'to', value: 'format', description: 'target format: ' + describeRoutes() },
     { name: 'out', value: 'path', description: 'output file (default: same name, new extension)' },
@@ -130,6 +131,11 @@ export const convertCommand: CommandDef = {
       name: 'sheet',
       value: 'name',
       description: 'xlsx→csv: worksheet to export (default: the active one)',
+    },
+    {
+      name: 'neutralize-formulas',
+      description:
+        'xlsx→csv: prefix formula-like cells (a leading =, a function call behind @/+/-, DDE) with a text-marker apostrophe; off by default — ordinary data keeps its bytes',
     },
     {
       name: 'pages',
@@ -268,7 +274,10 @@ async function run(
     return { bytes: await csvToXlsx(readInput(input), sheet), detail: { sheet } }
   }
   if (to === 'csv') {
-    const { csv, ...detail } = await sheetToCsv(input, { sheet: flagString(args, 'sheet') })
+    const { csv, ...detail } = await sheetToCsv(input, {
+      sheet: flagString(args, 'sheet'),
+      neutralizeFormulas: flagBool(args, 'neutralize-formulas'),
+    })
     // UTF-8 BOM, as the app writes it, so Excel opens the file without a wizard
     return { bytes: Buffer.from('\ufeff' + csv, 'utf-8'), detail }
   }
@@ -501,6 +510,13 @@ async function pdfReflow(
       message:
         'every page is a picture without readable text, so the result holds page images only',
       suggestion: `read the pages with \`ieumoffice pdf ai-read ${basename(input)} --pages <list>\` first, then convert again`,
+    })
+  }
+  const lost = tree.pages.filter((p) => p.status === 'lost').map((p) => p.page)
+  if (lost.length > 0) {
+    ctx.warn({
+      code: 'pages_missing',
+      message: `the PDF file does not hold page(s) ${formatPartPages(lost).replaceAll(',', ', ')}, so they were left out`,
     })
   }
   const source = {

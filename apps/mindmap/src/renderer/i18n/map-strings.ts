@@ -34,6 +34,7 @@ export function mapStrings(lang: Lang): MapStrings {
     menuLink: text('tbLink'),
     menuInsertPicture: text('tbPicture'),
     menuRemovePicture: text('meRemovePicture'),
+    menuCopyImage: text('copyAsImage'),
     menuAddBoundary: text('tbBoundary'),
     decoration: {
       priority: PRIORITY_LEVELS.map((n) => translateIn(lang, 'markerPriority', { n })),

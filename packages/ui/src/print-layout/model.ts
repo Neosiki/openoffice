@@ -8,6 +8,7 @@ import {
   changesSheetArrangement,
   isDefaultOptions,
   labelCellCount,
+  needsLivePreview,
   planSheets,
   PrintLayoutError,
   resolveLabelSpec,
@@ -32,8 +33,19 @@ export interface PrintLayoutCapabilities {
   layoutBlockedReason?: string | undefined
 }
 
-/** Same values as the word editor's duplex field. */
-export type PrintLayoutDuplex = 'simplex' | 'longEdge' | 'shortEdge'
+/** A duplex value a print job can carry; same values as the word editor's field. */
+export type PrintJobDuplex = 'simplex' | 'longEdge' | 'shortEdge'
+
+/** What the duplex field holds: 'printer' leaves it to the printer's own settings. */
+export type PrintLayoutDuplex = PrintJobDuplex | 'printer'
+
+/**
+ * The job's duplex field. A job that says nothing about duplex prints the way
+ * the printer is set up; any value, "off" included, overrides that.
+ */
+export function jobDuplex(duplex: PrintLayoutDuplex): { duplex?: PrintJobDuplex } {
+  return duplex === 'printer' ? {} : { duplex }
+}
 
 /** Progress of a running preview, print or save, counted in pages. */
 export interface PrintLayoutProgress {
@@ -68,6 +80,15 @@ export function showsLayoutSchematic(options: PrintLayoutOptions): boolean {
   return changesSheetArrangement(options)
 }
 
+/**
+ * True when an editor with its own native preview should switch to the live
+ * rendered PDF preview (arrangement changed, grayscale, watermark or
+ * header/footer enabled).
+ */
+export function showsLivePrintPreview(options: PrintLayoutOptions): boolean {
+  return needsLivePreview(options)
+}
+
 /** True while the editor's collate field must stay on and locked (spec 4.6). */
 export function isCollateLocked(options: PrintLayoutOptions): boolean {
   return takesNewPrintRoute(options)
@@ -76,6 +97,26 @@ export function isCollateLocked(options: PrintLayoutOptions): boolean {
 /** The collate value to send: forced on while any option is on, else the user's choice. */
 export function effectiveCollate(options: PrintLayoutOptions, collate: boolean): boolean {
   return isCollateLocked(options) ? true : collate
+}
+
+/**
+ * The line under the duplex field that says which way the printed sheets
+ * turn. The edge is the paper's own edge, so on a landscape sheet the long
+ * edge is the top and "long edge" turns upward like a calendar, which reads as
+ * the short edge to someone thinking in portrait. `faces` are the printed
+ * sheets (after any layout); null when there is nothing to say.
+ */
+export function duplexHintKey(
+  duplex: PrintLayoutDuplex,
+  faces: readonly PageSize[] | undefined,
+): PrintLayoutStringKey | null {
+  if (duplex === 'simplex' || duplex === 'printer' || !faces || faces.length === 0) return null
+  const landscape = faces.filter((f) => f.widthPt > f.heightPt).length
+  if (landscape > 0 && landscape < faces.length) return 'duplexHintMixed'
+  if (landscape > 0) {
+    return duplex === 'longEdge' ? 'duplexHintLandscapeLong' : 'duplexHintLandscapeShort'
+  }
+  return duplex === 'longEdge' ? 'duplexHintPortraitLong' : 'duplexHintPortraitShort'
 }
 
 /**
@@ -137,10 +178,32 @@ export function normalizePanelOptions(
 ): PrintLayoutOptions {
   let o = options
   if (capabilities.layoutBlockedReason && o.mode !== 'single') o = { ...o, mode: 'single' }
-  if (!capabilities.showPaperAndFit && (o.paper !== 'source' || o.fitToPaper)) {
-    o = { ...o, paper: 'source', fitToPaper: false }
+  if (!capabilities.showPaperAndFit) {
+    if (o.paper !== 'source' || o.fitToPaper || o.scaling === 'fit' || o.scaling === 'shrink') {
+      o = {
+        ...o,
+        paper: 'source',
+        fitToPaper: false,
+        scaling: o.scaling === 'custom' ? 'custom' : 'actual',
+      }
+    }
   }
-  if (o.fitToPaper && (o.paper === 'source' || o.mode !== 'single')) o = { ...o, fitToPaper: false }
+  if (o.mode !== 'single' && (o.fitToPaper || o.scaling !== 'actual')) {
+    o = { ...o, fitToPaper: false, scaling: 'actual' }
+  }
+  if (o.mode === 'single') {
+    if (o.fitToPaper && o.scaling === 'actual' && o.paper !== 'source') {
+      o = { ...o, scaling: 'shrink' }
+    } else if (
+      o.paper === 'source' &&
+      (o.scaling === 'fit' || o.scaling === 'shrink' || o.fitToPaper)
+    ) {
+      o = { ...o, scaling: 'actual', fitToPaper: false }
+    } else {
+      const nextFit = o.paper !== 'source' && o.scaling === 'shrink'
+      if (nextFit !== o.fitToPaper) o = { ...o, fitToPaper: nextFit }
+    }
+  }
   return o
 }
 
@@ -175,6 +238,7 @@ const ISSUE_KEYS: Partial<Record<PrintLayoutIssue['code'], PrintLayoutStringKey>
   'label-spec-invalid': 'issueLabelSpecInvalid',
   'label-pitch-below-cell': 'issueLabelPitch',
   'label-spec-off-paper': 'issueLabelOffPaper',
+  'scale-percent-out-of-range': 'issueScalePercent',
   'no-faces': 'issueNoFaces',
 }
 

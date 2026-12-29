@@ -26,7 +26,14 @@ import {
   AiModelPicker,
   AiPanelHeader,
   AiPanelSideButton,
+  AiAssistantBody,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
+  questionToolActivities,
   AiReplyFooter,
+  openGenerateForCurrentDocument,
+  useAiInlineQuestions,
   AiScrollToBottom,
   AiToolsUnsupportedNotice,
   type AiModelPickerBridge,
@@ -34,6 +41,9 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
+  formatStalledRunSummary,
+  useAiEscapeStop,
   IconArrowUp,
   IconStop,
   AiEmptyHints,
@@ -43,7 +53,6 @@ import {
   addTokenUsage,
   type AiTokenUsageView,
   createFileNav,
-  Markdown,
   useAiSendGate,
   useChatRunQueue,
   useScrollToBottom,
@@ -89,7 +98,8 @@ import {
   type ProjectRunPrepared,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Lang } from '@genoffice/i18n'
 import type { PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react'
 import {
   AgentLoop,
@@ -110,17 +120,14 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, EpubAiApi } from '../../shared/ipc'
 import { t as tGlobal, useI18n } from '../i18n/locale'
 import { aiLangDirective } from './lang-directive'
 import type { BookAiHost } from './book-tools'
+import type { BookPictures } from './book-tools'
 import { createEpubSkill } from './epub-skill'
 import {
   emptyRunRecord,
@@ -175,10 +182,27 @@ const PANEL_WIDTH_KEY = 'epub-ai-panel-width'
 const PANEL_WIDTH_DEFAULT = 360
 const PANEL_WIDTH_MIN = 280
 const TOOL_OUTPUT_MAX_CHARS = 2000
+/** Cap on a question tool's input and output kept in the transcript (the store cuts at 16,000 too) */
+const QUESTION_TOOL_FIELD_MAX = 16_000
 
 /** The AI part of the preload bridge. A preload from an older build may lack any of it. */
 function aiApi(): Partial<EpubAiApi> {
   return (window.epubApi as Partial<EpubAiApi> | undefined) ?? {}
+}
+
+/** Pictures for the book's tools: the shared generator, the chat's attachments, and the open book. */
+function bookPictures(attachments: () => AttachmentMeta[]): BookPictures {
+  return {
+    generate: (op) => window.epubApi.generateImage(op),
+    add: (source) => window.epubApi.addPicture(source),
+    attached: async (name) => {
+      const found = attachments().find((a) => a.name === name)
+      if (!found) return `no attachment named ${JSON.stringify(name)} (see the attachment list)`
+      const read = await window.epubApi.readAttachmentImage(found.path)
+      if (!read.ok || !read.base64) return read.error ?? `${name} is not a picture that can be read`
+      return Uint8Array.from(atob(read.base64), (char) => char.charCodeAt(0))
+    },
+  }
 }
 
 /** The project folder bridge (decision 0088), or null outside the shell or with an older preload */
@@ -244,6 +268,79 @@ interface ToolActivity {
   running?: boolean
   isError?: boolean
   output?: string
+  /** Tool input (JSON); kept for question tools so a reopened chat redraws the card */
+  input?: string
+  /** Hide intermediate self-correcting retry failures from the normal step timeline */
+  hiddenFromSteps?: boolean | undefined
+}
+
+/** A question tool's input as JSON for the transcript; undefined when it cannot be written. */
+function questionInputText(input: unknown): string | undefined {
+  try {
+    const text = JSON.stringify(input)
+    return text ? text.slice(0, QUESTION_TOOL_FIELD_MAX) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** A stored tool activity as the transcript shows it: question tools keep their input and whole output. */
+function restoredToolOf(tool: {
+  readonly name: string
+  readonly summary: string
+  readonly isError?: boolean | undefined
+  readonly input?: string | undefined
+  readonly output?: string | undefined
+}): ToolActivity {
+  if (isQuestionToolActivity(tool)) {
+    return {
+      name: tool.name,
+      summary: tool.summary,
+      isError: tool.isError,
+      ...(tool.input !== undefined ? { input: tool.input } : {}),
+      ...(tool.output !== undefined ? { output: tool.output } : {}),
+    }
+  }
+  return {
+    name: tool.name,
+    summary: tool.summary,
+    isError: tool.isError,
+    output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
+  }
+}
+
+/**
+ * The work steps of one reply. A restored reply draws each question tool as a
+ * read-only card instead of a step; a live reply keeps its card at the foot of the chat.
+ */
+function ReplyToolSteps({
+  lang,
+  tools,
+  restored,
+  isError,
+  active,
+}: {
+  lang: Lang
+  tools: ToolActivity[] | undefined
+  restored: boolean | undefined
+  active?: boolean | undefined
+  isError?: boolean | undefined
+}): ReactElement | null {
+  if (!tools || tools.length === 0) return null
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
+  return (
+    <>
+      <AiWorkSteps
+        lang={lang}
+        steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
+        isError={isError}
+        active={active}
+      />
+      {questionToolActivities(tools).map((activity, k) => (
+        <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
+      ))}
+    </>
+  )
 }
 
 interface ChatEntry {
@@ -272,6 +369,8 @@ interface ChatEntry {
   otherEditorTools?: { editor: ProjectEditor; fileRef?: string; count: number }
   /** the book changes of the run this reply ends: rendered as the changes card */
   changes?: RunChanges
+  /** came from a stored conversation: question cards are read-only */
+  restored?: boolean
 }
 
 /** A project chat's message as this panel shows it */
@@ -281,16 +380,8 @@ function chatEntryOf(entry: ProjectChatEntry & { skillProposals?: string[] }): C
   return {
     role: entry.role,
     text: entry.text,
-    ...(entry.tools && entry.tools.length > 0
-      ? {
-          tools: entry.tools.map((tool) => ({
-            name: tool.name,
-            summary: tool.summary,
-            isError: tool.isError,
-            output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-          })),
-        }
-      : {}),
+    restored: true,
+    ...(entry.tools && entry.tools.length > 0 ? { tools: entry.tools.map(restoredToolOf) } : {}),
     ...(attachments ? { attachments } : {}),
     ...(skills.length > 0 ? { skills } : {}),
     ...(entry.skillProposals ? { skillProposals: entry.skillProposals } : {}),
@@ -375,6 +466,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
   const [busy, setBusy] = useState(false)
   /** Claude / Codex connection: live statuses and the connect-card actions */
   const subscription = useSubscriptionConnection()
@@ -413,6 +505,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     settings: aiSettings,
     statuses: subscription.statuses,
     store: MODEL_BRIDGE,
+    holdOnCheckFailure: true,
     start: (held) => {
       send(held.text, held.attachments, held.skillUse)
     },
@@ -420,6 +513,27 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   })
   const sendGateRef = useRef(sendGate)
   sendGateRef.current = sendGate
+  /** whether generate_image can run, as the main process answers (refreshed with the connection and before each run) */
+  const imageGenAvailableRef = useRef(false)
+  const refreshImageGenAvailable = useCallback(
+    (): Promise<void> =>
+      Promise.resolve()
+        .then(() => aiApi().aiToolCapabilities?.())
+        .then((capabilities) => {
+          imageGenAvailableRef.current = capabilities?.imageGeneration?.available === true
+        })
+        .catch(() => {
+          imageGenAvailableRef.current = false
+        }),
+    [],
+  )
+  // a connection that came or went changes which image route can run
+  useEffect(() => {
+    const refresh = () => void refreshImageGenAvailable()
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshImageGenAvailable, subscription.statuses])
   /** rate-limit windows the subscription program reported (latest per window) */
   const [subscriptionUsage, setSubscriptionUsage] = useState<AiSubscriptionUsage[]>([])
   // usage a picture request reported reaches every window (the chat stream only its own)
@@ -441,6 +555,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       // a queued message waits instead of being refused and dropped; in front of "not
       // connected" the queue is paused so it does not start by itself after a sign-in
       if (!sendGateRef.current.admitQueued(() => msgQueueRef.current.setPaused(true))) return false
+      // the queued message starts its own run: it gets its one card
+      inlineQuestions.supersedeOpen()
       return send(text, meta.atts, meta.skillUse)
     },
   })
@@ -796,14 +912,18 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   if (!loopRef.current) {
     loopRef.current = new AgentLoop({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composeWithDrive('epub+search', '', () => loopRef.current?.messages ?? [], [
         createEpubSkill({
           host: () => recordingHost(hostRef.current, () => runRecordRef.current),
+          pictures: bookPictures(availableAttachments),
+          imageGenAvailable: () => imageGenAvailableRef.current,
         }),
         createSearchSkill(),
+        inlineQuestions.askQuestionsSkill,
         createFilesSkill(availableAttachments),
         // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
         ...panelUserSkills({
@@ -838,9 +958,22 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             name: call.name,
             summary: execution.summary,
             isError: execution.isError,
+            ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
             output: execution.output?.slice(0, TOOL_OUTPUT_MAX_CHARS),
           }
-          runToolsRef.current.push(activity)
+          // a question card is kept whole (input and output) so a reopened chat redraws it
+          const questionInput = isQuestionToolActivity(call)
+            ? questionInputText(call.input)
+            : undefined
+          runToolsRef.current.push(
+            isQuestionToolActivity(call)
+              ? {
+                  ...activity,
+                  output: execution.output?.slice(0, QUESTION_TOOL_FIELD_MAX),
+                  ...(questionInput !== undefined ? { input: questionInput } : {}),
+                }
+              : activity,
+          )
           patchLast((last) => {
             // the running row pushed by onToolStart is swapped out (a call that never ran has none)
             const tools = [...(last.tools ?? [])]
@@ -857,10 +990,12 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           setSessionUsage((prev) => addTokenUsage(prev, usage))
           patchLast({ usage: runUsageRef.current })
         },
-        onDone: ({ text, cancelled, turnLimit, truncated }) => {
-          const base = turnLimit
-            ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
-            : text || (cancelled ? tGlobal('aiStopped') : '')
+        onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
+          const base = stalled
+            ? formatStalledRunSummary(langRef.current, runToolsRef.current)
+            : turnLimit
+              ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : text || (cancelled ? tGlobal('aiStopped') : '')
           const final = truncated
             ? [base, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : base
@@ -964,12 +1099,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
-            tools: m.tools?.map((tool) => ({
-              name: tool.name,
-              summary: tool.summary,
-              isError: tool.isError,
-              output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-            })),
+            restored: true,
+            tools: m.tools?.map(restoredToolOf),
             attachments: restoredAtts(m),
             ...(m.role === 'user' && skillChipRefsOf(m.skills).length > 0
               ? { skills: skillChipRefsOf(m.skills) }
@@ -1108,6 +1239,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         const settings = await aiApi().getAiSettings?.()
         if (!settings) throw new Error(tGlobal('aiUnknownError'))
         settingsRef.current = settings
+        // a request held for the connection check goes out the moment the check ends
+        await refreshImageGenAvailable()
         const images = sentAtts.length > 0 ? await collectImages(sentAtts) : []
         if (!mountedRef.current || seq !== sendSeqRef.current) return
         // the chosen project's context is read now and holds for this request (spec 5.4)
@@ -1163,12 +1296,16 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     }
     msgQueue.enqueue(text, { atts, skillUse })
     setPrompt('')
+    // a message sent while a card waits closes it: the run goes on without the answer
+    // (and cannot ask again in this run)
+    inlineQuestions.closeOpenCard()
   }
 
   /** the composer's send: the typed text goes out with the chosen skills */
   const sendDraft = () => {
     const text = prompt.trim()
     if (!text) return
+    inlineQuestions.supersedeOpen()
     skills.withSkills(text, (skillUse) => send(text, undefined, skillUse))
   }
 
@@ -1185,12 +1322,18 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     else cancelPendingSend()
   }
 
+  useAiEscapeStop({
+    busy,
+    onStop: stop,
+    isBlocked: () => document.fullscreenElement !== null,
+  })
+
   const retry = (): void => {
     send(runInstructionRef.current, [], lastSkillUseRef.current)
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1222,6 +1365,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     clearMarks()
     skills.resetConversation()
     skillCards.reset()
+    // question cards belong to the chat: an open one answers skip, all states go
+    inlineQuestions.resetConversation()
     attachmentsRef.current = []
     setAttachments([])
     setAttachNotice(null)
@@ -1615,6 +1760,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
 
   const starters = host.book()?.fixedLayout ? READ_ONLY_STARTERS : STARTERS
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1699,7 +1846,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1748,12 +1895,19 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               key={i}
               className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              {hasTools && <AiWorkSteps lang={lang} steps={entry.tools!} />}
+              <ReplyToolSteps
+                lang={lang}
+                tools={work}
+                restored={entry.restored}
+                active={workBusy}
+                isError={workError}
+              />
               {entry.blocked ? (
                 <AiBlockedNotice
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -1764,7 +1918,23 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               ) : (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={[fileNav]} />
+                    <AiAssistantBody
+                      lang={lang}
+                      text={entry.text}
+                      navs={[fileNav]}
+                      streaming={entry.streaming}
+                      restored={entry.restored}
+                      questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                      questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                      onQuestionSubmit={(view, answer) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                        send(inlineQuestions.formatFollowUp(lang, view, answer))
+                      }}
+                      onQuestionSkip={(view) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                        send(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                      }}
+                    />
                   </div>
                 )
               )}
@@ -1788,7 +1958,13 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                   onClearMarks={marksOf === entry.changes.entries[0] ? clearMarks : null}
                 />
               )}
-              <AiReplyProgress reply={entry} thinking={t('aiThinking')} working={t('aiWorking')} />
+              <AiReplyProgress
+                lang={lang}
+                reply={entry}
+                thinking={t('aiThinking')}
+                working={t('aiWorking')}
+                paused={inlineQuestions.waitingForPerson}
+              />
               {(showToolbar || entry.usage) && (
                 <AiReplyFooter
                   lang={lang}
@@ -1798,11 +1974,40 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                     showToolbar && isLast && !busy && runInstructionRef.current ? retry : undefined
                   }
                   usage={entry.usage}
+                  nextSteps={
+                    isLast
+                      ? {
+                          context: {
+                            aiVisible: true,
+                            streaming: Boolean(entry.streaming),
+                            completedNormally: !entry.isError && !entry.blocked,
+                            editorKind: 'epub',
+                            editedDocument: Boolean(entry.changes),
+                            qualityIssueCount: 0,
+                            usedSkillName: entry.skills?.[0]?.title,
+                            canGenerateOtherDoc: true,
+                            hasSavedPath: Boolean(filePath),
+                          },
+                          onGenerateOtherDoc: openGenerateForCurrentDocument,
+                        }
+                      : undefined
+                  }
                 />
               )}
             </div>
           )
         })}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
         {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
         <McpPermissionCard lang={lang} />
       </div>

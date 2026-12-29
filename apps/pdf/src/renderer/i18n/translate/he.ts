@@ -13,7 +13,10 @@ export const he = {
   trFormatEpub: 'EPUB מתורגם',
   trBilingual:
     'דו-לשוני: ב-Markdown וב-EPUB התרגום מופיע אחרי כל פסקת מקור, וב-PDF כל עמוד מתורגם עומד ליד עמוד המקור שלו',
-  trPdfEncrypted: 'המסמך מוצפן, ולכן אי אפשר לכתוב לתוכו PDF מתורגם. Markdown ו-EPUB עדיין זמינים.',
+  trPdfKeepsLock:
+    'ה-PDF המתורגם שומר על הסיסמה וההגבלות של המקור. לקובצי Markdown ו-EPUB אין סיסמה.',
+  trPdfCannotLock:
+    'אי אפשר להחיל מחדש את ההגנה של המסמך הזה על התוצאה, ולכן לא נוצר PDF מתורגם. Markdown ו-EPUB עדיין זמינים.',
   trPdfScript:
     'אי אפשר ליצור PDF מתורגם לשפה {language}: רכיב כתיבת ה-PDF אינו יודע לסדר את הכתב הזה. Markdown ו-EPUB עדיין זמינים.',
   trFormatRequired: 'יש לבחור תבנית אחת לפחות.',

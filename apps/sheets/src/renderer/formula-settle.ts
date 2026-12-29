@@ -1,4 +1,7 @@
+import { calculated } from './await-recalc'
+import type { LiveFormulas } from './live-formulas'
 import type { UniverRuntime } from './univer-state'
+import { workbookData } from './workbook-data'
 
 /// A cold load reaches preloadComplete before the formula engine's first pass
 /// lands in the model (the full recalculation the stream hold releases comes
@@ -8,23 +11,22 @@ import type { UniverRuntime } from './univer-state'
 /// enough on a cold start.
 export const FORMULA_SETTLE_TIMEOUT_MS = 30_000
 
-export async function settleFormulas(runtime: UniverRuntime | null): Promise<void> {
+export async function settleFormulas(
+  runtime: UniverRuntime | null,
+  live?: LiveFormulas | null,
+): Promise<void> {
   const workbook = runtime?.univerAPI.getActiveWorkbook()
   if (!runtime || !workbook) return
+  await calculated(runtime, live)
   /** formula cells of the whole workbook whose computed value has not landed */
   const pendingFormulas = (): number => {
-    const snapshot = workbook.getSnapshot() as unknown as {
-      sheets?: Record<
-        string,
-        {
-          cellData?: Record<string, Record<string, { f?: unknown; v?: unknown }> | undefined>
-        }
-      >
-    } | null
     let pending = 0
-    for (const sheet of Object.values(snapshot?.sheets ?? {})) {
-      for (const row of Object.values(sheet?.cellData ?? {})) {
-        for (const cell of Object.values(row ?? {})) {
+    for (const sheet of Object.values(workbookData(workbook).sheets ?? {})) {
+      const rows = sheet?.cellData ?? {}
+      for (const row in rows) {
+        const cells = rows[Number(row)]
+        for (const column in cells) {
+          const cell = cells[Number(column)]
           if (cell?.f && (cell.v === undefined || cell.v === null)) pending += 1
         }
       }

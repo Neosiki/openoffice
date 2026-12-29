@@ -14,6 +14,8 @@ import {
 } from '@univerjs/sheets'
 import { FormulaReorderController } from '@univerjs/sheets-formula-ui'
 
+import { sortedFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
+
 import type { UniverRuntime } from './univer-state'
 
 type CellPatch = Record<number, Record<number, ICellData>>
@@ -57,11 +59,19 @@ function cutGroupPatches(
   return changed ? { redo, undo } : null
 }
 
+/** What Univer's reorder asks of its lexer: the formula of a cell that a sort takes `dy` rows down. */
+const SORTED = {
+  moveFormulaRefOffset: (formula: string, _dx: number, dy: number) =>
+    sortedFormulaRefs(formula, dy),
+}
+
 export function installSortFormulaRefs(runtime: UniverRuntime): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   // Univer creates it only at lifecycle Steady, 3 s after the first render: a sort before
   // then would move the formulas without shifting them.
-  injector.get(FormulaReorderController)
+  const reorder = injector.get(FormulaReorderController)
+  // It moves every reference, and =Rates!B5 then gives each row the rate of another one.
+  Object.assign(reorder, { _lexerTreeBuilder: SORTED })
   const lexer = injector.get(LexerTreeBuilder)
   return injector.get(SheetInterceptorService).interceptCommand({
     getMutations: (command) => {

@@ -9,7 +9,10 @@
 
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, readdirSync, rmSync } = require('node:fs')
-const { join } = require('node:path')
+const { dirname, join } = require('node:path')
+const { voiceParts, voiceReleased, assertVoicePartsPresent, addVcRuntime } = require(
+  join(__dirname, 'voice-packaging.cjs'),
+)
 
 // Product identity of the installed app. PRODUCT_NAME must equal PRODUCT_NAME
 // in packages/i18n/src/product.ts and "productName" in ./package.json, and the
@@ -51,6 +54,8 @@ if (winArm64 && !process.env.ELECTRON_BUILDER_7Z_FILTER) {
   process.env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ'
 }
 const winArch = winArm64 ? 'arm64' : 'x64'
+const VOICE_RELEASED = voiceReleased()
+const voice = voiceParts({ released: VOICE_RELEASED, winArm64 })
 const winSidecarTarget = winArm64 ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-gnu'
 const WIN_SIDECAR = `../sheets/native/xlsx-engine/target/${winSidecarTarget}/release/xlsx-sidecar.exe`
 const WIN_PARSE_SIDECAR = winArm64
@@ -69,11 +74,14 @@ function assertExtraResourceSources() {
     '../pdf/node_modules/harfbuzzjs/hb-subset.wasm',
     '../../node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm',
     '../../packages/ui/template-fonts/README.md',
+    '../../packages/ui/ui-fonts/README.md',
+    '../../packages/ui/ui-fonts/PretendardVariable.woff2',
     '../../node_modules/@rhwp/core/rhwp_bg.wasm',
     '../../packages/hwp5-wasm/pkg/hwp5_wasm_bg.wasm',
     '../../packages/print-layout/wasm/pkg/print_layout_wasm_bg.wasm',
     '../../packages/whiteboard-engine/pkg/whiteboard_engine_bg.wasm',
     'resources/builtin-skills/builtin-skills.json',
+    'resources/builtin-craft/index.json',
   ]) {
     if (!existsSync(join(__dirname, rel))) {
       throw new Error(
@@ -220,6 +228,42 @@ function assertUniversalParseSidecar() {
   }
 }
 
+// The draw.io bundle (about 2,900 files, most of them shape pictures) ships
+// as one asar archive that the diagram editor reads through Electron's fs like
+// a folder (drawioBundleDir in apps/diagram/src/main/drawio-protocol.ts,
+// decision 0166). On Windows every shipped file is written by the installer,
+// opened by the virus scan and, at the next update, deleted by the old
+// uninstaller, so one file instead of 2,900 shortens both install and update.
+// electron-builder archives only the app itself, hence this hook.
+const DRAWIO_SOURCE = '../diagram/out/drawio'
+
+function packagedResourcesDir(context) {
+  if (context.electronPlatformName === 'darwin') {
+    const app = `${context.packager.appInfo.productFilename}.app`
+    return join(context.appOutDir, app, 'Contents', 'Resources')
+  }
+  return join(context.appOutDir, 'resources')
+}
+
+const packOf = (context) => ({
+  platform: context.electronPlatformName,
+  arch: ARCH_NAMES[context.arch],
+})
+
+async function packDrawioArchive(context) {
+  // the asar tool electron-builder itself packs app.asar with
+  const asar = require(
+    require.resolve('@electron/asar', { paths: [dirname(require.resolve('app-builder-lib'))] }),
+  )
+  const target = join(packagedResourcesDir(context), 'modules', 'diagram', 'drawio.asar')
+  rmSync(target, { force: true })
+  await asar.createPackage(join(__dirname, DRAWIO_SOURCE), target)
+  const index = asar.extractFile(target, 'index.html')
+  if (!index || index.length === 0) {
+    throw new Error(`draw.io archive ${target} has no index.html`)
+  }
+}
+
 function assertModuleTreesPresent() {
   for (const rel of [
     '../docs/out',
@@ -233,6 +277,7 @@ function assertModuleTreesPresent() {
     '../epub/out',
     '../diagram/out/drawio/index.html',
     '../whiteboard/out',
+    ...(IMAGE_EDITOR_RELEASED ? ['../image/out'] : []),
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
@@ -256,6 +301,21 @@ function assertPdfStructureProcessBuilt() {
   if (!found) {
     throw new Error(
       'out/main/pdf-structure-process-*.js missing (run "npm run build -w @genoffice/shell" first)',
+    )
+  }
+}
+
+// The Node-mode page render script (src/render-pages/render-pages-node.ts,
+// with the rhwp core JS bundled in) that agent sessions run as
+// GOSU_RENDER_CMD under ELECTRON_RUN_AS_NODE. It ships outside app.asar in
+// Resources/render-pages and loads Resources/wasm/rhwp_bg.wasm; a build that
+// lost it would leave the agent's page rendering dead while the app works.
+const RENDER_PAGES_SCRIPT_REL = 'out/render-pages/render-pages.cjs'
+
+function assertRenderPagesScriptBuilt() {
+  if (!existsSync(join(__dirname, RENDER_PAGES_SCRIPT_REL))) {
+    throw new Error(
+      `${RENDER_PAGES_SCRIPT_REL} missing (run "npm run build -w @genoffice/shell" first)`,
     )
   }
 }
@@ -308,13 +368,136 @@ function ensureCliBundleCarriesAppVersion() {
   }
 }
 
+// The shared Python runtime (src/main/bundled-python): one folder per target,
+// apps/shell/python-runtime/<platform>-<arch>, prepared by
+// tools/prepare-bundled-python.mjs from the pins in
+// build/bundled-python.lock.json and copied to resources/python by the
+// per-platform extraResources entries below (`${arch}` expands per pack, so
+// each mac arch package gets its own runtime, not a shared fat one).
+// A target whose runtime cannot be prepared (offline, PyPI or GitHub down, no
+// pinned runtime for it, e.g. Windows ARM64) is packaged WITHOUT Python: the
+// folder is removed so a stale one cannot ship, electron-builder skips the
+// absent source, and the app's self-check reports the runtime unavailable.
+const PYTHON_RUNTIME_DIR = join(__dirname, 'python-runtime')
+
+// builder-util's Arch enum, by value
+const ARCH_NAMES = ['ia32', 'x64', 'armv7l', 'arm64', 'universal']
+
+function prepareBundledPython(context) {
+  const arch = ARCH_NAMES[context.arch]
+  // every real pack names its arch; a context without one has no runtime to prepare
+  if (!arch) return
+  const key = `${context.electronPlatformName}-${arch}`
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        join(__dirname, '../../tools/prepare-bundled-python.mjs'),
+        '--platform',
+        context.electronPlatformName,
+        '--arch',
+        arch,
+      ],
+      { stdio: 'inherit' },
+    )
+  } catch (err) {
+    rmSync(join(PYTHON_RUNTIME_DIR, key), { recursive: true, force: true })
+    // Windows is the platform the owner checks, so a Windows pack without
+    // Python is a broken pack, not a degraded one; IEUM_ALLOW_NO_PYTHON=1 is
+    // the explicit escape hatch for offline local packs.
+    if (context.electronPlatformName === 'win32' && process.env.IEUM_ALLOW_NO_PYTHON !== '1') {
+      throw new Error(
+        `the bundled Python runtime for ${key} could not be prepared ` +
+          `(set IEUM_ALLOW_NO_PYTHON=1 to pack without it): ` +
+          `${err instanceof Error ? err.message : err}`,
+        { cause: err },
+      )
+    }
+    const line = '!'.repeat(78)
+    console.warn(
+      `\n${line}\n` +
+        `WARNING: the bundled Python runtime for ${key} could not be prepared;\n` +
+        `this package ships WITHOUT Python (the app reports it unavailable).\n` +
+        `${err instanceof Error ? err.message : err}\n` +
+        `${line}\n`,
+    )
+  }
+}
+
+// Mach-O magic numbers (thin 32/64-bit either byte order, and fat).
+const MACHO_MAGICS = new Set([
+  'feedface',
+  'cefaedfe',
+  'feedfacf',
+  'cffaedfe',
+  'cafebabe',
+  'bebafeca',
+])
+
+function machOFilesIn(dir) {
+  const { lstatSync, openSync, readSync, closeSync } = require('node:fs')
+  const found = []
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    const st = lstatSync(p)
+    if (st.isDirectory()) found.push(...machOFilesIn(p))
+    else if (st.isFile() && st.size >= 4) {
+      const fd = openSync(p, 'r')
+      const head = Buffer.alloc(4)
+      readSync(fd, head, 0, 4, 0)
+      closeSync(fd)
+      if (MACHO_MAGICS.has(head.toString('hex'))) found.push(p)
+    }
+  }
+  return found
+}
+
+// electron-builder's signer (@electron/osx-sign) walks the whole bundle and
+// signs every binary in Contents/, Resources/python included, with the
+// identity, hardened runtime and entitlementsInherit of the app (decision
+// 0196). This afterSign check makes that a packaging guarantee: every
+// executable and library in the shipped runtime must carry a valid signature
+// and, for a Developer ID build, that identity with hardened runtime, or the
+// build fails before notarization results are trusted. A pack without Python
+// passes with a warning.
+function verifyBundledPythonSignatures(context) {
+  if (context.electronPlatformName !== 'darwin') return
+  const pyDir = join(packagedResourcesDir(context), 'python')
+  if (!existsSync(pyDir)) {
+    console.warn(`WARNING: ${pyDir} is absent; this mac package ships without Python`)
+    return
+  }
+  const developerId = process.env.GENOFFICE_MAC_SIGN === '1'
+  const files = machOFilesIn(pyDir)
+  if (files.length === 0) throw new Error(`no Mach-O files found in ${pyDir}`)
+  for (const file of files) {
+    execFileSync('codesign', ['--verify', '--strict', file], { stdio: 'inherit' })
+    if (!developerId) continue
+    // codesign -dvv prints its report on stderr
+    const report = require('node:child_process').spawnSync('codesign', ['-dvv', file], {
+      encoding: 'utf8',
+    }).stderr
+    if (
+      !/Authority=Developer ID Application:/.test(report) ||
+      !/flags=.*\(runtime\)/.test(report)
+    ) {
+      throw new Error(
+        `${file} is not signed with the Developer ID and hardened runtime:\n${report}`,
+      )
+    }
+  }
+  console.log(`bundled Python: ${files.length} Mach-O files signed in ${pyDir}`)
+}
+
 const NOTICE_PATH = join(__dirname, 'build/THIRD-PARTY-NOTICES.txt')
 const PDFIUM_NOTICE_TERMS = ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors', 'Apache License']
 // tools/gen-third-party-notices.mjs writes this header after the repo NOTICE,
 // and one crate-count line per Rust component (xlsx-sidecar, rhwp_bg.wasm,
-// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm)
+// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm,
+// the mobile app's Tauri backend, image_engine_bg.wasm, ink_engine_bg.wasm, and
+// the voice programs once they are released)
 const NOTICE_HEADER = `${PRODUCT_NAME} — Third-Party Software Notices`
-const RUST_COMPONENTS = 6
+const RUST_COMPONENTS = VOICE_RELEASED ? 10 : 9
 const CRATE_COUNT_LINE = /^[1-9]\d* crates, all under permissive terms:$/gm
 
 /**
@@ -384,6 +567,12 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
   'vsdx',
   'excalidraw',
   'ods',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ])
 // NSIS registers each association under a ProgId taken from its `name`
 // (HKCU\Software\Classes\<name>). The upstream app registers the bare names
@@ -392,6 +581,35 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
 // product-scoped ProgIds instead ("IeumOffice.WordDocument"). The same ids are
 // spelled out in src/main/default-app.ts and build/installer.nsh.
 const winProgId = (name) => `${PRODUCT_NAME}.${name.replace(/[^A-Za-z0-9]/g, '')}`
+// Released (decision 0265). Where this says otherwise (decision 0249) nothing of it ships: the editor's files, its Open With
+// entries and its place in the app all follow it. build/installer.nsh repeats it.
+const IMAGE_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../image/release.json'), 'utf8'),
+).released
+
+// The video editor's page, preload and local server, once it is released (decisions 0247, 0254).
+// Its editing kit and media tools never ship: the person adds them in Settings.
+const VIDEO_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../video/release.json'), 'utf8'),
+).released
+
+const PICTURE_ASSOCIATIONS = [
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+].map(([ext, mimeType]) => ({
+  ext,
+  name: 'Image',
+  description: 'Image',
+  role: 'Editor',
+  rank: 'Alternate',
+  icon: 'image',
+  mimeType,
+}))
+
 const FILE_ASSOCIATIONS = [
   {
     ext: 'docx',
@@ -600,6 +818,9 @@ const FILE_ASSOCIATIONS = [
     icon: 'whiteboard',
     mimeType: 'application/vnd.excalidraw+json',
   },
+  // Open With only: a picture already has the viewer the person is used to
+  ...(IMAGE_EDITOR_RELEASED ? PICTURE_ASSOCIATIONS : []),
+  ...voice.associations,
 ]
 
 const config = {
@@ -612,7 +833,8 @@ const config = {
   directories: {
     output: process.env.BUILD_DIR || 'release',
   },
-  files: ['out/**'],
+  // the render script ships once, in Resources/render-pages (extraResources)
+  files: ['out/**', '!out/render-pages/**'],
   extraResources: [
     // Apache-2.0 §4(a)/(d): every copy carries the license and the NOTICE of
     // the work; NOTICE refers to LICENSE-UNICODE.txt for the Unicode data
@@ -672,18 +894,31 @@ const config = {
       from: '../epub/out',
       to: 'modules/epub',
     },
-    // the diagram editor with the trimmed draw.io bundle in out/drawio
-    // (vendor/drawio/bundle.mjs), read as resources/modules/diagram/drawio;
+    // the diagram editor; its trimmed draw.io bundle (out/drawio,
+    // vendor/drawio/bundle.mjs) is left out here and packed by afterPack into
+    // resources/modules/diagram/drawio.asar (packDrawioArchive, decision 0166);
     // the stamp only tells the build step the bundle is current
     {
       from: '../diagram/out',
       to: 'modules/diagram',
-      filter: ['**/*', '!drawio.stamp.json'],
+      filter: ['**/*', '!drawio.stamp.json', '!drawio/**'],
     },
     {
       from: '../whiteboard/out',
       to: 'modules/whiteboard',
     },
+    ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
+    ...(VIDEO_EDITOR_RELEASED
+      ? [
+          { from: '../video/out/renderer', to: 'modules/video/renderer' },
+          { from: '../video/out/preload', to: 'modules/video/preload' },
+          { from: '../video/host', to: 'modules/video/host' },
+          // the sound library's effects and waveforms, beside the host that reads them
+          // (IEUM_VIDEO_SOUNDS); no part of the pack, so one changes with the app
+          { from: '../video/sounds', to: 'modules/video/sounds' },
+        ]
+      : []),
+    ...voice.resources,
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {
@@ -704,6 +939,12 @@ const config = {
     {
       from: '../../node_modules/@rhwp/core/rhwp_bg.wasm',
       to: 'wasm/rhwp_bg.wasm',
+    },
+    // window-less page render for agent sessions (GOSU_RENDER_CMD): run by the
+    // app binary as Node, reads wasm/rhwp_bg.wasm above (headless-render-pages.ts)
+    {
+      from: RENDER_PAGES_SCRIPT_REL,
+      to: 'render-pages/render-pages.cjs',
     },
     // HWP 5 OLE2/CFB container helper (section tails, tab widths, field kinds,
     // save preview, tracked changes): packages/hwp5-wasm
@@ -777,12 +1018,22 @@ const config = {
       from: '../../packages/ui/template-fonts',
       to: 'template-fonts',
     },
+    // the bundled UI font, shipped once for every window and editor chrome;
+    // main code finds the folder with uiFontsDir (@genoffice/electron-utils)
+    {
+      from: '../../packages/ui/ui-fonts',
+      to: 'ui-fonts',
+    },
     // the skills shipped with the app (read-only in the install folder): each
     // folder is the upstream skill as fetched, listed with its source, commit
     // and license in builtin-skills.json and NOTICE
     {
       from: 'resources/builtin-skills',
       to: 'builtin-skills',
+    },
+    {
+      from: 'resources/builtin-craft',
+      to: 'builtin-craft',
     },
   ],
   // `mimeType` is read only by the Linux target, where it becomes the
@@ -818,6 +1069,7 @@ const config = {
     // .drawio / .dio resolve to the type identifier draw.io exports, also on a
     // Mac without draw.io: "set as default" (src/main/default-app.ts) names it
     extendInfo: {
+      ...voice.macInfo,
       UTExportedTypeDeclarations: [
         {
           UTTypeIdentifier: 'io.github.pblsketch.ieumoffice.whiteboard',
@@ -828,6 +1080,7 @@ const config = {
             'public.mime-type': ['application/vnd.ieumoffice.whiteboard+zip'],
           },
         },
+        ...voice.typeDeclarations,
       ],
       UTImportedTypeDeclarations: [
         {
@@ -843,8 +1096,8 @@ const config = {
     },
     hardenedRuntime: true,
     gatekeeperAssess: false,
-    entitlements: 'build/entitlements.mac.plist',
-    entitlementsInherit: 'build/entitlements.mac.plist',
+    entitlements: voice.macEntitlements ?? 'build/entitlements.mac.plist',
+    entitlementsInherit: voice.macEntitlements ?? 'build/entitlements.mac.plist',
     notarize: true,
     extraResources: [
       {
@@ -855,6 +1108,12 @@ const config = {
         from: UNIX_PARSE_SIDECAR,
         to: 'native/ieum-parse-sidecar',
       },
+      // the arch's own runtime (see PYTHON_RUNTIME_DIR); signed with the app
+      {
+        from: 'python-runtime/darwin-${arch}',
+        to: 'python',
+      },
+      ...voice.mac,
     ],
   },
   win: {
@@ -901,6 +1160,16 @@ const config = {
         from: 'build/diagram.ico',
         to: 'diagram.ico',
       },
+      {
+        from: 'build/image.ico',
+        to: 'image.ico',
+      },
+      // the bundled Python runtime (see PYTHON_RUNTIME_DIR)
+      {
+        from: 'python-runtime/win32-${arch}',
+        to: 'python',
+      },
+      ...voice.win,
     ],
   },
   // Unlike win (which cross-compiles the sidecar to an explicit target
@@ -976,6 +1245,12 @@ const config = {
         from: 'build/linux-launch.sh',
         to: 'ieumoffice-launch',
       },
+      // the bundled Python runtime (see PYTHON_RUNTIME_DIR)
+      {
+        from: 'python-runtime/linux-${arch}',
+        to: 'python',
+      },
+      ...voice.linux,
     ],
   },
   // Same "@genoffice/shell" problem as executableName above: the default deb
@@ -1008,6 +1283,7 @@ const config = {
       'libatspi2.0-0 | libatspi2.0-0t64',
       'libuuid1',
       'libsecret-1-0 | libsecret-1-0t64',
+      ...voice.debDepends,
     ],
     // expose the ieumoffice command line shipped inside the app
     afterInstall: 'build/linux-after-install.sh',
@@ -1046,12 +1322,22 @@ const config = {
       ? '${productName}-Setup-${version}-arm64.${ext}'
       : '${productName}-Setup-${version}.${ext}',
   },
+  afterPack: async (context) => {
+    await packDrawioArchive(context)
+    addVcRuntime({ ...packOf(context), resourcesDir: packagedResourcesDir(context) })
+  },
+  afterSign: async (context) => {
+    verifyBundledPythonSignatures(context)
+  },
   beforePack: async (context) => {
+    prepareBundledPython(context)
     ensurePlatformHelpers()
     assertExtraResourceSources()
     ensureThirdPartyNotices()
     assertModuleTreesPresent()
+    assertVoicePartsPresent({ ...packOf(context), bothMacCpus: includeMacX64, winArm64 })
     assertPdfStructureProcessBuilt()
+    assertRenderPagesScriptBuilt()
     ensureCliBundleCarriesAppVersion()
     if (context.electronPlatformName === 'darwin') {
       if (includeMacX64) {
@@ -1124,18 +1410,27 @@ if (winSignMode) {
   }
 }
 
-// This product's macOS builds carry no Apple Developer ID (docs/tracking/
-// decisions/0031-unsigned-mac-beta.md): the app is signed ad hoc, which
-// Apple Silicon needs before it runs a binary at all, and nothing is
-// notarized. Hardened runtime is off because, signed ad hoc, its library
-// validation rejects the Electron frameworks. First launch therefore needs
-// the user's explicit "Open Anyway", and Squirrel.Mac cannot install updates
-// into such an app (src/main/updater.ts points a Mac install at the release
-// page instead).
-config.mac.identity = '-'
-config.mac.hardenedRuntime = false
-config.mac.notarize = false
-config.dmg.sign = false
+// macOS signing (docs/tracking/decisions/0196-mac-developer-id.md).
+// The release build sets GENOFFICE_MAC_SIGN=1 with the Developer ID
+// certificate in CSC_LINK / CSC_KEY_PASSWORD and the App Store Connect key in
+// APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER: the app is signed with
+// hardened runtime and notarized, and build/notarize-dmg.js notarizes and
+// staples each dmg. Any other build (a fork's pull request, a local build
+// without the certificate) stays signed ad hoc as before (decision 0031):
+// Apple Silicon needs some signature before it runs a binary at all, and
+// hardened runtime stays off because, signed ad hoc, its library validation
+// rejects the Electron frameworks.
+if (process.env.GENOFFICE_MAC_SIGN === '1') {
+  delete config.mac.identity
+  config.mac.hardenedRuntime = true
+  config.mac.notarize = true
+  config.dmg.sign = true
+} else {
+  config.mac.identity = '-'
+  config.mac.hardenedRuntime = false
+  config.mac.notarize = false
+  config.dmg.sign = false
+}
 // Every dmg names its CPU (decision 0065). electron-builder leaves the arch
 // out of an x64 name, which would make the Intel dmg the one without a label;
 // the arm64 name stays the one the site and the README point at.

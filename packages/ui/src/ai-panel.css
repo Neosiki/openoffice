@@ -12,18 +12,18 @@
   gap: 8px;
   min-height: 44px;
   box-sizing: border-box;
-  padding: 6px 10px 6px 14px;
+  padding: 6px 12px 6px 16px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--color-bg-page);
   color: var(--color-text-primary);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .ai-panel-header-lead {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -39,9 +39,9 @@
 .ai-panel-title {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary);
   white-space: nowrap;
@@ -101,7 +101,7 @@
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
-  padding: 18px 14px 22px;
+  padding: 16px 16px 24px;
   font-family: var(--gs-font-sans);
   font-size: 14px;
   line-height: 1.55;
@@ -111,9 +111,9 @@
 .ai-history-sep {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 24px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--color-text-tertiary);
 }
 
@@ -131,27 +131,21 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: 28px;
+  margin-top: 32px;
   padding: 0 4px;
   text-align: center;
 }
 
+/* The empty state opens with its title. A rounded icon tile stacked over a
+ * heading is the stock look of generated screens, and the panel header above
+ * already carries the same mark. The editors still render the element. */
 .ai-chat-empty-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 14px;
-  border-radius: var(--radius-12);
-  border: 1px solid var(--border-subtle);
-  background: var(--ai-card-bg);
-  color: var(--color-text-primary);
+  display: none;
 }
 
 .ai-chat-empty-title {
   margin-bottom: 6px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--color-text-primary);
@@ -167,7 +161,7 @@
 .ai-chat-empty-note {
   margin-top: 8px;
   max-width: 290px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--color-text-tertiary);
 }
@@ -179,7 +173,7 @@
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  gap: 7px;
+  gap: 8px;
   margin-top: 16px;
 }
 
@@ -192,7 +186,7 @@
   gap: 8px;
   width: 100%;
   box-sizing: border-box;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -213,7 +207,7 @@
 .ai-suggested-btn::after {
   content: '›';
   flex-shrink: 0;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
   color: var(--color-text-tertiary);
   transition:
@@ -248,8 +242,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin-top: 14px;
-  font-size: 11.5px;
+  margin-top: 12px;
+  font-size: 12px;
   color: var(--color-text-tertiary);
 }
 
@@ -272,9 +266,9 @@
 .ai-msg-user {
   align-self: flex-end;
   max-width: 88%;
-  padding: 9px 13px;
+  padding: 8px 12px;
   border: 1px solid var(--ai-user-bubble-border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--ai-user-bubble-bg);
   color: var(--color-text-primary);
   line-height: 1.5;
@@ -299,7 +293,7 @@
 .ai-md p,
 .ai-md ul,
 .ai-md ol {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .ai-md :last-child {
@@ -312,7 +306,7 @@
 
 .ai-md ul,
 .ai-md ol {
-  padding-left: 18px;
+  padding-left: 16px;
 }
 
 .ai-md li {
@@ -326,8 +320,8 @@
 }
 
 .ai-md .ai-md-h {
-  margin: 14px 0 6px;
-  font-size: 14.5px;
+  margin: 12px 0 6px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
 }
@@ -337,11 +331,11 @@
 }
 
 .ai-md code {
-  padding: 1px 5px;
+  padding: 2px 6px;
   border-radius: 4px;
   background: var(--surface-subtle);
   color: var(--color-text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
 }
 
@@ -362,40 +356,71 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 
 .ai-work-group:last-child {
   margin-bottom: 0;
 }
 
+.ai-msg-assistant:empty {
+  display: none;
+}
+
 .ai-work-group-summary {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
+  max-width: 100%;
   gap: 6px;
-  padding: 4px 9px 4px 7px;
+  padding: 4px 0;
   margin: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-8);
-  background: var(--ai-card-bg);
+  border: none;
+  background: transparent;
   color: var(--color-text-secondary);
-  font-family: inherit;
+  font: inherit;
   font-size: 12px;
-  font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  user-select: none;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
 }
 
 .ai-work-group-summary:hover {
-  border-color: var(--border-strong);
-  background: var(--hover);
+  background: transparent;
   color: var(--color-text-primary);
+}
+
+.ai-work-group-summary.running .ai-work-group-label,
+.ai-work-group .ai-step-icon.running svg {
+  animation: none;
+}
+
+.ai-work-group-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ai-work-count {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-work-group-label > span {
+    animation: ai-work-appear var(--transition-fast);
+  }
+}
+
+@keyframes ai-work-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-work-group .ai-work-group-body {
+    transition: none;
+  }
 }
 
 .ai-work-group-summary:focus-visible {
@@ -460,7 +485,7 @@
 }
 
 .ai-step-row:not(:last-child) {
-  padding-bottom: 10px;
+  padding-bottom: 8px;
 }
 
 .ai-step-row:not(:last-child)::after {
@@ -520,7 +545,7 @@
   border: none;
   background: none;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--color-text-secondary);
   text-align: start;
@@ -559,7 +584,7 @@
 }
 
 .ai-tool-output-pre {
-  padding: 8px 10px;
+  padding: 8px 12px;
   white-space: pre-wrap;
   word-break: break-word;
   line-height: 1.45;
@@ -583,7 +608,7 @@
   align-items: center;
   gap: 2px;
   margin-top: 8px;
-  min-height: 26px;
+  min-height: 28px;
 }
 
 .ai-reply-footer-actions {
@@ -606,9 +631,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   border-radius: var(--radius-6);
@@ -664,8 +689,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
@@ -698,7 +723,7 @@
 .ai-composer {
   position: relative;
   border-top: none;
-  padding: 4px 12px 10px;
+  padding: 4px 12px 8px;
   background: var(--color-bg-page);
 }
 
@@ -727,8 +752,8 @@
   resize: none;
   border: none;
   background: transparent;
-  padding: 0 13px;
-  margin: 10px 0 4px;
+  padding: 0 12px;
+  margin: 8px 0 4px;
   font-family: inherit;
   font-size: 14px;
   line-height: 21px;
@@ -870,15 +895,15 @@
 .ai-attach-menu-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: var(--radius-8);
   background: transparent;
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 450;
   line-height: 1.35;
   text-align: start;
@@ -913,7 +938,7 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  padding: 5px 2px 0;
+  padding: 4px 2px 0;
 }
 
 .ai-input-below-end {
@@ -943,4 +968,25 @@
   .ai-step-icon.running svg {
     animation: none;
   }
+}
+
+/* Slow-response secondary hint under the elapsed typing label (15s+) */
+.ai-typing-stack {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-typing-slow-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+/* Thin scrollbars without arrow buttons: the platform default (arrowed, on
+   Windows) looked like a form control in the middle of the panel. */
+.ai-chat,
+.ai-composer {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }

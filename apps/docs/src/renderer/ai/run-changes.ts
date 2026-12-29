@@ -4,16 +4,16 @@ import type { AiChangeLine, AiChangesState } from '@genoffice/ui'
 import { TRACK_IGNORE } from '../editor/revisions'
 
 /**
- * The yellow marks over what the last AI run changed are the `aiChanged` attr
- * of its blocks: screen only. They are never written (the save plan does not
+ * The yellow marks over what the last AI run changed (or an alignment, `align-marks.ts`)
+ * are the `aiChanged` attr of its blocks: screen only. They are never written (the save plan does not
  * read the attr), never printed (the rule is screen media) and never exported
  * (the HTML export lifts `.ai-marks`), and copying takes them off the slice.
  */
 
-/** Meta of the transaction that takes the marks off: not an edit, so not dirty. */
+/** Meta of the transaction that only takes marks off or puts them on: not an edit, so not dirty. */
 export const AI_MARKS_CLEAR = 'aiMarksClear'
 
-/** Whether a transaction only took the AI marks off (the app does not count it as an edit). */
+/** Whether a transaction only changed the marks (the app does not count it as an edit). */
 export function isAiMarksClear(tr: Transaction): boolean {
   return tr.getMeta(AI_MARKS_CLEAR) === true
 }
@@ -40,13 +40,22 @@ export function countAiMarkedBlocks(doc: ProseMirrorNode): number {
  * is none. It is no step of the undo history, no tracked revision and no edit.
  */
 export function clearAiMarksTransaction(state: EditorState): Transaction | null {
+  return aiMarksTransaction(state, () => false)
+}
+
+/** The same for marks on just the blocks at the positions `marked` names; null when they are so. */
+export function aiMarksTransaction(
+  state: EditorState,
+  marked: (pos: number) => boolean,
+): Transaction | null {
   let tr = state.tr
   let touched = false
   state.doc.descendants((node, pos) => {
-    if (node.attrs.aiChanged === true) {
-      tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, aiChanged: false })
-      touched = true
-    }
+    if (typeof node.attrs.aiChanged !== 'boolean') return
+    const aiChanged = marked(pos)
+    if (node.attrs.aiChanged === aiChanged) return
+    tr = tr.setNodeMarkup(pos, undefined, { ...node.attrs, aiChanged })
+    touched = true
   })
   if (!touched) return null
   return tr.setMeta('addToHistory', false).setMeta(TRACK_IGNORE, true).setMeta(AI_MARKS_CLEAR, true)
@@ -155,14 +164,12 @@ export function docChangeLineFromTool(
     input.startBlockIndex >= 0
   ) {
     blockIndex = input.startBlockIndex
-  } else if (
-    typeof input.afterBlockIndex === 'number' &&
-    Number.isInteger(input.afterBlockIndex)
-  ) {
+  } else if (typeof input.afterBlockIndex === 'number' && Number.isInteger(input.afterBlockIndex)) {
     blockIndex = Math.max(0, input.afterBlockIndex + 1)
   }
   const clipped = clipLineSummary(summary)
-  const isInsert = name.startsWith('insert_') || name.startsWith('add_') || name === 'write_document'
+  const isInsert =
+    name.startsWith('insert_') || name.startsWith('add_') || name === 'write_document'
   const isDelete = name.startsWith('delete_')
   if (isInsert) {
     return {

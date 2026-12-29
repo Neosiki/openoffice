@@ -5,6 +5,7 @@ import { editorPickText } from '../i18n/strings-editor-pick'
 import { editorSettingsText } from '../i18n/strings-editor-settings'
 import { useI18n } from '../locale'
 import { aiOffConfirm, aiOffStart } from './ai-off'
+import { VideoAddonRow } from './VideoAddonRow'
 import './editor-settings.css'
 
 export interface EditorChoiceSectionProps {
@@ -110,6 +111,7 @@ export function EditorChoiceSection({
         </div>
       )}
       <div className="set-field-desc es-note">{editorSettingsText(lang, 'aiOffKeeps')}</div>
+      <VideoAddonRow api={window.aiOfficeVideoAddon} />
     </div>
   )
 }

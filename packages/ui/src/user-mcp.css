@@ -8,9 +8,9 @@
 .ai-mcp-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   margin: 8px 0;
-  padding: 11px 13px;
+  padding: 12px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: var(--ai-card-bg);
@@ -57,7 +57,7 @@
   background: var(--surface-subtle);
   color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -116,7 +116,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   color: var(--text-secondary);
 }
 
@@ -135,7 +135,7 @@
   border-radius: var(--radius-12);
   background: var(--accent, var(--color-brand-secondary));
   color: var(--color-btn-primary-text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
 }
@@ -229,7 +229,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
-  padding-inline-start: 19px;
+  padding-inline-start: 16px;
   color: var(--text-secondary);
 }
 
@@ -253,7 +253,7 @@
 .ai-mcp-pop .ai-mcp-row-action {
   grid-column: 2;
   grid-row: 1 / span 2;
-  padding: 3px 10px;
+  padding: 2px 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-6);
   background: var(--surface);
@@ -291,7 +291,7 @@
 
 .ai-mcp-pop .ai-mcp-manage-btn {
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: none;
   border-radius: var(--radius-6);
   background: transparent;

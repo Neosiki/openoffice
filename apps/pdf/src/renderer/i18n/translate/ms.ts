@@ -13,8 +13,10 @@ export const ms = {
   trFormatEpub: 'EPUB terjemahan',
   trBilingual:
     'Dwibahasa: dalam Markdown dan EPUB setiap perenggan asal diikuti terjemahannya; dalam PDF setiap halaman terjemahan diletakkan di sebelah halaman asalnya',
-  trPdfEncrypted:
-    'Dokumen ini disulitkan, jadi PDF terjemahan tidak boleh ditulis ke dalamnya. Markdown dan EPUB masih boleh digunakan.',
+  trPdfKeepsLock:
+    'PDF terjemahan mengekalkan kata laluan dan sekatan dokumen asal. Fail Markdown dan EPUB tiada kata laluan.',
+  trPdfCannotLock:
+    'Perlindungan dokumen ini tidak dapat dikenakan semula pada hasilnya, jadi PDF terjemahan tidak dibuat. Markdown dan EPUB masih boleh digunakan.',
   trPdfScript:
     'PDF terjemahan dalam {language} tidak boleh dibuat: komponen penulis PDF tidak dapat menyusun tulisan ini. Markdown dan EPUB masih boleh digunakan.',
   trFormatRequired: 'Pilih sekurang-kurangnya satu format.',

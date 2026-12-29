@@ -33,6 +33,10 @@ export const th = {
   appPageBreakPreviewOn: 'เปิดตัวอย่างตัวแบ่งหน้าแล้ว',
   appPageBreakPreviewOff: 'ปิดตัวอย่างตัวแบ่งหน้าแล้ว',
   appPageWatermark: 'หน้า {page}',
+  appPageBreakDragRow: 'แถว {row}',
+  appPageBreakDragCol: 'คอลัมน์ {col}',
+  appPageBreakMoved: 'ย้ายตัวแบ่งหน้าไปที่ {target}',
+  appPageBreakFitScale: 'ปรับมาตราส่วนเป็น {scale}% เพื่อให้พอดีกับหน้า',
   appUnprotectWorkbook: 'ยกเลิกการป้องกันเวิร์กบุ๊ก',
   appProtectWorkbookTitle: 'ล็อกโครงสร้างเวิร์กบุ๊ก (ไม่มีรหัสผ่าน)',
   appWorkbookProtectionWillWrite:
@@ -126,7 +130,6 @@ export const th = {
   appDeleteChart: 'ลบแผนภูมิ',
   appMoreSeries: '+{count} ชุดข้อมูล…',
   appMoreItems: '+{count} รายการ…',
-  appTruncationNote: '{shown} รายการแรกจาก {total}',
   appGoToButtonTitle: 'ไปที่ (⌘G)',
   appPivotChartHintIn: 'สร้าง PivotChart จาก PivotTable ปัจจุบัน',
   appPivotChartHintOut: 'เลือกเซลล์ภายในพื้นที่แสดงผลของ PivotTable ก่อน แล้วจึงเลือกชนิดแผนภูมิ',
@@ -275,6 +278,10 @@ export const th = {
   appSaveSecondCanceled:
     'การบันทึกช่วงที่สองถูกยกเลิก — โครงสร้างถูกบันทึกแล้ว แต่ PivotTable/ตาราง/ชื่อที่กำหนดยังไม่ถูกเขียน',
   appSavedTwoPhase: 'บันทึกแล้ว',
+  appFormulaKeptOldResult:
+    'มีสูตรบางรายการที่คำนวณใหม่ไม่ได้และยังแสดงผลลัพธ์เดิมอยู่ ({cells}) โปรดตรวจสอบก่อนพิมพ์หรือส่งไฟล์นี้',
+  appSavedFormulasStale:
+    'บันทึกแล้ว สูตรบางส่วนคำนวณใหม่ไม่ได้และยังคงผลลัพธ์เดิมไว้ Excel จะคำนวณใหม่เมื่อเปิดไฟล์',
   appSaveSecondFailed:
     'โครงสร้างถูกบันทึกแล้ว แต่ช่วงที่สอง (PivotTable/ตาราง/ชื่อที่กำหนด) ล้มเหลว: {reason}',
   appReadyInitial: 'พร้อมสำหรับคำสั่ง AI แบบระบุแน่นอนที่ทำงานในเครื่อง',
@@ -310,6 +317,7 @@ export const th = {
   appSortRangeTooLarge:
     'ช่วงนี้ใหญ่เกินกว่าจะเรียงลำดับหรือย้ายในครั้งเดียว โปรดเลือกเซลล์ให้น้อยลง',
   appDialogCancel: 'ยกเลิก',
+  appArrayFormulaStays: 'ไม่สามารถย้ายหรือเรียงลำดับเซลล์ที่เป็นส่วนหนึ่งของสูตรอาร์เรย์ได้',
   appPivotSheetNoMove: 'แผ่นงานนี้มี PivotTable — ยังไม่รองรับการย้ายช่วง',
   appMergeOverTable: 'ส่วนที่เลือกซ้อนทับตาราง Excel — ยังไม่รองรับการผสานเซลล์ภายในตาราง',
   appFilterToggleFailed: 'ไม่ได้ใช้ตัวกรอง — เลือกช่วงที่มีข้อมูลก่อน',
@@ -368,16 +376,17 @@ export const th = {
   appTableCreateFailed: 'สร้างตารางไม่ได้',
   appPivotOnAddedSheet: 'ยังไม่รองรับการสร้าง PivotTable บนแผ่นงานที่เพิ่มในเซสชันนี้ — บันทึกก่อน',
   appPivotSourceNeedsRows: 'แหล่งข้อมูลของ PivotTable ต้องมีแถวหัวเรื่องและแถวข้อมูล',
-  appPivotSourceRowLimit: 'แหล่งข้อมูลของ PivotTable จำกัดที่ 10,000 แถวข้อมูล',
+  appPivotSourceRowLimit: 'แหล่งข้อมูลของ PivotTable จำกัดที่ 1,048,575 แถวข้อมูล',
+  appPivotNoRoom: 'PivotTable วางตรงนั้นในชีตไม่พอ เลือกเซลล์ที่อยู่สูงกว่านี้หรือชีตอื่น',
   appPivotSourceColLimit: 'แหล่งข้อมูลของ PivotTable จำกัดที่ 200 คอลัมน์',
   appPivotHeaderBlank: 'เซลล์หัวเรื่องต้นทางทุกเซลล์ต้องไม่ว่าง',
   appPivotHeaderDuplicate: 'ชื่อหัวเรื่องต้นทางต้องไม่ซ้ำกัน',
   appPivotFieldNotHeader: 'เขตข้อมูล "{label}" ไม่ใช่หัวเรื่องต้นทาง',
-  appPivotTooManyRowItems: 'PivotTable มีสมาชิกแถวเกิน 10,000 รายการ',
+  appPivotTooManyRowItems: 'PivotTable มีสมาชิกแถวเกิน 1,048,575 รายการ',
   appPivotTooManyColItems: 'PivotTable มีสมาชิกคอลัมน์เกิน 1,000 รายการ',
   appPivotTooManyColLines: 'PivotTable มีบรรทัดเค้าโครงคอลัมน์เกิน 1,000 บรรทัด',
   appPivotNeedsValues: 'PivotTable ต้องมีเขตข้อมูลค่าหนึ่งรายการ',
-  appPivotTooManyRowLines: 'PivotTable มีบรรทัดเค้าโครงแถวเกิน 20,000 บรรทัด',
+  appPivotTooManyRowLines: 'PivotTable มีบรรทัดเค้าโครงแถวเกิน 1,048,575 บรรทัด',
   appPivotOverlapSource:
     'พื้นที่แสดงผลของ PivotTable จะทับช่วงข้อมูลต้นทาง — เลือกเซลล์เป้าหมายอื่น',
   appPivotOverlapExisting:
@@ -467,6 +476,7 @@ export const th = {
   appAutofnSelectCells: 'เลือกเซลล์ที่จะสรุปรวมก่อน — {fn} จะอยู่ในแถวถัดลงไป',
   appRowBelowStreaming: 'แถวถัดลงไปกำลังโหลดแบบสตรีมอยู่ — ลองใหม่อีกสักครู่',
   appAutofnInserted: 'แทรก {fn} ใต้ส่วนที่เลือกแล้ว',
+  appAutofnNoRoom: 'ไม่มีแถวว่างใต้ข้อมูลสำหรับใส่ผลลัพธ์',
   appSortedCustom: 'เรียงตามระดับที่กำหนดเองของคุณแล้ว',
   appDedupeNeedsFullLoad:
     'การเอาค่าที่ซ้ำกันออกต้องใช้โหมดโหลดเต็ม — เวิร์กบุ๊กนี้ใหญ่เกินไปจึงโหลดแบบสตรีมบางส่วน',
@@ -516,6 +526,7 @@ export const th = {
   appHfUpdated: 'อัปเดตหัวกระดาษและท้ายกระดาษแล้ว — บันทึกด้วย ⌘S',
   appPdfNeedsFullLoad: 'การส่งออก PDF ต้องรอให้เวิร์กบุ๊กโหลดเต็มก่อน — รอให้โหลดเสร็จ',
   appPdfRendering: 'กำลังเรนเดอร์ PDF…',
+  appPdfPages: 'กำลังสร้าง PDF… {done} จาก {total} หน้า',
   appPdfCanceled: 'ยกเลิกการส่งออก PDF แล้ว',
   appPdfExported: 'ส่งออก {path} แล้ว',
   appPdfExportFailed: 'ส่งออก PDF ไม่ได้',
@@ -544,6 +555,11 @@ export const th = {
   appSavingEdits: 'กำลังบันทึกการแก้ไข {count} รายการ…',
   appSaveCanceled: 'ยกเลิกการบันทึกแล้ว',
   appSaved: 'บันทึกแล้ว',
+  appEditWhileSaving: 'กำลังบันทึกอยู่ โปรดลองอีกครั้งเมื่อเสร็จแล้ว',
+  appTypedWhileSaving: 'เซลล์ที่พิมพ์ระหว่างการบันทึกยังไม่ได้บันทึก',
+  appChangeWhileSavingLost: 'ไม่สามารถเก็บการเปลี่ยนแปลงที่ทำระหว่างการบันทึกไว้ได้ โปรดทำอีกครั้ง',
+  appSaveOtherWorkbook: 'การบันทึกนี้เป็นของสมุดงานที่ไม่ได้เปิดอยู่แล้ว จึงยกเลิก',
+  appPictureSheetGone: 'ไม่มีแผ่นงานที่วางรูปภาพไว้แล้ว',
   appSaveFailed: 'บันทึกเวิร์กบุ๊กไม่ได้',
   appCfRuleUnsaveable:
     'กฎการจัดรูปแบบตามเงื่อนไขนี้ไม่สามารถบันทึกเป็น xlsx ได้ — โปรดใช้กฎประเภทอื่น',
@@ -562,6 +578,10 @@ export const th = {
     'ไฟล์ถูกโปรแกรมอื่นแก้ไขบนดิสก์ — ยกเลิกการบันทึกแล้ว โปรดเปิดไฟล์ใหม่แล้วลองอีกครั้ง',
   appSaveErrTargetLocked:
     'ไม่สามารถแทนที่ไฟล์ได้ — ดูเหมือนถูกล็อกโดยโปรแกรมอื่น (เปิดใน Excel หรือกำลังสแกน/ซิงก์) ปิดไฟล์นั้นแล้วบันทึกอีกครั้ง',
+  appSaveErrProcessEnded:
+    'โปรแกรมที่เขียนสมุดงานหยุดทำงานก่อนเสร็จ อาจเพราะหน่วยความจำไม่พอ ไฟล์ไม่เปลี่ยนแปลง โปรดปิดโปรแกรมอื่นแล้วบันทึกอีกครั้ง',
+  appSheetTooLargeToSave:
+    'สมุดงานนี้มีแผ่นงานที่ใหญ่กว่า {limit} MB เมื่อคลายการบีบอัด การเปลี่ยนแปลงในแผ่นงานนั้นบันทึกไม่ได้',
   appSaveErrStylesheetLimited:
     'สไตล์ชีตของเวิร์กบุ๊กนี้ขาดโครงสร้างพื้นฐาน จึงบันทึกการเปลี่ยนแปลงสไตล์ไม่ได้',
   appSaveErrPackageGuard:
@@ -574,10 +594,12 @@ export const th = {
     'แผนภูมิประเภทนี้ไม่รองรับการแก้ไขดังกล่าว ยกเลิกการบันทึกแล้ว — โปรดเลิกทำการเปลี่ยนแปลงแผนภูมินั้น',
   appSaveErrMoveOverlap:
     'มีสูตร ช่วงที่จัดรูปแบบ รูปร่าง หรือตารางคร่อมแถวที่ถูกย้าย ยกเลิกการบันทึกแล้ว — โปรดเลิกทำการย้ายนั้น',
+  appSaveErrPushedOff:
+    'แถวหรือคอลัมน์ที่แทรกดันเซลล์ที่ใช้งานอยู่ออกนอกท้ายแผ่นงาน ยกเลิกการบันทึกแล้ว — โปรดเลิกทำการแทรกนั้น',
   appFromTextCsvTitle: 'นำเข้าไฟล์ CSV/ข้อความไปยังส่วนที่เลือกปัจจุบัน',
   appCsvImported: 'นำเข้า {rows} แถว × {columns} คอลัมน์จากไฟล์ไปยัง {cell} แล้ว',
   appCsvEmpty: 'ไฟล์ CSV ไม่มีข้อมูล',
-  appCsvTooLarge: 'CSV ใหญ่เกินไป — หากเกิน 50,000 เซลล์ โปรดใช้ "เปิด" เป็นเวิร์กบุ๊กใหม่',
+  appCsvTooLarge: 'CSV นี้ใส่ลงในแผ่นงานนี้ได้ไม่หมด โปรดใช้ "เปิด" เพื่อโหลดเป็นเวิร์กบุ๊กใหม่',
   appCsvImportFailed: 'นำเข้า CSV ไม่สำเร็จ',
   appNoNotesOnSheet: 'ชีตปัจจุบันไม่มีข้อคิดเห็น',
   appNotePrevTitle: 'ไปยังข้อคิดเห็นก่อนหน้า',
@@ -628,9 +650,12 @@ export const th = {
   appCopyLoadingRange: 'กำลังโหลด {range} เพื่อคัดลอก…',
   appCopyValuesOnly:
     'คัดลอก {range} เป็นค่าเท่านั้น ({cells} เซลล์): จะเก็บสไตล์ไว้เฉพาะไม่เกิน {max} เซลล์',
+  appCopyPlainElsewhere:
+    'คัดลอกแล้ว {cells} เซลล์: โปรแกรมอื่นจะได้เฉพาะค่าโดยไม่มีรูปแบบ ในสมุดงานนี้จะวางรูปแบบและสูตรด้วย',
   appSheetStillIndexing: 'แผ่นงานยังทำดัชนีอยู่ — ลองใหม่อีกสักครู่',
   appPrintNothing: 'แผ่นงานนี้ไม่มีอะไรให้พิมพ์',
-  appPrintTooLarge: 'ช่วงการพิมพ์ใหญ่เกินไป — กำหนดพื้นที่พิมพ์ให้เล็กลงในแท็บเค้าโครงหน้ากระดาษ',
+  appPrintTooLarge:
+    'มีจำนวนหน้ามากเกินกว่าจะพิมพ์ในครั้งเดียว โปรดพิมพ์ทีละช่วงหน้า หรือส่งออกเป็น PDF',
   appPrintBadArea: 'พื้นที่พิมพ์ "{area}" ไม่ถูกต้อง',
   appPrintBadTitles: 'หัวเรื่องการพิมพ์ "{titles}" ไม่ถูกต้อง',
   appPrintTitlesLimit: 'หัวเรื่องการพิมพ์ซ้ำได้สูงสุด 21 แถว',
@@ -1129,6 +1154,11 @@ export const th = {
   appCalcManualOn: 'เปิดคำนวณด้วยตนเอง — กดคำนวณตอนนี้เพื่ออัปเดต',
   appCalcAutoOn: 'เปิดคำนวณอัตโนมัติแล้ว',
   appRecalculated: 'คำนวณใหม่แล้ว',
+  appCalculating: 'กำลังคำนวณ… เหลือ {count} สูตร',
+  appWaitsForLoad: 'จะดำเนินการเมื่อโหลดสมุดงานครบแล้ว',
+  appWaitsForResults: 'จะดำเนินการเมื่อคำนวณเสร็จแล้ว',
+  appFormulaNotHere:
+    'สมุดงานนี้ใหญ่เกินกว่าจะอยู่ในหน่วยความจำทั้งหมด จึงคำนวณสูตรนี้ที่นี่ไม่ได้ Excel จะคำนวณเมื่อเปิดไฟล์',
   appCalculateNowTitle: 'คำนวณทั้งเวิร์กบุ๊กใหม่',
   appCalculateSheetTitle: 'คำนวณเฉพาะชีตปัจจุบัน',
   appCalculateNow: 'คำนวณทันที',
@@ -1288,6 +1318,8 @@ export const th = {
   appBorderBottom: 'เส้นขอบล่าง',
   appBorderLeft: 'เส้นขอบซ้าย',
   appBorderRight: 'เส้นขอบขวา',
+  appBorderDiagonalDown: '＼ เส้นทแยงลง',
+  appBorderDiagonalUp: '／ เส้นทแยงขึ้น',
   appBorderNone: 'ไม่มีเส้นขอบ',
   appBorderColor: 'สีเส้นขอบ',
   appGroupAlignment: 'การจัดแนว',
@@ -1536,4 +1568,11 @@ export const th = {
   // ── ODS import ──
   appOdsImportNotice: 'เปิด ODS เป็นสำเนา xlsx การบันทึกจะเขียนไฟล์ xlsx',
   appOdsFormulasDropped: 'เก็บไว้เฉพาะค่าใน {count} สูตร',
+  appWorkbookLoadFailedTitle: 'ไม่สามารถเปิดเวิร์กบุ๊กใหม่ได้',
+  appWorkbookLoadFailedBody:
+    'การสร้างหรือโหลดไฟล์เวิร์กบุ๊กล้มเหลว หยุดการแก้ไขชั่วคราวเพื่อป้องกันข้อมูลสูญหาย',
+  appWorkbookLoadRetry: 'ลองอีกครั้ง',
+  appChartFilterApplied: 'ใช้ตัวกรองแล้ว: {value}',
+  appChartFilterCleared: 'ล้างตัวกรองแล้ว: {value}',
+  appChartFilterBroken: 'ไม่พบเซลล์ตัวกรองที่เชื่อมโยง จึงล้างตัวกรองเมื่อคลิกแล้ว',
 } satisfies Record<keyof typeof zh, string>

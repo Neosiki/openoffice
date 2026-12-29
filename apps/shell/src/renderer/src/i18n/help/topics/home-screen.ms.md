@@ -1,14 +1,14 @@
 # Skrin Laman Utama: di mana fail anda berada
 
-Laman Utama ialah halaman permulaan GenOffice: bar navigasi di kiri, senarai fail dan kad penciptaan pantas di kanan.
+Laman Utama ialah halaman permulaan GenOffice: bar navigasi di kiri; di kanan ada jubin dokumen baharu, butang **Buka fail** dan senarai fail anda.
 
 ## Navigasi bar sisi
 
-- **Terkini**: fail yang baru dibuka oleh anda. Setiap baris dicap dengan waktunya — hari ini, semalam atau tarikh.
+- **Terkini**: fail yang baru dibuka oleh anda. Setiap baris dicap dengan waktunya — hari ini, semalam atau tarikh. Dalam Tetapan → Umum, anda boleh menyembunyikan senarai pada halaman utama atau mematikan rakaman. Anda juga boleh mengosongkan senarai di sini.
 - **Berbintang**: fail yang anda tandakan dengan bintang. Halakan kursor ke baris fail dan klik bintang untuk menambah atau membuangnya. **Alih ke kumpulan** dalam menu ⋯ menyusun fail berbintang ke kumpulan bernama; paparan Berbintang menapis mengikutnya.
 - **Panduan Pengguna**: membuka manual ini.
 - **Ask AI**: panel pangkalan pengetahuan — ajukan soalan dan terima jawapan yang memetik fail anda yang berbintang (lihat bawah).
-- **Projek**: folder (projek) yang boleh digunakan oleh AI. Cipta projek atau guna folder sedia ada, dan buka satu untuk mengurus arahan, ingatan, fail dan perbualannya. Lihat [Projek](help://projects).
+- **Projek**: senarai folder (projek) tempat anda bekerja. Cipta projek atau gunakan folder sedia ada. Klik salah satu untuk membukanya dalam tab bersama dokumen, kandungan bersama dan perbualannya. Tempat lama dan dokumen yang perlu disemak dipaparkan di sebelah namanya. Lihat [Projek](help://projects).
 - **Folder**: direktori yang anda tambah ke bar sisi dengan **Tambah folder…**, atau yang anda seret masuk daripada pengurus fail. Setiap satu menjadi lokasi yang boleh dibuka, boleh dicipta subdirektori di dalamnya, boleh dinamakan semula dan boleh dibuang; lokasi yang menjadi luar talian ditandakan sebagai tidak tersedia dan boleh dibuang daripada senarai. **Folder baharu** mencipta satu lagi.
 - **Baris di bahagian bawah**: menunjukkan sama ada AI sudah disambungkan — **Sambungkan AI**, atau nama langganan yang disambungkan — dan membuka Tetapan.
 
@@ -16,7 +16,7 @@ Tiada entri Tong sampah di sini. Fail yang dipadam akan masuk ke tong sampah sis
 
 ## Senarai fail
 
-Setiap baris memaparkan ikon, nama fail, masa diubah suai dan maklumat lain. **⋯ menu** pada baris itu menawarkan:
+Label senarai, penapis jenis (**Semua**, ...) dan kotak carian berada pada satu baris, dan senarai dipaparkan di bawahnya dalam satu kotak berbingkai. Setiap baris memaparkan ikon, nama fail, masa diubah suai dan maklumat lain. **⋯ menu** pada baris itu menawarkan:
 
 - **Buka**, dan **Tunjukkan dalam folder** untuk mengesahkan lokasi fail dalam pengurus fail anda.
 - **Salin laluan**.
@@ -33,28 +33,29 @@ Tandakan kotak pada satu baris, atau ⌘/ctrl-klik, untuk membina satu pilihan; 
 
 ## Carian
 
-Kotak carian di atas menapis dua perkara serentak:
+Kotak carian pada baris tepat di atas senarai fail menapis dua perkara serentak:
 
 - **Nama fail**: penapisan pantas mengikut nama.
 - **Kandungan fail**: GenOffice mengindeks fail anda di latar belakang, iaitu teks di dalam docx/odt/xlsx/pptx/pdf/md/html. Oleh itu, mencari dalam teks badan turut menemui fail. Skop dan suis ditetapkan dalam tetapan carian.
 
-## Kad mula pantas
+## Cipta baharu
 
-Kad di atas senarai menubuhkan dokumen baharu dalam satu langkah. Klik pada kad akan mencipta fail jenis tersebut dan membuka editornya. Anda boleh terus menulis, atau membiarkan AI menyediakan draf untuk anda. Setiap editor mempunyai **butang AI** pada reben dan **Tanya AI** dalam menu konteks pilihan.
+Jubin kecil di bawah **Cipta baharu** mencipta dokumen baharu dalam satu langkah. Setiap jubin memaparkan ikon dan nama format; halakan penuding padanya untuk melihat sambungan fail. Klik pada jubin akan mencipta fail jenis tersebut dan membuka editornya. Anda boleh terus menulis, atau membiarkan AI menyediakan draf untuk anda. Setiap editor mempunyai **butang AI** pada reben dan **Tanya AI** dalam menu konteks pilihan.
 
 Fail baharu akan mendarat dalam folder yang sedang dipilih dalam bar sisi. Jika tiada apa-apa yang dipilih, ia akan ke folder lalai.
 
-Untuk menyembunyikan kad atau menukar susunannya, gunakan **Dokumen baharu di Laman Utama** dalam Tetapan → Umum. Jenis yang dimatikan hanya hilang daripada kad dan menu Baharu; fail jenis itu masih dibuka seperti biasa. Di Laman Utama, ⌘N/Ctrl+N mencipta jenis pertama yang masih dipaparkan. Mematikan editor dalam Tetapan → Editor dan AI adalah berbeza: kad dan item menunya juga hilang, dan membuka failnya akan ditanya dahulu.
+Untuk menyembunyikan jubin atau menukar susunannya, gunakan **Dokumen baharu di Laman Utama** dalam Tetapan → Umum. Jenis yang dimatikan hanya hilang daripada jubin dan menu Baharu; fail jenis itu masih dibuka seperti biasa. Di Laman Utama, ⌘N/Ctrl+N mencipta jenis pertama yang masih dipaparkan. Mematikan editor dalam Tetapan → Editor dan AI adalah berbeza: jubin dan item menunya juga hilang, dan membuka failnya akan ditanya dahulu.
 
-Apa yang setiap kad lakukan:
+Apa yang dilakukan oleh beberapa jubin:
 
-- **AI Docs** (.docx): dokumen teks kosong dalam editor Docs. Fail hanya ditulis ke cakera semasa **simpanan pertama**. Dokumen baharu dibuka dengan panel AI dikembangkan, dan anda boleh matikan melalui Tetapan → "Buka panel AI dalam dokumen baharu".
-- **AI Sheets** (.xlsx): hamparan kosong dalam editor Sheets. Sebelum anda simpan, tiada fail wujud pada cakera; nama itu dikhaskan untuk simpanan pertama. Selepas penjanaan AI yang pertama, fail tersebut juga boleh dinamakan semula secara automatik berdasarkan kandungannya.
-- **AI Slides** (.pptx): persembahan kosong dalam editor Slides.
-- **AI Markdown** (.md): dokumen Markdown kosong dalam editor Markdown.
-- **AI HTML** (.html): laman web kosong dalam editor HTML.
-- **AI PDF** (.pdf): berbeza daripada yang lain. Ia **segera** mencipta PDF kosong satu halaman yang sebenar dalam folder sasaran, kemudian membukanya sebagai fail biasa. Editor PDF beroperasi pada fail sebenar. Kad ini sesuai untuk membuat anotasi, redact atau menambah teks, dan semasa simpanan pertama fail itu boleh dinamakan semula secara automatik berdasarkan kandungannya.
-- **Buka Fail Setempat**: pemilih fail sistem untuk Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) dan laman web (.html/.htm). Pelbagai fail boleh dipilih, dan setiap fail mendapat tabnya sendiri. Fail teks (.txt, .json) turut dibuka di sini — ia masuk ke paparan sumber penyunting Markdown.
+- **Docs** (.docx): dokumen teks kosong dalam editor Docs. Fail hanya ditulis ke cakera semasa **simpanan pertama**. Dokumen baharu dibuka dengan panel AI dikembangkan, dan anda boleh matikan melalui Tetapan → "Buka panel AI dalam dokumen baharu".
+- **Sheets** (.xlsx): hamparan kosong dalam editor Sheets. Sebelum anda simpan, tiada fail wujud pada cakera; nama itu dikhaskan untuk simpanan pertama. Selepas penjanaan AI yang pertama, fail tersebut juga boleh dinamakan semula secara automatik berdasarkan kandungannya.
+- **Slides** (.pptx): persembahan kosong dalam editor Slides.
+- **Markdown** (.md): dokumen Markdown kosong dalam editor Markdown.
+- **HTML** (.html): laman web kosong dalam editor HTML.
+- **PDF** (.pdf): berbeza daripada yang lain. Ia **segera** mencipta PDF kosong satu halaman yang sebenar dalam folder sasaran, kemudian membukanya sebagai fail biasa. Editor PDF beroperasi pada fail sebenar. Jubin ini sesuai untuk membuat anotasi, redact atau menambah teks, dan semasa simpanan pertama fail itu boleh dinamakan semula secara automatik berdasarkan kandungannya.
+
+Di bawah jubin, butang **Buka fail** membuka pemilih fail sistem untuk Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) dan laman web (.html/.htm). Pelbagai fail boleh dipilih, dan setiap fail mendapat tabnya sendiri. Fail teks (.txt, .json) turut dibuka di sini — ia masuk ke paparan sumber penyunting Markdown. **Alat PDF ›** di sebelahnya membuka tetingkap [Alat PDF](help://pdf-tools).
 
 > Petua: Fail ▸ Baharu pada bar menu mencipta jenis dokumen yang sama. Pintasan ⌘N/Ctrl+N secara lalai mencipta dokumen teks. Menyeret fail ke dalam tingkap akan membukanya.
 
@@ -63,6 +64,6 @@ Apa yang setiap kad lakukan:
 - Bintangi fail dahulu (jenis apa pun yang aplikasi baca); kepala panel mengira korpus, dan pangkalan kosong menjemput anda membintangi sesuatu.
 - Jawapan memetik fail sumbernya; klik petikan untuk membuka fail dalam penyuntingnya.
 - Memerlukan AI yang disambungkan; lihat [Sambungan langganan](help://subscription). Perbualan hanya hidup dalam ingatan — menutup aplikasi mengakhirinya.
-- Pilih projek di bawah kotak input dan fail dalam folder itu turut dicari dan dibaca, dan perbualan disimpan dalam folder itu supaya anda boleh meneruskannya dalam editor lain. Tanpa projek, perbualan hanya hidup dalam ingatan seperti di atas.
+- Ask AI di Laman Utama tidak mempunyai projek. Untuk bertanya tentang folder sesuatu projek, buka projek itu daripada **Projek** dan gunakan sembang projek dalam tabnya. Sembang itu disimpan dalam folder, jadi anda boleh meneruskannya dalam editor lain.
 - Carian berjalan pada indeks fail setempat, seperti carian Laman Utama; fail yang hilang gugur senyap daripada korpus.
 - Kumpulan hanya menyusun senarai Berbintang — pangkalan pengetahuan sentiasa merangkumi semua fail berbintang.

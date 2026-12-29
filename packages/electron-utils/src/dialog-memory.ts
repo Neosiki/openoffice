@@ -5,6 +5,7 @@
 /// recommends: remember the directory of the last confirmed pick and thread
 /// it into the next dialog's `defaultPath`.
 import { basename, dirname, join } from 'node:path'
+import { withRecentFileDialogPolicy } from './recent-file-policy'
 
 import type {
   BrowserWindow,
@@ -55,7 +56,7 @@ export async function showOpenDialogWithMemory(
   options: OpenDialogOptions,
   fallbackDir?: string,
 ): Promise<OpenDialogReturnValue> {
-  const withDir = withRememberedDirectory(dialog, options, fallbackDir)
+  const withDir = withRecentFileDialogPolicy(withRememberedDirectory(dialog, options, fallbackDir))
   const result = parent
     ? await dialog.showOpenDialog(parent, withDir)
     : await dialog.showOpenDialog(withDir)
@@ -89,7 +90,7 @@ export async function showSaveDialogWithMemory(
   options: SaveDialogOptions,
   fallbackDir?: string | (() => string),
 ): Promise<SaveDialogReturnValue> {
-  const withDir = withRememberedDirectory(dialog, options, fallbackDir)
+  const withDir = withRecentFileDialogPolicy(withRememberedDirectory(dialog, options, fallbackDir))
   const result = parent
     ? await dialog.showSaveDialog(parent, withDir)
     : await dialog.showSaveDialog(withDir)

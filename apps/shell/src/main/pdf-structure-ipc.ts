@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, dialog, ipcMain, utilityProcess, webContents } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { showOpenDialogWithMemory, showSaveDialogWithMemory } from '@genoffice/electron-utils'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
+import { rhwpWasmPath } from '@genoffice/file-parse'
 import { PDF_CHANNELS } from '../../../pdf/src/shared/ipc'
 import type { PdfStructureProgress } from '../../../pdf/src/shared/ipc'
 import { pdfPathGranted } from '../../../pdf/src/main/pdf-main'
@@ -46,6 +48,7 @@ function processSetup(): ProcessSetup {
     userDataDir: app.getPath('userData'),
     hbSubsetWasmPath: hbSubsetWasmPath(),
     qpdfWasmPath: qpdfWasmPath(),
+    rhwpWasmPath: rhwpWasmPath(),
   }
 }
 
@@ -162,7 +165,11 @@ export function registerPdfStructureIpc(): void {
   })
   ipcMain.handle(PDF_CHANNELS.structureTree, (e, req) => h.tree(context(e), req))
   ipcMain.handle(PDF_CHANNELS.structureText, (e, req) => h.text(context(e), req))
-  ipcMain.handle(PDF_CHANNELS.structureConvert, (e, req) => h.convert(context(e), req))
+  ipcMain.handle(PDF_CHANNELS.structureConvert, async (e, req) => {
+    const converted = await h.convert(context(e), req)
+    if (converted.ok) noteDocumentMade({ path: converted.outPath, webContentsId: e.sender.id })
+    return converted
+  })
   ipcMain.handle(PDF_CHANNELS.structureExtractImages, (e, req) => h.extractImages(context(e), req))
   ipcMain.handle(PDF_CHANNELS.structureWriteBack, (e, req) => h.writeBack(context(e), req))
   ipcMain.handle(PDF_CHANNELS.structureCancel, (e, jobId) => h.cancel(e.sender.id, jobId))

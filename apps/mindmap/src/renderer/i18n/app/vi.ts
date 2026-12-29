@@ -68,6 +68,9 @@ export const vi = {
   zoomReset: 'Kích thước thực',
   tbExport: 'Xuất',
   exportPng: 'Xuất dưới dạng hình ảnh (PNG)…',
+  copyAsImage: 'Sao chép dưới dạng ảnh',
+  copyImageDone: 'Đã sao chép ảnh',
+  copyImageFailed: 'Không thể sao chép ảnh',
   exportSvg: 'Xuất dưới dạng hình ảnh (SVG)…',
   exportPdf: 'Xuất dưới dạng PDF…',
   exportMarkdown: 'Xuất dưới dạng dàn ý Markdown…',
@@ -103,6 +106,8 @@ export const vi = {
     'Tệp này có {count} phần tử không hiển thị ở đây. Việc lưu không xóa chúng. Chỉ những phần tử gắn với chủ đề do chính bạn xóa mới bị xóa cùng.',
   noticeTheme:
     'Sơ đồ này được hiển thị ở đây với giao diện mặc định. Chủ đề giao diện của tệp không bị thay đổi.',
+  noticeThinkWiseImport:
+    'Đã nhập tiêu đề chủ đề và cấu trúc phân cấp từ tệp ThinkWise (.twd). Sơ đồ được lưu dưới dạng {ext}.',
   noticeImported:
     'Đây là sơ đồ mới được nhập từ tệp FreeMind hoặc Freeplane (.mm). Khi lưu sẽ tạo tệp mới, còn tệp .mm vẫn giữ nguyên. Hình ảnh, biểu tượng, màu sắc và phông chữ không được nhập.',
   importedPicture: '(hình ảnh)',
@@ -111,6 +116,8 @@ export const vi = {
   openUnreadable: 'Không thể đọc tệp này',
   openRejected: 'Không thể mở tệp này do kích thước hoặc cấu trúc của tệp',
   labelHint: 'Phân tách nhiều nhãn bằng dấu phẩy',
+  hiddenLinkChangeBody:
+    'Nếu tiếp tục, liên kết ẩn đến chủ đề khác hoặc tệp đính kèm sẽ bị mất. Bạn có muốn tiếp tục không?',
   linkHint: 'Nhập địa chỉ web (http, https) hoặc địa chỉ email (mailto)',
   linkPreviewOption: 'Lấy hình và tiêu đề xem trước',
   linkPreviewNote: 'Nhấn OK sẽ truy cập trang này một lần. Hình được lưu bên trong tệp bản đồ',

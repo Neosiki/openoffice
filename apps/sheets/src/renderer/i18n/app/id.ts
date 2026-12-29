@@ -35,6 +35,10 @@ export const id = {
   appPageBreakPreviewOn: 'Pratinjau pemisah halaman diaktifkan.',
   appPageBreakPreviewOff: 'Pratinjau pemisah halaman dinonaktifkan.',
   appPageWatermark: 'Halaman {page}',
+  appPageBreakDragRow: 'Baris {row}',
+  appPageBreakDragCol: 'Kolom {col}',
+  appPageBreakMoved: 'pemisah halaman dipindahkan ke {target}',
+  appPageBreakFitScale: 'skala disesuaikan ke {scale}% agar muat di halaman',
   appUnprotectWorkbook: 'Buka Proteksi Buku Kerja',
   appProtectWorkbookTitle: 'Kunci struktur buku kerja (tanpa kata sandi)',
   appWorkbookProtectionWillWrite:
@@ -129,7 +133,6 @@ export const id = {
   appDeleteChart: 'Hapus Bagan',
   appMoreSeries: '+{count} seri lagi…',
   appMoreItems: '+{count} lagi…',
-  appTruncationNote: '{shown} pertama dari {total}',
   appGoToButtonTitle: 'Buka (Go To, ⌘G)',
   appPivotChartHintIn: 'Buat PivotChart dari PivotTable saat ini',
   appPivotChartHintOut:
@@ -287,6 +290,10 @@ export const id = {
   appSaveSecondCanceled:
     'Fase penyimpanan kedua dibatalkan — struktur sudah tersimpan; PivotTable/tabel/nama yang ditentukan belum ditulis.',
   appSavedTwoPhase: 'Disimpan.',
+  appFormulaKeptOldResult:
+    'Beberapa rumus tidak dapat dihitung ulang dan masih menampilkan hasil sebelumnya ({cells}). Periksa sebelum mencetak atau mengirim file ini.',
+  appSavedFormulasStale:
+    'Disimpan. Beberapa rumus tidak dapat dihitung ulang dan tetap berisi hasil sebelumnya; Excel menghitungnya ulang saat file dibuka.',
   appSaveSecondFailed:
     'Struktur sudah tersimpan, tetapi fase kedua (PivotTable/tabel/nama yang ditentukan) gagal: {reason}',
   appReadyInitial: 'Siap untuk perintah AI lokal yang deterministik.',
@@ -324,6 +331,8 @@ export const id = {
   appSortRangeTooLarge:
     'Rentang ini terlalu besar untuk diurutkan atau dipindahkan sekaligus — pilih lebih sedikit sel.',
   appDialogCancel: 'Batal',
+  appArrayFormulaStays:
+    'Sel yang termasuk dalam rumus array tidak dapat dipindahkan atau diurutkan.',
   appPivotSheetNoMove: 'Lembar ini berisi PivotTable — memindahkan rentang belum didukung.',
   appMergeOverTable:
     'Pilihan tumpang tindih dengan tabel Excel — menggabungkan sel di dalam tabel belum didukung.',
@@ -386,16 +395,18 @@ export const id = {
   appPivotOnAddedSheet:
     'PivotTable pada lembar yang ditambahkan pada sesi ini belum didukung — simpan dahulu.',
   appPivotSourceNeedsRows: 'Sumber PivotTable memerlukan satu baris header plus baris data.',
-  appPivotSourceRowLimit: 'Sumber PivotTable dibatasi 10.000 baris data.',
+  appPivotSourceRowLimit: 'Sumber PivotTable dibatasi 1.048.575 baris data.',
+  appPivotNoRoom:
+    'PivotTable tidak muat di tempat itu pada lembar. Pilih sel yang lebih atas atau lembar lain.',
   appPivotSourceColLimit: 'Sumber PivotTable dibatasi 200 kolom.',
   appPivotHeaderBlank: 'Setiap sel header sumber tidak boleh kosong.',
   appPivotHeaderDuplicate: 'Nama header sumber harus unik.',
   appPivotFieldNotHeader: 'Bidang "{label}" bukan header sumber.',
-  appPivotTooManyRowItems: 'PivotTable memiliki lebih dari 10.000 item baris.',
+  appPivotTooManyRowItems: 'PivotTable memiliki lebih dari 1.048.575 item baris.',
   appPivotTooManyColItems: 'PivotTable memiliki lebih dari 1.000 item kolom.',
   appPivotTooManyColLines: 'PivotTable memiliki lebih dari 1.000 garis tata letak kolom.',
   appPivotNeedsValues: 'PivotTable memerlukan satu bidang nilai.',
-  appPivotTooManyRowLines: 'PivotTable memiliki lebih dari 20.000 garis tata letak baris.',
+  appPivotTooManyRowLines: 'PivotTable memiliki lebih dari 1.048.575 garis tata letak baris.',
   appPivotOverlapSource:
     'Keluaran PivotTable akan tumpang-tindih dengan rentang sumbernya — pilih sel target lain.',
   appPivotOverlapExisting:
@@ -492,6 +503,7 @@ export const id = {
   appRowBelowStreaming:
     'Baris di bawahnya masih dimuat secara streaming — coba lagi sebentar lagi.',
   appAutofnInserted: '{fn} disisipkan di bawah pilihan.',
+  appAutofnNoRoom: 'Tidak ada baris kosong di bawah data untuk hasilnya.',
   appSortedCustom: 'Diurutkan menurut level kustom Anda.',
   appDedupeNeedsFullLoad:
     'Menghapus duplikat memerlukan mode muat penuh — buku kerja ini terlalu besar dan dimuat sebagian secara streaming.',
@@ -541,6 +553,7 @@ export const id = {
   appHfUpdated: 'Header & footer diperbarui — simpan dengan ⌘S.',
   appPdfNeedsFullLoad: 'Ekspor PDF memerlukan buku kerja termuat penuh — tunggu pemuatan selesai.',
   appPdfRendering: 'Merender PDF…',
+  appPdfPages: 'Membuat PDF… {done} dari {total} halaman',
   appPdfCanceled: 'Ekspor PDF dibatalkan.',
   appPdfExported: '{path} diekspor.',
   appPdfExportFailed: 'Tidak dapat mengekspor PDF.',
@@ -572,6 +585,13 @@ export const id = {
   appSavingEdits: 'Menyimpan {count} pengeditan…',
   appSaveCanceled: 'Penyimpanan dibatalkan.',
   appSaved: 'Disimpan.',
+  appEditWhileSaving: 'Sedang menyimpan. Coba lagi setelah selesai.',
+  appTypedWhileSaving: 'Sel yang diketik saat menyimpan belum tersimpan.',
+  appChangeWhileSavingLost:
+    'Perubahan yang dibuat saat menyimpan tidak dipertahankan. Silakan lakukan lagi.',
+  appSaveOtherWorkbook:
+    'Penyimpanan ini untuk buku kerja yang tidak lagi terbuka, jadi dibatalkan.',
+  appPictureSheetGone: 'Lembar tempat gambar dijatuhkan sudah tidak ada.',
   appSaveFailed: 'Tidak dapat menyimpan buku kerja.',
   appCfRuleUnsaveable:
     'Aturan pemformatan bersyarat ini tidak dapat disimpan ke xlsx — gunakan jenis aturan lain.',
@@ -591,6 +611,10 @@ export const id = {
     'File diubah di disk oleh program lain — penyimpanan dibatalkan; buka kembali file lalu coba lagi.',
   appSaveErrTargetLocked:
     'File tidak dapat diganti — tampaknya terkunci oleh program lain (terbuka di Excel, atau sedang dipindai/disinkronkan). Tutup di sana lalu simpan lagi.',
+  appSaveErrProcessEnded:
+    'Program yang menulis buku kerja berhenti sebelum selesai, mungkin karena kekurangan memori. Berkas tidak berubah: tutup program lain lalu simpan lagi.',
+  appSheetTooLargeToSave:
+    'Ada lembar di buku kerja ini yang lebih dari {limit} MB setelah diekstrak. Perubahan di lembar itu tidak dapat disimpan.',
   appSaveErrStylesheetLimited:
     'Stylesheet buku kerja ini tidak memiliki struktur dasar, jadi perubahan gaya tidak dapat disimpan.',
   appSaveErrPackageGuard:
@@ -603,11 +627,13 @@ export const id = {
     'Jenis bagan ini tidak mendukung pengeditan tersebut; penyimpanan dibatalkan — urungkan perubahan bagan itu.',
   appSaveErrMoveOverlap:
     'Ada rumus, rentang berformat, bentuk, atau tabel yang melintasi baris yang dipindahkan; penyimpanan dibatalkan — urungkan pemindahan itu.',
+  appSaveErrPushedOff:
+    'Baris atau kolom yang disisipkan mendorong sel yang dipakai melewati akhir lembar; penyimpanan dibatalkan — urungkan penyisipan itu.',
   appFromTextCsvTitle: 'Impor file CSV/teks ke pilihan saat ini',
   appCsvImported: 'Mengimpor {rows} baris × {columns} kolom dari file ke {cell}.',
   appCsvEmpty: 'File CSV tidak berisi data.',
   appCsvTooLarge:
-    'CSV terlalu besar — jika lebih dari 50.000 sel, gunakan "Buka" sebagai buku kerja baru.',
+    'CSV tidak muat di lembar ini. Gunakan Buka untuk memuatnya sebagai buku kerja baru.',
   appCsvImportFailed: 'Impor CSV gagal.',
   appNoNotesOnSheet: 'Tidak ada komentar di sheet saat ini.',
   appNotePrevTitle: 'Lompat ke komentar sebelumnya',
@@ -659,10 +685,12 @@ export const id = {
   appCopyLoadingRange: 'Memuat {range} untuk disalin…',
   appCopyValuesOnly:
     '{range} disalin sebagai nilai saja ({cells} sel): gaya hanya dipertahankan hingga {max} sel.',
+  appCopyPlainElsewhere:
+    '{cells} sel disalin: program lain hanya menerima nilai tanpa format. Di buku kerja ini, format dan rumus juga ikut ditempel.',
   appSheetStillIndexing: 'Lembar masih diindeks — coba lagi sebentar lagi.',
   appPrintNothing: 'Lembar ini tidak memiliki apa pun untuk dicetak.',
   appPrintTooLarge:
-    'Rentang cetak terlalu besar — tetapkan area cetak yang lebih kecil di tab Tata Letak Halaman.',
+    'Terlalu banyak halaman untuk dicetak sekaligus. Cetak per rentang halaman, atau ekspor ke PDF.',
   appPrintBadArea: 'Area cetak "{area}" tidak valid.',
   appPrintBadTitles: 'Judul cetak "{titles}" tidak valid.',
   appPrintTitlesLimit: 'Judul cetak mengulang paling banyak 21 baris.',
@@ -1167,6 +1195,11 @@ export const id = {
   appCalcManualOn: 'Hitung manual aktif — gunakan Hitung Sekarang.',
   appCalcAutoOn: 'Hitung otomatis aktif.',
   appRecalculated: 'Dihitung ulang.',
+  appCalculating: 'Menghitung… {count} rumus tersisa.',
+  appWaitsForLoad: 'Ini dijalankan setelah seluruh buku kerja dimuat.',
+  appWaitsForResults: 'Ini dijalankan setelah penghitungan selesai.',
+  appFormulaNotHere:
+    'Buku kerja ini terlalu besar untuk dimuat seluruhnya ke memori, jadi rumus ini tidak dapat dihitung di sini. Excel menghitungnya saat membuka berkas.',
   appCalculateNowTitle: 'Hitung ulang seluruh buku kerja',
   appCalculateSheetTitle: 'Hitung ulang lembar aktif saja',
   appCalculateNow: 'Hitung Sekarang',
@@ -1327,6 +1360,8 @@ export const id = {
   appBorderBottom: 'Batas bawah',
   appBorderLeft: 'Batas kiri',
   appBorderRight: 'Batas kanan',
+  appBorderDiagonalDown: '＼ Diagonal turun',
+  appBorderDiagonalUp: '／ Diagonal naik',
   appBorderNone: 'Tanpa batas',
   appBorderColor: 'Warna batas',
   appGroupAlignment: 'Perataan',
@@ -1582,4 +1617,11 @@ export const id = {
   // ── ODS import ──
   appOdsImportNotice: 'ODS dibuka sebagai salinan xlsx. Menyimpan akan menulis file xlsx.',
   appOdsFormulasDropped: 'Pada {count} rumus, hanya nilainya yang dipertahankan.',
+  appWorkbookLoadFailedTitle: 'Tidak dapat membuka buku kerja baru',
+  appWorkbookLoadFailedBody:
+    'Pembuatan atau pemuatan file buku kerja gagal. Pengeditan dijeda untuk mencegah kehilangan data.',
+  appWorkbookLoadRetry: 'Coba lagi',
+  appChartFilterApplied: 'Filter diterapkan: {value}',
+  appChartFilterCleared: 'Filter dihapus: {value}',
+  appChartFilterBroken: 'Sel filter tertaut tidak ditemukan; filter klik telah dihapus.',
 } satisfies Record<keyof typeof zh, string>

@@ -12,6 +12,7 @@ import { MarkdownLinkOpen } from './linkOpen'
 import { BlockDragHandle } from './blockDragHandle'
 import { BlockKeymap } from './blockKeymap'
 import { AiHighlight } from './aiHighlight'
+import { AlignMarks } from './alignMarks'
 import { AiQueueAnchors } from './aiQueueAnchors'
 import { InactiveSelection } from './inactiveSelection'
 import { Highlight } from './highlight'
@@ -176,6 +177,7 @@ export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[]
     BlockDragHandle,
     BlockKeymap,
     AiHighlight,
+    AlignMarks,
     AiQueueAnchors,
     InactiveSelection,
     SearchHighlight,

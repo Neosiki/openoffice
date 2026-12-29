@@ -155,6 +155,7 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   webSearch: 'ai:web-search',
   readUrl: 'ai:read-url',
   imageSearch: 'ai:image-search',
@@ -264,10 +265,15 @@ export interface HtmlPrintJob {
 /** The document whose print job pages the print dialog counts. */
 export interface PrintJobPagesRequest {
   html: string
+  /** preview-only copy with a hidden named destination at the cursor, never printed */
+  cursorHtml?: string
+  /** named destination id to locate inside the paginated PDF */
+  cursorMarkerId?: string
 }
 
 /** Every page of the print job PDF, in points; the dialog picks a range's pages out of these. */
-export type PrintJobPagesResult = { ok: true; pages: PageSize[] } | { ok: false; error: string }
+export type PrintJobPagesResult =
+  { ok: true; pages: PageSize[]; initialPage?: number } | { ok: false; error: string }
 
 export interface ImageData {
   base64: string
@@ -391,6 +397,8 @@ export interface HtmlApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** press on the shell chrome (tab strip is a sibling WebContentsView whose
@@ -408,9 +416,11 @@ export interface HtmlApi {
   aiStreamCancel(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
   /** Main-process web search (Serper/DuckDuckGo via the shared ai:web-search handler) */
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
   /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   /** Main-process image search (shared ai:image-search handler) */
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResult>
   /** Download an image URL in the main process (CORS-free, scheme/target validated) */

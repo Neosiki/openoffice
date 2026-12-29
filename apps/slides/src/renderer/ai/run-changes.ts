@@ -7,7 +7,8 @@
  * screen-only marks on the canvas and the thumbnails; nothing here touches the
  * file, an export or what the model is sent.
  */
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide, RenderTextLayout } from '@genoffice/pptx-render'
+import { locateAlignMarks, type AlignMark } from '@genoffice/project-store/align-marks'
 import type { AiChangeLine, AiChangesState } from '@genoffice/ui'
 
 /** A slide as the diff knows it: its part path, which survives insert/delete/reorder */
@@ -219,6 +220,69 @@ export function deckChanges(before: DeckFingerprint, after: readonly RenderSlide
     }
   }
   return { marks, count, lines }
+}
+
+/** Laid-out text as its paragraphs read: no bullet, and a wrapped line goes on */
+function paragraphsOf(text: RenderTextLayout | undefined): string {
+  return (text?.lines ?? [])
+    .map(({ paraStart, runs }) => {
+      const words = runs.filter((run) => !run.isBullet).map((run) => run.text)
+      return (paraStart === false ? ' ' : '\n') + words.join('')
+    })
+    .join('')
+}
+
+/** All text an element shows */
+function shownText(node: RenderNode): string {
+  switch (node.type) {
+    case 'shape':
+    case 'text':
+      return paragraphsOf(node.text)
+    case 'table':
+      return node.cells.map((cell) => paragraphsOf(cell.text)).join('\n')
+    case 'group':
+      return node.children.map(shownText).join('\n')
+    case 'chart':
+      return node.labels.map((label) => label.text).join('\n')
+    default:
+      return ''
+  }
+}
+
+/**
+ * The elements that show a place an alignment changed (`useAlignMarks` of @genoffice/ui);
+ * null for none. What a master draws, notes and comments have no mark.
+ */
+export function alignedDeckMarks(
+  slides: readonly RenderSlide[],
+  marks: readonly AlignMark[],
+): DeckMarks | null {
+  if (marks.length === 0) return null
+  const owners: { slide: string; node: string }[] = []
+  const texts: string[] = []
+  slides.forEach((slide, index) => {
+    for (const node of slide.nodes) {
+      if (node.decoration) continue
+      owners.push({ slide: slideKey(slide, index), node: nodeKey(node) })
+      texts.push(shownText(node))
+    }
+  })
+  const found = new Map<string, Set<string>>()
+  for (const { index } of locateAlignMarks(texts, marks)) {
+    const { slide, node } = owners[index]!
+    found.set(slide, (found.get(slide) ?? new Set()).add(node))
+  }
+  return found.size > 0 ? found : null
+}
+
+/** What the canvas and the thumbnails show: both sets of marks */
+export function joinDeckMarks(a: DeckMarks | null, b: DeckMarks | null): DeckMarks | null {
+  if (!a || !b) return a ?? b
+  const joined = new Map(a)
+  for (const [slide, nodes] of b) {
+    joined.set(slide, new Set([...(joined.get(slide) ?? []), ...nodes]))
+  }
+  return joined
 }
 
 /** The ids of the canvas nodes to mark on this slide (none when the slide is not marked) */

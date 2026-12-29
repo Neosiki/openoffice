@@ -1,0 +1,20 @@
+/* The line over the pages that offers to read a scan (PdfOcrNotice.tsx). */
+/* the words wrap beside the buttons while a few of them fit there, and go above them after that */
+.m-pdf-ocr-notice .ds-inline-notice-text {
+  flex-basis: 7rem;
+}
+
+.m-pdf-ocr-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--m-space-2);
+  margin-inline-start: auto;
+}
+
+.m-pdf-ocr-consent-text {
+  margin: 0;
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-body);
+  color: var(--text-primary);
+}

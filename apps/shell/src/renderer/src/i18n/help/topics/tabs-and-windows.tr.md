@@ -50,6 +50,7 @@ En soldaki Giriş sekmesi kapatılamaz; herhangi bir düzenleyiciden dönmek iç
 
 - Sürüklenen sekme, üzerine bıraktığınız bölmeye gider; öbür bölme bir an önce görüntülediğiniz belgeyi korur.
 - Açık tek belge oysa aynı belge her iki bölmeye bir kopya olarak yerleşir, böylece başını ve sonunu birlikte görebilirsiniz. Hiç kaydedilmemiş yeni bir belge de aynı biçimde bölünür.
+- **Hangul, Word ve Markdown belgeleri** bir kopya açmak yerine kendi düzenleyicilerinin içinde bölünür. İki bölme aynı belgeyi gösterir; bu yüzden bir bölmede kesip ötekine yapıştırmak iki bölmeyi de hemen değiştirir. Slaytlarda iki bölme aynı sunuyu paylaşır; bu yüzden birindeki düzenleme ötekinde hemen görünür.
 - Bölmeler arasındaki **ayırıcıyı** sürükleyerek paylarını değiştirin, eşit bölme için çift tıklayın ya da bir uca kadar iterek o bölmeyi kapatın; belge sekme olarak açık kalır.
 
 ## Odağı izleyen tek AI penceresi
@@ -60,7 +61,7 @@ En soldaki Giriş sekmesi kapatılamaz; herhangi bir düzenleyiciden dönmek iç
 - Normal kapanıştan sonra uygulamayı dosyasız başlatmak, son bölünmüş belge çiftini tam bırakıldığı gibi geri getirir; bir dosyayla başlatmak yalnızca o dosyayı açar. Ani kapanıştan sonra önceki sekmeler aşağıda anlatıldığı gibi geri gelir.
 - Giriş, yardım ve sunum (önizleme) sekmeleri bir bölmeye giremez; bunlardan biri açıkken bölmeler o an gizlenir ve bir belge sekmesine döndüğünüzde geri gelir.
 
-Üç ya da daha çok bölme, ayrılmış bir pencerenin içinde bölme ve iki kopyayı canlı eşitlemede tutma sonraya bırakıldı.
+Üç veya daha fazla bölme, ayrılmış bir pencerenin içinde bölme ve diğer belgelerin kopyaları arasında canlı eşitleme daha sonraya bırakıldı.
 
 ## Uygulama ya da bilgisayar aniden kapandığında
 
@@ -77,3 +78,11 @@ Bir belgede kaydedilmemiş değişiklikler varken GenOffice, uygulamanın kendi 
 Kopya, belgeyi kaydettiğinizde, **Kaydetme** ile kapattığınızda ya da **At** seçeneğini seçtiğinizde ve ayrıca 30 gün değişmeden kaldığında silinir. Normal kapanıştan sonra GenOffice eskisi gibi başlar ve hiçbir sekmeyi geri getirmez.
 
 **Bu, Otomatik Kaydet değildir.** Otomatik Kaydet değişikliklerinizi dosyanın kendisine yazar ve bunu yalnızca bir kez kaydettikten sonra yapar. Kurtarma kopyası dosyanıza asla dokunmaz; yalnızca henüz kaydetmediğiniz şeyi, siz kaydedene ya da atana kadar tutar.
+
+## Orta düğmeyle otomatik kaydırma
+
+Belge düzenleyicilerinde farenin orta düğmesine (tekerlek) bir kez basıp bırakın: tıkladığınız yerde yuvarlak bir işaret belirir ve görünüm kaymaya başlar. İşaretçiyi işaretten ne kadar uzağa götürürseniz o yöne o kadar hızlı kayar. Herhangi bir düğme, herhangi bir tuş veya tekerlek onu durdurur.
+
+- Orta düğmeyi basılı tutarak hareket ettirirseniz yalnızca basılı tuttuğunuz sürece kayar. PDF'lerde sayfayı eskisi gibi tutup taşır.
+- Bağlantıların ve giriş alanlarının üzerinde orta düğme her zamanki gibi çalışır. Linux'ta yazdığınız yerde yapıştırmaya devam eder.
+- Zihin haritaları, diyagramlar ve beyaz tahtalarda otomatik kaydırma yoktur.

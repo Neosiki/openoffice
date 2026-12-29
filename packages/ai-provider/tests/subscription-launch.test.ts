@@ -303,6 +303,8 @@ describe('launchSubscriptionInstall', () => {
     expect(SUBSCRIPTION_INSTALL_COMMANDS).toEqual({
       'claude-code': 'irm https://claude.ai/install.ps1 | iex',
       codex: 'winget install OpenAI.Codex',
+      antigravity: 'irm https://antigravity.google/cli/install.ps1 | iex',
+      copilot: 'winget install GitHub.Copilot',
     })
   })
 
@@ -421,7 +423,12 @@ describe('launchSubscriptionInstall', () => {
     for (const url of Object.values(SUBSCRIPTION_INSTALL_URLS)) {
       expect(url).toMatch(/^https:\/\//)
     }
-    expect(Object.keys(SUBSCRIPTION_INSTALL_URLS).sort()).toEqual(['claude-code', 'codex'])
+    expect(Object.keys(SUBSCRIPTION_INSTALL_URLS).sort()).toEqual([
+      'antigravity',
+      'claude-code',
+      'codex',
+      'copilot',
+    ])
   })
 })
 
@@ -445,7 +452,10 @@ function commandRecorder(end: (child: FakeCommand) => void = (child) => child.fi
   return {
     calls,
     spawn: (command, args, options) => {
-      const child = new FakeCommand(4322)
+      // No pid: a timed-out command is ended by the real tree kill, and an invented
+      // number can be a live process here (on Linux even a thread of the npm that
+      // runs this suite, which then dies with exit code 137).
+      const child = new FakeCommand(undefined)
       calls.push({ command, args, options: options as Record<string, unknown>, child })
       setImmediate(() => end(child))
       return child

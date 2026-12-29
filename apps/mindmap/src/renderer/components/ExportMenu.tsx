@@ -41,7 +41,11 @@ const ITEMS = [
   { format: 'markdown', label: 'exportMarkdown' },
 ] as const
 
-export function ExportMenu(p: { disabled: boolean; onExport(format: ExportFormat): void }) {
+export function ExportMenu(p: {
+  disabled: boolean
+  onExport(format: ExportFormat): void
+  onCopyImage(): void
+}) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState<ExportFormat | null>(null)
@@ -95,6 +99,18 @@ export function ExportMenu(p: { disabled: boolean; onExport(format: ExportFormat
               {t(item.label)}
             </button>
           ))}
+          <button
+            type="button"
+            role="menuitem"
+            className="gs-dd-item"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setOpen(false)
+              p.onCopyImage()
+            }}
+          >
+            {t('copyAsImage')}
+          </button>
         </div>
       )}
     </span>

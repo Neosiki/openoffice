@@ -1,17 +1,17 @@
 # Instalacja GenOffice
 
-Każda wersja jest publikowana na [stronie Releases](https://github.com/pblsketch/ieumoffice/releases/latest) projektu w serwisie GitHub. Wersja dla systemu Windows jest publikowana razem z wersjami dla Maca i Linuksa, wydawanymi jako beta. Twórca nie może bezpośrednio testować wersji dla Maca i Linuksa; potwierdzają je zgłoszenia użytkowników.
+Każda wersja jest publikowana na [stronie Releases](https://github.com/pblsketch/ieumoffice/releases/latest) projektu w serwisie GitHub. Wersje dla systemów Windows, Mac i Linux są publikowane razem. Twórca nie może bezpośrednio testować wersji dla Maca i Linuksa; potwierdzają je zgłoszenia użytkowników.
 
 ## Wybierz plik dla swojego komputera
 
-| Platforma                               | Wymagania                                  | Plik                              |
-| --------------------------------------- | ------------------------------------------ | --------------------------------- |
-| **Windows**                             | Windows 10 lub nowszy, 64-bitowy Intel/AMD | `GenOffice-Setup-<version>.exe`   |
-| **Mac (beta)**, Apple Silicon           | macOS 12 lub nowszy, układ M1 lub nowszy   | `GenOffice-<version>-arm64.dmg`   |
-| **Mac (beta)**, Intel                   | macOS 12 lub nowszy, procesor Intel        | `GenOffice-<version>-x64.dmg`     |
-| **Linux (beta)**, dowolna dystrybucja   | 64-bitowy (x86_64)                         | `GenOffice-<version>.AppImage`    |
-| **Linux (beta)**, rodzina Ubuntu/Debian | 64-bitowy (x86_64)                         | `ieumoffice_<version>_amd64.deb`  |
-| **Linux (beta)**, Fedora/RHEL/openSUSE  | 64-bitowy (x86_64)                         | `ieumoffice-<version>.x86_64.rpm` |
+| Platforma                        | Wymagania                                  | Plik                              |
+| -------------------------------- | ------------------------------------------ | --------------------------------- |
+| **Windows**                      | Windows 10 lub nowszy, 64-bitowy Intel/AMD | `GenOffice-Setup-<version>.exe`   |
+| **Mac**, Apple Silicon           | macOS 12 lub nowszy, układ M1 lub nowszy   | `GenOffice-<version>-arm64.dmg`   |
+| **Mac**, Intel                   | macOS 12 lub nowszy, procesor Intel        | `GenOffice-<version>-x64.dmg`     |
+| **Linux**, dowolna dystrybucja   | 64-bitowy (x86_64)                         | `GenOffice-<version>.AppImage`    |
+| **Linux**, rodzina Ubuntu/Debian | 64-bitowy (x86_64)                         | `ieumoffice_<version>_amd64.deb`  |
+| **Linux**, Fedora/RHEL/openSUSE  | 64-bitowy (x86_64)                         | `ieumoffice-<version>.x86_64.rpm` |
 
 Aby sprawdzić, jakiego Maca masz, otwórz menu Apple ▸ **Ten Mac**. Jeśli przy pozycji „Układ” widnieje Apple M…, pobierz plik kończący się na `-arm64.dmg`; jeśli przy pozycji „Procesor” widnieje Intel …, pobierz plik kończący się na `-x64.dmg`. Pozostałe pliki na stronie Releases (`.zip`, `.yml`, `.blockmap`) służą samej aplikacji do aktualizacji; nie trzeba ich pobierać. Starsze wersje pozostają na stronie Releases.
 
@@ -50,22 +50,14 @@ Microsoft Defender SmartScreen wyświetla to okno przy pierwszym spotkaniu z nie
 
 Gdy w systemie Windows 11 włączona jest inteligentna kontrola aplikacji, zatrzymuje ona niepodpisane instalatory i nie oferuje ścieżki przez **Więcej informacji**. Microsoft podaje, że nie da się zezwolić na pojedynczą aplikację: jedyna możliwość to wyłączenie inteligentnej kontroli aplikacji w **Zabezpieczenia Windows ▸ Kontrola aplikacji i przeglądarki ▸ Ustawienia inteligentnej kontroli aplikacji**. Usuwa to tę ochronę również dla wszystkich innych aplikacji. Po ostatnich aktualizacjach systemu Windows można ją włączyć ponownie bez ponownej instalacji systemu.
 
-## Na Macu (beta)
+## Na Macu
 
-Potrzebny jest macOS 12 (Monterey) lub nowszy. Wersja dla Maca nie ma podpisu programisty Apple, więc przy pierwszym otwarciu macOS informuje, że nie może sprawdzić, czy aplikacja jest wolna od złośliwego oprogramowania, i jej nie otwiera. Zezwól na nią jednorazowo, jak poniżej.
+Potrzebny jest macOS 12 (Monterey) lub nowszy. Od wersji 0.13.5 wersja dla Maca jest podpisana identyfikatorem Apple Developer ID i poświadczona notarialnie przez Apple, więc otwiera się bez ostrzeżenia „nie można zweryfikować”.
 
 1. Otwórz plik dmg i przeciągnij `GenOffice.app` do folderu **Programy**.
-2. Otwórz GenOffice z folderu Programy. Gdy pojawi się ostrzeżenie, naciśnij **Gotowe**.
-3. Otwórz **Ustawienia systemowe ▸ Prywatność i ochrona**. Przy dole, obok wiersza informującego, że GenOffice zablokowano, naciśnij **Otwórz mimo to** i wpisz hasło do Maca. Przycisk jest widoczny przez mniej więcej godzinę od próby otwarcia aplikacji.
-4. W oknie, które pojawi się ponownie, naciśnij **Otwórz**. Od tej chwili otwiera się bez ostrzeżenia.
+2. Otwórz GenOffice z folderu Programy. Jeśli macOS jednorazowo zapyta, czy otworzyć aplikację pobraną z internetu, naciśnij **Otwórz**.
 
-W macOS 12 to miejsce to **Preferencje systemowe ▸ Ochrona i prywatność ▸ Ogólne**, a przycisk nazywa się tam **Otwórz mimo to**.
-
-Jeśli macOS informuje, że aplikacja „jest uszkodzona i nie można jej otworzyć”, nie przenoś jej do Kosza. Wykonaj poniższy wiersz w Terminalu, a potem otwórz aplikację ponownie i zezwól na nią jak wyżej. Usuwa on oznaczenie, które macOS dołącza do plików pobranych z internetu.
-
-```sh
-xattr -dr com.apple.quarantine /Applications/GenOffice.app
-```
+Wersje dla Maca do 0.13.4 nie są podpisane. Jeśli zainstalujesz którąś z nich ręcznie, macOS ostrzeże przy pierwszym otwarciu, a zezwolisz na nią przyciskiem **Otwórz mimo to** w **Ustawienia systemowe ▸ Prywatność i ochrona**. Już zainstalowana aplikacja otrzymuje nową wersję jak zwykle przez aktualizację.
 
 Jeśli macOS informuje, że aplikacja nie jest obsługiwana na tym Macu, sprawdź dwie rzeczy:
 
@@ -77,7 +69,7 @@ Ponadto na Macu:
 - Karty połączenia z AI nie mają przycisku instalacji. Aby zainstalować Claude Code lub Codex, skorzystaj z odnośnika do oficjalnego przewodnika instalacji na karcie. Aplikacja desktopowa Claude to nie Claude Code, więc Claude Code trzeba zainstalować osobno, nawet jeśli aplikacja desktopowa już jest.
 - Logowanie kończy się w przeglądarce. Jeśli przeglądarka poprosi o wklejenie kodu, samodzielnie uruchom w Terminalu `claude auth login` lub `codex login`. Zobacz [Połączenie z subskrypcją](help://subscription).
 
-## W systemie Linux (beta)
+## W systemie Linux
 
 - **AppImage**: nadaj mu uprawnienia do uruchamiania (`chmod +x GenOffice-<version>.AppImage`) i uruchom plik. Nie ma kroku instalacji.
 - **deb**: zainstaluj poleceniem `sudo apt install ./ieumoffice_<version>_amd64.deb`.

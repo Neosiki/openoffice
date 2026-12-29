@@ -17,11 +17,11 @@
 .ai-model-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 24px;
   max-width: 200px;
   min-width: 0;
-  padding: 0 7px 0 6px;
+  padding: 0 8px 0 6px;
   flex-shrink: 1;
   border: 1px solid transparent;
   border-radius: var(--radius-30);
@@ -52,6 +52,21 @@
   white-space: nowrap;
 }
 
+/* Solar Free: the short name (and its count) never shortens; the footer's other parts give way */
+.ai-model-picker[data-whole-name] {
+  flex-shrink: 0;
+}
+
+.ai-model-picker[data-whole-name] .ai-model-chip {
+  flex-shrink: 0;
+  max-width: none;
+}
+
+.ai-model-picker[data-whole-name] .ai-model-chip-text {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .ai-model-chip-caret {
   flex-shrink: 0;
   color: var(--text-dim);
@@ -77,7 +92,7 @@
   flex-direction: column;
   width: 264px;
   max-height: min(420px, 70vh);
-  padding: 5px;
+  padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-12);
@@ -101,7 +116,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px 3px;
+  padding: 4px 8px 2px;
   color: var(--text-dim);
   font-size: 11px;
   font-weight: 600;
@@ -112,7 +127,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px 5px 28px;
+  padding: 4px 8px 4px 28px;
   border: none;
   border-radius: var(--radius-6);
   background: none;
@@ -164,7 +179,7 @@
 /* tells a subscription login apart from the same vendor's API-key provider */
 .ai-model-tag {
   flex-shrink: 0;
-  padding: 0 5px;
+  padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-30);
   color: var(--text-dim);
@@ -177,7 +192,7 @@
 /* cost marker on a connection charged by usage (an accepted metered login) */
 .ai-model-cost {
   flex-shrink: 0;
-  padding: 0 5px;
+  padding: 0 6px;
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-30);
   background: var(--danger-bg);
@@ -197,7 +212,7 @@
 }
 
 .ai-effort-head {
-  padding: 1px 0 5px;
+  padding: 2px 0 4px;
   color: var(--text-dim);
   font-size: 11px;
   font-weight: 600;

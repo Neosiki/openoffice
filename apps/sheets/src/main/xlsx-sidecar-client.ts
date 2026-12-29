@@ -1,7 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { createInterface, type Interface } from 'node:readline'
+import type { Readable } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 
-import type { ExternalLinksUpdateResult } from '../shared/desktop-api'
+import type {
+  ExternalLinksUpdateResult,
+  WorkbookBlockRequest,
+  WorkbookRangeRequest,
+  WorkbookFilterRequest,
+} from '../shared/desktop-api'
 
 const PROTOCOL_VERSION = 1
 const REQUEST_TIMEOUT_MS = 30_000
@@ -16,16 +22,20 @@ interface PendingRequest {
   readonly command: string
   /** Session-scoped commands record it so close() can sweep their queue slots. */
   readonly sessionId?: string
+  /** Resolve with the result's JSON text instead of the parsed result. */
+  readonly raw?: boolean
 }
 
 /** Pure reads a departing consumer can abandon; skipping a queued close (or
  * save) instead would leave its side effects permanently undone. */
 const CANCELLABLE_READS = new Set([
   'read_range',
+  'read_block',
   'read_formula_cells',
   'read_row_outline',
   'read_media',
   'find_cells',
+  'filter_rows',
 ])
 
 interface SidecarResponse {
@@ -71,9 +81,35 @@ export interface OdsConversionResult {
   readonly dropped: OdsDroppedCounts
 }
 
+/// Calls `handle` for each line of a stream. Only "\n" ends a line here:
+/// readline also breaks at U+2028 and U+2029, which a cell's text can hold and
+/// JSON leaves unescaped, so such an answer arrived in two halves, neither was
+/// JSON, and the read timed out with its rows blank.
+export function readLines(stream: Readable, handle: (line: string) => void): { close(): void } {
+  const decoder = new StringDecoder('utf8')
+  let open: string[] = []
+  const onData = (chunk: Buffer | string): void => {
+    const text = typeof chunk === 'string' ? chunk : decoder.write(chunk)
+    let start = 0
+    for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
+      open.push(text.slice(start, end))
+      const line = open.length === 1 ? open[0]! : open.join('')
+      open = []
+      start = end + 1
+      handle(line.endsWith('\r') ? line.slice(0, -1) : line)
+    }
+    if (start < text.length) open.push(text.slice(start))
+  }
+  stream.on('data', onData)
+  return { close: () => void stream.off('data', onData) }
+}
+
+/// The head of a successful answer, as the sidecar writes it.
+const RESULT_HEAD = /^\{"version":(\d+),"requestId":"([^"\\]+)","ok":true,"result":/
+
 export class XlsxSidecarClient {
   private process: ChildProcessWithoutNullStreams | null = null
-  private lines: Interface | null = null
+  private lines: { close(): void } | null = null
   private readonly pending = new Map<string, PendingRequest>()
   private stderr = ''
   /// Notified when the sidecar process dies and the NEXT request will spawn a
@@ -115,17 +151,14 @@ export class XlsxSidecarClient {
     )
   }
 
-  async readRange(input: {
-    readonly sessionId: string
-    readonly sheetId: string
-    readonly range: {
-      readonly startRow: number
-      readonly endRow: number
-      readonly startColumn: number
-      readonly endColumn: number
-    }
-  }): Promise<unknown> {
+  async readRange(input: WorkbookRangeRequest): Promise<unknown> {
     return this.request({ command: 'read_range', ...input })
+  }
+
+  /** A band of rows in columns, as JSON text: the grid parses it once, and
+   * nothing on the way there has to copy its cells. */
+  async readBlock(input: WorkbookBlockRequest): Promise<string> {
+    return this.request<string>({ command: 'read_block', ...input }, REQUEST_TIMEOUT_MS, true)
   }
 
   async readFormulaCells(input: {
@@ -133,6 +166,10 @@ export class XlsxSidecarClient {
     readonly sheetId: string
   }): Promise<unknown> {
     return this.request({ command: 'read_formula_cells', ...input })
+  }
+
+  async filterRows(input: WorkbookFilterRequest): Promise<unknown> {
+    return this.request({ command: 'filter_rows', ...input })
   }
 
   async findCells(
@@ -349,6 +386,7 @@ export class XlsxSidecarClient {
   private request<T = unknown>(
     command: Readonly<Record<string, unknown>>,
     timeoutMs: number = REQUEST_TIMEOUT_MS,
+    raw = false,
   ): Promise<T> {
     const child = this.ensureStarted()
     const requestId = crypto.randomUUID()
@@ -378,6 +416,7 @@ export class XlsxSidecarClient {
         timeout,
         command: String(commandName),
         ...(sessionId === undefined ? {} : { sessionId }),
+        ...(raw ? { raw } : {}),
       })
       child.stdin.write(`${payload}\n`, (error) => {
         if (!error) return
@@ -408,8 +447,7 @@ export class XlsxSidecarClient {
     }
     this.process = child
     this.stderr = ''
-    this.lines = createInterface({ input: child.stdout })
-    this.lines.on('line', (line) => this.handleLine(line))
+    this.lines = readLines(child.stdout, (line) => this.handleLine(line))
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk: string) => {
       this.stderr = `${this.stderr}${chunk}`.slice(-MAX_STDERR_LENGTH)
@@ -447,6 +485,14 @@ export class XlsxSidecarClient {
   }
 
   private handleLine(line: string): void {
+    const head = RESULT_HEAD.exec(line)
+    if (head && Number(head[1]) === PROTOCOL_VERSION && this.pending.get(head[2]!)?.raw) {
+      const pending = this.pending.get(head[2]!)!
+      clearTimeout(pending.timeout)
+      this.pending.delete(head[2]!)
+      pending.resolve(line.slice(head[0].length, -1))
+      return
+    }
     let response: SidecarResponse
     try {
       response = JSON.parse(line) as SidecarResponse

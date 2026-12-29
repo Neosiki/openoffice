@@ -49,6 +49,9 @@ vi.mock('@genoffice/ai-search', async () => ({
   documentMediaRoots: () => [],
   createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
+  registerSubscriptionStatusSettler: () => {},
 }))
 
 const streamForProvider = vi.fn()
@@ -100,7 +103,11 @@ vi.mock('@genoffice/ai-provider/custom-models', () => ({}))
 vi.mock('../src/main/lazy-media', () => ({ readLazyMedia: async () => null }))
 vi.mock('../src/main/lazy-media-inline', () => ({}))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { registerAiIpc } from '../src/main/docs-main'
@@ -173,10 +180,13 @@ describe('ai:stream (every editor’s chat goes through it)', () => {
     const done = handlers.get('ai:stream')!({ sender }, streamRequest('r1')) as Promise<void>
     await vi.waitFor(() => expect(streamForProvider).toHaveBeenCalled())
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
+    expect(aiRunningIn(sender.id + 1)).toBe(false)
     held.finish()
     await done
     // the tab's turn may go on with its next model call: it still counts for a moment
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
     await vi.waitFor(() => expect(runningAiJobCount()).toBe(0), { timeout: 6000 })
   })
 
@@ -203,6 +213,7 @@ describe('ai:stream (every editor’s chat goes through it)', () => {
       requestId: 'r3',
       type: 'error',
       error: OFF_TEXT,
+      refusedBy: 'ai-off',
     })
   })
 })
@@ -264,9 +275,11 @@ describe.each(MEDIA)('$channel', ({ channel, tool, op }) => {
           answer = resolve
         }),
     )
-    const result = handlers.get(channel)!({ sender: new FakeContents() }, op)
+    const sender = new FakeContents()
+    const result = handlers.get(channel)!({ sender }, op)
     await vi.waitFor(() => expect(tool).toHaveBeenCalled())
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
     const { signal } = tool.mock.calls.at(-1)![2] as { signal: AbortSignal }
     const stopping = stopAllAiJobs()
     expect(signal.aborted).toBe(true)

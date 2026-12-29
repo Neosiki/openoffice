@@ -68,6 +68,9 @@ export const pt = {
   zoomReset: 'Tamanho real',
   tbExport: 'Exportar',
   exportPng: 'Exportar como imagem (PNG)…',
+  copyAsImage: 'Copiar como imagem',
+  copyImageDone: 'Imagem copiada',
+  copyImageFailed: 'Não foi possível copiar a imagem',
   exportSvg: 'Exportar como imagem (SVG)…',
   exportPdf: 'Exportar como PDF…',
   exportMarkdown: 'Exportar como estrutura de tópicos Markdown…',
@@ -102,6 +105,8 @@ export const pt = {
   noticePreserved:
     'Este arquivo contém {count} elementos que não são exibidos aqui. Salvar não os exclui. Apenas os que pertencem a um tópico que você mesmo excluir são excluídos junto.',
   noticeTheme: 'Este mapa é exibido aqui com a aparência padrão. O tema do arquivo não é alterado.',
+  noticeThinkWiseImport:
+    'Os títulos dos tópicos e a respetiva hierarquia foram importados do ficheiro ThinkWise (.twd). O mapa é guardado como {ext}.',
   noticeImported:
     'Este é um novo mapa importado de um arquivo do FreeMind ou Freeplane (.mm). Ao salvar, é criado um novo arquivo e o arquivo .mm não é alterado. Imagens, ícones, cores e fontes não são importados.',
   importedPicture: '(imagem)',
@@ -110,6 +115,8 @@ export const pt = {
   openUnreadable: 'Não é possível ler este arquivo',
   openRejected: 'Este arquivo não pode ser aberto por causa do tamanho ou da estrutura',
   labelHint: 'Separe vários rótulos com vírgulas',
+  hiddenLinkChangeBody:
+    'Se continuar, o link oculto para outro tópico ou anexo será perdido. Deseja continuar?',
   linkHint: 'Digite um endereço web (http, https) ou um endereço de e-mail (mailto)',
   linkPreviewOption: 'Obter a imagem e o título de pré-visualização',
   linkPreviewNote:

@@ -16,6 +16,7 @@ import {
   normalizeFileSearchSettings,
   probeDecision,
   SearchReranker,
+  withoutDriveCopies,
 } from '../src/main/file-index/rerank'
 import { FileIndexStore } from '../src/main/file-index/store'
 
@@ -315,6 +316,28 @@ describe('SearchReranker', () => {
     expect(r!.scores['/n/second.md']).toBe(2)
     await reranker.rerank('budget', SHOWN, settings)
     expect(sent).toBe(1)
+  })
+
+  it('sends no Drive copy to a free model of the person’s own server, and judges the rest', async () => {
+    const seen: string[][] = []
+    const send: JevTransport = async (_url, body) => {
+      const docs = JSON.parse(body).state.documents as Array<{ title: string }>
+      seen.push(docs.map((d) => d.title))
+      return { status: 200, body: answer(docs.map(() => 1)) }
+    }
+    const isDriveCopy = (path: string) => path === '/n/second.md'
+    const own = (customModel: string) => ({
+      ...settings,
+      endpoint: 'custom' as const,
+      customBaseUrl: 'https://decide.example/v1/systemone',
+      customModel,
+    })
+    for (const used of [own('jev:free'), own('jev'), settings]) {
+      const sent = withoutDriveCopies(SHOWN, used, isDriveCopy)
+      await new SearchReranker(store, send).rerank('budget', sent, used)
+    }
+    const all = SHOWN.map((path) => path.split('/').pop())
+    expect(seen).toEqual([all.filter((name) => name !== 'second.md'), all, all])
   })
 
   it('shares one call between concurrent requests for the same query', async () => {

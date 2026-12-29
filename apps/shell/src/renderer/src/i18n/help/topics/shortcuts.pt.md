@@ -13,11 +13,13 @@ Cada editor tem as suas próprias combinações de teclas, e apenas algumas func
 | Faixa compacta — só Docs                                    | ⌥⌘K   | Ctrl+Alt+K      |
 | Abrir a folha de atalhos de teclado — apenas Word           | ⌘/    | Ctrl+/          |
 | Abrir as configurações — todos os separadores exceto o Word | ⌘,    | Ctrl+,          |
+| Ir para a linha acima do documento — em um documento        | ⌃F6   | Ctrl+F6         |
 
 - **F1 abre este manual**, não a folha de atalhos. A tecla pertence ao menu da aplicação, por isso funciona igualmente a partir de Word, Sheets, Slides, PDF ou do separador Home.
 - **O interruptor do friso é `Ctrl+F1`, ou `⌥⌘R` no macOS.** Premir `F1` sozinho não faz nada — F1 é o manual, e a tecla do friso deliberadamente não partilha essa combinação. `Ctrl+F1` também é aceite no macOS, mas `⌥⌘R` é a tecla que o Office para Mac usa.
 - **A folha de atalhos de teclado é só do Word** (`⌘/`). Lista exatamente a tabela do Word abaixo. Nenhum outro editor tem uma.
 - **`⌘,` abre as configurações** (`Ctrl+,` no Windows e no Linux), como na maioria das apps para Mac. Num separador do Word a combinação continua a ser subscrito; abra aí as configurações pelo menu da aplicação num Mac, ou por Menu (☰) ▸ Configurações… no Windows e no Linux.
+- **`Ctrl+F6` funciona enquanto há uma linha acima do documento**, como a que avisa que o conteúdo comum mudou. Vai para essa linha, e Esc volta ao documento. Sem linha, a tecla vai para o editor. Veja [Projetos](help://projects).
 
 ![A folha de atalhos de teclado do próprio Word: a ação à esquerda, o atalho à direita, agrupados por Ficheiro, Edição, Formatação de texto, Formatação de parágrafo, Inserir, Revisão e ferramentas, Vista](img/word-shortcuts.png)
 
@@ -343,6 +345,7 @@ Atuam sobre o texto de uma forma selecionada, ou sobre o parágrafo onde está o
 | Negrito                                            | ⌘B    | Ctrl+B          |
 | Itálico                                            | ⌘I    | Ctrl+I          |
 | Sublinhado                                         | ⌘U    | Ctrl+U          |
+| Abrir a caixa Fonte                                | ⌘T    | Ctrl+T          |
 | Alinhar à esquerda                                 | ⌘L    | Ctrl+L          |
 | Centrar                                            | ⌘E    | Ctrl+E          |
 | Alinhar à direita                                  | ⌘R    | Ctrl+R          |
@@ -362,6 +365,7 @@ As teclas da escala de letras também aceitam as teclas . e , com Shift premido,
 | Cortar                                                    | ⌘X          | Ctrl+X             |
 | Colar                                                     | ⌘V          | Ctrl+V             |
 | Colar apenas a formatação                                 | ⇧⌘V         | Ctrl+Shift+V       |
+| Colar especial                                            | ⌃⌘V         | Ctrl+Alt+V         |
 | Copiar apenas a formatação (com formas selecionadas)      | ⇧⌘C         | Ctrl+Shift+C       |
 | Duplicar no local (com formas selecionadas)               | ⌘D          | Ctrl+D             |
 | Agrupar a seleção (com formas selecionadas)               | ⌘G          | Ctrl+G             |
@@ -410,8 +414,8 @@ Tab significa duas coisas: a célula seguinte dentro de uma tabela, e despromove
 | ---------------------------- | --------------------- | ------------------------------------ |
 | Começar do início            | F5                    | F5                                   |
 | Começar do diapositivo atual | ⇧F5 ou ⌘⏎             | ⇧F5                                  |
-| Diapositivo seguinte         | → ↓ ␣ ⏎ Page Down     | Right, Down, Space, Enter, Page Down |
-| Diapositivo anterior         | ← ↑ Page Up           | Left, Up, Page Up                    |
+| Próximo efeito ou slide      | → ↓ ␣ ⏎ Page Down     | Right, Down, Space, Enter, Page Down |
+| Efeito ou slide anterior     | ← ↑ Page Up           | Left, Up, Page Up                    |
 | Primeiro diapositivo         | Home                  | Home                                 |
 | Último diapositivo           | End                   | End                                  |
 | Ir para o diapositivo N      | escreva N, e depois ⏎ | escreva N, e depois Enter            |
@@ -446,6 +450,7 @@ O PDF não tem menu próprio, por isso todas as combinações abaixo seguem o se
 | Anular                       | ⌘Z    | Ctrl+Z          |
 | Refazer                      | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Localizar (abrir a pesquisa) | ⌘F    | Ctrl+F          |
+| Substituir                   | ⌃H    | Ctrl+H          |
 | Imprimir                     | ⌘P    | Ctrl+P          |
 
 Anular e Refazer avançam no histórico do documento; quando o cursor está num campo de texto, deixam `⌘Z` para esse campo. `⌘P` abre a mesma caixa de diálogo de impressão da aplicação que o botão Imprimir na barra de ferramentas.
@@ -703,25 +708,34 @@ Estas teclas funcionam quando o separador HWP/HWPX está à frente e o documento
 
 ### Tabela
 
-| Ação                                        | macOS        | Windows / Linux        |
-| ------------------------------------------- | ------------ | ---------------------- |
-| Adicionar linha/coluna                      | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Eliminar linha/coluna                       | ⌥⌫           | Alt+Delete             |
-| Dividir célula                              | F5 → S       | F5 → S                 |
-| Unir células                                | F5 → M       | F5 → M                 |
-| Propriedades da tabela/célula               | F5 → P       | F5 → P                 |
-| Bordas / sombreamento, cada célula          | F5 → L / C   | F5 → L / C             |
-| Bordas / sombreamento, células como uma     | F5 → B / F   | F5 → B / F             |
-| Igualar altura da linha / largura da coluna | F5 → H / W   | F5 → H / W             |
-| Preenchimento automático da tabela          | F5 → A       | F5 → A                 |
-| Voltar a editar a célula                    | F5 → ⏎       | F5 → Enter             |
-| Recuo deslocado rápido (numa célula)        | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Soma do bloco                               | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Média do bloco                              | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Produto do bloco                            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Dividir tabela                              | ⌃N, A        | Ctrl+N, A              |
-| Unir tabelas                                | ⌃N, Z        | Ctrl+N, Z              |
-| Fórmula de cálculo                          | ⌃N, F        | Ctrl+N, F              |
+| Ação                                                        | macOS         | Windows / Linux        |
+| ----------------------------------------------------------- | ------------- | ---------------------- |
+| Adicionar linha/coluna                                      | ⌥⏎ / ⌥Insert  | Alt+Enter / Alt+Insert |
+| Eliminar linha/coluna                                       | ⌥⌫            | Alt+Delete             |
+| Selecionar toda a linha / coluna                            | F5 → F8 / F7  | F5 → F8 / F7           |
+| Dividir célula                                              | F5 → S        | F5 → S                 |
+| Unir células                                                | F5 → M        | F5 → M                 |
+| Propriedades da tabela/célula                               | F5 → P        | F5 → P                 |
+| Bordas / sombreamento, cada célula                          | F5 → L / C    | F5 → L / C             |
+| Bordas / sombreamento, células como uma                     | F5 → B / F    | F5 → B / F             |
+| Igualar altura da linha / largura da coluna                 | F5 → H / W    | F5 → H / W             |
+| Redimensionar células selecionadas (tamanho da tabela fixo) | F5 → ⇧ + seta | F5 → Shift + seta      |
+| Redimensionar linha/coluna (tamanho da tabela fixo)         | F5 → ⌥ + seta | F5 → Alt + seta        |
+| Redimensionar linha/coluna (tamanho da tabela muda)         | F5 → ⌘ + seta | F5 → Ctrl + seta       |
+| Preenchimento automático da tabela                          | F5 → A        | F5 → A                 |
+| Voltar a editar a célula                                    | F5 → ⏎        | F5 → Enter             |
+| Recuo deslocado rápido (numa célula)                        | ⌃⇧⇥           | Ctrl+Shift+Tab         |
+| Soma do bloco                                               | F5 → ⇧⌘S      | F5 → Ctrl+Shift+S      |
+| Média do bloco                                              | F5 → ⌃⇧A      | F5 → Ctrl+Shift+A      |
+| Produto do bloco                                            | F5 → ⌃⇧P      | F5 → Ctrl+Shift+P      |
+| Dividir tabela                                              | ⌃N, A         | Ctrl+N, A              |
+| Unir tabelas                                                | ⌃N, Z         | Ctrl+N, Z              |
+| Inverter tabela                                             | Esc → T       | Esc → T                |
+| Fórmula de cálculo                                          | ⌃N, F         | Ctrl+N, F              |
+
+Quando seleciona várias células num bloco de células, as teclas de redimensionamento aplicam-se a todas as células selecionadas. Num teclado de MacBook, F5 é fn+F5. Também pode arrastar o rato sobre as células para selecionar um bloco de células. Sem um bloco de células, premir Shift+seta dentro de uma célula amplia a seleção de texto e, ao passar para uma célula vizinha, amplia a seleção de células.
+
+Arrastar uma linha divisória da tabela com o rato altera apenas as linhas ou colunas dos dois lados, e a tabela mantém o tamanho. Com Ctrl premido (⌘ no macOS), muda apenas o lado antes da linha divisória e, com ele, o tamanho da tabela. Com Shift premido, move-se apenas o limite da célula sob o ponteiro.
 
 ### Cálculos de tabela
 
@@ -763,4 +777,4 @@ Só funcionam quando o cursor está numa célula vazia de uma tabela. Há teclas
 
 Uma tecla escrita como `Ctrl+N,T` significa premir Ctrl+N, largar e depois premir T. `F5 → S` significa selecionar um bloco de células com F5 e depois premir S. `Ctrl+1 … Ctrl+0` correspondem ao primeiro ao décimo estilo do documento; `Ctrl+Alt+1 … Ctrl+Alt+0` aplicam os mesmos estilos. Com um bloco de células selecionado, `Ctrl+Shift+S` (no macOS `⇧⌘S`) é a soma do bloco; fora dele, essa tecla guarda como.
 
-Com o rato, como no Hangul, um clique duplo seleciona uma palavra, um clique triplo o parágrafo inteiro, e um clique duplo mantido e arrastado amplia a seleção palavra a palavra. Também funciona ao editar um cabeçalho, um rodapé ou uma nota de rodapé. Copiar um bloco de células (`Ctrl+C`) copia o texto das células e a própria tabela, por isso, colado no corpo do texto, cria de novo a mesma tabela. Colar com apenas o cursor numa célula de outra tabela abre a caixa Paste Cells: substituir a partir dessa célula (as células que ficam fora da tabela são descartadas) ou inserir as células acima, abaixo, à esquerda ou à direita. Arrastar a alça de canto de uma imagem mantém as suas proporções; uma forma ou caixa de texto mantém-nas se mantiver `Shift` premido ao arrastar um canto. Prima `Shift` ao mover um objeto para o deslocar apenas na horizontal ou na vertical, e `Esc` durante uma deslocação ou um redimensionamento para o repor onde estava. Com um objeto selecionado, as setas movem-no 0,2 mm e `Shift`+setas redimensionam-no 1 mm. `Tab` e `Shift+Tab` selecionam o objeto seguinte e o anterior da página, `Shift+PageUp` e `Shift+PageDown` levam o objeto para a frente ou para trás, e `Shift+Home` e `Shift+End` põem o objeto à frente ou atrás do texto. `G` e `U` agrupam e desagrupam, `L` e `C` abrem os separadores Linha e Preenchimento das propriedades do objeto, e `Ctrl+E` elimina o objeto. Para selecionar um objeto que está por baixo de outro, mantenha `Alt` premido e clique; cada clique seguinte seleciona o que está por baixo. Arrastar um canto de uma imagem com `Shift` premido recorta-a à sua escala, e arrastar um objeto com `Ctrl` premido deixa-o no lugar e coloca uma cópia onde o largar.
+Com o rato, como no Hangul, um clique duplo seleciona uma palavra, um clique triplo o parágrafo inteiro, e um clique duplo mantido e arrastado amplia a seleção palavra a palavra. Também funciona ao editar um cabeçalho, um rodapé ou uma nota de rodapé. Copiar um bloco de células (`Ctrl+C`) copia o texto das células e a própria tabela, por isso, colado no corpo do texto, cria de novo a mesma tabela. Colar com apenas o cursor numa célula de outra tabela abre a caixa Paste Cells: substituir a partir dessa célula (as células que ficam fora da tabela são descartadas) ou inserir as células acima, abaixo, à esquerda ou à direita. Overwrite substitui também as linhas e o preenchimento das células; Overwrite the contents only deixa-os como estão. Arrastar a alça de canto de uma imagem mantém as suas proporções; uma forma ou caixa de texto mantém-nas se mantiver `Shift` premido ao arrastar um canto. Prima `Shift` ao mover um objeto para o deslocar apenas na horizontal ou na vertical, e `Esc` durante uma deslocação ou um redimensionamento para o repor onde estava. Com um objeto selecionado, as setas movem-no 0,2 mm e `Shift`+setas redimensionam-no 1 mm. `Tab` e `Shift+Tab` selecionam o objeto seguinte e o anterior da página, `Shift+PageUp` e `Shift+PageDown` levam o objeto para a frente ou para trás, e `Shift+Home` e `Shift+End` põem o objeto à frente ou atrás do texto. `G` e `U` agrupam e desagrupam, `L` e `C` abrem os separadores Linha e Preenchimento das propriedades do objeto, e `Ctrl+E` elimina o objeto. Para selecionar um objeto que está por baixo de outro, mantenha `Alt` premido e clique; cada clique seguinte seleciona o que está por baixo. Arrastar um canto de uma imagem com `Shift` premido recorta-a à sua escala, e arrastar um objeto com `Ctrl` premido deixa-o no lugar e coloca uma cópia onde o largar.

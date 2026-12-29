@@ -34,6 +34,10 @@ export const pl = {
   appPageBreakPreviewOn: 'Podgląd podziału stron włączony.',
   appPageBreakPreviewOff: 'Podgląd podziału stron wyłączony.',
   appPageWatermark: 'Strona {page}',
+  appPageBreakDragRow: 'Wiersz {row}',
+  appPageBreakDragCol: 'Kolumna {col}',
+  appPageBreakMoved: 'przeniesiono podział strony na {target}',
+  appPageBreakFitScale: 'dostosowano skalę do {scale}%, aby zmieścić na stronie',
   appUnprotectWorkbook: 'Nie chroń skoroszytu',
   appProtectWorkbookTitle: 'Zablokuj strukturę skoroszytu (bez hasła)',
   appWorkbookProtectionWillWrite:
@@ -128,7 +132,6 @@ export const pl = {
   appDeleteChart: 'Usuń wykres',
   appMoreSeries: '+{count} serii…',
   appMoreItems: '+{count} więcej…',
-  appTruncationNote: 'Pierwsze {shown} z {total}',
   appGoToButtonTitle: 'Przejdź do (⌘G)',
   appPivotChartHintIn: 'Utwórz wykres przestawny na podstawie bieżącej tabeli przestawnej',
   appPivotChartHintOut:
@@ -298,6 +301,10 @@ export const pl = {
   appSaveSecondCanceled:
     'Druga faza zapisu została anulowana — struktura jest zapisana; tabele przestawne/tabele/zdefiniowane nazwy nie zostały jeszcze zapisane.',
   appSavedTwoPhase: 'Zapisano.',
+  appFormulaKeptOldResult:
+    'Niektórych formuł nie udało się przeliczyć i nadal pokazują poprzednie wyniki ({cells}). Sprawdź je przed wydrukowaniem lub wysłaniem pliku.',
+  appSavedFormulasStale:
+    'Zapisano. Niektórych formuł nie udało się przeliczyć i zachowują one poprzednie wyniki; Excel przeliczy je po otwarciu pliku.',
   appSaveSecondFailed:
     'Struktura została zapisana, ale druga faza (tabele przestawne/tabele/zdefiniowane nazwy) nie powiodła się: {reason}',
   appReadyInitial: 'Gotowe na lokalne, deterministyczne polecenie AI.',
@@ -340,6 +347,8 @@ export const pl = {
   appSortRangeTooLarge:
     'Ten zakres jest zbyt duży, aby posortować lub przenieść go za jednym razem — zaznacz mniej komórek.',
   appDialogCancel: 'Anuluj',
+  appArrayFormulaStays:
+    'Komórek należących do formuły tablicowej nie można przenieść ani posortować.',
   appPivotSheetNoMove:
     'Ten arkusz zawiera tabelę przestawną — przenoszenie zakresów nie jest jeszcze obsługiwane.',
   appMergeOverTable:
@@ -404,16 +413,18 @@ export const pl = {
   appPivotOnAddedSheet:
     'Tabele przestawne na arkuszach dodanych w tej sesji nie są jeszcze obsługiwane — najpierw zapisz.',
   appPivotSourceNeedsRows: 'Źródło tabeli przestawnej wymaga wiersza nagłówka i wierszy danych.',
-  appPivotSourceRowLimit: 'Źródło tabeli przestawnej jest ograniczone do 10 000 wierszy danych.',
+  appPivotSourceRowLimit: 'Źródło tabeli przestawnej jest ograniczone do 1 048 575 wierszy danych.',
+  appPivotNoRoom:
+    'Tabela przestawna nie mieści się w tym miejscu arkusza. Wybierz komórkę wyżej lub inny arkusz.',
   appPivotSourceColLimit: 'Źródło tabeli przestawnej jest ograniczone do 200 kolumn.',
   appPivotHeaderBlank: 'Żadna komórka nagłówka źródła nie może być pusta.',
   appPivotHeaderDuplicate: 'Nazwy nagłówków źródła muszą być unikatowe.',
   appPivotFieldNotHeader: 'Pole „{label}” nie jest nagłówkiem źródła.',
-  appPivotTooManyRowItems: 'Tabela przestawna ma ponad 10 000 elementów wierszy.',
+  appPivotTooManyRowItems: 'Tabela przestawna ma ponad 1 048 575 elementów wierszy.',
   appPivotTooManyColItems: 'Tabela przestawna ma ponad 1000 elementów kolumn.',
   appPivotTooManyColLines: 'Tabela przestawna ma ponad 1000 linii układu kolumn.',
   appPivotNeedsValues: 'Tabela przestawna wymaga jednego pola wartości.',
-  appPivotTooManyRowLines: 'Tabela przestawna ma ponad 20 000 linii układu wierszy.',
+  appPivotTooManyRowLines: 'Tabela przestawna ma ponad 1 048 575 linii układu wierszy.',
   appPivotOverlapSource:
     'Wyniki tabeli przestawnej nakładałyby się na zakres źródłowy — wybierz inną komórkę docelową.',
   appPivotOverlapExisting:
@@ -512,6 +523,7 @@ export const pl = {
   appRowBelowStreaming:
     'Wiersz poniżej jest wciąż ładowany strumieniowo — spróbuj ponownie za chwilę.',
   appAutofnInserted: 'Wstawiono {fn} poniżej zaznaczenia.',
+  appAutofnNoRoom: 'Pod danymi nie ma pustego wiersza na wynik.',
   appSortedCustom: 'Posortowano według niestandardowych poziomów.',
   appDedupeNeedsFullLoad:
     'Usuwanie duplikatów wymaga trybu pełnego ładowania — ten skoroszyt jest zbyt duży i jest ładowany częściowo strumieniowo.',
@@ -563,6 +575,7 @@ export const pl = {
   appPdfNeedsFullLoad:
     'Eksport do PDF wymaga w pełni załadowanego skoroszytu — poczekaj na zakończenie ładowania.',
   appPdfRendering: 'Renderowanie pliku PDF…',
+  appPdfPages: 'Tworzenie pliku PDF… {done} z {total} stron',
   appPdfCanceled: 'Anulowano eksport do PDF.',
   appPdfExported: 'Wyeksportowano {path}.',
   appPdfExportFailed: 'Nie można wyeksportować pliku PDF.',
@@ -595,6 +608,13 @@ export const pl = {
   appSavingEdits: 'Zapisywanie {count} zmian(y)…',
   appSaveCanceled: 'Anulowano zapisywanie.',
   appSaved: 'Zapisano.',
+  appEditWhileSaving: 'Trwa zapisywanie. Spróbuj ponownie, gdy się zakończy.',
+  appTypedWhileSaving: 'Komórki wpisane podczas zapisywania nie są jeszcze zapisane.',
+  appChangeWhileSavingLost:
+    'Zmiana wprowadzona podczas zapisywania nie została zachowana. Wprowadź ją ponownie.',
+  appSaveOtherWorkbook:
+    'Ten zapis dotyczył skoroszytu, który nie jest już otwarty, więc został anulowany.',
+  appPictureSheetGone: 'Arkusz, na który upuszczono obraz, już nie istnieje.',
   appSaveFailed: 'Nie można zapisać skoroszytu.',
   appCfRuleUnsaveable:
     'Tej reguły formatowania warunkowego nie można zapisać w xlsx — użyj innego typu reguły.',
@@ -614,6 +634,10 @@ export const pl = {
     'Plik został zmieniony na dysku przez inny program — zapisywanie przerwano; otwórz plik ponownie i spróbuj jeszcze raz.',
   appSaveErrTargetLocked:
     'Nie można zastąpić pliku — wygląda na zablokowany przez inny program (otwarty w Excelu lub skanowany/synchronizowany). Zamknij go tam i zapisz ponownie.',
+  appSaveErrProcessEnded:
+    'Program zapisujący skoroszyt zakończył się przed czasem, być może z braku pamięci. Plik się nie zmienił: zamknij inne programy i zapisz ponownie.',
+  appSheetTooLargeToSave:
+    'Jeden z arkuszy tego skoroszytu ma po rozpakowaniu ponad {limit} MB. Zmian w nim nie można zapisać.',
   appSaveErrStylesheetLimited:
     'Arkuszowi stylów tego skoroszytu brakuje podstawowej struktury; zmian stylów nie można zapisać.',
   appSaveErrPackageGuard:
@@ -626,11 +650,13 @@ export const pl = {
     'Ten typ wykresu nie obsługuje tej edycji; zapisywanie przerwano — cofnij zmianę wykresu.',
   appSaveErrMoveOverlap:
     'Formuła, sformatowany zakres, kształt lub tabela obejmuje przenoszone wiersze; zapisywanie przerwano — cofnij przeniesienie.',
+  appSaveErrPushedOff:
+    'Wstawione wiersze lub kolumny wypychają używane komórki poza koniec arkusza; zapisywanie przerwano — cofnij wstawienie.',
   appFromTextCsvTitle: 'Importuj plik CSV/tekstowy do bieżącego zaznaczenia',
   appCsvImported: 'Zaimportowano {rows} wierszy × {columns} kolumn z pliku do {cell}.',
   appCsvEmpty: 'Plik CSV nie zawiera danych.',
   appCsvTooLarge:
-    'Plik CSV jest za duży — powyżej 50 000 komórek użyj polecenia „Otwórz” jako nowego skoroszytu.',
+    'Plik CSV nie mieści się w tym arkuszu. Użyj polecenia „Otwórz”, aby wczytać go jako nowy skoroszyt.',
   appCsvImportFailed: 'Import CSV nie powiódł się.',
   appNoNotesOnSheet: 'W bieżącym arkuszu nie ma komentarzy.',
   appNotePrevTitle: 'Przejdź do poprzedniego komentarza',
@@ -683,10 +709,12 @@ export const pl = {
   appCopyLoadingRange: 'Wczytywanie {range} do skopiowania…',
   appCopyValuesOnly:
     '{range} skopiowano tylko jako wartości ({cells} komórek): style są zachowywane tylko do {max} komórek.',
+  appCopyPlainElsewhere:
+    'Skopiowano {cells} komórek: inne programy otrzymają same wartości bez formatów. W tym skoroszycie wklejane są też formaty i formuły.',
   appSheetStillIndexing: 'Arkusz jest wciąż indeksowany — spróbuj ponownie za chwilę.',
   appPrintNothing: 'Arkusz nie zawiera nic do wydrukowania.',
   appPrintTooLarge:
-    'Zakres wydruku jest zbyt duży — ustaw mniejszy obszar wydruku na karcie Układ strony.',
+    'Stron jest za dużo, aby wydrukować je naraz. Drukuj po zakresie stron albo wyeksportuj do PDF.',
   appPrintBadArea: 'Nieprawidłowy obszar wydruku „{area}”.',
   appPrintBadTitles: 'Nieprawidłowe tytuły wydruku „{titles}”.',
   appPrintTitlesLimit: 'Tytuły wydruku powtarzają maksymalnie 21 wierszy.',
@@ -1192,6 +1220,11 @@ export const pl = {
   appCalcManualOn: 'Przeliczanie ręczne włączone — użyj Oblicz teraz.',
   appCalcAutoOn: 'Przeliczanie automatyczne włączone.',
   appRecalculated: 'Przeliczono.',
+  appCalculating: 'Trwa obliczanie… pozostało formuł: {count}.',
+  appWaitsForLoad: 'Zostanie to wykonane, gdy wczyta się cały skoroszyt.',
+  appWaitsForResults: 'Zostanie to wykonane po zakończeniu obliczeń.',
+  appFormulaNotHere:
+    'Ten skoroszyt jest zbyt duży, aby zmieścić się w całości w pamięci, więc tej formuły nie można tu obliczyć. Excel obliczy ją po otwarciu pliku.',
   appCalculateNowTitle: 'Przelicz cały skoroszyt',
   appCalculateSheetTitle: 'Przelicz tylko aktywny arkusz',
   appCalculateNow: 'Oblicz teraz',
@@ -1352,6 +1385,8 @@ export const pl = {
   appBorderBottom: 'Krawędź dolna',
   appBorderLeft: 'Krawędź lewa',
   appBorderRight: 'Krawędź prawa',
+  appBorderDiagonalDown: '＼ Przekątna w dół',
+  appBorderDiagonalUp: '／ Przekątna w górę',
   appBorderNone: 'Brak krawędzi',
   appBorderColor: 'Kolor obramowania',
   appGroupAlignment: 'Wyrównanie',
@@ -1604,4 +1639,12 @@ export const pl = {
   // ── ODS import ──
   appOdsImportNotice: 'Plik ODS otwarto jako kopię xlsx. Zapis utworzy plik xlsx.',
   appOdsFormulasDropped: 'W {count} formułach zachowano tylko wartości.',
+  appWorkbookLoadFailedTitle: 'Nie udało się otworzyć nowego skoroszytu',
+  appWorkbookLoadFailedBody:
+    'Nie udało się utworzyć ani wczytać pliku skoroszytu. Edycja została wstrzymana, aby zapobiec utracie danych.',
+  appWorkbookLoadRetry: 'Ponów',
+  appChartFilterApplied: 'Zastosowano filtr: {value}',
+  appChartFilterCleared: 'Wyczyszczono filtr: {value}',
+  appChartFilterBroken:
+    'Nie znaleziono powiązanej komórki filtra; filtr kliknięcia został wyczyszczony.',
 } satisfies Record<keyof typeof zh, string>

@@ -1,4 +1,5 @@
-import { stripTrackedChanges as wasmStripTrackedChanges } from '@genoffice/hwp5-wasm'
+import { trackedChangesOf } from '@genoffice/hwp5-wasm'
+import type { TrackedChanges } from '@genoffice/hwp5-wasm'
 import * as CFB from 'cfb'
 import {
   SECTION,
@@ -13,6 +14,12 @@ const SIGNATURE = 'HWP Document File'
 /** FileHeader property: the document keeps a record of changes */
 const TRACKED = 0x4000
 const VIEW_TEXT = /\/ViewText\//i
+
+/** The answer of the module, for the bytes it can read: some `.hwp` containers need mending. */
+const changesIn = (file: Uint8Array): TrackedChanges =>
+  trackedChangesOf(isZip(file) ? file : inspectHwp5WithWasm(file).bytes)
+
+const isZip = (file: Uint8Array): boolean => file[0] === 0x50 && file[1] === 0x4b
 
 /** A directory entry with its links to its siblings and first child, which cfb's types leave out. */
 type LinkedEntry = CFB.CFB$Entry & { L: number; R: number; C: number }
@@ -32,15 +39,15 @@ function trackedContainer(file: Uint8Array): { cfb: CFB.CFB$Container; header: B
 }
 
 /**
- * Whether an HWP file carries tracked changes: the property in its header, and the second
- * copy of the body (`ViewText`) Hangul keeps for them. Never throws; a file that cannot be
- * read here is taken to have none.
+ * Whether a file carries tracked changes. An `.hwp` does with the property in its header
+ * and the second copy of the body (`ViewText`) Hangul keeps for them, an `.hwpx` with a
+ * list of changes in its header. Never throws; a file that cannot be read here is taken to
+ * have none.
  */
 export function hasTrackedChanges(file: Uint8Array): boolean {
   if (ensureHwp5Wasm()) {
     try {
-      const { info } = inspectHwp5WithWasm(file)
-      return info.valid && info.tracked && info.hasViewText
+      return changesIn(file).tracked
     } catch {
       return false
     }
@@ -62,24 +69,18 @@ export function hasTrackedChanges(file: Uint8Array): boolean {
  * copy and the property the engine reads the body, which Hangul draws the same, and what it
  * saves is a plain document Hangul opens: the text as it reads now, without the record.
  *
- * Null when the file has no tracked changes, or when the result is not a plain HWP file
- * whose body is the one the file had (an encrypted or distribution copy, for one). Never
- * throws.
+ * An `.hwpx` has one body, with the deleted text between marks the engine passes over. It
+ * is taken out with them, as Hangul does when every change is applied. Only the module
+ * does this; without it an `.hwpx` counts as having no changes.
+ *
+ * Null when the file has no tracked changes, or when the result is not a plain file with
+ * the body the file had (an encrypted or distribution copy, for one). Never throws.
  */
 export function withoutTrackedChanges(file: Uint8Array): Uint8Array | null {
   if (ensureHwp5Wasm()) {
     try {
-      const { bytes, info } = inspectHwp5WithWasm(file)
-      if (
-        !info.valid ||
-        !info.tracked ||
-        !info.hasViewText ||
-        info.encrypted ||
-        info.distribution
-      ) {
-        return null
-      }
-      return wasmStripTrackedChanges(bytes)
+      const changes = changesIn(file)
+      return changes.tracked ? changes.now : null
     } catch {
       return null
     }

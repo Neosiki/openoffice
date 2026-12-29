@@ -13,15 +13,16 @@
  *
  * This module has no side effects; clipboard-actions.ts calls it.
  */
-import type {
-  ShapeRenderNode,
-  PictureRenderNode,
-  RenderNode,
-  RenderFill,
-  RenderStroke,
-  RenderShadow,
-  RenderGlow,
-  RenderReflection,
+import {
+  statedPt,
+  type ShapeRenderNode,
+  type PictureRenderNode,
+  type RenderNode,
+  type RenderFill,
+  type RenderStroke,
+  type RenderShadow,
+  type RenderGlow,
+  type RenderReflection,
 } from '@genoffice/pptx-render'
 import type { EditStrokeOp, GradientFillSpec, SetEffectsPatch } from '../shared/ipc'
 
@@ -49,11 +50,6 @@ export interface BrushFormat {
   }
   /** Paragraph alignment (first paragraph) */
   align?: 'left' | 'center' | 'right' | 'justify'
-}
-
-/** px→pt conversion (96dpi) at render scale 1 */
-function pxToPt(px: number): number {
-  return Math.round(((px * 72) / 96) * 100) / 100
 }
 
 /** Canvas px (scaled by the slide's render scale) → EMU */
@@ -96,7 +92,17 @@ function renderStrokeToSpec(stroke: RenderStroke | undefined): StrokeSpec {
     ...(stroke.gradient
       ? { gradient: { stops: stroke.gradient.stops, angleDeg: stroke.gradient.angleDeg } }
       : {}),
+    ...(stroke.headEnd ? { headEnd: stroke.headEnd } : {}),
+    ...(stroke.tailEnd ? { tailEnd: stroke.tailEnd } : {}),
   }
+}
+
+/** A line takes the arrowheads too, and loses its own to a source without any; a closed shape has no place for them. */
+function strokeOn(target: RenderNode, stroke: StrokeSpec): StrokeSpec {
+  if (!stroke) return stroke
+  const none = { type: 'none' } as const
+  const { headEnd = none, tailEnd = none, ...line } = stroke
+  return 'looseEnds' in target ? { ...line, headEnd, tailEnd } : line
 }
 
 /** Render effects → a full setEffects patch (absent effects become null so they clear) */
@@ -169,11 +175,9 @@ export function extractBrushFormat(node: RenderNode, scale = 1): BrushFormat | n
         .flatMap((l) => l.runs)
         .find((r) => !r.isBullet && r.text.trim())
       if (firstRun) {
-        // Glyph sizes carry the render scale and any autofit shrink; the file size has neither
-        const fontScale = shape.text.fontScale || 1
         fmt.run = {
           ...(firstRun.srcFontFamily ? { fontFamily: firstRun.srcFontFamily } : {}),
-          fontSize: pxToPt(firstRun.fontSizePx / (scale || 1) / fontScale),
+          fontSize: statedPt(firstRun, scale),
           bold: firstRun.bold,
           italic: firstRun.italic,
           underline: firstRun.underline,
@@ -223,14 +227,14 @@ export function computeBrushApply(fmt: BrushFormat, targetNode: RenderNode): Bru
   const isLine = (targetNode.type === 'shape' || targetNode.type === 'text') && !!targetNode.line
 
   if (targetNode.type === 'picture' || isLine) {
-    if (fmt.stroke !== undefined) plan.stroke = fmt.stroke
+    if (fmt.stroke !== undefined) plan.stroke = strokeOn(targetNode, fmt.stroke)
     if (fmt.effects) plan.effects = fmt.effects
     return plan
   }
 
   if (targetNode.type === 'shape' || targetNode.type === 'text') {
     if (fmt.fill !== undefined) plan.fill = fmt.fill
-    if (fmt.stroke !== undefined) plan.stroke = fmt.stroke
+    if (fmt.stroke !== undefined) plan.stroke = strokeOn(targetNode, fmt.stroke)
     if (fmt.effects) plan.effects = fmt.effects
     if (fmt.run && (targetNode as ShapeRenderNode).text?.lines.length) plan.runFormat = fmt.run
     if (fmt.align && (targetNode as ShapeRenderNode).text?.lines.length) plan.align = fmt.align

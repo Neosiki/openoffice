@@ -354,7 +354,7 @@ const addChartSchema = z.object({
     'combo',
   ]),
   dataRange: cellRangeSchema,
-  /** a label column plus up to MAX_CHART_SERIES series columns, within the range */
+  /** a label column plus up to MAX_NAMED_SERIES series columns, within the range */
   columns: z
     .array(z.string().regex(/^[A-Za-z]{1,3}$/, 'a column letter like "A" or "XFD"'))
     .min(2)
@@ -1399,7 +1399,8 @@ export function parseWorkbookCommandBatch(input: unknown): WorkbookCommandBatch 
 
 export const MAX_EXPANDED_CELL_OPS = 2000
 /** cap for range-level ops (fill_range / large clear_range / format_range),
- * which apply as one bulk grid write instead of per-cell edits */
+ * which apply as one bulk grid write instead of per-cell edits; a caller that
+ * writes many more at once gives expandToPrimitiveOps its own */
 export const MAX_RANGE_OP_CELLS = 200_000
 /** a fill's source block is read cell by cell, so it stays small */
 export const MAX_FILL_SOURCE_CELLS = 2000
@@ -1408,15 +1409,15 @@ export const MAX_FILL_SOURCE_CELLS = 2000
 /// an overlapping source must sit at the target's top-left corner (the
 /// classic fill-down/right shape) so no source cell is overwritten before
 /// it is copied.
-function validateFillRange(operation: FillRangeOperation): void {
+function validateFillRange(operation: FillRangeOperation, maxRangeCells: number): void {
   const source = parseRange(operation.source)
   const target = parseRange(operation.target)
   if (rangeCellCount(source) > MAX_FILL_SOURCE_CELLS) {
     throw new Error(`fill_range source covers more than ${MAX_FILL_SOURCE_CELLS} cells.`)
   }
-  if (rangeCellCount(target) > MAX_RANGE_OP_CELLS) {
+  if (rangeCellCount(target) > maxRangeCells) {
     throw new Error(
-      `fill_range target covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — fill it in several ranges.`,
+      `fill_range target covers more than ${maxRangeCells.toLocaleString('en-US')} cells — fill it in several ranges.`,
     )
   }
   const sourceRows = source.endRow - source.startRow + 1
@@ -1506,11 +1507,11 @@ export function filteredCopySourceRows(
 /// copy_range geometry guards: one block, one destination. Overlaps are
 /// rejected outright — the executor reads the source chunk by chunk while
 /// writing the target, so an overlap would read back its own writes.
-function validateCopyRange(operation: CopyRangeOperation): void {
+function validateCopyRange(operation: CopyRangeOperation, maxRangeCells: number): void {
   const source = parseRange(operation.source)
-  if (rangeCellCount(source) > MAX_RANGE_OP_CELLS) {
+  if (rangeCellCount(source) > maxRangeCells) {
     throw new Error(
-      `copy_range source covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — copy it in several blocks.`,
+      `copy_range source covers more than ${maxRangeCells.toLocaleString('en-US')} cells — copy it in several blocks.`,
     )
   }
   const rawTarget = parseRange(operation.target)
@@ -1734,6 +1735,7 @@ function setRangeOrigin(operation: SetRangeOperation): { startRow: number; start
 export function expandToPrimitiveOps(
   operations: readonly WorkbookOperation[],
   readCell?: ExpandCellReader,
+  maxRangeCells: number = MAX_RANGE_OP_CELLS,
 ): PrimitiveOperation[] {
   const convertBatchError = convertToValuesBatchError(operations)
   if (convertBatchError) throw new Error(convertBatchError)
@@ -1753,7 +1755,7 @@ export function expandToPrimitiveOps(
     const operation = queue[index] as WorkbookOperation
     if (operation.op === 'move_range') {
       const copy = moveRangeToCopy(operation)
-      validateCopyRange(copy)
+      validateCopyRange(copy, maxRangeCells)
       queue.splice(index + 1, 0, copy, {
         op: 'clear_range',
         sheetId: operation.sourceSheetId ?? operation.sheetId,
@@ -1783,9 +1785,9 @@ export function expandToPrimitiveOps(
     } else if (operation.op === 'clear_range') {
       const bounds = parseRange(operation.range)
       const cells = rangeCellCount(bounds)
-      if (cells > MAX_RANGE_OP_CELLS) {
+      if (cells > maxRangeCells) {
         throw new Error(
-          `clear_range covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — clear it in several ranges.`,
+          `clear_range covers more than ${maxRangeCells.toLocaleString('en-US')} cells — clear it in several ranges.`,
         )
       }
       if (cells > MAX_EXPANDED_CELL_OPS) {
@@ -1805,36 +1807,36 @@ export function expandToPrimitiveOps(
         }
       }
     } else if (operation.op === 'fill_range') {
-      validateFillRange(operation)
+      validateFillRange(operation, maxRangeCells)
       expanded.push(operation)
     } else if (operation.op === 'copy_range') {
-      validateCopyRange(operation)
+      validateCopyRange(operation, maxRangeCells)
       expanded.push(operation)
     } else if (operation.op === 'convert_to_values') {
       // Range-level: the executor reads each cell's computed value from the
       // live grid (chunk-loading streamed regions first) — expansion here
       // could not see computed values, only stored ones.
-      if (rangeCellCount(parseRange(operation.range)) > MAX_RANGE_OP_CELLS) {
+      if (rangeCellCount(parseRange(operation.range)) > maxRangeCells) {
         throw new Error(
-          `convert_to_values covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — convert it in several ranges.`,
+          `convert_to_values covers more than ${maxRangeCells.toLocaleString('en-US')} cells — convert it in several ranges.`,
         )
       }
       expanded.push(operation)
     } else if (operation.op === 'format_range') {
       // Range-level all the way through (never expanded per cell), so whole
       // columns of large files are fine up to the range-op cap.
-      if (rangeCellCount(parseRange(operation.range)) > MAX_RANGE_OP_CELLS) {
+      if (rangeCellCount(parseRange(operation.range)) > maxRangeCells) {
         throw new Error(
-          `format_range covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells.`,
+          `format_range covers more than ${maxRangeCells.toLocaleString('en-US')} cells.`,
         )
       }
       expanded.push(operation)
     } else if (operation.op === 'find_replace') {
       const bounds = parseRange(operation.range)
       const cells = rangeCellCount(bounds)
-      if (cells > MAX_RANGE_OP_CELLS) {
+      if (cells > maxRangeCells) {
         throw new Error(
-          `find_replace covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — replace in several ranges.`,
+          `find_replace covers more than ${maxRangeCells.toLocaleString('en-US')} cells — replace in several ranges.`,
         )
       }
       if (cells > MAX_EXPANDED_CELL_OPS) {
@@ -1876,9 +1878,9 @@ export function expandToPrimitiveOps(
       }
     } else if (operation.op === 'sort_range') {
       const sortCells = rangeCellCount(parseRange(operation.range))
-      if (sortCells > MAX_RANGE_OP_CELLS) {
+      if (sortCells > maxRangeCells) {
         throw new Error(
-          `sort_range covers more than ${MAX_RANGE_OP_CELLS.toLocaleString('en-US')} cells — sort a smaller range.`,
+          `sort_range covers more than ${maxRangeCells.toLocaleString('en-US')} cells — sort a smaller range.`,
         )
       }
       if (sortCells > MAX_EXPANDED_CELL_OPS) {

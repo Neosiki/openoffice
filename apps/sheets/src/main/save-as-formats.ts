@@ -2,17 +2,16 @@
 /// open workbook can be copied to (CSV, ODS of the whole workbook, and PDF of
 /// the active sheet). A pick of a copy format writes nothing here — the save
 /// handler hands the path back so the renderer runs the existing export for it.
-/// The open workbook keeps its path and recovery identity; ODS saves the open
-/// workbook first, while CSV/PDF leave pending edits as they are. An
-/// extensionless pick is refused when copies are offered: the dialog cannot
-/// report which filter supplied it, and guessing would write the wrong format.
+/// The open workbook keeps its path and recovery identity. An extensionless
+/// pick (from dialogs that do not append the chosen filter's extension, such as
+/// some Linux desktops) defaults to the workbook's own format (.xlsx or .xlsm),
+/// matching the other editors in the suite.
 
 export type SheetsSaveAsPick =
   | { readonly kind: 'workbook'; readonly path: string }
   | { readonly kind: 'csv'; readonly path: string }
   | { readonly kind: 'ods'; readonly path: string }
   | { readonly kind: 'pdf'; readonly path: string }
-  | { readonly kind: 'needs-extension'; readonly path: string }
 
 type FilterLabel = 'filterXlsx' | 'filterXlsm' | 'filterCsv' | 'filterOds' | 'filterPdfActiveSheet'
 
@@ -48,18 +47,10 @@ export function sheetsSaveAsSuggestion(defaultPath: string): string {
   return defaultPath.replace(/\.(xlsx|xlsm|xls|csv|tsv|ods)$/i, '')
 }
 
-/// A dot after the last path separator means the name carries an extension;
-/// a dot only in a folder name does not.
-function hasExtension(filePath: string): boolean {
-  const separator = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
-  return filePath.indexOf('.', separator + 1) >= 0
-}
-
 /// What the person picked. A typed .pdf, .ods or .csv selects that copy where
-/// it is offered; anything else is the workbook, whose extension is added when
-/// missing. With copies on offer a bare name cannot say which format was
-/// meant, so the save handler asks for an extension instead of guessing the
-/// workbook — writing .xlsx there would ignore the filter the person chose.
+/// it is offered; anything else — including a bare name from dialogs that do
+/// not append the chosen filter's extension (some Linux desktops) — defaults to
+/// the workbook, whose extension (.xlsx or .xlsm) is added when missing.
 export function resolveSheetsSaveAsPick(
   filePath: string,
   macroEnabled: boolean,
@@ -69,7 +60,6 @@ export function resolveSheetsSaveAsPick(
   if (offerCopies && lower.endsWith('.pdf')) return { kind: 'pdf', path: filePath }
   if (offerCopies && lower.endsWith('.ods')) return { kind: 'ods', path: filePath }
   if (!macroEnabled && lower.endsWith('.csv')) return { kind: 'csv', path: filePath }
-  if (offerCopies && !hasExtension(filePath)) return { kind: 'needs-extension', path: filePath }
   const ext = macroEnabled ? 'xlsm' : 'xlsx'
   return {
     kind: 'workbook',

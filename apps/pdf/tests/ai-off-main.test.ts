@@ -60,7 +60,11 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
   sharedSubscriptionStatuses: () => sharedSubscriptionStatuses(),
 }))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { createPdfView } from '../src/main/pdf-main'
@@ -115,6 +119,7 @@ describe('PDF main while AI is on', () => {
     const sender = lastContents
     expect(await call(PDF_CHANNELS.aiJobBegin, sender, 'job-1')).toEqual({ ok: true })
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(lastContents.id)).toBe(true)
     await call(PDF_CHANNELS.aiJobEnd, sender, 'job-1')
     expect(runningAiJobCount()).toBe(0)
   })
@@ -151,6 +156,7 @@ describe('PDF main while AI is on', () => {
     const result = call(PDF_CHANNELS.generateImage, lastContents, { prompt: 'a kite' })
     const signal: AbortSignal = generateImageTool.mock.calls.at(-1)![2].signal
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(lastContents.id)).toBe(true)
     const stopping = stopAllAiJobs()
     // the stop aborts the call; the tool then answers and the stop settles
     expect(signal.aborted).toBe(true)

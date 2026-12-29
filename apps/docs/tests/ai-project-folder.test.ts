@@ -18,6 +18,9 @@ import { fakeProjectFolder, type FakeProjectFolder } from './fake-project-folder
 const model = vi.hoisted(() => ({
   calls: [] as string[],
   requests: [] as { system: string; tools: string[] }[],
+  /** true: a request gets no answer until the test gives one (or the panel stops it) */
+  hold: false,
+  held: null as AgentStreamCallbacks | null,
 }))
 
 vi.mock('../src/renderer/ai/transport', () => ({
@@ -25,6 +28,11 @@ vi.mock('../src/renderer/ai/transport', () => ({
     stream: (request: AgentStreamRequest, callbacks: AgentStreamCallbacks) => {
       model.calls.push('stream')
       model.requests.push({ system: request.system, tools: request.tools.map((tool) => tool.name) })
+      if (model.hold) {
+        model.held = callbacks
+        // a stopped stream reports its end, as the real transport does
+        return { cancel: () => setTimeout(() => callbacks.onDone(), 0) }
+      }
       setTimeout(() => {
         callbacks.onDelta('Done.')
         callbacks.onDone()
@@ -82,6 +90,8 @@ beforeAll(() => {
 beforeEach(() => {
   model.calls.length = 0
   model.requests.length = 0
+  model.hold = false
+  model.held = null
   container = document.createElement('div')
   document.body.appendChild(container)
 })
@@ -203,5 +213,161 @@ describe('docs AI panel: project folder', () => {
     expect(container.querySelectorAll('.ai-msg').length).toBe(0)
     await settle()
     expect(folder.newChats).toEqual([])
+  })
+})
+
+describe('docs AI panel: a run that began ends', () => {
+  /** what main was told: true when a run starts, false when it ends */
+  function watchRuns(folder: FakeProjectFolder) {
+    const told: boolean[] = []
+    let openChat: ((ref: { projectId: string; chatId: string }) => void) | null = null
+    let release: (() => void) | null = null
+    folder.api.noteRun = async ({ active }) => {
+      told.push(active)
+    }
+    folder.api.onOpenChat = (listener) => {
+      openChat = listener
+      return () => undefined
+    }
+    return {
+      told,
+      openAnother: () => openChat!({ projectId: 'p1', chatId: 'other' }),
+      /** the next project context waits for `release` */
+      holdContext: () => {
+        const read = folder.api.readContext
+        folder.api.readContext = async (args) => {
+          await new Promise<void>((resolve) => (release = resolve))
+          return read(args)
+        }
+      },
+      release: () => release!(),
+    }
+  }
+
+  const stopButton = () => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!
+
+  async function startHeldRun(projectId: string | null = 'p1') {
+    const folder = fakeProjectFolder(projectId)
+    const runs = watchRuns(folder)
+    await mount(folder)
+    model.hold = true
+    await sendStarter()
+    expect(model.requests).toHaveLength(1)
+    expect(runs.told.at(-1)).toBe(true)
+    return runs
+  }
+
+  it.each([
+    ['a new chat', () => newChatButton()!.click()],
+    ['the stop button', () => stopButton().click()],
+    ['an error before the first word', () => model.held!.onError('refused')],
+    ['the panel going away', () => root!.unmount()],
+  ])('ends with %s', async (name, end) => {
+    const runs = await startHeldRun()
+    await act(async () => end())
+    await settle()
+    expect(runs.told.at(-1)).toBe(false)
+    if (name === 'the panel going away') root = null
+  })
+
+  it('ends when another chat opens, and without a project too', async () => {
+    const runs = await startHeldRun()
+    await act(async () => runs.openAnother())
+    await settle()
+    expect(runs.told.at(-1)).toBe(false)
+  })
+
+  it('ends with a new chat when no project is chosen', async () => {
+    const runs = await startHeldRun(null)
+    await act(async () => newChatButton()!.click())
+    expect(runs.told.at(-1)).toBe(false)
+  })
+
+  it.each([
+    ['a new chat', () => newChatButton()!.click()],
+    ['the stop button', () => stopButton().click()],
+    ['the panel going away', () => root!.unmount()],
+  ])('a request still being prepared never starts after %s', async (name, end) => {
+    const folder = fakeProjectFolder('p1')
+    const runs = watchRuns(folder)
+    await mount(folder)
+    runs.holdContext()
+    await sendStarter()
+    expect(runs.told.at(-1)).toBe(true)
+    await act(async () => end())
+    await act(async () => runs.release())
+    await settle()
+    expect(model.requests).toHaveLength(0)
+    expect(runs.told.at(-1)).toBe(false)
+    if (name === 'the panel going away') root = null
+  })
+
+  it('a dropped request does not end the one made after it', async () => {
+    const folder = fakeProjectFolder('p1')
+    const runs = watchRuns(folder)
+    await mount(folder)
+    const read = folder.api.readContext
+    runs.holdContext()
+    await sendStarter()
+    await act(async () => newChatButton()!.click())
+    await settle()
+    folder.api.readContext = read
+    model.hold = true
+    await sendStarter()
+    await act(async () => runs.release())
+    await settle()
+    expect(model.requests).toHaveLength(1)
+    expect(runs.told.at(-1)).toBe(true)
+  })
+})
+
+describe('docs AI panel: whether the document hides something', () => {
+  /** the `hiding` each send reported */
+  function watchHiding(folder: FakeProjectFolder) {
+    const said: (boolean | undefined)[] = []
+    const read = folder.api.readContext
+    folder.api.readContext = (args) => {
+      said.push(args.hiding)
+      return read(args)
+    }
+    return said
+  }
+
+  it('looks at the document as it stands at each send', async () => {
+    const folder = fakeProjectFolder('p1')
+    const said = watchHiding(folder)
+    await mount(folder)
+    await sendStarter()
+    expect(said).toEqual([false])
+
+    // hidden and not saved
+    act(() => {
+      editor!.commands.setTextSelection({ from: 1, to: 4 })
+      editor!.commands.setRedaction('name')
+    })
+    await act(async () => newChatButton()!.click())
+    await sendStarter()
+    expect(said).toEqual([false, true])
+
+    act(() => {
+      editor!.commands.setTextSelection({ from: 1, to: 4 })
+      editor!.commands.unsetRedaction()
+    })
+    await act(async () => newChatButton()!.click())
+    await sendStarter()
+    expect(said).toEqual([false, true, false])
+  })
+
+  it('says yes when the document cannot be looked at', async () => {
+    const folder = fakeProjectFolder('p1')
+    const said = watchHiding(folder)
+    await mount(folder)
+    // only while the panel looks for marks: everything else reads the document as before
+    const doc = editor!.state.doc
+    vi.spyOn(doc, 'rangeHasMark').mockImplementation(() => {
+      throw new Error('no document')
+    })
+    await sendStarter()
+    expect(said).toEqual([true])
   })
 })

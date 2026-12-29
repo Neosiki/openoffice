@@ -95,6 +95,8 @@ export interface TemplateTabsDeps {
    * shell lets the new tab follow that panel's project. Not called for a preview.
    */
   copyOpenedFor?(contents: CopyTabContents, openerId: number): void
+  /** A preview's tab holds a copy of the document that `ownerId` shows */
+  previewOpenedFor?(contents: CopyTabContents, ownerId: number): void
   newId(): string
   now(): number
 }
@@ -249,6 +251,7 @@ export function createTemplateTabs(deps: TemplateTabsDeps) {
         }),
       )
       if (!opened.ok) return opened
+      deps.previewOpenedFor?.(opened.contents, owner.id)
       const record: PreviewRecord = {
         owner,
         tabContentsId: opened.contents.id,

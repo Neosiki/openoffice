@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Styles } from '@univerjs/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { handleExportCsv } from '../src/renderer/csv-export'
@@ -44,7 +45,9 @@ function harness(pendingFormula = true) {
     getSheet: () => ({
       getRowVisible: () => true,
       getColVisible: () => true,
+      getColumnStyle: () => undefined,
       getCellMatrix: () => ({
+        getMatrix: () => [cells],
         forValue: (visit: (row: number, column: number, cell: { f?: string }) => unknown) =>
           cells.forEach((cell, column) => visit(0, column, cell)),
       }),
@@ -57,11 +60,15 @@ function harness(pendingFormula = true) {
     getActiveRange: () => null,
     getSheets: () => [worksheet],
     getSheetBySheetId: () => worksheet,
-    getSnapshot: () => ({
-      sheets: { 'sheet-1': { cellData: { 0: Object.fromEntries(cells.entries()) } } },
+    getWorkbook: () => ({
+      getStyles: () => new Styles(),
+      getSnapshot: () => ({
+        sheets: { 'sheet-1': { cellData: { 0: Object.fromEntries(cells.entries()) } } },
+      }),
     }),
   }
   const runtime = {
+    univer: { __getInjector: () => ({ get: () => ({ locale: 'en' }) }) },
     univerAPI: {
       getActiveWorkbook: () => workbook,
       getFormula: () => ({

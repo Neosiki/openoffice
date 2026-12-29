@@ -5,6 +5,9 @@
  */
 import type { AiRunErrorKind, AiSubscriptionCliId } from '../types'
 
+/** The programs agent mode runs; Copilot works in the AI panel only (decision 0267) */
+export type AgentCliId = Exclude<AiSubscriptionCliId, 'copilot'>
+
 /**
  * When the app asks the person before the program acts.
  * - `ask-commands`: file edits inside the project folder go ahead; every command asks.
@@ -81,7 +84,7 @@ export interface AgentAction {
 /** A request shown to the person; `id` is answered with `AgentPermissionAnswer` */
 export interface AgentPermissionRequest extends AgentAction {
   id: string
-  provider: AiSubscriptionCliId
+  provider: AgentCliId
 }
 
 /**
@@ -122,7 +125,7 @@ export type AgentSessionEvent =
   /** the program reported what it runs with; the session checked it */
   | {
       type: 'started'
-      provider: AiSubscriptionCliId
+      provider: AgentCliId
       model?: string | undefined
       skills: string[]
     }
@@ -160,6 +163,25 @@ export interface AgentMcpRelay {
   tools: string[]
 }
 
+/**
+ * What the app adds to the environment of a session's program, so the
+ * commands it runs find the app's own runtime (the bundled Python) and the
+ * app's window-less page render. Applied after the sanitising: it never
+ * brings back a stripped variable and never replaces PATH.
+ */
+export interface AgentCommandEnv {
+  /** folders put first on PATH, in this order */
+  pathPrepend: string[]
+  /** variables set for the program and the commands it runs */
+  vars: Record<string, string>
+  /**
+   * folders commands must be able to read and run besides those on PATH (the
+   * runtime's own folder, the app's install folder); Codex's sandbox gets them
+   * as readable folders
+   */
+  readableDirs: string[]
+}
+
 export interface AgentSessionOptions {
   /** absolute path of the project folder; the program's working directory */
   projectRoot: string
@@ -172,8 +194,10 @@ export interface AgentSessionOptions {
   cliPath?: string | undefined
   /** text the app adds to the program's own instructions (language, app tools, project notes) */
   instructions: string
-  /** absolute paths of documents open in tabs, at the start; kept current with `setOpenDocuments` */
+  /** absolute paths of documents open in tabs when the program's rules are built */
   openDocuments: string[]
+  /** current open tabs for app-side permission decisions, independent of the program's rules */
+  getOpenDocuments?: (() => readonly string[]) | undefined
   /** absolute paths the program must not read or write (sign-in stores, app data, …) */
   protectedPaths: string[]
   /**
@@ -187,10 +211,12 @@ export interface AgentSessionOptions {
   userMcpRelays?: AgentMcpRelay[] | undefined
   /** a folder the session may write its own files into (settings, MCP config) */
   sessionDir: string
+  /** additions to the program's environment; nothing is added when absent */
+  commandEnv?: AgentCommandEnv | undefined
 }
 
 export interface AgentSession {
-  readonly provider: AiSubscriptionCliId
+  readonly provider: AgentCliId
   /** send the person's next message; resolves when the program accepted it */
   send(text: string): Promise<void>
   /** answer a pending permission request */

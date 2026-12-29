@@ -68,6 +68,9 @@ export const ko = {
   zoomReset: '원래 크기',
   tbExport: '내보내기',
   exportPng: '이미지(PNG)로 내보내기…',
+  copyAsImage: '그림으로 복사',
+  copyImageDone: '그림을 복사했습니다',
+  copyImageFailed: '그림을 복사하지 못했습니다',
   exportSvg: '이미지(SVG)로 내보내기…',
   exportPdf: 'PDF로 내보내기…',
   exportMarkdown: '마크다운 개요로 내보내기…',
@@ -101,6 +104,8 @@ export const ko = {
   noticePreserved:
     '이 파일에는 여기서 보이지 않는 요소가 {count}개 있습니다. 저장해도 지워지지 않습니다. 다만 직접 지운 토픽에 딸린 것은 함께 지워집니다.',
   noticeTheme: '이 지도는 여기서 기본 모양으로 보입니다. 파일의 테마는 바뀌지 않습니다.',
+  noticeThinkWiseImport:
+    'ThinkWise 파일(.twd)에서 토픽 제목과 가지 구조를 가져왔습니다. 지도는 {ext} 파일로 저장됩니다.',
   noticeImported:
     'FreeMind·Freeplane 파일(.mm)에서 가져온 새 지도입니다. 저장하면 새 파일로 저장되고, 원래 .mm 파일은 그대로입니다. 그림·아이콘·색·글꼴은 가져오지 않습니다.',
   importedPicture: '(그림)',
@@ -109,6 +114,8 @@ export const ko = {
   openUnreadable: '읽을 수 없는 파일입니다',
   openRejected: '파일의 크기나 구조 때문에 열 수 없습니다',
   labelHint: '쉼표로 나누어 여러 개를 적을 수 있습니다',
+  hiddenLinkChangeBody:
+    '계속하면 다른 토픽이나 첨부 파일로 연결되는 숨은 링크가 사라집니다. 계속할까요?',
   linkHint: '웹 주소(http, https)나 메일 주소(mailto)를 적습니다',
   linkPreviewOption: '미리보기 그림과 제목 가져오기',
   linkPreviewNote:

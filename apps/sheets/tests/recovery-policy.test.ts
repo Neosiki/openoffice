@@ -1,10 +1,10 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+import { MAX_PATCH_ENTRY_BYTES } from '@genoffice/xlsx-gateway/shared/edit-schemas'
 import {
   allowsAutomaticWorkbookRecovery,
   convertedSessionRecovery,
-  MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES,
   saveAsDefaultFor,
   sessionRecoveryIdentity,
 } from '../src/main/recovery-policy'
@@ -15,20 +15,13 @@ describe('automatic workbook recovery policy', () => {
     expect(allowsAutomaticWorkbookRecovery([{}])).toBe(true)
   })
 
-  it('disables background rewriting when any worksheet XML entry is oversized', () => {
+  it('leaves out only a workbook with a worksheet no save can change', () => {
+    const small = { sourceXmlBytes: 4 * 1024 * 1024 }
     expect(
-      allowsAutomaticWorkbookRecovery([
-        { sourceXmlBytes: 4 * 1024 * 1024 },
-        { sourceXmlBytes: MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES + 1 },
-      ]),
+      allowsAutomaticWorkbookRecovery([small, { sourceXmlBytes: MAX_PATCH_ENTRY_BYTES + 1 }]),
     ).toBe(false)
-  })
-
-  it('accepts an entry at the memory-safe limit', () => {
     expect(
-      allowsAutomaticWorkbookRecovery([
-        { sourceXmlBytes: MAX_AUTOMATIC_RECOVERY_WORKSHEET_XML_BYTES },
-      ]),
+      allowsAutomaticWorkbookRecovery([small, { sourceXmlBytes: MAX_PATCH_ENTRY_BYTES }]),
     ).toBe(true)
   })
 })

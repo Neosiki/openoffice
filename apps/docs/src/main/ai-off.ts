@@ -12,15 +12,17 @@ export const AI_OFF_ERROR = 'AI features are turned off in Settings.'
 
 /**
  * Run a screen's media call (generate_image, analyze_media) as one running AI
- * job, or refuse it while AI is off. `stop` is the tab's existing stop path
- * (ending its media calls ends the subscription program the call started).
+ * job of the window `owner`, or refuse it while AI is off. `stop` is the tab's
+ * existing stop path (ending its media calls ends the subscription program the
+ * call started).
  */
 export async function aiMediaCall<T>(
+  owner: number,
   stop: () => void,
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
   if (!aiFeaturesOn()) return { error: AI_OFF_ERROR }
-  const end = registerAiJob({ kind: 'chat', stop })
+  const end = registerAiJob({ kind: 'chat', stop, owner })
   try {
     return await run()
   } finally {

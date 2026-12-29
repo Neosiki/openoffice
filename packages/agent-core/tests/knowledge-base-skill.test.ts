@@ -208,3 +208,44 @@ describe('createKnowledgeBaseSkill with no starred files', () => {
     expect(deps.reads).toEqual([])
   })
 })
+
+describe('createKnowledgeBaseSkill with Google Drive files kept from the connection', () => {
+  const WITHHELD = {
+    path: '',
+    folder: '',
+    name: '',
+    ext: '',
+    sizeBytes: 0,
+    withheld: true as const,
+  }
+
+  it('says in one line that some are not given, and numbers only the files it may read', async () => {
+    const deps = makeDeps()
+    const skill = createKnowledgeBaseSkill({
+      ...deps,
+      listFiles: () => [WITHHELD, CORPUS[0]!, WITHHELD, CORPUS[1]!],
+    })
+    const context = skill.buildContext!()
+    expect(context.match(/Google Drive/g)).toHaveLength(1)
+    expect(context).toContain('may use what it receives to train models')
+    expect(context).toContain('1 | \u5de5\u4f5c | employee handbook.pdf')
+    expect(context).not.toContain(' |  | ')
+    await skill.executeTool!({ id: '1', name: 'read_knowledge_file', input: { index: 1 } })
+    expect(deps.reads).toEqual([[CORPUS[1]!.path, 0]])
+  })
+
+  it('with nothing else starred gives the reason instead of calling the base empty', async () => {
+    const deps = makeDeps()
+    const skill = createKnowledgeBaseSkill({ ...deps, listFiles: () => [WITHHELD] })
+    expect(skill.buildContext!()).toContain('Google Drive')
+    const result = await skill.executeTool!({
+      id: '1',
+      name: 'search_knowledge_base',
+      input: { query: 'x' },
+    })
+    expect(result).toMatchObject({ isError: true })
+    expect(result.output).toContain('Google Drive')
+    expect(result.output).not.toContain('empty')
+    expect(deps.searches).toEqual([])
+  })
+})

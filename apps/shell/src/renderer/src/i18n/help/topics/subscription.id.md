@@ -46,13 +46,13 @@ Koneksi diperiksa saat aplikasi dimulai, saat Anda membuka Pengaturan, dan saat 
 
 Jika kartu Claude atau Codex menyatakan proses masuk belum selesai, pilih **Buka jendela masuk**. Kode yang ditampilkan browser harus ditempel di jendela itu; kode yang muncul sebelumnya sudah tidak berlaku.
 
-## Tanpa langganan: AI gratis
+## Hubungkan dengan kunci API
 
-Tidak punya langganan Claude atau ChatGPT? Di Pengaturan ▸ AI, **Pakai gratis** menghubungkan AI gratis sebagai gantinya. Memilih **Belum punya keduanya** di langkah menghubungkan AI pada layar selamat datang menampilkan kartu yang sama, dan memilihnya di panel AI ketika belum ada yang terhubung menawarkan **Hubungkan AI gratis**.
+Buka Model AI di Pengaturan ▸ AI ▸ Lanjutan. Tautan **Hubungkan dengan kunci API** pada layar sambutan dan panel AI membuka tab yang sama.
 
-- **OpenRouter**: tekan **Hubungkan di browser**. Browser Anda membuka OpenRouter; daftar atau masuk, lalu izinkan akses. Setelah browser menyatakan sudah terhubung, tutup tab itu dan kembalilah. Tidak ada kunci yang perlu disalin, dan kartu menampilkan sisa permintaan gratis hari ini.
-- **Google Gemini**: tekan **Dapatkan kunci**, buat kunci di Google AI Studio, tempelkan ke kartu, lalu tekan **Hubungkan**. Hanya untuk yang berusia 18 tahun ke atas. Kunci yang dibuat di proyek Google dengan penagihan aktif bisa dikenai biaya.
-- Setelah terhubung, AI itu menjadi **AI yang digunakan**. Jika keduanya terhubung, **Pakai AI ini** di kartu akan beralih di antara keduanya. **Putuskan** menghapus kunci dari GenOffice.
+- **OpenRouter**: Tempel kunci atau izinkan sambungan lewat peramban. Penyambungan lewat peramban menyimpan model gratis. Model berakhiran :free gratis, dan kuota tersisa ditampilkan bila dilaporkan OpenRouter.
+- **Google Gemini**: Buat kunci di Google AI Studio, tempel dan pilih model. Untuk usia 18 tahun ke atas. Proyek dengan penagihan aktif dapat dikenai biaya.
+- Simpan kunci dan model, lalu pilih untuk menggunakan AI ini.
 - Model gratis lebih lemah daripada model langganan, dan jumlah permintaan per hari terbatas. Satu kali pengeditan dokumen bisa memakai beberapa permintaan. Saat jatah hari ini habis, panel AI memberitahukannya, beserta kapan AI itu bisa dipakai lagi.
 - Selama Anda memakainya secara gratis, apa yang Anda kirim bisa dipakai untuk meningkatkan AI perusahaan itu. Berhati-hatilah dengan dokumen yang berisi data pribadi.
 
@@ -124,7 +124,7 @@ Apa pun yang Anda sembunyikan dengan **Sembunyikan seleksi dari AI** tidak dikir
 
 - **Kecepatan.** Balasan lewat Claude Code atau Codex dimulai beberapa detik lebih lambat daripada lewat kunci API, karena programnya harus dijalankan lebih dulu. ChatGPT yang terhubung langsung tidak menjalankan program apa pun.
 - **Paket ChatGPT gratis.** Paket ini tampil sebagai Terhubung, tetapi batasnya kecil, sehingga permintaan lebih cepat terhenti. Baris pemakaian tidak muncul untuk paket ini.
-- **Pembuatan gambar.** Dengan AI mana pun Anda mengobrol, gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) melalui program Codex dan dibebankan ke paket itu. Paket gratis tidak punya alat gambar, jadi tidak bisa. ChatGPT yang terhubung langsung tidak bisa membuat gambar, karena OpenAI tidak mengizinkannya; untuk memakai paket ChatGPT Anda untuk gambar, hubungkan program Codex dengan akun ChatGPT yang sama. Login yang ditagih per pemakaian tidak dipakai untuk gambar; lihat [Model AI dan pengaturan](help://ai-models).
+- **Pembuatan gambar.** Dengan AI mana pun Anda mengobrol, gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) melalui program Codex dan dibebankan ke paket itu. Paket gratis tidak punya alat gambar, jadi tidak bisa. ChatGPT yang terhubung langsung tidak bisa membuat gambar, karena OpenAI tidak mengizinkannya; untuk memakai paket ChatGPT Anda untuk gambar, hubungkan program Codex dengan akun ChatGPT yang sama. Jika Google Antigravity terhubung, gambar juga bisa dibuat dengan paket Google AI Anda. Login yang ditagih per pemakaian tidak dipakai untuk gambar; lihat [Model AI dan pengaturan](help://ai-models).
 - **Proxy.** Claude Code dan Codex tidak mengambil pengaturan proxy dari GenOffice. Keduanya memakai proxy yang diatur untuk PC ini, misalnya variabel lingkungan `HTTPS_PROXY`, sama seperti saat Anda menjalankannya di terminal. Jika keduanya tidak bisa terhubung di terminal, dari sini pun tidak bisa.
 - **Perintah dan program lain.** Permintaan yang datang dari perintah `ieumoffice` atau dari agen pemrograman yang terhubung tidak memakai langganan Anda kecuali Anda mengizinkannya. Bahkan saat diizinkan, permintaan itu memakai Claude Code atau Codex, tidak pernah ChatGPT yang terhubung langsung. Lihat [Menghubungkan agen coding](help://mcp).
 - **Mode agen.** [Mode agen](help://agent-mode) menjalankan Claude Code atau Codex di PC ini. ChatGPT yang terhubung langsung tidak bisa menjalankan agen.

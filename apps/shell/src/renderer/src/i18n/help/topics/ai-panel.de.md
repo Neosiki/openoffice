@@ -34,14 +34,14 @@ Im KI-Bereich der Editoren Docs, Sheets, Slides, Hangul, HTML und Mindmaps könn
 - **Aus GenOffice-Dokumenten anhängen**: Diese Schaltfläche neben der Anhang-Schaltfläche öffnet dieselbe Liste in einem Fenster, in dem Sie mehrere Dokumente anhaken und auf einmal anhängen können.
 - Dokumente mit ungespeicherten Änderungen und neue, noch nie gespeicherte Dokumente erscheinen abgeblendet und lassen sich nicht auswählen. Speichern Sie sie und wählen Sie erneut – die KI liest die gespeicherte Datei.
 - Haben zwei Dokumente denselben Namen, liegen aber in verschiedenen Ordnern, wird der Name des direkt übergeordneten Ordners angefügt, etwa `@Plan.docx(2. Halbjahr)`, und auch die KI erhält diesen Ordnernamen.
-- Die Editoren für PDF und Markdown haben noch keine Anhänge, daher gibt es dort keinen der beiden Wege.
+- In jedem Dokumenteditor einmal `@` eingeben und bis zu 20 Dokumente per Kontrollkästchen oder Tab auswählen. Enter fügt sie an, Esc bricht ab.
 
 ## Projekte
 
-- Klicken Sie links unter dem Eingabefeld auf den Projektnamen, um ein Projekt (einen Ordner auf Ihrem PC) zu wählen. Die KI antwortet dann mit dem Wissen um die Dateien, Anweisungen und Erinnerungen dieses Ordners, und die Unterhaltung wird im Ordner gespeichert, sodass Sie sie in einem anderen Editor fortsetzen können. Siehe [Projekte](help://projects).
+- Klicken Sie links unter dem Eingabefeld auf den Projektnamen, um ein Projekt (einen Ordner auf Ihrem PC) zu wählen. Die KI antwortet dann mit dem Wissen um die Dateien, Anweisungen und Erinnerungen dieses Ordners, und die Unterhaltung wird im Ordner gespeichert, sodass Sie sie in einem anderen Editor fortsetzen können. Die kleine Symbolschaltfläche neben dem Namen, **Projekt öffnen**, öffnet seinen Tab. Siehe [Projekte](help://projects).
 - Ist ein Projekt gewählt, steht oben im Bereich der Titel der aktuellen Unterhaltung. Ein Klick darauf zeigt die Liste der Unterhaltungen dieses Projekts und **Neue Unterhaltung**.
 - Die `@`-Liste im Eingabefeld zeigt nach den geöffneten Dokumenten „Dateien in diesem Projekt“.
-- Eine Anfrage mit gewähltem Projekt sendet zusätzlich die Anweisungen (samt `AGENTS.md` und `CLAUDE.md` oben im Ordner, die Sie auf der Projektseite abschalten können), Erinnerungen und die Liste der Dateinamen dieses Projekts, einen kurzen Auszug aus jeder Datei, die die KI bei einer Suche im Ordner findet, sowie den Text jeder Datei, die die KI liest, an die KI, die Sie verwenden.
+- Eine Anfrage mit gewähltem Projekt sendet zusätzlich die Anweisungen (samt `AGENTS.md` und `CLAUDE.md` oben im Ordner, die Sie in den Projekteinstellungen abschalten können), Erinnerungen, gemeinsamen Inhalte und die Liste der Dateinamen dieses Projekts, einen kurzen Auszug aus jeder Datei, die die KI bei einer Suche im Ordner findet, sowie den Text jeder Datei, die die KI liest, an die KI, die Sie verwenden.
 
 ## Zurückrollen und Sicherheit
 

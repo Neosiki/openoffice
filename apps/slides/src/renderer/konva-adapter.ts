@@ -6,7 +6,9 @@
  * correctness is therefore guaranteed by pptx-render unit tests, and this layer is thin enough
  * to need almost no testing.
  */
+import type Konva from 'konva'
 import type {
+  DrawnLine,
   RenderGlow,
   RenderNode,
   RenderFill,
@@ -17,8 +19,9 @@ import type {
   PictureRenderNode,
   GlyphRun,
 } from '@genoffice/pptx-render'
-import { patternGrid } from '@genoffice/pptx-render'
+import { glowSpread, graphemes, patternGrid, shadowSigma } from '@genoffice/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
+import { parseSvgPath } from './edit-points'
 
 /**
  * Konva container props for a placed box: rotation and flip pivot on the box CENTER
@@ -103,14 +106,21 @@ export function fillImageUrl(fill: RenderFill): string | undefined {
   return fill.kind === 'image' ? fill.dataUrl : undefined
 }
 
-// ── Gradient ramp interpolation ──────────────────────────────────────────────
-// PowerPoint blends gradient ramps in linear sRGB (measured on tdf105739's
-// FF0000→00B050 background: the midpoint renders (188,129,55), matching the
-// linear-light mix; canvas gradients blend raw sRGB, which gives a muddy
-// (128,88,40)). Subdivide each stop pair with linear-mixed intermediate stops
-// so the canvas ramp tracks PowerPoint's.
-const srgbToLin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-const linToSrgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
+// ── Gradient ramps ───────────────────────────────────────────────────────────
+// How PowerPoint for Windows mixes the colors between two stops (measured in its slide show and on
+// exported pictures). A ramp of two colors, from one end to the other or there and back, mixes them as
+// light, gamma 2.2, along a bell curve. Any other goes straight in sRGB, and the alpha always does:
+// that is what a canvas gradient does between two stops by itself.
+const RAMP_STEPS = 16
+const GAMMA = 2.2
+/** How much of the second color there is at each step: the normal distribution from -2 to 2 sigma. */
+const BELL = (() => {
+  const density = (step: number) => Math.exp(-(((4 * step) / RAMP_STEPS - 2) ** 2) / 2)
+  const sums = [0]
+  for (let i = 1; i <= RAMP_STEPS; i++)
+    sums.push(sums[i - 1]! + density(i - 1) + 4 * density(i - 0.5) + density(i))
+  return sums.map((sum) => sum / sums[RAMP_STEPS]!)
+})()
 
 function parseStopColor(c: string): [number, number, number, number] | null {
   const n = normalizeColor(c)
@@ -129,83 +139,41 @@ function parseStopColor(c: string): [number, number, number, number] | null {
   return null
 }
 
-const SUBDIVISIONS = 8
-
-/**
- * PowerPoint's color ramp ignores the color of fully-transparent stops: their RGB is
- * replaced by the visible-stop ramp sampled at their position (clamped at the ends), so
- * white@0% → navy → navy fades stay navy. Only when fewer than two visible stops remain
- * does the declared color survive and the fade washes toward it (navy → white@0% probes
- * measured both behaviors over black and white backdrops).
- */
-function maskTransparentStopColors(
-  sorted: Array<{ pos: number; color: string }>,
-): Array<{ pos: number; color: string }> {
-  const parsed = sorted.map((s) => parseStopColor(s.color))
-  const visible: Array<{ pos: number; rgb: [number, number, number] }> = []
-  for (let i = 0; i < sorted.length; i++) {
-    const p = parsed[i]
-    if (p && p[3] > 0) visible.push({ pos: sorted[i]!.pos, rgb: [p[0], p[1], p[2]] })
-  }
-  if (visible.length < 2 || visible.length === sorted.length) return sorted
-  const sample = (pos: number): [number, number, number] => {
-    if (pos <= visible[0]!.pos) return visible[0]!.rgb
-    const last = visible[visible.length - 1]!
-    if (pos >= last.pos) return last.rgb
-    let j = 1
-    while (visible[j]!.pos < pos) j++
-    const lo = visible[j - 1]!
-    const hi = visible[j]!
-    const t = hi.pos === lo.pos ? 0 : (pos - lo.pos) / (hi.pos - lo.pos)
-    const ch = (i: number) =>
-      Math.round(
-        linToSrgb(
-          srgbToLin(lo.rgb[i]! / 255) +
-            (srgbToLin(hi.rgb[i]! / 255) - srgbToLin(lo.rgb[i]! / 255)) * t,
-        ) * 255,
-      )
-    return [ch(0), ch(1), ch(2)]
-  }
-  return sorted.map((s, i) => {
-    const p = parsed[i]
-    if (!p || p[3] > 0) return s
-    const [r, g, b] = sample(s.pos)
-    return { pos: s.pos, color: `rgba(${r},${g},${b},0)` }
-  })
+/** Whether the ramp has two colors and uses all of its length for them. */
+function hasTwoColors(stops: Array<{ pos: number; color: string }>): boolean {
+  const [first, last] = [stops[0], stops[stops.length - 1]]
+  if (!first || !last || first.pos > 1e-4 || last.pos < 1 - 1e-4) return false
+  if (stops.length !== 3) return stops.length === 2
+  const [a, b] = [parseStopColor(first.color), parseStopColor(last.color)]
+  return !!a && !!b && [0, 1, 2].every((k) => a[k] === b[k])
 }
 
-/** Konva colorStops array with linear-sRGB interpolated midpoints between each stop pair. */
+/** Konva colorStops of a ramp: its stops, and steps between them where the colors do not go straight. */
 export function linearRampStops(
   stops: Array<{ pos: number; color: string }>,
 ): Array<number | string> {
-  const sorted = maskTransparentStopColors([...stops].sort((a, b) => a.pos - b.pos))
-  const out: Array<number | string> = []
-  for (let i = 0; i < sorted.length; i++) {
-    const cur = sorted[i]!
-    out.push(cur.pos, normalizeColor(cur.color))
+  const sorted = [...stops].sort((a, b) => a.pos - b.pos)
+  const bell = hasTwoColors(sorted)
+  return sorted.flatMap((stop, i) => {
+    const out: Array<number | string> = [stop.pos, normalizeColor(stop.color)]
     const next = sorted[i + 1]
-    if (!next || next.color === cur.color || next.pos - cur.pos < 0.02) continue
-    const a = parseStopColor(cur.color)
-    const b = parseStopColor(next.color)
-    if (!a || !b) continue
-    const [lr, lg, lb] = [srgbToLin(a[0] / 255), srgbToLin(a[1] / 255), srgbToLin(a[2] / 255)]
-    const [mr, mg, mb] = [srgbToLin(b[0] / 255), srgbToLin(b[1] / 255), srgbToLin(b[2] / 255)]
-    // Alpha-varying pairs interpolate straight (non-premultiplied): PowerPoint ramps the
-    // color channels toward the transparent stop's hue and the alpha linearly — measured
-    // on a controlled probe (navy→white@0 both stop orders, over black and white backdrops).
-    for (let k = 1; k < SUBDIVISIONS; k++) {
-      const t = k / SUBDIVISIONS
-      const al = a[3] + (b[3] - a[3]) * t
-      const r = Math.round(linToSrgb(lr + (mr - lr) * t) * 255)
-      const g = Math.round(linToSrgb(lg + (mg - lg) * t) * 255)
-      const bl = Math.round(linToSrgb(lb + (mb - lb) * t) * 255)
+    const from = parseStopColor(stop.color)
+    const to = next && parseStopColor(next.color)
+    if (!bell || !next || !from || !to || next.color === stop.color) return out
+    for (let step = 1; step < RAMP_STEPS; step++) {
+      const [t, share] = [step / RAMP_STEPS, BELL[step]!]
+      const mixed = [0, 1, 2].map((k) => {
+        const light = (1 - share) * from[k]! ** GAMMA + share * to[k]! ** GAMMA
+        return Math.round(light ** (1 / GAMMA))
+      })
+      const alpha = from[3] + (to[3] - from[3]) * t
       out.push(
-        cur.pos + (next.pos - cur.pos) * t,
-        al >= 1 ? `rgb(${r},${g},${bl})` : `rgba(${r},${g},${bl},${al.toFixed(3)})`,
+        stop.pos + (next.pos - stop.pos) * t,
+        alpha >= 1 ? `rgb(${mixed.join()})` : `rgba(${mixed.join()},${alpha.toFixed(3)})`,
       )
     }
-  }
-  return out
+    return out
+  })
 }
 
 /**
@@ -235,29 +203,27 @@ const pathGradCache = new Map<string, HTMLCanvasElement>()
 
 /**
  * rect/shape path gradient, rendered per pixel through a 256-entry ramp LUT (band/ring
- * painting shows AA seams; the metrics below are C1-discontinuous on the diagonals,
+ * painting shows AA seams; the metric below is C1-discontinuous on the diagonals,
  * which per-pixel sampling reproduces exactly like PowerPoint).
- * - rect: t = max(|dx|/ex, |dy|/ey) with per-side extents to the fillToRect focus
- *   (seams run through the focus diagonals; iso-lines converge on the focus point).
- * - shape: t = 1 − inset/maxInset, uniform distance to the bounds (45° corner
- *   seams, medial plateau on non-square bounds; the focus is ignored, matching PPT's
- *   path type having no direction option).
+ * t = max(|dx|/ex, |dy|/ey) with per-side extents to the fillToRect focus (seams run through the
+ * focus diagonals; iso-lines converge on the focus point). With an `outline` (SVG path data, px) it is
+ * how far that has to shrink about the focus to reach the point.
  */
 export function pathGradientCanvas(
-  kind: 'rect' | 'shape',
   stops: Array<{ pos: number; color: string }>,
   w: number,
   h: number,
   cx01: number,
   cy01: number,
+  outline?: string,
 ): HTMLCanvasElement | null {
   const cw = Math.max(1, Math.ceil(w))
   const ch = Math.max(1, Math.ceil(h))
-  const key = `${kind}:${cw}x${ch}:${cx01}:${cy01}:${stops.map((s) => `${s.pos},${s.color}`).join(';')}`
+  const key = `${outline ?? 'rect'}:${cw}x${ch}:${cx01}:${cy01}:${stops.map((s) => `${s.pos},${s.color}`).join(';')}`
   const hit = pathGradCache.get(key)
   if (hit) return hit
 
-  // 1x256 ramp strip: reuse linearRampStops' linear-sRGB interpolation via a canvas gradient
+  // 1x256 strip of the ramp, painted by a canvas gradient
   const strip = document.createElement('canvas')
   strip.width = 256
   strip.height = 1
@@ -277,24 +243,32 @@ export function pathGradientCanvas(
 
   const cx = cx01 * cw
   const cy = cy01 * ch
-  const maxInset = Math.min(cw, ch) / 2
-  const img = ctx.createImageData(cw, ch)
+  if (outline) {
+    // the outline over itself, ever smaller, in the gray that says how small
+    const path = new Path2D(outline)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, cw, ch)
+    for (let gray = 255; gray >= 0; gray--) {
+      const k = (gray + 1) / 256
+      ctx.setTransform(k, 0, 0, k, cx * (1 - k), cy * (1 - k))
+      ctx.fillStyle = `rgb(${gray},${gray},${gray})`
+      ctx.fill(path)
+    }
+    ctx.resetTransform()
+  }
+  const img = outline ? ctx.getImageData(0, 0, cw, ch) : ctx.createImageData(cw, ch)
   const d = img.data
+  const at = (x: number, y: number): number => {
+    const ex = x + 0.5 < cx ? cx : cw - cx
+    const ey = y + 0.5 < cy ? cy : ch - cy
+    const tx = ex > 0 ? Math.abs(x + 0.5 - cx) / ex : 1
+    const ty = ey > 0 ? Math.abs(y + 0.5 - cy) / ey : 1
+    return Math.min(255, Math.round(Math.max(tx, ty) * 255))
+  }
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
-      let t: number
-      if (kind === 'shape') {
-        const inset = Math.min(x + 0.5, y + 0.5, cw - x - 0.5, ch - y - 0.5)
-        t = 1 - Math.min(1, inset / maxInset)
-      } else {
-        const ex = x + 0.5 < cx ? cx : cw - cx
-        const ey = y + 0.5 < cy ? cy : ch - cy
-        const tx = ex > 0 ? Math.abs(x + 0.5 - cx) / ex : 1
-        const ty = ey > 0 ? Math.abs(y + 0.5 - cy) / ey : 1
-        t = Math.min(1, Math.max(tx, ty))
-      }
-      const j = Math.min(255, Math.round(t * 255)) * 4
       const o = (y * cw + x) * 4
+      const j = (outline ? d[o]! : at(x, y)) * 4
       d[o] = px[j]!
       d[o + 1] = px[j + 1]!
       d[o + 2] = px[j + 2]!
@@ -308,30 +282,30 @@ export function pathGradientCanvas(
 }
 
 /**
- * circle path gradient: the center is the fillToRect focus in shape fractions; the 100% ring
- * sits on the farthest corner of the tile rect (shape bounds grown by negative tileRect
- * insets), where PowerPoint lands the pos-1 color. Google Slides' corner radials
- * (fillToRect r=b=100% + tileRect l=t=-100%) thus run focus corner -> opposite corner.
+ * circle path gradient: the 100% ring goes through the corners of the tile rect (shape bounds grown by
+ * negative tileRect insets), and the ramp runs to it from the fillToRect focus (shape fractions) in
+ * whatever direction, so every corner has the pos-1 color wherever the focus is (measured on PowerPoint
+ * for Windows). Google Slides' corner radials (fillToRect r=b=100% + tileRect l=t=-100%) have the
+ * focus in the middle of the tile.
  */
 export function radialCircleGeometry(
   w: number,
   h: number,
   center?: { x: number; y: number },
   tileRect?: { l: number; t: number; r: number; b: number },
-): { cx: number; cy: number; r: number } {
-  const cx = (center?.x ?? 0.5) * w
-  const cy = (center?.y ?? 0.5) * h
+): { fx: number; fy: number; cx: number; cy: number; r: number } {
   const x0 = Math.min(0, (tileRect?.l ?? 0) * w)
   const y0 = Math.min(0, (tileRect?.t ?? 0) * h)
   const x1 = Math.max(w, w - (tileRect?.r ?? 0) * w)
   const y1 = Math.max(h, h - (tileRect?.b ?? 0) * h)
-  const r = Math.max(
-    Math.hypot(cx - x0, cy - y0),
-    Math.hypot(x1 - cx, cy - y0),
-    Math.hypot(cx - x0, y1 - cy),
-    Math.hypot(x1 - cx, y1 - cy),
-  )
-  return { cx, cy, r }
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  const r = Math.hypot(x1 - x0, y1 - y0) / 2
+  const dx = (center?.x ?? 0.5) * w - cx
+  const dy = (center?.y ?? 0.5) * h - cy
+  // a corner is on the ring itself, where a canvas and an SVG gradient go different ways
+  const inside = Math.min(1, (0.999 * r) / (Math.hypot(dx, dy) || 1))
+  return { fx: cx + dx * inside, fy: cy + dy * inside, cx, cy, r }
 }
 
 export function fillToKonva(
@@ -342,6 +316,8 @@ export function fillToKonva(
   // Pattern phase: the shape's page position (GDI/PDF hatches anchor at the page
   // origin, so the cell grid must not restart at every shape's own origin)
   phase?: { x: number; y: number },
+  // What a path="shape" gradient follows (gradient-outline.ts): the box when left out
+  outline?: string | null,
 ): KonvaFillProps {
   switch (fill.kind) {
     case 'solid':
@@ -353,15 +329,15 @@ export function fillToKonva(
       }
     case 'gradient': {
       if (fill.radial) {
-        // rect / shape: concentric-rectangle band pattern toward the focus point
-        if (fill.path === 'rect' || fill.path === 'shape') {
+        // rect / shape: concentric bands toward the focus point
+        if (fill.path === 'rect' || (fill.path === 'shape' && outline !== null)) {
           const cv = pathGradientCanvas(
-            fill.path,
             fill.stops,
             w,
             h,
             fill.center?.x ?? 0.5,
             fill.center?.y ?? 0.5,
+            (fill.path === 'shape' && outline) || undefined,
           )
           if (cv)
             return {
@@ -369,9 +345,9 @@ export function fillToKonva(
               fillPatternRepeat: 'no-repeat',
             }
         }
-        const { cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
+        const { fx, fy, cx, cy, r } = radialCircleGeometry(w, h, fill.center, fill.tileRect)
         return {
-          fillRadialGradientStartPoint: { x: cx, y: cy },
+          fillRadialGradientStartPoint: { x: fx, y: fy },
           fillRadialGradientEndPoint: { x: cx, y: cy },
           fillRadialGradientStartRadius: 0,
           fillRadialGradientEndRadius: r,
@@ -468,10 +444,13 @@ export function strokeToKonva(
   const grad = stroke.gradient
   let gradProps = {}
   if (grad && size) {
-    const [dx, dy] = linearGradientDirection(grad.angleDeg, grad.scaled, size.w, size.h)
+    // from edge to edge of the line, which stands out half its width on every side
+    const w = size.w + stroke.widthPx
+    const h = size.h + stroke.widthPx
+    const [dx, dy] = linearGradientDirection(grad.angleDeg, grad.scaled, w, h)
     const cx = size.w / 2
     const cy = size.h / 2
-    const len = Math.abs(dx) * size.w + Math.abs(dy) * size.h
+    const len = Math.abs(dx) * w + Math.abs(dy) * h
     gradProps = {
       strokeLinearGradientStartPoint: { x: cx - (dx * len) / 2, y: cy - (dy * len) / 2 },
       strokeLinearGradientEndPoint: { x: cx + (dx * len) / 2, y: cy + (dy * len) / 2 },
@@ -483,7 +462,7 @@ export function strokeToKonva(
     strokeWidth: stroke.widthPx,
     ...(stroke.dash ? { dash: stroke.dash } : {}),
     ...(stroke.cap ? { lineCap: stroke.cap } : {}),
-    ...(stroke.join ? { lineJoin: stroke.join } : {}),
+    lineJoin: stroke.join ?? 'round',
     ...gradProps,
   }
 }
@@ -491,55 +470,81 @@ export function strokeToKonva(
 type KonvaStrokeProps = ReturnType<typeof strokeToKonva>
 
 /**
- * Connector stroke: the line color plus the gradient ramp when the stroke has
- * one. A gradient line whose first stop is transparent (theme divider rules
- * fade in from the ends) is invisible when drawn in its fallback color alone.
+ * A line and its arrowheads as one shape. The heads lie over the end of the line: in a colour one
+ * can see through that must not show, so they are drawn solid and let through together.
  */
-export function connectorStrokeProps(
-  props: KonvaStrokeProps,
-): Pick<
-  KonvaStrokeProps,
-  | 'stroke'
-  | 'strokeWidth'
-  | 'strokeLinearGradientStartPoint'
-  | 'strokeLinearGradientEndPoint'
-  | 'strokeLinearGradientColorStops'
-> {
+export function headedLineProps(line: DrawnLine, stroke: KonvaStrokeProps) {
+  const { path, heads } = line
+  if (!heads) return { ...stroke, data: path, fillEnabled: false }
+  const stops = stroke.strokeLinearGradientColorStops
+  const { color, opacity } = splitAlpha(stroke.stroke ?? '#000000')
   return {
-    stroke: props.stroke ?? normalizeColor('#000000'),
-    strokeWidth: props.strokeWidth ?? 1,
-    ...(props.strokeLinearGradientColorStops
+    ...stroke,
+    data: `${path} ${heads}`,
+    sceneFunc: (ctx: Konva.Context, shape: Konva.Shape) => {
+      tracePath(ctx, path)
+      ctx.strokeShape(shape)
+      tracePath(ctx, heads)
+      ctx.fillShape(shape)
+    },
+    ...(stops
       ? {
-          strokeLinearGradientStartPoint: props.strokeLinearGradientStartPoint,
-          strokeLinearGradientEndPoint: props.strokeLinearGradientEndPoint,
-          strokeLinearGradientColorStops: props.strokeLinearGradientColorStops,
+          fillPriority: 'linear-gradient' as const,
+          fillLinearGradientStartPoint: stroke.strokeLinearGradientStartPoint,
+          fillLinearGradientEndPoint: stroke.strokeLinearGradientEndPoint,
+          fillLinearGradientColorStops: stops,
         }
-      : {}),
+      : { stroke: color, fill: color, ...(opacity != null ? { opacity } : {}) }),
   }
 }
 
-/** Arrowhead fill for a connector: the most opaque gradient stop, else the line color. */
-export function connectorHeadColor(props: KonvaStrokeProps): string {
-  const stops = props.strokeLinearGradientColorStops
-  const base = props.stroke ?? normalizeColor('#000000')
-  if (!stops) return base
-  let best = base
-  let bestAlpha = -1
-  for (let i = 1; i < stops.length; i += 2) {
-    const c = String(stops[i])
-    const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
-    const alpha = m ? Number(m[4]) : 1
-    if (alpha > bestAlpha) {
-      bestAlpha = alpha
-      best = c
-    }
+/** Follows an absolute M/L/C/Q/Z path on a canvas. */
+function tracePath(ctx: Konva.Context, path: string): void {
+  ctx.beginPath()
+  for (const { op, pts } of parseSvgPath(path) ?? []) {
+    if (op === 'M') ctx.moveTo(pts[0]!, pts[1]!)
+    else if (op === 'L') ctx.lineTo(pts[0]!, pts[1]!)
+    else if (op === 'Q') ctx.quadraticCurveTo(pts[0]!, pts[1]!, pts[2]!, pts[3]!)
+    else if (op === 'C') ctx.bezierCurveTo(pts[0]!, pts[1]!, pts[2]!, pts[3]!, pts[4]!, pts[5]!)
+    else ctx.closePath()
   }
-  return best
 }
 
 /** Inner/perspective shadows can't be expressed as canvas shadow props — they draw as an offscreen overlay instead. */
 export function isOverlayShadow(s: RenderShadow | undefined): boolean {
   return !!s && (!!s.inner || s.scaleX != null || s.scaleY != null || !!s.skewXDeg || !!s.skewYDeg)
+}
+
+/**
+ * What casts a shape's overlay shadow: {} = the filled silhouette, outlinePx = only the
+ * outline (unfilled shape), null = nothing. PowerPoint shadows what the shape paints.
+ */
+export function overlayShadowCaster(
+  shape: Pick<ShapeRenderNode, 'fill' | 'stroke' | 'shadow'>,
+): { outlinePx?: number } | null {
+  if (shape.shadow?.inner || shape.fill.kind !== 'none') return {}
+  return shape.stroke && shape.stroke.widthPx > 0 ? { outlinePx: shape.stroke.widthPx } : null
+}
+
+/** The path an overlay shadow traces: every stroked path for an outline, else the filled one */
+export function overlayShadowPath(
+  shape: Pick<ShapeRenderNode, 'pathData' | 'fillPathData' | 'strokePathData'>,
+  outline: boolean,
+): string | undefined {
+  const stroked = [shape.pathData, shape.strokePathData].filter(Boolean).join(' ')
+  return outline && stroked ? stroked : (shape.fillPathData ?? shape.pathData)
+}
+
+/** What a shape casts its overlay shadow or its glow from, in the shape's box */
+export function shadowGeom(shape: ShapeRenderNode, outline: boolean): ShadowGeom {
+  const { w, h } = shape.box
+  const path = overlayShadowPath(shape, outline)
+  if (path) return { kind: 'path', data: path }
+  if (shape.polygonPoints) return { kind: 'polygon', points: shape.polygonPoints }
+  const kind = presetToShapeKind(shape.presetGeometry)
+  if (kind === 'ellipse') return { kind: 'ellipse', w, h }
+  const plain = kind === 'roundRect' ? Math.min(w, h) * 0.167 : 0
+  return { kind: 'rect', w, h, cornerRadius: shape.cornerRadiusPx ?? plain }
 }
 
 /** Outer shadow → Konva shadow attributes; without a shadow, glow is approximated with a zero-offset shadow.
@@ -567,7 +572,8 @@ export function shadowToKonva(
   if (!shadow) return {}
   return {
     shadowColor: normalizeColor(shadow.color),
-    shadowBlur: shadow.blurPx,
+    // a canvas shadow's gaussian is half its blur
+    shadowBlur: shadowSigma(shadow.blurPx) * 2,
     shadowOffsetX: shadow.offsetX,
     shadowOffsetY: shadow.offsetY,
     shadowEnabled: true,
@@ -620,8 +626,10 @@ export interface ShadowOverlay {
 const shadowOverlayCache = new Map<string, ShadowOverlay | null>()
 
 /** algn anchor → local point of the shape box the perspective transform pivots on ('b' is the OOXML default). */
-function algnPoint(algn: string | undefined, w: number, h: number): [number, number] {
+export function algnPoint(algn: string | undefined, w: number, h: number): [number, number] {
   const a = algn ?? 'b'
+  // 'ctr' is the middle; its letters are not sides
+  if (a === 'ctr') return [w / 2, h / 2]
   const x = a.includes('l') ? 0 : a.includes('r') ? w : w / 2
   const y = a.includes('t') ? 0 : a.includes('b') ? h : h / 2
   return [x, y]
@@ -640,9 +648,10 @@ export function shapeShadowOverlay(
   geom: ShadowGeom,
   boxW: number,
   boxH: number,
+  outlinePx?: number,
 ): ShadowOverlay | null {
   if (!shadow || !isOverlayShadow(shadow) || boxW < 1 || boxH < 1) return null
-  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4)])
+  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4), outlinePx])
   const hit = shadowOverlayCache.get(key)
   if (hit !== undefined) return hit
   if (shadowOverlayCache.size > 200) shadowOverlayCache.clear()
@@ -656,10 +665,10 @@ export function shapeShadowOverlay(
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
       ctx.scale(dpr, dpr)
-      ctx.clip(path)
+      ctx.clip(path, 'evenodd')
       // canvas shadow params live in device space (transforms don't apply to them)
       ctx.shadowColor = normalizeColor(shadow.color)
-      ctx.shadowBlur = shadow.blurPx * dpr
+      ctx.shadowBlur = shadowSigma(shadow.blurPx) * 2 * dpr
       ctx.shadowOffsetX = shadow.offsetX * dpr
       ctx.shadowOffsetY = shadow.offsetY * dpr
       const pad = shadow.blurPx + Math.abs(shadow.offsetX) + Math.abs(shadow.offsetY) + 4
@@ -679,7 +688,8 @@ export function shapeShadowOverlay(
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.scale(dpr, dpr)
-    if (shadow.blurPx) ctx.filter = `blur(${shadow.blurPx / 2}px)`
+    // (a filter's lengths are in canvas pixels whatever the transform)
+    if (shadow.blurPx) ctx.filter = `blur(${shadowSigma(shadow.blurPx) * dpr}px)`
     const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
     ctx.translate(pad + shadow.offsetX + ax, pad + shadow.offsetY + ay)
     ctx.transform(
@@ -691,8 +701,14 @@ export function shapeShadowOverlay(
       0,
     )
     ctx.translate(-ax, -ay)
-    ctx.fillStyle = normalizeColor(shadow.color)
-    ctx.fill(path)
+    if (outlinePx) {
+      ctx.strokeStyle = normalizeColor(shadow.color)
+      ctx.lineWidth = outlinePx
+      ctx.stroke(path)
+    } else {
+      ctx.fillStyle = normalizeColor(shadow.color)
+      ctx.fill(path, 'evenodd')
+    }
     return { canvas, x: -pad, y: -pad, w: boxW + 2 * pad, h: boxH + 2 * pad, under: true }
   }
   const built = build()
@@ -700,13 +716,77 @@ export function shapeShadowOverlay(
   return built
 }
 
-// softEdge feathering: source image + radius → offscreen canvas with edges fading to transparent (cached by url+radius)
-const featherCache = new Map<string, HTMLCanvasElement>()
+// Oldest first. A glow's canvas can run to megabytes and a resize asks for one per size on
+// the way, so what is kept is counted in bytes.
+const glowOverlayCache = new Map<string, ShadowOverlay>()
+const GLOW_CACHE_BYTES = 48 * 1024 * 1024
+let glowCacheBytes = 0
+const overlayBytes = (ov: ShadowOverlay) => ov.canvas.width * ov.canvas.height * 4
 
 /**
- * Soft-edge approximation: a blurred, inset rectangle as an alpha mask (destination-in).
- * srcRadPx is the feather radius in source-image pixel space (caller converts by display scale).
+ * A shape's glow as a canvas laid under it: the geometry filled and stroked wider by the
+ * glow's growth, blurred, in the glow's colour. Null where no 2D context exists (jsdom).
  */
+export function shapeGlowOverlay(
+  glow: RenderGlow,
+  geom: ShadowGeom,
+  boxW: number,
+  boxH: number,
+  opts: { strokePx: number; filled: boolean },
+): ShadowOverlay | null {
+  if (!(glow.blurPx > 0)) return null
+  const ratio = globalThis.devicePixelRatio || 1
+  const key = JSON.stringify([glow, geom, Math.round(boxW * 4), Math.round(boxH * 4), opts, ratio])
+  const hit = glowOverlayCache.get(key)
+  if (hit !== undefined) {
+    glowOverlayCache.delete(key)
+    glowOverlayCache.set(key, hit)
+    return hit
+  }
+  const build = (): ShadowOverlay | null => {
+    if (typeof document === 'undefined') return null
+    const { growPx, sigmaPx } = glowSpread(glow.blurPx)
+    const pad = Math.ceil(glow.blurPx * 1.2 + opts.strokePx / 2 + 4)
+    const w = Math.max(boxW, 0) + 2 * pad
+    const h = Math.max(boxH, 0) + 2 * pad
+    // soft all over: device resolution adds nothing, and a long thin line stays a small canvas
+    const dpr = Math.min(ratio, 2, 4096 / Math.max(w, h))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.ceil(w * dpr))
+    canvas.height = Math.max(1, Math.ceil(h * dpr))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    const path = geomPath2D(geom)
+    ctx.save()
+    ctx.scale(dpr, dpr)
+    ctx.translate(pad, pad)
+    ctx.filter = `blur(${sigmaPx * dpr}px)`
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.lineWidth = opts.strokePx + 2 * growPx
+    ctx.fillStyle = '#000'
+    ctx.strokeStyle = '#000'
+    // one opaque silhouette: the fill and the stroke overlap, and the colour comes after
+    if (opts.filled) ctx.fill(path, 'evenodd')
+    ctx.stroke(path)
+    ctx.restore()
+    ctx.globalCompositeOperation = 'source-in'
+    ctx.fillStyle = normalizeColor(glow.color)
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    return { canvas, x: -pad, y: -pad, w, h, under: true }
+  }
+  const built = build()
+  if (!built) return null
+  glowOverlayCache.set(key, built)
+  glowCacheBytes += overlayBytes(built)
+  for (const [old, ov] of glowOverlayCache) {
+    if (glowCacheBytes <= GLOW_CACHE_BYTES || old === key) break
+    glowOverlayCache.delete(old)
+    glowCacheBytes -= overlayBytes(ov)
+  }
+  return built
+}
+
 const insetTileCache = new Map<string, HTMLCanvasElement>()
 
 /** Image composited into a transparent-padded tile per <a:stretch><a:fillRect> insets (negative insets crop). */
@@ -988,11 +1068,14 @@ export function processedImage(
   return src
 }
 
+/** How light PowerPoint takes a color to be when it recolors a picture (BT.709, 0..255) */
+const lightness = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
 /** biLevel pixel mapping: luminance >= thresh (0-1) -> white, else black; alpha kept. */
 export function biLevelPixels(px: Uint8ClampedArray, thresh: number): void {
   const cut = thresh * 255
   for (let i = 0; i < px.length; i += 4) {
-    const lum = 0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]!
+    const lum = lightness(px[i]!, px[i + 1]!, px[i + 2]!)
     const v = lum >= cut ? 255 : 0
     px[i] = v
     px[i + 1] = v
@@ -1028,10 +1111,17 @@ export function biLevelImage(
 }
 
 /**
- * <a:lum> brightness/contrast: contrast scales around mid gray, then positive brightness
- * blends toward white / negative toward black. Calibrated against PowerPoint on a
- * bright=70% contrast=-70% washed-out photo box (navy 0.09 -> 0.813 measured on the ref).
+ * <a:lum> of a channel (0..1): the contrast is a slope about mid gray, and half the
+ * brightness is added before it, half after it. Measured on ramps PowerPoint drew with
+ * twelve pairs of values.
  */
+export function lumChannel(v: number, lum: Lum): number {
+  const slope = lum.contrast >= 0 ? 1 / (1 - Math.min(lum.contrast, 0.999)) : 1 + lum.contrast
+  const half = lum.bright / 2
+  return Math.max(0, Math.min(1, (v + half - 0.5) * slope + 0.5 + half))
+}
+
+/** <a:lum>: brightness and contrast. */
 export function lumImage(
   img: HTMLImageElement | HTMLCanvasElement,
   cacheKey: string,
@@ -1045,13 +1135,9 @@ export function lumImage(
     c.height = img.height || 1
     const ctx = c.getContext('2d')!
     ctx.drawImage(img, 0, 0)
-    const slope = lum.contrast >= 0 ? 1 / (1 - Math.min(lum.contrast, 0.99)) : 1 + lum.contrast
-    const lut = new Uint8ClampedArray(256)
-    for (let i = 0; i < 256; i++) {
-      let v = ((i / 255 - 0.5) * slope + 0.5) * 255
-      v = lum.bright >= 0 ? v + lum.bright * (255 - v) : v * (1 + lum.bright)
-      lut[i] = Math.max(0, Math.min(255, Math.round(v)))
-    }
+    const lut = Uint8ClampedArray.from({ length: 256 }, (_, i) =>
+      Math.round(lumChannel(i / 255, lum) * 255),
+    )
     try {
       const data = ctx.getImageData(0, 0, c.width, c.height)
       const px = data.data
@@ -1145,7 +1231,7 @@ export function duotoneImage(
       const data = ctx.getImageData(0, 0, c.width, c.height)
       const px = data.data
       for (let i = 0; i < px.length; i += 4) {
-        const lum = (0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]!) / 255
+        const lum = lightness(px[i]!, px[i + 1]!, px[i + 2]!) / 255
         px[i] = Math.round(d[0]! + (l[0]! - d[0]!) * lum)
         px[i + 1] = Math.round(d[1]! + (l[1]! - d[1]!) * lum)
         px[i + 2] = Math.round(d[2]! + (l[2]! - d[2]!) * lum)
@@ -1222,178 +1308,6 @@ export function imageHasAlpha(
   return v
 }
 
-const clippedImageCache = new Map<string, HTMLCanvasElement>()
-
-/**
- * The picture drawn through its geometry clip on a box-sized canvas. A transparent
- * picture casts its shadow from these pixels (PowerPoint shadows the alpha silhouette,
- * not the frame), so no opaque backing shape is needed.
- */
-export function clippedImageCanvas(
-  img: HTMLImageElement | HTMLCanvasElement,
-  cacheKey: string,
-  w: number,
-  h: number,
-  clip: PictureClip,
-  crop: ReturnType<typeof cropToKonva>,
-): HTMLCanvasElement {
-  const key = `${cacheKey}|clipped:${w}x${h}|${clip.pathData ?? clip.polygonPoints?.join(',') ?? clip.cornerRadiusPx ?? 0}|${JSON.stringify(crop)}`
-  let c = clippedImageCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = Math.max(1, Math.ceil(w))
-    c.height = Math.max(1, Math.ceil(h))
-    const ctx = c.getContext('2d')!
-    ctx.beginPath()
-    const p = tracePictureClip(ctx, clip, w, h)
-    if (p) ctx.clip(p)
-    else ctx.clip()
-    const dx = crop.x ?? 0
-    const dy = crop.y ?? 0
-    const dw = crop.width ?? w
-    const dh = crop.height ?? h
-    if (crop.crop)
-      ctx.drawImage(
-        img,
-        crop.crop.x,
-        crop.crop.y,
-        crop.crop.width,
-        crop.crop.height,
-        dx,
-        dy,
-        dw,
-        dh,
-      )
-    else ctx.drawImage(img, dx, dy, dw, dh)
-    if (clippedImageCache.size > 100) clippedImageCache.clear()
-    clippedImageCache.set(key, c)
-  }
-  return c
-}
-
-const imageShadowCache = new WeakMap<
-  HTMLCanvasElement,
-  Map<string, { canvas: HTMLCanvasElement; pad: number }>
->()
-
-/**
- * Only the shadow a canvas would cast: the source drawn with canvas shadow params,
- * then erased out of the result so the real picture paints exactly once on top.
- * Keyed by the source canvas itself (clippedImageCanvas already dedupes by image,
- * size, clip and crop), so two clips of one picture never share a silhouette.
- * The canvas is padded by `pad` on every side (draw it at -pad,-pad).
- */
-export function imageShadowCanvas(
-  src: HTMLCanvasElement,
-  shadow: ReturnType<typeof shadowToKonva>,
-): { canvas: HTMLCanvasElement; pad: number } {
-  const blur = shadow.shadowBlur ?? 0
-  const ox = shadow.shadowOffsetX ?? 0
-  const oy = shadow.shadowOffsetY ?? 0
-  const key = `${shadow.shadowColor},${blur},${ox},${oy}`
-  let perSrc = imageShadowCache.get(src)
-  if (!perSrc) {
-    perSrc = new Map()
-    imageShadowCache.set(src, perSrc)
-  }
-  let hit = perSrc.get(key)
-  if (!hit) {
-    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2)
-    const pad = Math.ceil(blur * 2 + Math.abs(ox) + Math.abs(oy)) + 2
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.ceil((src.width + 2 * pad) * dpr))
-    canvas.height = Math.max(1, Math.ceil((src.height + 2 * pad) * dpr))
-    const ctx = canvas.getContext('2d')!
-    ctx.scale(dpr, dpr)
-    // canvas shadow params live in device space (transforms don't apply to them)
-    ctx.shadowColor = shadow.shadowColor ?? 'rgba(0,0,0,0)'
-    ctx.shadowBlur = blur * dpr
-    ctx.shadowOffsetX = ox * dpr
-    ctx.shadowOffsetY = oy * dpr
-    ctx.drawImage(src, pad, pad)
-    ctx.shadowColor = 'rgba(0,0,0,0)'
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.drawImage(src, pad, pad)
-    hit = { canvas, pad }
-    perSrc.set(key, hit)
-  }
-  return hit
-}
-
-/** Solid-fill shape with <a:softEdge>: the (rounded) rect pre-rendered with feathered edges. */
-const featherShapeCache = new Map<string, HTMLCanvasElement>()
-export function featheredShapeCanvas(
-  color: string,
-  w: number,
-  h: number,
-  radPx: number,
-  cornerRadiusPx = 0,
-  stroke?: { color: string; widthPx: number },
-): { canvas: HTMLCanvasElement; pad: number } {
-  const cw = Math.max(1, Math.round(w))
-  const ch = Math.max(1, Math.round(h))
-  const rad = Math.max(1, Math.round(radPx))
-  // Canvas strokes are centered on the path: pad the canvas so the outer half survives
-  const pad = stroke ? Math.ceil(stroke.widthPx / 2) : 0
-  const key = `${color}|${cw}|${ch}|${rad}|${Math.round(cornerRadiusPx)}|${stroke ? `${stroke.color}/${stroke.widthPx}` : ''}`
-  let c = featherShapeCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = cw + 2 * pad
-    c.height = ch + 2 * pad
-    const ctx = c.getContext('2d')!
-    ctx.beginPath()
-    if (cornerRadiusPx > 0) ctx.roundRect(pad, pad, cw, ch, cornerRadiusPx)
-    else ctx.rect(pad, pad, cw, ch)
-    ctx.fillStyle = normalizeColor(color)
-    ctx.fill()
-    // The outline feathers together with the fill (PowerPoint applies softEdge to the composite)
-    if (stroke) {
-      ctx.strokeStyle = normalizeColor(stroke.color)
-      ctx.lineWidth = stroke.widthPx
-      ctx.stroke()
-    }
-    // Same alpha ramp as featheredImage: mask edge at 0.5r inset, blur 0.67r. The ramp
-    // starts from the composite's outer edge (stroke included) — the full padded canvas —
-    // so the padded outline half is inside the mask interior, not under its falloff.
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.filter = `blur(${(rad * 2) / 3}px)`
-    ctx.fillStyle = '#000'
-    ctx.fillRect(rad * 0.5, rad * 0.5, c.width - rad, c.height - rad)
-    if (featherShapeCache.size > 100) featherShapeCache.clear()
-    featherShapeCache.set(key, c)
-  }
-  return { canvas: c, pad }
-}
-
-export function featheredImage(
-  img: HTMLImageElement,
-  cacheKey: string,
-  srcRadPx: number,
-): CanvasImageSource {
-  const rad = Math.max(1, Math.round(srcRadPx))
-  const key = `${cacheKey}|${rad}`
-  let c = featherCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = img.width || 1
-    c.height = img.height || 1
-    const ctx = c.getContext('2d')!
-    ctx.drawImage(img, 0, 0)
-    ctx.globalCompositeOperation = 'destination-in'
-    // PowerPoint's feather ramps from opaque at rad inside the edge to transparent AT the
-    // edge (50% alpha ~0.5r inside — NASA moon-limb measurement); a mask edge at 0.5r with
-    // a 0.67r blur (sigma r/3) reproduces that ramp. The previous 1.5r inset ate a full
-    // extra radius of image.
-    ctx.filter = `blur(${(rad * 2) / 3}px)`
-    ctx.fillStyle = '#000'
-    ctx.fillRect(rad * 0.5, rad * 0.5, c.width - rad, c.height - rad)
-    if (featherCache.size > 100) featherCache.clear()
-    featherCache.set(key, c)
-  }
-  return c
-}
-
 /**
  * Picture srcRect crop ratios → Konva Image crop (source-image pixel coordinates).
  * Negative srcRect values are insets: the source rect extends past the image, so the
@@ -1467,6 +1381,8 @@ export interface GlyphDraw {
   textDecoration: string // 'underline' / 'line-through' space-joined combination, '' = none
   /** Letter spacing (px/char, may be negative) — layout width already includes it; drawing must feed it to Konva too */
   letterSpacing?: number
+  /** The layout measured the run without kerning; the text node's `unkerned` attribute draws it so */
+  unkerned?: boolean
   /** Text outline (WordArt): stroke first then fill, so the stroke does not eat into glyph interiors */
   stroke?: string
   strokeWidth?: number
@@ -1482,7 +1398,7 @@ export interface GlyphDraw {
   shadowOffsetX?: number
   shadowOffsetY?: number
   shadowEnabled?: boolean
-  /** WordArt gradient text fill (mapped to Konva's linear-gradient fill over the run box) */
+  /** WordArt gradient text fill (mapped to Konva's linear-gradient fill) */
   fillPriority?: 'linear-gradient'
   fillLinearGradientStartPoint?: { x: number; y: number }
   fillLinearGradientEndPoint?: { x: number; y: number }
@@ -1595,7 +1511,16 @@ const FONT_STACK: Record<string, string> = {
 // for Mac renders their b="1" runs at regular weight, while Chromium would fake-bold them
 const NO_SYNTHETIC_BOLD = new Set(['lucida sans unicode', 'lucida sans', 'lucida grande'])
 
-export function displayFontFamily(name: string): string {
+/** The fonts to draw text of a family in. `standIn` = the one that has the characters the family
+ *  has no glyph for: it comes right after it. */
+export function displayFontFamily(name: string, standIn?: string): string {
+  const stack = familyStack(name)
+  if (!standIn) return stack
+  const first = `${stack},`.indexOf(',')
+  return `${stack.slice(0, first)}, '${standIn}'${stack.slice(first)}`
+}
+
+function familyStack(name: string): string {
   const stack = FONT_STACK[name.normalize('NFKC').toLowerCase()]
   if (stack) return stack
   // Unknown fonts first get script detection by family name and same-script fallback, so Japanese/Korean/Traditional glyphs don't render as Simplified Chinese shapes
@@ -1696,7 +1621,7 @@ function measureBaselineAnchor(
 }
 
 /** baselineY − node top for painted text (see measureBaselineAnchor for the split). */
-function konvaBaselineAscent(
+export function konvaBaselineAscent(
   familyList: string,
   sizePx: number,
   bold?: boolean,
@@ -1717,17 +1642,45 @@ export function konvaBaselineDrop(
   return a.resolved ? 0 : (a.ratio - 0.8) * sizePx
 }
 
+/** Whether a run is drawn bold. */
+const drawnBold = (run: GlyphRun): boolean =>
+  run.bold && !NO_SYNTHETIC_BOLD.has(run.fontFamily.normalize('NFKC').toLowerCase())
+
+let fitCtx: CanvasRenderingContext2D | null | undefined
+
+/**
+ * What to add after each letter of a run so that it fills the width it was set in (px). A face that
+ * has to be made bold is stepped by the browser as it is, or a fiftieth of an em wider, and by
+ * PowerPoint mostly narrower: ten letters of a title would be off by the gap between two words.
+ */
+export function letterFit(run: GlyphRun): number {
+  if (run.setWidthPx === undefined || !run.text.trim()) return 0
+  if (fitCtx === undefined)
+    fitCtx =
+      typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null
+  if (!fitCtx) return 0
+  if ('fontKerning' in fitCtx) fitCtx.fontKerning = 'none'
+  const style = `${run.italic ? 'italic ' : ''}${drawnBold(run) ? 'bold ' : ''}`
+  fitCtx.font = `${style}${run.fontSizePx}px ${displayFontFamily(run.fontFamily, run.standIn)}`
+  const drawn = fitCtx.measureText(run.text).width
+  return drawn > 0 ? (run.setWidthPx - drawn) / graphemes(run.text).length : 0
+}
+
 export function glyphToDraw(run: GlyphRun): GlyphDraw {
   const styleParts: string[] = []
-  const effectiveBold =
-    !!run.bold && !NO_SYNTHETIC_BOLD.has(run.fontFamily.normalize('NFKC').toLowerCase())
+  const effectiveBold = drawnBold(run)
   if (effectiveBold) styleParts.push('bold')
   if (run.italic) styleParts.push('italic')
-  const family = displayFontFamily(run.fontFamily)
+  const family = displayFontFamily(run.fontFamily, run.standIn)
+  const spacing = (run.letterSpacingPx ?? 0) + (run.justifyExtraPx ?? 0) + letterFit(run)
+  const ascent = konvaBaselineAscent(family, run.fontSizePx, effectiveBold, run.italic)
+  // A turned run hangs beside its baseline: the layout put the node 0.8em from it, sideways
+  const hang = 0.8 * run.fontSizePx
+  const turned = run.rotate90 ? 1 : run.rotate270 ? -1 : 0
   return {
     text: run.text,
-    x: run.x,
-    y: run.baselineY - konvaBaselineAscent(family, run.fontSizePx, effectiveBold, run.italic),
+    x: run.x + turned * (ascent - hang),
+    y: run.baselineY - (turned ? hang : ascent),
     fontSize: run.fontSizePx,
     fontFamily: family,
     fill: normalizeColor(run.color),
@@ -1735,14 +1688,9 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
     textDecoration: [run.underline ? 'underline' : '', run.strike ? 'line-through' : '']
       .filter(Boolean)
       .join(' '),
-    ...((run.letterSpacingPx ?? 0) + (run.justifyExtraPx ?? 0)
-      ? { letterSpacing: (run.letterSpacingPx ?? 0) + (run.justifyExtraPx ?? 0) }
-      : run.kerningOff && !run.rtl
-        ? // Kerning must stay off (fontSize below the rPr kern threshold): a negligible
-          // letterSpacing flips Konva into per-letter drawing, which never kerns —
-          // matching the unkerned measurement (canvas fillText would kern the string)
-          { letterSpacing: 1e-4 }
-        : {}),
+    ...(spacing ? { letterSpacing: spacing } : {}),
+    // measured without kerning, so drawn without it (canvas-kerning.ts)
+    ...(run.kerningOff && !run.rtl ? { unkerned: true } : {}),
     ...(run.outline
       ? {
           stroke: normalizeColor(run.outline.color),
@@ -1771,18 +1719,16 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
         : {}),
     ...(run.gradient
       ? (() => {
-          // Gradient in Text-node-local coords (origin = glyph top-left); 90° = top→bottom
-          // across the em box, 0° = left→right across the run width
-          const [gx, gy] = linearGradientDirection(
-            run.gradient.angleDeg,
-            run.gradient.scaled,
-            run.widthPx,
-            run.fontSizePx,
-          )
-          const cx = run.widthPx / 2
-          const cy = run.fontSizePx * 0.5
+          // Gradient in Text-node-local coords (origin = glyph top-left): over the line the run is
+          // on, or over its own width and em box where the layout gives none
+          const up = turned ? hang : ascent
+          const { angleDeg, scaled, box } = run.gradient
+          const { x, y, w, h } = box ?? { x: 0, y: -up, w: run.widthPx, h: run.fontSizePx }
+          const [gx, gy] = linearGradientDirection(angleDeg, scaled, w, h)
+          const cx = x + w / 2
+          const cy = y + up + h / 2
           // Same projection as shape fills: ramp length = the box's projection onto the direction
-          const len = Math.abs(gx) * run.widthPx + Math.abs(gy) * run.fontSizePx
+          const len = Math.abs(gx) * w + Math.abs(gy) * h
           return {
             fillPriority: 'linear-gradient' as const,
             fillLinearGradientStartPoint: { x: cx - (gx * len) / 2, y: cy - (gy * len) / 2 },
@@ -1796,7 +1742,7 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
       ? {
           image: run.image,
           imageW: run.widthPx,
-          imageH: run.ascentPx ?? run.fontSizePx * 0.8,
+          imageH: (run.ascentPx ?? run.fontSizePx * 0.8) + (run.equation?.descentPx ?? 0),
           y: run.baselineY - (run.ascentPx ?? run.fontSizePx * 0.8),
         }
       : {}),
@@ -1833,6 +1779,15 @@ export function shapeGlyphs(node: ShapeRenderNode): GlyphDraw[] {
   return layoutGlyphs(node.text)
 }
 
+/** A color and how much of it shows, apart (some PDF backends know no alpha in a stop color). */
+export function splitAlpha(color: string): { color: string; opacity?: number } {
+  const c = normalizeColor(color)
+  const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(c)
+  if (c === 'transparent') return { color: '#000000', opacity: 0 }
+  if (!m) return { color: c }
+  return { color: `rgb(${m[1]},${m[2]},${m[3]})`, opacity: Number(m[4]) }
+}
+
 /** Normalize a color for CSS (#RRGGBB / #RRGGBBAA → rgba). */
 export function normalizeColor(c: string): string {
   if (c === 'none') return 'transparent'
@@ -1850,6 +1805,11 @@ export function normalizeColor(c: string): string {
 /** Whether a node is a connector (read-only geometry: no Transformer, no keyboard resize). */
 export function isConnectorNode(node: RenderNode): boolean {
   return (node.type === 'shape' || node.type === 'text') && !!(node as ShapeRenderNode).line
+}
+
+/** PowerPoint turns no table and no chart: it draws them upright whatever their frame says */
+export function canTurn(node: RenderNode): boolean {
+  return node.type !== 'table' && node.type !== 'chart'
 }
 
 export function isEditableText(node: RenderNode): node is ShapeRenderNode {

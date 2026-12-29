@@ -5,6 +5,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { encodeRgbaPng } from '../../pdf2docx/src/extract/png'
 import { ResultStore, documentHash } from '../../pdf-structure/src/store'
+import { lostPagePdf } from '../../pdf2docx/tests/helpers/lost-page'
 import { run, tempDir, writeMinimalPdf } from './helpers'
 
 // The PDF commands that need no AI: structured reading, Markdown / EPUB conversion and the
@@ -106,6 +107,23 @@ describe('pdf read --structured', () => {
     })
     const r = await run(['pdf', 'read', pdf, '--structured', '--json'], { env: env(dir) })
     expect(r.json().detail.pages_read[0].text).toContain('Words the AI read')
+  })
+})
+
+describe('convert a pdf that has lost a page', () => {
+  it('writes the other pages and warns, in the shape every answer has', async () => {
+    const dir = tempDir()
+    const pdf = join(dir, 'lost.pdf')
+    writeFileSync(pdf, await lostPagePdf({ pages: ['One', 'Two', 'Three', 'Four'], lost: [2, 3] }))
+    for (const to of ['md', 'epub']) {
+      const r = await run(['convert', pdf, '--to', to, '--json'], { env: env(dir) })
+      expect(r.code).toBe(0)
+      expect(r.json().warnings).toEqual([expect.objectContaining({ code: 'pages_missing' })])
+      expect(r.json().warnings[0].message).toContain('page(s) 2-3,')
+    }
+    expect(readFileSync(join(dir, 'lost.md'), 'utf8')).toMatch(/One\s+Four/)
+    const docx = await run(['convert', pdf, '--to', 'docx', '--json'], { env: env(dir) })
+    expect(docx.json().detail.warnings).toContain('page 2: missing from the file, left out')
   })
 })
 

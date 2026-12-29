@@ -340,6 +340,22 @@ describe('Codex image: the thread it runs in', () => {
     expect(efforts).toEqual(['low', 'minimal', undefined])
   })
 
+  it('keeps the read-only fallback for an image when the profile is unconfirmed', async () => {
+    const h = harness({
+      'thread/start': (params) => ({
+        thread: { id: (params as { sandbox?: string }).sandbox ? 'th-img' : 'unconfirmed' },
+      }),
+    })
+    await expect(generateCodexImage(call())).resolves.toMatchObject({ kind: 'image' })
+    const child = h.child()
+    const starts = child.allParamsOf('thread/start')
+    expect(starts).toHaveLength(2)
+    expect(starts[0]).not.toHaveProperty('sandbox')
+    expect(starts[1]).toMatchObject({ sandbox: 'read-only' })
+    expect(child.paramsOf('thread/delete')).toMatchObject({ threadId: 'unconfirmed' })
+    expect(child.paramsOf('turn/start')).toMatchObject({ threadId: 'th-img' })
+  })
+
   it('refuses when an MCP server is still attached, and ends the process', async () => {
     const h = harness({
       'mcpServerStatus/list': () => ({

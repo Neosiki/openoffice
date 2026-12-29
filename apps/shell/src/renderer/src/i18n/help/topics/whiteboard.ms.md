@@ -2,6 +2,8 @@
 
 Editor papan putih membuka fail `.whiteboard` dalam tab. Anda boleh menyusun nota lekat, teks, bentuk, penyambung, jadual, pelekat, gambar, kad pautan dan lakaran pen bebas pada papan bebas tanpa had atau halaman tetap, membawa halaman PDF sebagai latar belakang, mengeksport sebagai gambar atau PDF dan bekerja dengan panel AI. Semuanya berjalan secara setempat pada PC anda.
 
+- **Salin sebagai imej** (`Ctrl+Shift+C` / `⌘⇧C`) Salin objek yang dipilih atau seluruh halaman semasa ke papan klip sebagai PNG.
+
 ## Membuka dan mencipta
 
 - Papan baharu bermula sebagai papan bebas tanpa had daripada jubin **Papan Putih** di Laman Utama atau melalui Baharu dalam menu Fail.

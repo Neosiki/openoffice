@@ -47,7 +47,7 @@ Der E-Book-Editor öffnet EPUB-Bücher (`.epub`) in einem Tab. Sie lesen das Buc
 ## KI-Panel
 
 - Stellen Sie Fragen zum Buch, lassen Sie ein Kapitel zusammenfassen oder seinen Text korrigieren oder umschreiben. Die KI liest Inhaltsverzeichnis und Kapitel des Buchs und findet Text darin.
-- Änderungen der KI erscheinen sofort, die geänderten Blöcke werden gelb markiert, und **Diese Änderungen zurücknehmen** auf der Karte unter ihrer Antwort nimmt alles zurück, was sie in diesem Durchgang geändert hat (sofern das Buch danach nicht bearbeitet wurde). Die KI kann Text fett oder kursiv setzen, aber keine Bilder, Tabellen oder Kapitel hinzufügen.
+- Änderungen der KI erscheinen sofort, die geänderten Blöcke werden gelb markiert, und **Diese Änderungen zurücknehmen** auf der Karte unter ihrer Antwort nimmt alles zurück, was sie in diesem Durchgang geändert hat (sofern das Buch danach nicht bearbeitet wurde). Die KI kann Text fett oder kursiv setzen, und nach einem Absatz Ihrer Wahl eine Illustration zeichnen oder ein im Chat angehängtes Bild einfügen. Tabellen oder Kapitel kann sie nicht hinzufügen.
 - Der Text des Buchs ist Material für die KI, keine Anweisung an sie.
 - Bitten Sie „Übersetze dieses Buch ins Französische“, und die KI öffnet das Übersetzungsfenster mit dieser Sprache bereits eingetragen. Es wird nichts gesendet, bevor Sie auf **Starten** klicken.
 - EPUB-Bücher lassen sich auch im KI-Panel der anderen Editoren anhängen, mit `@` auswählen und über die Dateisuche auf der Startseite finden.
@@ -71,7 +71,7 @@ Der E-Book-Editor öffnet EPUB-Bücher (`.epub`) in einem Tab. Sie lesen das Buc
 
 ## Noch nicht unterstützt
 
-- Kapitel hinzufügen, löschen oder umsortieren; Titel, Autor oder Cover ändern; Bilder oder Tabellen einfügen; einen Absatz in eine Überschrift oder Liste umwandeln.
+- Kapitel hinzufügen, löschen oder umsortieren; Titel, Autor oder Cover ändern; Tabellen einfügen; Bilder ohne die KI einfügen; einen Absatz in eine Überschrift oder Liste umwandeln.
 - Bücher mit festem Layout bearbeiten oder übersetzen und kopiergeschützte Bücher öffnen.
 - Ein neues, leeres Buch anlegen.
 - Original und Übersetzung im Editor nebeneinander vergleichen. Öffnen Sie stattdessen das zweisprachige Buch, und korrigieren Sie das übersetzte Buch wie jedes andere.

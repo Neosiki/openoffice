@@ -13,6 +13,9 @@ const zh = {
   groupRecent: '最近的文档',
   reasonModified: '保存后即可附加',
   reasonUnsaved: '尚未保存的新文档',
+  remove: '移除',
+  unsupported: '无法使用这种类型的文件。',
+  attach: '附加 ({n})',
   more: '查找更多…',
 }
 
@@ -26,6 +29,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Recent documents',
     reasonModified: 'Save it to attach',
     reasonUnsaved: 'New document, not saved yet',
+    remove: 'Remove',
+    unsupported: 'This type of file can’t be used.',
+    attach: 'Attach ({n})',
     more: 'Find more…',
   },
   ja: {
@@ -36,6 +42,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: '最近の文書',
     reasonModified: '保存すると添付できます',
     reasonUnsaved: '未保存の新しい文書',
+    remove: '外す',
+    unsupported: 'この種類のファイルは使えません。',
+    attach: '添付 ({n})',
     more: 'さらに探す…',
   },
   ko: {
@@ -46,6 +55,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: '최근 문서',
     reasonModified: '저장하면 붙일 수 있어요',
     reasonUnsaved: '저장 안 한 새 문서',
+    remove: '빼기',
+    unsupported: '쓸 수 없는 파일 종류입니다.',
+    attach: '{n}개 첨부',
     more: '더 찾아보기…',
   },
   fr: {
@@ -56,6 +68,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Documents récents',
     reasonModified: 'Enregistrez-le pour le joindre',
     reasonUnsaved: 'Nouveau document non enregistré',
+    remove: 'Retirer',
+    unsupported: 'Ce type de fichier ne peut pas être utilisé.',
+    attach: 'Joindre ({n})',
     more: 'Chercher d’autres…',
   },
   de: {
@@ -66,6 +81,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Zuletzt verwendete Dokumente',
     reasonModified: 'Zum Anhängen zuerst speichern',
     reasonUnsaved: 'Neues, noch nicht gespeichertes Dokument',
+    remove: 'Entfernen',
+    unsupported: 'Dieser Dateityp kann nicht verwendet werden.',
+    attach: 'Anhängen ({n})',
     more: 'Weitere suchen…',
   },
   es: {
@@ -76,6 +94,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Documentos recientes',
     reasonModified: 'Guárdalo para poder adjuntarlo',
     reasonUnsaved: 'Documento nuevo sin guardar',
+    remove: 'Quitar',
+    unsupported: 'Este tipo de archivo no se puede usar.',
+    attach: 'Adjuntar ({n})',
     more: 'Buscar más…',
   },
   th: {
@@ -86,6 +107,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'เอกสารล่าสุด',
     reasonModified: 'บันทึกก่อนจึงจะแนบได้',
     reasonUnsaved: 'เอกสารใหม่ที่ยังไม่ได้บันทึก',
+    remove: 'เอาออก',
+    unsupported: 'ใช้ไฟล์ประเภทนี้ไม่ได้',
+    attach: 'แนบ ({n})',
     more: 'ค้นหาเพิ่มเติม…',
   },
   id: {
@@ -96,6 +120,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Dokumen terbaru',
     reasonModified: 'Simpan dulu agar bisa dilampirkan',
     reasonUnsaved: 'Dokumen baru yang belum disimpan',
+    remove: 'Hapus',
+    unsupported: 'Jenis file ini tidak dapat digunakan.',
+    attach: 'Lampirkan ({n})',
     more: 'Cari lainnya…',
   },
   ru: {
@@ -106,6 +133,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Недавние документы',
     reasonModified: 'Сохраните, чтобы прикрепить',
     reasonUnsaved: 'Новый несохранённый документ',
+    remove: 'Убрать',
+    unsupported: 'Файлы этого типа использовать нельзя.',
+    attach: 'Прикрепить ({n})',
     more: 'Найти ещё…',
   },
   ar: {
@@ -116,6 +146,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'المستندات الأخيرة',
     reasonModified: 'احفظه لتتمكن من إرفاقه',
     reasonUnsaved: 'مستند جديد غير محفوظ',
+    remove: 'إزالة',
+    unsupported: 'لا يمكن استخدام هذا النوع من الملفات.',
+    attach: 'إرفاق ({n})',
     more: 'البحث عن المزيد…',
   },
   pt: {
@@ -126,6 +159,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Documentos recentes',
     reasonModified: 'Salve para poder anexar',
     reasonUnsaved: 'Documento novo não salvo',
+    remove: 'Remover',
+    unsupported: 'Este tipo de arquivo não pode ser usado.',
+    attach: 'Anexar ({n})',
     more: 'Procurar mais…',
   },
   it: {
@@ -136,6 +172,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Documenti recenti',
     reasonModified: 'Salvalo per poterlo allegare',
     reasonUnsaved: 'Nuovo documento non salvato',
+    remove: 'Rimuovi',
+    unsupported: 'Questo tipo di file non può essere usato.',
+    attach: 'Allega ({n})',
     more: 'Cerca altri…',
   },
   pl: {
@@ -146,6 +185,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Ostatnie dokumenty',
     reasonModified: 'Zapisz, aby móc go dołączyć',
     reasonUnsaved: 'Nowy, niezapisany dokument',
+    remove: 'Usuń',
+    unsupported: 'Nie można użyć pliku tego typu.',
+    attach: 'Załącz ({n})',
     more: 'Znajdź więcej…',
   },
   cs: {
@@ -156,6 +198,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Nedávné dokumenty',
     reasonModified: 'Uložte jej, abyste ho mohli připojit',
     reasonUnsaved: 'Nový neuložený dokument',
+    remove: 'Odebrat',
+    unsupported: 'Tento typ souboru nelze použít.',
+    attach: 'Připojit ({n})',
     more: 'Najít další…',
   },
   nl: {
@@ -166,6 +211,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Recente documenten',
     reasonModified: 'Sla het op om het toe te voegen',
     reasonUnsaved: 'Nieuw document, nog niet opgeslagen',
+    remove: 'Verwijderen',
+    unsupported: 'Dit type bestand kan niet worden gebruikt.',
+    attach: 'Bijvoegen ({n})',
     more: 'Meer zoeken…',
   },
   ms: {
@@ -176,6 +224,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Dokumen terbaharu',
     reasonModified: 'Simpan dahulu untuk melampirkannya',
     reasonUnsaved: 'Dokumen baharu yang belum disimpan',
+    remove: 'Buang',
+    unsupported: 'Jenis fail ini tidak boleh digunakan.',
+    attach: 'Lampirkan ({n})',
     more: 'Cari lagi…',
   },
   he: {
@@ -186,6 +237,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'מסמכים אחרונים',
     reasonModified: 'יש לשמור כדי לצרף',
     reasonUnsaved: 'מסמך חדש שלא נשמר',
+    remove: 'הסרה',
+    unsupported: 'אי אפשר להשתמש בסוג קובץ זה.',
+    attach: 'צירוף ({n})',
     more: 'חיפוש נוסף…',
   },
   hi: {
@@ -196,6 +250,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'हाल के दस्तावेज़',
     reasonModified: 'सहेजने के बाद संलग्न कर सकते हैं',
     reasonUnsaved: 'नया दस्तावेज़, अभी सहेजा नहीं गया',
+    remove: 'हटाएँ',
+    unsupported: 'इस प्रकार की फ़ाइल का उपयोग नहीं किया जा सकता।',
+    attach: 'संलग्न करें ({n})',
     more: 'और खोजें…',
   },
   'zh-TW': {
@@ -206,6 +263,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: '最近的文件',
     reasonModified: '儲存後即可附加',
     reasonUnsaved: '尚未儲存的新文件',
+    remove: '移除',
+    unsupported: '無法使用這種類型的檔案。',
+    attach: '附加 ({n})',
     more: '尋找更多…',
   },
   vi: {
@@ -216,6 +276,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Tài liệu gần đây',
     reasonModified: 'Lưu lại để đính kèm',
     reasonUnsaved: 'Tài liệu mới chưa lưu',
+    remove: 'Bỏ',
+    unsupported: 'Không thể dùng loại tệp này.',
+    attach: 'Đính kèm ({n})',
     more: 'Tìm thêm…',
   },
   tr: {
@@ -226,6 +289,9 @@ export const DOC_MENTION_STRINGS = defineStrings({
     groupRecent: 'Son belgeler',
     reasonModified: 'Eklemek için kaydedin',
     reasonUnsaved: 'Kaydedilmemiş yeni belge',
+    remove: 'Kaldır',
+    unsupported: 'Bu dosya türü kullanılamaz.',
+    attach: 'Ekle ({n})',
     more: 'Daha fazlasını bul…',
   },
 })

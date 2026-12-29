@@ -148,6 +148,15 @@ export interface SubscriptionStatusService {
   ): void
 }
 
+/** When a start whose two checks both failed is looked at again by itself */
+const FAILED_START_RETRY_MS = [20_000, 60_000, 150_000] as const
+
+/** The check got no answer at all, as opposed to an answer that is an error (a program too old) */
+function checkCameToNothing(detection: SubscriptionDetection): boolean {
+  const kind = subscriptionStatusErrorKind(detection)
+  return kind !== null && kind !== 'needs-update'
+}
+
 /** A login is known for these states: the account belongs to them alone */
 function signedIn(detection: SubscriptionDetection): boolean {
   return detection.state === 'ready' || detection.state === 'metered'
@@ -220,8 +229,14 @@ export function createSubscriptionStatusService(
   const loginUnfinished = new Set<AiSubscriptionProviderId>()
   /** why those logins ended, where the app knows */
   const loginFailures = new Map<AiSubscriptionProviderId, AiSubscriptionLoginFailure>()
+  /** providers whose first check failed and that are being asked once more */
+  const rechecking = new Set<AiSubscriptionProviderId>()
   const snapshot = (): SubscriptionStatusMap => {
     const current = { ...statuses }
+    for (const provider of rechecking) {
+      if (current[provider].state !== 'error') continue
+      current[provider] = { ...current[provider], rechecking: true }
+    }
     for (const [provider, mode] of signingIn) {
       // a program turned off has no login to show, even one still being ended
       if (current[provider].state === 'off') continue
@@ -367,10 +382,26 @@ export function createSubscriptionStatusService(
           settings = turnedOn
         }
         configuredPath = settings.providers?.[provider]?.cliPath
-        detection = await detect(provider, {
-          configuredPath,
-          timeoutMs: deps.timeoutMs,
-        })
+        const ask = () => detect(provider, { configuredPath, timeoutMs: deps.timeoutMs })
+        detection = await ask()
+        // Antigravity and Copilot answer over the network, and the first check runs while the app and
+        // everything else starts: a check that came back with nothing is asked once more.
+        // The failure is shown meanwhile, marked, so a request held for the check is not
+        // dropped over it.
+        if (
+          (provider === 'antigravity' || provider === 'copilot') &&
+          statuses[provider].state === 'checking' &&
+          checkCameToNothing(detection)
+        ) {
+          rechecking.add(provider)
+          try {
+            await applyDetection(detection)
+            detection = await ask()
+          } finally {
+            rechecking.delete(provider)
+          }
+          if (checkCameToNothing(detection)) scheduleRetries(provider)
+        }
       } catch {
         // a fixed text: the message of the failure may carry what a CLI printed
         detection = {
@@ -385,6 +416,18 @@ export function createSubscriptionStatusService(
     })().finally(() => inFlight.delete(provider))
     inFlight.set(provider, task)
     return task
+  }
+
+  /** A failed start is looked at again later by itself, a few times, until any answer comes */
+  const scheduleRetries = (provider: AiSubscriptionProviderId): void => {
+    for (const delay of FAILED_START_RETRY_MS) {
+      const timer = setTimeout(() => {
+        const detection = detections.get(provider)
+        if (statuses[provider].state !== 'error' || !detection) return
+        if (checkCameToNothing(detection)) void checkOne(provider)
+      }, delay)
+      timer.unref?.()
+    }
   }
 
   return {

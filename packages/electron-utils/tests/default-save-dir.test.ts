@@ -181,12 +181,15 @@ describe('a Documents folder the OS cannot report', () => {
     expect(defaultSaveDirFallback()).toBeNull()
   })
 
-  it('still honors a configured folder', () => {
+  it('uses the configured folder without looking up Documents or home', () => {
     const userData = join(root, 'userData')
     mkdirSync(userData, { recursive: true })
     const custom = join(root, 'my-files')
     writeFileSync(join(userData, 'app-settings.json'), JSON.stringify({ defaultSaveDir: custom }))
-    expect(configuredDefaultSaveDir(appWithout(userData, root, ['documents']))).toBe(custom)
+    const getPath = vi.fn(appWithout(userData, root, ['documents']).getPath)
+    expect(configuredDefaultSaveDir({ getPath })).toBe(custom)
+    expect(existsSync(custom)).toBe(true)
+    expect(getPath.mock.calls).toEqual([['userData']])
   })
 
   it('goes on to <userData>/<product name> when home is not reported either', () => {

@@ -11,6 +11,9 @@ export type TFunc = (key: StringKey, params?: Params) => string
 // mirror for non-React modules (insert-presets, konva-adapter, AI tools …);
 // set before first render and on every language switch
 let moduleLang: Lang = 'zh'
+/** a text in a language other than the one of the app */
+export const tIn = (lang: Lang, key: StringKey, params?: Params): string =>
+  translate(lang, key, params)
 export const getLang = (): Lang => moduleLang
 export const setModuleLang = (lang: Lang): void => {
   moduleLang = lang

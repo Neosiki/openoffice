@@ -269,7 +269,8 @@ describe('checkLayout', () => {
     for (const name of names) {
       expect({ name, cells: allOverflows(open(fixture(name)).plugin) }).toEqual({ name, cells: [] })
     }
-  })
+    // every document, one after another: some ten seconds on an ordinary runner
+  }, 60000)
 
   it('lays the pages out with the portable widths and puts the screen’s back', () => {
     const { plugin, doc } = open(TABLE)
@@ -296,10 +297,10 @@ describe('checkLayout', () => {
   })
 
   it('does not count the half of a line that stays inside the cell', () => {
-    // the line already ends 1.9 px past the border: up to a fifth of its 13.3 px it reads
+    // the line ends 1.9 px above the border: up to a fifth of its 13.3 px past it it reads
     // whole, half of it does not
-    expect(open(TABLE, { 0: 0.5 }).plugin.checkLayout().cells).toEqual([])
-    expect(open(TABLE, { 0: 4.5 }).plugin.checkLayout().cells).toMatchObject([
+    expect(open(TABLE, { 0: 4.3 }).plugin.checkLayout().cells).toEqual([])
+    expect(open(TABLE, { 0: 8.3 }).plugin.checkLayout().cells).toMatchObject([
       { table: 1, row: 1, col: 1 },
     ])
   })

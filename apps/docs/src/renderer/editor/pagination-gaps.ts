@@ -188,12 +188,18 @@ export function rowFillAttrs(
   targetPx: number,
   extraPx = 0,
   gapPx = 0,
-): { style: string; 'data-split-extra'?: string } {
+): { style: string; 'data-row-fill': '1'; 'data-split-extra'?: string } {
   // the target is a row pitch (tr top to tr top): a separate-borders row owns the
   // border-spacing below it, which the tr height would otherwise add once per pass
   const h = Math.round(targetPx - gapPx)
   const extra = extraPx > 0 ? h + gapPx - (targetPx - extraPx) : 0
-  return { style: `height:${h}px`, ...(extra > 0 ? { 'data-split-extra': extra.toFixed(1) } : {}) }
+  // data-row-fill: the fill belongs to the row's last fragment, so its cells
+  // align to the top (styles.css) instead of centering the whole row's content
+  return {
+    style: `height:${h}px`,
+    'data-row-fill': '1',
+    ...(extra > 0 ? { 'data-split-extra': extra.toFixed(1) } : {}),
+  }
 }
 
 /** vertical border-spacing of the row's table (w:tblCellSpacing tables), else 0 */
@@ -447,6 +453,9 @@ export interface GapMetrics {
 
 /** height of the gray inter-page band inside a page gap */
 export const GAP_BAND = 28
+
+/** page-turn widgets, excluding carry-over gaps inside split tables */
+export const PAGE_TURN_SEL = '.page-gap:not(.page-gap-carry)'
 
 export type GapKind = 'block' | 'inline' | 'table' | 'cut' | 'cell'
 
@@ -1058,9 +1067,7 @@ export function pageFramesFromGaps(
   first ??= { left: 0, width: (paperRect?.width ?? wr.width) / zoomFactor }
   // the carry spacer of a split floating table displaces the flow like a gap
   // but is no page turn (the table's own in-table gap at the same Y is)
-  const gaps = Array.from(
-    wrap.querySelectorAll<HTMLElement>('.page-gap:not(.page-gap-carry), .page-gap-cut'),
-  )
+  const gaps = Array.from(wrap.querySelectorAll<HTMLElement>(`${PAGE_TURN_SEL}, .page-gap-cut`))
     .map((g) => {
       const r = g.getBoundingClientRect()
       const cs = getComputedStyle(g)

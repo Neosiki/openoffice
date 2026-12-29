@@ -20,6 +20,8 @@ export interface Segment {
   pageIndex: number
   lines: Line[]
   box: Rect
+  /** its first line begins within a word of the segment before */
+  continuesWord?: true
 }
 
 export interface TextDraft {

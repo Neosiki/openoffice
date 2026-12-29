@@ -62,13 +62,18 @@ export interface SubscriptionConnection {
   readonly openConnectHelp: (path: SubscriptionConnectHelpPath | null) => void
 }
 
-export function useSubscriptionConnection(): SubscriptionConnection {
+export function useSubscriptionConnection(options?: {
+  initialDelayMs?: number
+  /** false: only read what is known; home, which is always there, has the programs checked */
+  checkOnMount?: boolean
+}): SubscriptionConnection {
   const shared = useSharedSubscriptionConnection({
     api: () => window.aiOfficeSubscription,
     help: 'api',
-    checkOnMount: true,
+    checkOnMount: options?.checkOnMount ?? true,
     refreshMode: 'statuses',
     readCodexImageAvailable: true,
+    ...(options?.initialDelayMs ? { initialDelayMs: options.initialDelayMs } : {}),
   })
   return {
     statuses: shared.statuses,

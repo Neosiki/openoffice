@@ -33,6 +33,10 @@ export const ko = {
   appPageBreakPreviewOn: '페이지 나누기 미리 보기를 켰습니다.',
   appPageBreakPreviewOff: '페이지 나누기 미리 보기를 껐습니다.',
   appPageWatermark: '{page} 페이지',
+  appPageBreakDragRow: '{row}행',
+  appPageBreakDragCol: '{col}열',
+  appPageBreakMoved: '페이지 나누기가 {target}(으)로 이동됨',
+  appPageBreakFitScale: '페이지에 맞추기 위해 배율을 {scale}%로 조정함',
   appUnprotectWorkbook: '통합 문서 보호 해제',
   appProtectWorkbookTitle: '통합 문서 구조 잠금(암호 없음)',
   appWorkbookProtectionWillWrite: '저장 시 통합 문서 구조 보호가 기록됩니다(암호 없음).',
@@ -128,7 +132,6 @@ export const ko = {
   appDeleteChart: '차트 삭제',
   appMoreSeries: '+{count}개 계열…',
   appMoreItems: '+{count}개 항목…',
-  appTruncationNote: '처음 {shown}/{total}개 항목',
   // ExcelShell (name box / ribbon)
   appGoToButtonTitle: '이동(Go To, ⌘G)',
   appPivotChartHintIn: '현재 피벗 테이블을 기준으로 피벗 차트 만들기',
@@ -285,6 +288,10 @@ export const ko = {
   appSaveSecondCanceled:
     '두 번째 저장 단계가 취소되었습니다. 구조는 저장되었지만 피벗 테이블/표/이름 범위는 아직 기록되지 않았습니다.',
   appSavedTwoPhase: '저장했습니다.',
+  appFormulaKeptOldResult:
+    '다시 계산하지 못한 수식이 있어 이전 결과가 그대로 보입니다({cells}). 인쇄하거나 보내기 전에 확인해 주세요.',
+  appSavedFormulasStale:
+    '저장했습니다. 다시 계산하지 못한 수식이 있어 그 칸에는 이전 결과가 남아 있습니다. Excel에서 열면 다시 계산됩니다.',
   appSaveSecondFailed:
     '구조는 저장되었지만 두 번째 단계(피벗 테이블/표/이름 범위)가 실패했습니다: {reason}',
   // AI session / status bar
@@ -326,6 +333,7 @@ export const ko = {
   appSortRangeTooLarge:
     '선택한 범위가 너무 커서 한 번에 정렬하거나 이동할 수 없습니다. 선택 셀 수를 줄이세요.',
   appDialogCancel: '취소',
+  appArrayFormulaStays: '배열 수식에 속한 셀은 옮기거나 정렬할 수 없습니다.',
   appPivotSheetNoMove: '이 시트에는 피벗 테이블이 있어 아직 범위 이동을 지원하지 않습니다.',
   appMergeOverTable: '선택 영역이 Excel 표와 겹칩니다. 표 안의 셀 병합은 아직 지원되지 않습니다.',
   appFilterToggleFailed: '필터가 적용되지 않았습니다. 먼저 데이터가 있는 범위를 선택하세요.',
@@ -391,16 +399,18 @@ export const ko = {
   appPivotOnAddedSheet:
     '이번 세션에서 새로 만든 시트에는 아직 피벗 테이블을 만들 수 없습니다. 먼저 저장하세요.',
   appPivotSourceNeedsRows: '피벗 테이블 원본 데이터에는 머리글 행과 데이터 행이 필요합니다.',
-  appPivotSourceRowLimit: '피벗 테이블 원본 데이터는 최대 10,000행입니다.',
+  appPivotSourceRowLimit: '피벗 테이블 원본 데이터는 최대 1,048,575행입니다.',
+  appPivotNoRoom:
+    '그 자리에서는 피벗 테이블이 시트에 다 들어가지 않습니다. 더 위쪽 칸이나 다른 시트를 고르세요.',
   appPivotSourceColLimit: '피벗 테이블 원본 데이터는 최대 200개 열입니다.',
   appPivotHeaderBlank: '원본 데이터 머리글에는 빈 셀이 있으면 안 됩니다.',
   appPivotHeaderDuplicate: '원본 데이터 머리글 이름은 고유해야 합니다.',
   appPivotFieldNotHeader: '필드 "{label}"은(는) 원본 데이터 머리글이 아닙니다.',
-  appPivotTooManyRowItems: '피벗 테이블 행 항목이 10,000개를 초과했습니다.',
+  appPivotTooManyRowItems: '피벗 테이블 행 항목이 1,048,575개를 초과했습니다.',
   appPivotTooManyColItems: '피벗 테이블 열 항목이 1,000개를 초과했습니다.',
   appPivotTooManyColLines: '피벗 테이블 열 레이아웃 줄이 1,000개를 초과했습니다.',
   appPivotNeedsValues: '피벗 테이블에는 값 필드가 하나 필요합니다.',
-  appPivotTooManyRowLines: '피벗 테이블 행 레이아웃 줄이 20,000개를 초과했습니다.',
+  appPivotTooManyRowLines: '피벗 테이블 행 레이아웃 줄이 1,048,575개를 초과했습니다.',
   appPivotOverlapSource:
     '피벗 테이블 출력 영역이 원본 데이터 영역과 겹칩니다. 다른 대상 셀을 선택하세요.',
   appPivotOverlapExisting: '피벗 테이블 출력 영역이 대상 시트의 기존 피벗 테이블과 겹칩니다.',
@@ -494,6 +504,7 @@ export const ko = {
   appAutofnSelectCells: '먼저 집계할 셀을 선택하세요. {fn}은(는) 아래 행에 입력됩니다.',
   appRowBelowStreaming: '아래 행은 아직 스트리밍 로드 중입니다. 잠시 후 다시 시도하세요.',
   appAutofnInserted: '선택 영역 아래에 {fn}을(를) 삽입했습니다.',
+  appAutofnNoRoom: '데이터 아래에 결과를 넣을 빈 행이 없습니다.',
   appSortedCustom: '사용자 지정 수준에 따라 정렬했습니다.',
   appDedupeNeedsFullLoad:
     '중복된 항목 제거에는 전체 로드 모드가 필요합니다. 이 통합 문서는 너무 커서 스트리밍 방식으로만 로드되었습니다.',
@@ -545,6 +556,7 @@ export const ko = {
   appPdfNeedsFullLoad:
     'PDF 내보내기에는 통합 문서 전체 로드가 필요합니다. 로드가 완료될 때까지 기다리세요.',
   appPdfRendering: 'PDF를 렌더링하는 중…',
+  appPdfPages: 'PDF를 만드는 중… {total}쪽 가운데 {done}쪽',
   appPdfCanceled: 'PDF 내보내기를 취소했습니다.',
   appPdfExported: '{path}을(를) 내보냈습니다.',
   appPdfExportFailed: 'PDF를 내보낼 수 없습니다.',
@@ -576,6 +588,11 @@ export const ko = {
   appSavingEdits: '편집 {count}개를 저장하는 중…',
   appSaveCanceled: '저장을 취소했습니다.',
   appSaved: '저장했습니다.',
+  appEditWhileSaving: '저장하는 중입니다. 끝난 뒤 다시 해 주세요.',
+  appTypedWhileSaving: '저장하는 동안 입력한 칸은 아직 저장되지 않았습니다.',
+  appChangeWhileSavingLost: '저장하는 동안 한 변경을 남기지 못했습니다. 다시 해 주세요.',
+  appSaveOtherWorkbook: '이 저장은 더 이상 열려 있지 않은 통합 문서의 것이라 취소했습니다.',
+  appPictureSheetGone: '그림을 놓은 시트가 더 이상 없습니다.',
   appSaveFailed: '통합 문서를 저장할 수 없습니다.',
   appCfRuleUnsaveable:
     '이 조건부 서식 규칙은 xlsx로 저장할 수 없습니다. 다른 규칙 유형을 사용하세요.',
@@ -594,6 +611,10 @@ export const ko = {
     '다른 프로그램이 디스크의 파일을 변경했습니다. 저장을 중단했으니 파일을 다시 연 후 시도하세요.',
   appSaveErrTargetLocked:
     '파일을 교체할 수 없습니다. 다른 프로그램(Excel에서 열림, 동기화/백신 검사 중 등)이 잠근 것 같습니다. 닫은 후 다시 저장하세요.',
+  appSaveErrProcessEnded:
+    '저장하는 프로그램이 도중에 끝났습니다. 메모리가 모자랐을 수 있습니다. 파일은 바뀌지 않았으니 다른 프로그램을 닫고 다시 저장하세요.',
+  appSheetTooLargeToSave:
+    '압축을 푼 크기가 {limit}MB를 넘는 시트가 있습니다. 그 시트에서 고친 내용은 저장할 수 없습니다.',
   appSaveErrStylesheetLimited:
     '이 통합 문서의 스타일시트에 기본 구조가 없어 스타일 변경을 저장할 수 없습니다.',
   appSaveErrPackageGuard:
@@ -606,10 +627,12 @@ export const ko = {
     '이 차트 종류는 해당 편집을 지원하지 않아 저장을 중단했습니다. 차트 변경을 실행 취소하세요.',
   appSaveErrMoveOverlap:
     '수식, 서식 범위, 도형 또는 표가 이동한 행에 걸쳐 있어 저장을 중단했습니다. 해당 이동을 실행 취소하세요.',
+  appSaveErrPushedOff:
+    '삽입한 행이나 열 때문에 값이 있는 셀이 시트 끝을 벗어나 저장을 중단했습니다. 삽입을 실행 취소하세요.',
   appFromTextCsvTitle: 'CSV/텍스트 파일을 현재 선택 영역으로 가져오기',
   appCsvImported: '파일에서 {rows}행 × {columns}열을 {cell} 위치로 가져왔습니다.',
   appCsvEmpty: 'CSV 파일에 데이터가 없습니다.',
-  appCsvTooLarge: "CSV가 너무 큽니다. 5만 셀을 초과하면 '열기'로 새 통합 문서로 여세요.",
+  appCsvTooLarge: "CSV가 이 시트에 다 들어가지 않습니다. '열기'로 새 통합 문서로 여세요.",
   appCsvImportFailed: 'CSV 가져오기에 실패했습니다.',
   appNoNotesOnSheet: '현재 시트에 메모가 없습니다.',
   appNotePrevTitle: '이전 메모로 이동',
@@ -664,11 +687,13 @@ export const ko = {
   appCopyLoadingRange: '복사를 위해 {range}을(를) 불러오는 중…',
   appCopyValuesOnly:
     '{range}을(를) 값만 복사했습니다({cells}개 셀): {max}개 셀을 넘으면 서식은 유지되지 않습니다.',
+  appCopyPlainElsewhere:
+    '셀이 {cells}개라 다른 프로그램에는 서식 없이 값만 붙습니다. 이 통합 문서 안에서는 서식과 수식도 함께 붙습니다.',
   appSheetStillIndexing: '시트의 인덱스를 만드는 중입니다. 잠시 후 다시 시도하세요.',
   // Print (export PDF)
   appPrintNothing: '이 시트에는 인쇄할 내용이 없습니다.',
   appPrintTooLarge:
-    '인쇄 범위가 너무 큽니다. 페이지 레이아웃 탭에서 더 작은 인쇄 영역을 설정하세요.',
+    '한 번에 인쇄하기에는 쪽이 너무 많습니다. 쪽 범위를 나눠 인쇄하거나 PDF로 내보내세요.',
   appPrintBadArea: '인쇄 영역 "{area}"이(가) 잘못되었습니다.',
   appPrintBadTitles: '인쇄 제목 "{titles}"이(가) 잘못되었습니다.',
   appPrintTitlesLimit: '인쇄 제목은 최대 21행까지 반복할 수 있습니다.',
@@ -1180,6 +1205,11 @@ export const ko = {
   appCalcManualOn: '수동 계산으로 전환됨. 지금 계산으로 업데이트하세요.',
   appCalcAutoOn: '자동 계산으로 전환되었습니다.',
   appRecalculated: '다시 계산했습니다.',
+  appCalculating: '계산하는 중… 수식 {count}개가 남았습니다.',
+  appWaitsForLoad: '통합 문서를 모두 불러오면 이어서 실행합니다.',
+  appWaitsForResults: '계산이 끝나면 이어서 실행합니다.',
+  appFormulaNotHere:
+    '이 통합 문서는 메모리에 다 올릴 수 없어 이 수식은 여기서 계산하지 못합니다. Excel에서 열면 계산됩니다.',
   appCalculateNowTitle: '통합 문서 전체 다시 계산',
   appCalculateSheetTitle: '현재 시트만 다시 계산',
   appCalculateNow: '지금 계산',
@@ -1343,6 +1373,8 @@ export const ko = {
   appBorderBottom: '아래쪽 테두리',
   appBorderLeft: '왼쪽 테두리',
   appBorderRight: '오른쪽 테두리',
+  appBorderDiagonalDown: '＼ 사선',
+  appBorderDiagonalUp: '／ 사선',
   appBorderNone: '테두리 없음',
   appBorderColor: '테두리 색',
   appGroupAlignment: '맞춤',
@@ -1592,4 +1624,11 @@ export const ko = {
   // ── ODS import ──
   appOdsImportNotice: 'ODS를 xlsx 사본으로 열었습니다. 저장하면 xlsx로 저장됩니다.',
   appOdsFormulasDropped: '수식 {count}개는 값만 남겼습니다.',
+  appWorkbookLoadFailedTitle: '새 통합 문서를 열지 못했습니다',
+  appWorkbookLoadFailedBody:
+    '임시 파일 생성이나 불러오기에 실패했습니다. 데이터 유실을 막기 위해 임시 편집으로 전환하지 않았습니다.',
+  appWorkbookLoadRetry: '다시 시도',
+  appChartFilterApplied: '필터 적용: {value}',
+  appChartFilterCleared: '필터 해제: {value}',
+  appChartFilterBroken: '연결된 필터 셀을 찾을 수 없어 클릭 필터를 해제했습니다.',
 } satisfies Record<keyof typeof zh, string>

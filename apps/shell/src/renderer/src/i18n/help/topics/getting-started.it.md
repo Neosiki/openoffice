@@ -2,6 +2,8 @@
 
 GenOffice è una suite per ufficio che funziona sulla tua macchina: una sola finestra, una fila di schede, con otto editor — Docs (elaborazione testi), Sheets (fogli di calcolo), Slides (presentazioni), PDF, Markdown e testo semplice, HTML, HWP/HWPX (documenti Hangul) e mappe mentali (.xmind). Ogni editor apre e salva i file nel proprio formato: .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx e .xmind. Per modificare non serve la rete; per le funzioni di IA sì. L’editor di mappe mentali importa anche i file FreeMind e Freeplane (.mm) come nuove mappe, salvate come .xmind.
 
+- **Copia come immagine** (`Ctrl+Shift+C` / `⌘⇧C`) Nella mappa mentale, copia la selezione o l’intero foglio corrente negli appunti come PNG.
+
 ## Panoramica dell'interfaccia
 
 La finestra è composta da tre parti:
@@ -14,7 +16,7 @@ La finestra è composta da tre parti:
 
 Uno qualsiasi di questi:
 
-- Fai clic su una scheda di creazione rapida nella sezione [Avvio rapido](help://getting-started) di **Home** (AI Docs, AI Sheets, AI Slides, ...).
+- Fai clic su un riquadro sotto **Crea nuovo** nella [Home](help://home-screen) (Docs, Sheets, Slides, ...).
 - Menu **File ▸ Nuovo**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML o PDF.
 - Trascina un file sulla finestra, oppure fai doppio clic su di esso nel gestore di file (se GenOffice è l'app predefinita).
 

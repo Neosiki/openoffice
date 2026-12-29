@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { BooleanNumber, numfmt } from '@univerjs/core'
+import { presetPath } from '@genoffice/pptx-render/preset-geometry'
 import { Dropdown, shapePreviewPath, useDismissablePopover } from '@genoffice/ui'
 
 import type { createUniver } from './create-univer'
@@ -42,7 +43,11 @@ import {
   valueAxisLayout,
 } from './chart-text-scale'
 import type { ChartAxisText, ChartTextBox } from './chart-text-scale'
+import { CellsStillComing } from './chart-sync-pending'
+import { drawnChart, trendEnds, type DrawnSeries } from './chart-thinning'
+import { highestOf, lowestOf } from './value-reach'
 import { useWorkbookMediaUrl } from './workbook-media'
+import type { ChartFilterBinding } from './interactive-bindings'
 
 type UniverRuntime = ReturnType<typeof createUniver>
 type ActiveWorkbook = NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>
@@ -149,6 +154,9 @@ function shapeRunStyle(run: ShapeParagraph['runs'][number] | undefined, withDeco
     ...(run.bold ? { fontWeight: 700 } : {}),
     ...(run.italic ? { fontStyle: 'italic' } : {}),
     ...(withDecoration && run.underline ? { textDecoration: 'underline' } : {}),
+    ...(withDecoration && run.underline && run.underlineStyle === 'dbl'
+      ? { textDecorationStyle: 'double' as const }
+      : {}),
     ...(run.size ? { fontSize: shapeRunFontSize(run.size) } : {}),
     ...(withDecoration && run.caps === 'all' ? { textTransform: 'uppercase' as const } : {}),
     ...(withDecoration && run.caps === 'small' ? { fontVariantCaps: 'small-caps' as const } : {}),
@@ -203,12 +211,106 @@ export function installedVisualFrames(sheetId: string): readonly InstalledVisual
   return installedFrames.get(sheetId) ?? []
 }
 
+export interface ChartClickFilterBindingState {
+  readonly binding: ChartFilterBinding
+  readonly activeValue: string | null
+}
+
+/// Optional cross-filtering controller wired into floating chart visuals.
+/// When a chart matches a `ChartFilterBinding` and neither the inline editor
+/// nor the Format Pane is open, clicking a bar, slice, or data point writes
+/// that category (or `binding.allValue` on toggle) to the linked filter cell.
+export interface ChartClickFilterController {
+  readonly resolve: (chart: {
+    readonly visualId: string
+    readonly chartPath?: string | undefined
+    readonly sheetId: string
+    readonly title?: string | undefined
+  }) => ChartClickFilterBindingState | null
+  readonly isFormatPaneOpen?: ((() => boolean) | boolean) | undefined
+  readonly onApplyFilter: (binding: ChartFilterBinding, nextValue: string) => void
+  readonly onRequestBind?: ((editKey: string) => void) | undefined
+  readonly onUnbindFilter?: ((binding: ChartFilterBinding) => void) | undefined
+  readonly subscribe?: ((notify: () => void) => () => void) | undefined
+  readonly getVersion?: (() => number) | undefined
+}
+
+export interface ChartClickFilterInteraction {
+  readonly activeCategory: string | null
+  readonly onFilterCategory: (categoryLabel: string) => void
+}
+
+const NOOP_SUBSCRIBE = (): (() => void) => () => undefined
+const ZERO_VERSION = (): number => 0
+
+/// Returns true for categorical chart families that support click cross-filtering
+/// (`column`, `bar`, `pie`, `doughnut`, `line`, `area`, `combo`), excluding
+/// `scatter` and `radar`.
+export function isClickFilterableChart(chart: Pick<ChartMetadata, 'chartTypes'>): boolean {
+  const types = chart.chartTypes
+  if (types.length === 0) return false
+  if (types.includes('pieChart') || types.includes('doughnutChart')) return true
+  if (types.includes('barChart')) return true
+  if (types.includes('scatterChart') || types.includes('radarChart')) return false
+  return types.includes('lineChart') || types.includes('areaChart')
+}
+
+export function isChartFilterActive(
+  binding: Pick<ChartFilterBinding, 'allValue'>,
+  activeValue: string | null | undefined,
+): boolean {
+  const current = (activeValue ?? '').trim()
+  return current.length > 0 && current !== binding.allValue.trim()
+}
+
+/// Computes the next value to write to the filter cell when a category is
+/// clicked: toggles back to `binding.allValue` if that category is already active.
+export function nextChartFilterValue(
+  binding: Pick<ChartFilterBinding, 'allValue'>,
+  activeValue: string | null | undefined,
+  categoryLabel: string,
+): string {
+  const clicked = categoryLabel.trim()
+  if (clicked.length === 0) return binding.allValue
+  const current = (activeValue ?? '').trim()
+  return current === clicked ? binding.allValue : clicked
+}
+
+function filterTargetClass(
+  clickFilter: ChartClickFilterInteraction | undefined,
+  categoryLabel: string | undefined,
+  baseClass?: string,
+): string | undefined {
+  const trimmed = categoryLabel?.trim() ?? ''
+  if (!clickFilter || trimmed.length === 0) return baseClass
+  const classes = baseClass ? [baseClass, 'chart-filter-target'] : ['chart-filter-target']
+  if (clickFilter.activeCategory !== null) {
+    classes.push(
+      trimmed === clickFilter.activeCategory.trim() ? 'chart-filter-active' : 'chart-filter-dimmed',
+    )
+  }
+  return classes.join(' ')
+}
+
+function filterHitProps(
+  clickFilter: ChartClickFilterInteraction | undefined,
+  categoryLabel: string | undefined,
+): { 'data-chart-filter-hit'?: 'true'; 'data-filter-category'?: string } {
+  const trimmed = categoryLabel?.trim() ?? ''
+  if (!clickFilter || trimmed.length === 0) return {}
+  return {
+    'data-chart-filter-hit': 'true',
+    'data-filter-category': trimmed,
+  }
+}
+
 export function installWorkbookVisuals(
   runtime: UniverRuntime,
   file: VisualHost,
   sheetId: string,
   chartEditing?: ChartEditing,
   shapeEditing?: ShapeEditing,
+  chartClickFilter?: ChartClickFilterController,
 ): Disposable[] {
   const workbook = runtime.univerAPI.getActiveWorkbook()
   if (!workbook) return []
@@ -292,6 +394,26 @@ export function installWorkbookVisuals(
       width = aabbWidth
       height = aabbHeight
     }
+    // A synthesized end marker can carry the entire drawing extent as an
+    // offset within its starting cell. Include the cells it actually covers.
+    if (!explicitTo) {
+      const right = walkMarker(
+        { index: fromColumn, offset: marginX },
+        width,
+        columnWidth,
+        XLSX_MAX_COLUMN,
+      )
+      const bottom = walkMarker(
+        { index: fromRow, offset: marginY },
+        height,
+        rowHeight,
+        XLSX_MAX_ROW,
+      )
+      toColumn = Math.max(toColumn, right.index - (right.offset === 0 ? 1 : 0))
+      toRow = Math.max(toRow, bottom.index - (bottom.offset === 0 ? 1 : 0))
+      if (toRow >= maxRows) worksheet.setRowCount(toRow + 1)
+      if (toColumn >= maxColumns) worksheet.setColumnCount(toColumn + 1)
+    }
     const range = worksheet.getRange(
       fromRow,
       fromColumn,
@@ -345,6 +467,7 @@ export function installWorkbookVisuals(
                 worksheet={worksheet}
                 allowText={isEditableShape(visual)}
                 chartEditing={chartEditing}
+                chartClickFilter={chartClickFilter}
                 onEdit={shapeEditing.onEdit}
                 frame={frame}
               />
@@ -356,6 +479,7 @@ export function installWorkbookVisuals(
                 file={file}
                 visual={visual}
                 chartEditing={chartEditing}
+                chartClickFilter={chartClickFilter}
                 frame={frame}
               />
             </div>
@@ -523,8 +647,8 @@ function Sparkline({
   const width = 100
   const height = 26
   if (type === 'line') {
-    const minimum = Math.min(...values)
-    const maximum = Math.max(...values)
+    const minimum = lowestOf(values)
+    const maximum = highestOf(values)
     const span = maximum - minimum || 1
     const count = Math.max(1, values.length - 1)
     const points = values
@@ -541,7 +665,7 @@ function Sparkline({
   }
   // column / stacked (win-loss): bars around a zero baseline.
   const isWinLoss = type === 'stacked'
-  const maximum = Math.max(...values.map((value) => Math.abs(value)), 0) || 1
+  const maximum = Math.max(highestOf(values), -lowestOf(values), 0) || 1
   const barWidth = Math.max(1.5, (width - 4) / values.length - 1)
   const zeroY = height / 2
   return (
@@ -578,11 +702,13 @@ function WorkbookVisual({
   file,
   visual,
   chartEditing,
+  chartClickFilter,
   frame,
 }: {
   readonly file: VisualHost
   readonly visual: WorkbookVisualObject
   readonly chartEditing?: ChartEditing | undefined
+  readonly chartClickFilter?: ChartClickFilterController | undefined
   readonly frame?: ShapeFrame | undefined
 }): React.JSX.Element {
   if (visual.kind === 'chart' && visual.chart) {
@@ -591,7 +717,9 @@ function WorkbookVisual({
         chart={visual.chart}
         visualId={visual.id}
         chartPath={visual.chartPath}
+        sheetId={visual.sheetId}
         chartEditing={chartEditing}
+        chartClickFilter={chartClickFilter}
         frame={frame}
       />
     )
@@ -722,6 +850,29 @@ export function selectedVisualIds(): readonly string[] {
 export function subscribeVisualSelection(notify: () => void): () => void {
   selectionSubscribers.add(notify)
   return () => selectionSubscribers.delete(notify)
+}
+
+/// A command on the selected object may draw it anew a moment later: the new
+/// node takes over the focus the old one had, or Delete would go to the cells.
+const REDRAW_MS = 3_000
+let focusKept: { readonly id: string; readonly until: number } | null = null
+
+/// Gives the keyboard to the selected chart, picture or shape; false: none is selected.
+export function focusSelectedVisual(): boolean {
+  const node = document.querySelector<HTMLElement>('.shape-editable.selected')
+  if (!node || selectedVisualId === null) return false
+  focusKept = { id: selectedVisualId, until: Date.now() + REDRAW_MS }
+  node.focus({ preventScroll: true })
+  return true
+}
+
+function takesKeptFocus(id: string): boolean {
+  return (
+    focusKept?.id === id &&
+    selectedVisualId === id &&
+    Date.now() < focusKept.until &&
+    document.activeElement === document.body
+  )
 }
 
 /// Clears the selection; with `onlyId`, only when that visual is selected
@@ -906,6 +1057,7 @@ function EditableShapeVisual({
   worksheet,
   allowText,
   chartEditing,
+  chartClickFilter,
   onEdit,
   frame,
 }: {
@@ -914,6 +1066,7 @@ function EditableShapeVisual({
   readonly worksheet: UniverWorksheet
   readonly allowText: boolean
   readonly chartEditing?: ChartEditing | undefined
+  readonly chartClickFilter?: ChartClickFilterController | undefined
   readonly onEdit: (visualId: string, changes: ShapeEditChanges) => void
   readonly frame?: ShapeFrame | undefined
 }): React.JSX.Element {
@@ -1123,7 +1276,7 @@ function EditableShapeVisual({
       tabIndex={0}
       ref={(node) => {
         hostNodeRef.current = node
-        if (!node || pendingFocusId !== visual.id) return
+        if (!node || (pendingFocusId !== visual.id && !takesKeptFocus(visual.id))) return
         pendingFocusId = null
         // The float container may not be attached/laid out yet; retry until
         // focus actually lands. preventScroll: a scroll-into-view here would
@@ -1138,8 +1291,12 @@ function EditableShapeVisual({
       }}
       onPointerDown={(event) => {
         if (textEditing || event.button !== 0) return
-        // Chart editor buttons/inputs keep their own interactions.
-        if ((event.target as HTMLElement).closest('button, .chart-editor')) return
+        // Chart editor buttons/inputs and active click-filter hits keep their own interactions.
+        if (
+          (event.target as Element).closest('button, .chart-editor, [data-chart-filter-hit="true"]')
+        ) {
+          return
+        }
         if (event.shiftKey) {
           event.preventDefault()
           event.stopPropagation()
@@ -1188,6 +1345,8 @@ function EditableShapeVisual({
         if (event.key === 'Delete' || event.key === 'Backspace') {
           event.preventDefault()
           event.stopPropagation()
+          // Its node goes a moment later: let go of the focus for the grid to take.
+          event.currentTarget.blur()
           if (selectedVisualIds().length > 1 && selectedVisualIds().includes(visual.id)) {
             visualCommandListener?.('visual:delete', visual.id)
           } else {
@@ -1273,7 +1432,9 @@ function EditableShapeVisual({
           chart={visual.chart}
           visualId={visual.id}
           chartPath={visual.chartPath}
+          sheetId={visual.sheetId}
           chartEditing={chartEditing}
+          chartClickFilter={chartClickFilter}
           frame={frame}
           onRemove={() => {
             onEdit(visual.id, { remove: true })
@@ -1405,7 +1566,7 @@ function gradientEndpoints(angle: number): { x1: number; y1: number; x2: number;
   return { x1: round(0.5 - dx), y1: round(0.5 - dy), x2: round(0.5 + dx), y2: round(0.5 + dy) }
 }
 
-function ShapeVisual({
+export function ShapeVisual({
   file,
   visual,
   frame,
@@ -1473,6 +1634,9 @@ function ShapeVisual({
     : isStraightLine
       ? `M ${lineX0} ${lineY0} L ${boxWidth - lineX0} ${boxHeight - lineY0}`
       : shapePreviewPath(type, boxWidth, boxHeight)
+  // A can, a cube or a brace is filled in other places than it is outlined
+  const presetFill =
+    customPath || isStraightLine ? undefined : presetPath(type, boxWidth, boxHeight)?.fillPath
   if (!d) {
     // Unsupported geometry: never leak the internal shape name (Excel shows
     // no frame at all) — an empty frame only when the shape carries text.
@@ -1530,11 +1694,12 @@ function ShapeVisual({
             transform={`scale(${boxWidth / customPath.width}, ${boxHeight / customPath.height})`}
           />
         )}
+        {presetFill && !fillImage && <path d={presetFill} fill={fill} stroke="none" />}
         {fillImage && !isStraightLine && (
           <>
             <clipPath id={clipId}>
               <path
-                d={d}
+                d={presetFill ?? d}
                 {...(customPath
                   ? {
                       transform: `scale(${boxWidth / customPath.width}, ${boxHeight / customPath.height})`,
@@ -1559,7 +1724,7 @@ function ShapeVisual({
         <path
           d={d}
           fill={
-            isStraightLine || customPath?.strokeOnly || customPath?.fillD || fillImage
+            isStraightLine || customPath?.strokeOnly || customPath?.fillD || presetFill || fillImage
               ? 'transparent'
               : fill
           }
@@ -1883,6 +2048,7 @@ function narrowSelection(
 interface ChartElementProps {
   readonly onElement?: ((element: ChartElementRef) => void) | undefined
   readonly selectedEl?: ChartElementRef | null | undefined
+  readonly clickFilter?: ChartClickFilterInteraction | undefined
 }
 
 function isSelectedPoint(
@@ -1898,11 +2064,14 @@ function isSelectedPoint(
   return false
 }
 
-function ChartVisual({
+export function ChartVisual({
   chart: sourceChart,
   visualId,
   chartPath,
+  sheetId,
   chartEditing,
+  chartClickFilter,
+  formatPaneOpen,
   frame,
   onRemove,
   openEditorSignal = 0,
@@ -1910,7 +2079,10 @@ function ChartVisual({
   readonly chart: ChartMetadata
   readonly visualId: string
   readonly chartPath?: string | undefined
+  readonly sheetId?: string | undefined
   readonly chartEditing?: ChartEditing | undefined
+  readonly chartClickFilter?: ChartClickFilterController | undefined
+  readonly formatPaneOpen?: boolean | undefined
   /// Unzoomed frame size; the rendered figure over it is the sheet zoom.
   readonly frame?: ShapeFrame | undefined
   readonly onRemove?: (() => void) | undefined
@@ -1925,6 +2097,11 @@ function ChartVisual({
   }, [openEditorSignal])
   const selectedEl = useSyncExternalStore(subscribeChartElementSelection, () =>
     selectedChartElement?.visualId === visualId ? selectedChartElement.element : null,
+  )
+  // Re-render when external filter cell values or binding definitions change.
+  useSyncExternalStore(
+    chartClickFilter?.subscribe ?? NOOP_SUBSCRIBE,
+    chartClickFilter?.getVersion ?? ZERO_VERSION,
   )
   // In-memory charts (session adds, demo) bake edits into the visual itself,
   // so only file charts carry a pending overlay.
@@ -1944,6 +2121,7 @@ function ChartVisual({
     number,
     {
       values: readonly number[] | null
+      blanks: readonly number[]
       categories: readonly string[] | null
       name: string | null
     }
@@ -1952,17 +2130,31 @@ function ChartVisual({
     if (!needsHydration || !readVector) return
     let cancelled = false
     void (async () => {
-      // The lazy sheet may still be indexing right after open; retry briefly.
-      for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
+      // The sheet may still be on its way right after open, and a large one
+      // takes a while: wait for it. Anything else gets a few more tries.
+      for (let failures = 0; failures < 8 && !cancelled;) {
         const entries = new Map<
           number,
           {
             values: readonly number[] | null
+            blanks: readonly number[]
             categories: readonly string[] | null
             name: string | null
           }
         >()
         let retry = false
+        let isComing = false
+        // Every series of a chart has the same categories.
+        const reads = new Map<string, Promise<ChartVectorRead>>()
+        const readOnce = (ref: string): Promise<ChartVectorRead> => {
+          const known = reads.get(ref) ?? readVector(editKey, ref)
+          reads.set(ref, known)
+          return known
+        }
+        const orNothing = (error: unknown): null => {
+          if (error instanceof CellsStillComing) throw error
+          return null
+        }
         for (const [index, series] of sourceChart.series.entries()) {
           const valuesRef = series.values.length === 0 ? series.valuesRef : undefined
           const categoriesRef = series.categories.length === 0 ? series.categoriesRef : undefined
@@ -1971,15 +2163,15 @@ function ChartVisual({
             continue
           }
           try {
-            const values = valuesRef === undefined ? null : await readVector(editKey, valuesRef)
+            const values = valuesRef === undefined ? null : await readOnce(valuesRef)
             // A failed categories read only aborts (and retries) when it is
             // the sole target; alongside values it stays best-effort.
             const categories =
               categoriesRef === undefined
                 ? null
                 : valuesRef === undefined
-                  ? await readVector(editKey, categoriesRef)
-                  : await readVector(editKey, categoriesRef).catch(() => null)
+                  ? await readOnce(categoriesRef)
+                  : await readOnce(categoriesRef).catch(orNothing)
             // The name (an uncached c:tx cell reference) throws into the
             // retry loop when it is the sole target — a still-indexing sheet
             // must not freeze the SeriesN placeholder. Alongside other reads
@@ -1988,8 +2180,8 @@ function ChartVisual({
               nameRef === undefined
                 ? null
                 : valuesRef === undefined && categoriesRef === undefined
-                  ? await readVector(editKey, nameRef)
-                  : await readVector(editKey, nameRef).catch(() => null)
+                  ? await readOnce(nameRef)
+                  : await readOnce(nameRef).catch(orNothing)
             if (values === null && categories === null && name === null) continue
             const nameText = String(name?.vector[0] ?? '').slice(0, 255)
             entries.set(index, {
@@ -1999,18 +2191,24 @@ function ChartVisual({
                     typeof value === 'number' ? value : Number(String(value ?? '').trim())
                   return Number.isFinite(numeric) ? numeric : 0
                 }) ?? null,
+              blanks:
+                values?.vector.flatMap((value, at) =>
+                  value === null || value === undefined || value === '' ? [at] : [],
+                ) ?? [],
               categories:
                 categories?.vector.map((value) => String(value ?? '').slice(0, 255)) ?? null,
               name: nameText === '' ? null : nameText,
             })
-          } catch {
+          } catch (error) {
             retry = true
+            isComing ||= error instanceof CellsStillComing
           }
         }
         if (!retry) {
           if (!cancelled && entries.size > 0) setHydration(entries)
           return
         }
+        if (!isComing) failures += 1
         await new Promise((resolve) => setTimeout(resolve, 900))
       }
     })()
@@ -2018,23 +2216,32 @@ function ChartVisual({
       cancelled = true
     }
   }, [needsHydration, readVector, editKey, sourceChart])
-  const hydratedSource = hydration
-    ? {
-        ...sourceChart,
-        series: sourceChart.series.map((series, index) => {
-          const entry = hydration.get(index)
-          if (!entry) return series
-          return {
-            ...series,
-            ...(entry.values && series.values.length === 0 ? { values: [...entry.values] } : {}),
-            ...(series.categories.length === 0 && entry.categories
-              ? { categories: [...entry.categories] }
-              : {}),
-            ...(entry.name !== null ? { name: entry.name } : {}),
+  const hydratedSource = useMemo(
+    () =>
+      hydration
+        ? {
+            ...sourceChart,
+            series: sourceChart.series.map((series, index) => {
+              const entry = hydration.get(index)
+              if (!entry) return series
+              return {
+                ...series,
+                ...(entry.values && series.values.length === 0
+                  ? {
+                      values: [...entry.values],
+                      ...(entry.blanks.length > 0 ? { blanks: [...entry.blanks] } : {}),
+                    }
+                  : {}),
+                ...(series.categories.length === 0 && entry.categories
+                  ? { categories: [...entry.categories] }
+                  : {}),
+                ...(entry.name !== null ? { name: entry.name } : {}),
+              }
+            }),
           }
-        }),
-      }
-    : sourceChart
+        : sourceChart,
+    [hydration, sourceChart],
+  )
   const chart = withChartEdit(hydratedSource, pendingEdit)
   const populated = chart.series.filter((series) => series.values.length > 0)
   const primarySeries = populated[0]
@@ -2072,8 +2279,6 @@ function ChartVisual({
   const isCombo = types.includes('barChart') && types.includes('lineChart')
   const comboLineIdx = isCombo ? comboLineIndices(populated) : new Set<number>()
   const comboBarIdx = comboBarIndices(populated, comboLineIdx)
-  const comboBars = comboBarIdx.map((index) => populated[index] as ChartSeries)
-  const comboLines = populated.filter((_, index) => comboLineIdx.has(index))
   // Element selection is resolved against chart.series, so the drawn bars
   // carry their source indices instead of their filtered positions.
   const populatedIdx = chart.series.flatMap((series, index) =>
@@ -2085,13 +2290,10 @@ function ChartVisual({
   const isArea = types.includes('areaChart') && !types.includes('barChart')
   const isLine =
     (types.includes('lineChart') && !types.includes('barChart')) ||
-    (isCombo && comboBars.length === 0)
+    (isCombo && comboBarIdx.length === 0)
   const isRadar = types.includes('radarChart') && !types.includes('barChart')
   const categoryFormat = chartCategoryFormat(chart)
   const canEdit = chartEditing !== undefined
-  const selectElement = canEdit
-    ? (element: ChartElementRef): void => setChartElementSelection(visualId, element)
-    : undefined
   const labelsOn = chart.dataLabels !== undefined && chart.dataLabels !== 'none'
   // Per-side axes (xAxis/yAxis, paired by c:axPos) win over the legacy
   // element-kind fields — scatter charts have two value axes and the legacy
@@ -2129,9 +2331,85 @@ function ChartVisual({
     titleColor: categoryAxisSide?.titleColor,
   }
   const plotAreaFill = chart.plotAreaFill
+  const stacked = isStackedPlot(chart.grouping, isCombo ? comboBarIdx.length : populated.length)
+  const skipsBlanks = chart.dispBlanksAs === 'gap' || chart.dispBlanksAs === 'span'
+  const { series: drawn, thinned } = drawnChart(
+    populated,
+    isPie
+      ? { kind: 'pie' }
+      : isRadar
+        ? { kind: 'radar' }
+        : isScatter
+          ? {
+              kind: 'scatter',
+              joined: scatterJoinsPoints(chart.scatterStyle),
+              xAxis: chart.xAxis,
+              yAxis: valueScaleInput,
+            }
+          : isArea || isLine
+            ? { kind: 'line', stacked, skipsBlanks: isLine && !stacked && skipsBlanks }
+            : {
+                kind: 'bar',
+                across: isHorizontalBar,
+                stacked,
+                skipsBlanks,
+                lines: comboLineIdx,
+              },
+  )
+  const comboBars = comboBarIdx.map((index) => drawn[index] as DrawnSeries)
+  const comboLines = drawn.filter((_, index) => comboLineIdx.has(index))
+  // A mark of a thinned chart stands for many points: it selects its series.
+  const selectElement = canEdit
+    ? (element: ChartElementRef): void =>
+        setChartElementSelection(
+          visualId,
+          thinned && element.kind === 'point'
+            ? { kind: 'series', seriesIndex: element.seriesIndex }
+            : element,
+        )
+    : undefined
+  const supportsClickFilter = isClickFilterableChart(chart)
+  const filterState =
+    supportsClickFilter && chartClickFilter
+      ? chartClickFilter.resolve({
+          visualId,
+          chartPath,
+          sheetId: sheetId ?? '',
+          title: chart.title,
+        })
+      : null
+  const formatPaneActive =
+    formatPaneOpen === true ||
+    (typeof chartClickFilter?.isFormatPaneOpen === 'function'
+      ? chartClickFilter.isFormatPaneOpen()
+      : chartClickFilter?.isFormatPaneOpen === true)
+  const filterModeActive = filterState !== null && !isEditing && !formatPaneActive && !thinned
+  const activeFilterValue =
+    filterState && isChartFilterActive(filterState.binding, filterState.activeValue)
+      ? (filterState.activeValue ?? '').trim()
+      : null
+  const clickFilterProp: ChartClickFilterInteraction | undefined =
+    filterModeActive && filterState && chartClickFilter
+      ? {
+          activeCategory: activeFilterValue,
+          onFilterCategory: (categoryLabel: string) => {
+            const nextValue = nextChartFilterValue(
+              filterState.binding,
+              filterState.activeValue,
+              categoryLabel,
+            )
+            chartClickFilter.onApplyFilter(filterState.binding, nextValue)
+          },
+        }
+      : undefined
+  const figureClassName = [
+    'xlsx-chart',
+    ...(filterModeActive ? ['xlsx-chart-filterable'] : []),
+    ...(activeFilterValue !== null ? ['xlsx-chart-filtered'] : []),
+  ].join(' ')
   return (
     <figure
-      className="xlsx-chart"
+      className={figureClassName}
       style={areaStyle}
       onClick={() => {
         if (selectedEl) setChartElementSelection(visualId, null)
@@ -2149,6 +2427,20 @@ function ChartVisual({
           : undefined
       }
     >
+      {filterState && (
+        <span
+          className={
+            activeFilterValue !== null
+              ? 'chart-filter-badge chart-filter-badge-active'
+              : 'chart-filter-badge'
+          }
+          data-tip={filterState.binding.target}
+        >
+          {activeFilterValue !== null
+            ? `${t('dlgChartClickFilterBadge')}: ${activeFilterValue}`
+            : t('dlgChartClickFilterBadge')}
+        </span>
+      )}
       {canEdit && !isEditing && (
         <button
           className="chart-edit-button"
@@ -2196,7 +2488,7 @@ function ChartVisual({
       <div className={`chart-body chart-legend-${chart.legend ?? 'default'}`} ref={bodyRef}>
         {isPie ? (
           <PieChart
-            series={primarySeries}
+            series={drawn[0] ?? primarySeries}
             isDoughnut={isDoughnut}
             legend={chart.legend}
             dataLabels={chart.dataLabels}
@@ -2207,10 +2499,11 @@ function ChartVisual({
             categoryFormat={categoryFormat}
             onElement={selectElement}
             selectedEl={selectedEl}
+            clickFilter={clickFilterProp}
           />
         ) : isRadar ? (
           <RadarChart
-            seriesList={populated}
+            seriesList={drawn}
             dataLabels={chart.dataLabels}
             categoryFormat={categoryFormat}
             textBox={textBox}
@@ -2221,7 +2514,7 @@ function ChartVisual({
           />
         ) : isScatter ? (
           <ScatterChart
-            seriesList={populated}
+            seriesList={drawn}
             axisTitles={effectiveAxisTitles}
             dataLabels={chart.dataLabels}
             gridlines={chart.gridlines}
@@ -2237,7 +2530,7 @@ function ChartVisual({
           />
         ) : isArea ? (
           <AreaChart
-            seriesList={populated}
+            seriesList={drawn}
             axisTitles={effectiveAxisTitles}
             dataLabels={chart.dataLabels}
             grouping={chart.grouping}
@@ -2250,10 +2543,11 @@ function ChartVisual({
             plotAreaFill={plotAreaFill}
             onElement={selectElement}
             selectedEl={selectedEl}
+            clickFilter={clickFilterProp}
           />
         ) : isLine ? (
           <LineChart
-            seriesList={populated}
+            seriesList={drawn}
             axisTitles={effectiveAxisTitles}
             dataLabels={chart.dataLabels}
             grouping={chart.grouping}
@@ -2268,12 +2562,13 @@ function ChartVisual({
             plotAreaFill={plotAreaFill}
             onElement={selectElement}
             selectedEl={selectedEl}
+            clickFilter={clickFilterProp}
           />
         ) : (
           <BarChart
-            seriesList={isCombo ? comboBars : populated}
+            seriesList={isCombo ? comboBars : drawn}
             seriesIndices={barSeriesIdx}
-            categorySeries={isCombo ? comboCategorySeries(populated) : undefined}
+            categorySeries={isCombo ? comboCategorySeries(drawn) : undefined}
             isHorizontal={chart.barDirection === 'bar'}
             lineSeriesList={isCombo ? comboLines : undefined}
             axisTitles={effectiveAxisTitles}
@@ -2296,6 +2591,7 @@ function ChartVisual({
             plotAreaFill={plotAreaFill}
             onElement={selectElement}
             selectedEl={selectedEl}
+            clickFilter={clickFilterProp}
           />
         )}
         {!isPie &&
@@ -2340,6 +2636,31 @@ function ChartVisual({
                         dataLabels: labelsOn ? 'none' : isPie ? 'category-percent' : 'value',
                       }),
                   },
+                ]
+              : []),
+            ...(supportsClickFilter
+              ? [
+                  filterState
+                    ? {
+                        label: t('dlgChartClickFilterUnbind'),
+                        action: () => {
+                          if (chartClickFilter?.onUnbindFilter) {
+                            chartClickFilter.onUnbindFilter(filterState.binding)
+                          } else {
+                            chartDialogListener?.(editKey, 'format')
+                          }
+                        },
+                      }
+                    : {
+                        label: t('dlgChartClickFilterBind'),
+                        action: () => {
+                          if (chartClickFilter?.onRequestBind) {
+                            chartClickFilter.onRequestBind(editKey)
+                          } else {
+                            chartDialogListener?.(editKey, 'format')
+                          }
+                        },
+                      },
                 ]
               : []),
             ...(onRemove
@@ -2827,8 +3148,7 @@ function ChartEditor({
                 setRanges((previous) => ({
                   ...previous,
                   [String(index)]: {
-                    categories: '',
-                    ...previous[String(index)],
+                    categories: previous[String(index)]?.categories ?? '',
                     values: event.target.value,
                   },
                 }))
@@ -2845,8 +3165,7 @@ function ChartEditor({
                 setRanges((previous) => ({
                   ...previous,
                   [String(index)]: {
-                    values: '',
-                    ...previous[String(index)],
+                    values: previous[String(index)]?.values ?? '',
                     categories: event.target.value,
                   },
                 }))
@@ -2933,8 +3252,9 @@ export function BarChart({
   plotAreaFill,
   onElement,
   selectedEl,
+  clickFilter,
 }: {
-  readonly seriesList: readonly ChartSeries[]
+  readonly seriesList: readonly DrawnSeries[]
   /// chart.series index of each seriesList entry (selection targets).
   readonly seriesIndices?: readonly number[] | undefined
   readonly textBox?: ChartTextBox | undefined
@@ -2984,30 +3304,27 @@ export function BarChart({
     ...seriesList.map((series) => series.values.length),
     ...lineSeriesList.map((series) => series.values.length),
   )
-  // 20 was too tight for real corpora (38-county bar charts); 48 keeps
-  // bars ≥ ~5px in the 600px plot while very wide data still truncates.
-  const visibleCount = Math.min(pointCount, 48)
   const chartIndex = (seriesIndex: number): number => seriesIndices?.[seriesIndex] ?? seriesIndex
-  const isStacked =
-    (grouping === 'stacked' || grouping === 'percentStacked') && seriesList.length > 1
+  const isStacked = isStackedPlot(grouping, seriesList.length)
   const isPercent = grouping === 'percentStacked' && seriesList.length > 1
   const categoryTotal = (index: number): number =>
     seriesList.reduce((sum, series) => sum + Math.max(0, series.values[index] ?? 0), 0)
   const barMax = isStacked
-    ? Math.max(...Array.from({ length: visibleCount }, (_, index) => categoryTotal(index)), 0)
-    : Math.max(...seriesList.flatMap((series) => [...series.values]), 0)
+    ? Math.max(...Array.from({ length: pointCount }, (_, index) => categoryTotal(index)), 0)
+    : Math.max(...seriesList.map((series) => highestOf(series.values)), 0)
   // Stacked segments clamp negatives to 0 (categoryTotal), so only the plain
   // branch can plot below the baseline.
-  const barMin = isStacked ? 0 : Math.min(...seriesList.flatMap((series) => [...series.values]))
+  const barMin = isStacked ? 0 : Math.min(...seriesList.map((series) => lowestOf(series.values)))
   // Combo lines without their own value axis share the primary scale.
-  const lineValues = lineSeriesList.flatMap((series) => [...series.values])
+  const lineMax = Math.max(...lineSeriesList.map((series) => highestOf(series.values)))
+  const lineMin = Math.min(...lineSeriesList.map((series) => lowestOf(series.values)))
   const lineOnPrimary = lineSeriesList.length > 0 && secondaryAxis === undefined
   const bounds = isPercent
     ? { min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1] }
     : axisBounds(
-        lineOnPrimary ? Math.max(barMax, ...lineValues) : barMax,
+        lineOnPrimary ? Math.max(barMax, lineMax) : barMax,
         valueAxis,
-        lineOnPrimary ? Math.min(barMin, ...lineValues) : barMin,
+        lineOnPrimary ? Math.min(barMin, lineMin) : barMin,
       )
   const span = bounds.max - bounds.min
   const norm = (value: number): number => Math.max(0, Math.min(1, (value - bounds.min) / span))
@@ -3030,6 +3347,22 @@ export function BarChart({
         onElement(narrowSelection(selectedEl ?? null, chartIndex(seriesIndex), pointIndex))
       }
     : undefined
+  const categoryLabelAt = (index: number): string =>
+    (categories[index] ?? primary.categories[index] ?? '').trim()
+  const barClickHandler = (
+    seriesIndex: number,
+    pointIndex: number,
+  ): ((event: React.MouseEvent) => void) | undefined => {
+    if (clickFilter) {
+      const label = categoryLabelAt(pointIndex)
+      if (label.length === 0) return undefined
+      return (event) => {
+        event.stopPropagation()
+        clickFilter.onFilterCategory(label)
+      }
+    }
+    return pickBar ? (event) => pickBar(event, seriesIndex, pointIndex) : undefined
+  }
   const barStroke = (seriesIndex: number, pointIndex: number): Record<string, string> =>
     isSelectedPoint(selectedEl, chartIndex(seriesIndex), pointIndex)
       ? { stroke: '#107C41', strokeWidth: '2' }
@@ -3050,7 +3383,7 @@ export function BarChart({
   // per-point showVal/delete overrides both; a layout-only dLbl inherits.
   // Single-series charts with no dLbls at all keep the auto labels.
   const autoLabels =
-    !isStacked && dataLabels === undefined && visibleCount <= 12 && seriesList.length === 1
+    !isStacked && dataLabels === undefined && pointCount <= 12 && seriesList.length === 1
   const pointLabel = (series: ChartSeries, index: number): PointLabel | undefined =>
     series.pointLabels?.find((label) => label.index === index)
   const showsLabel = (series: ChartSeries, index: number): boolean =>
@@ -3066,10 +3399,10 @@ export function BarChart({
     seriesList.slice(0, seriesIndex).reduce((sum, _, before) => sum + segment(before, index), 0)
 
   if (isHorizontal) {
-    const rowHeight = 270 / visibleCount
+    const rowHeight = 270 / pointCount
     const rowGroups = visibleCategoryGroups(
       categoryHidden ? undefined : primary.categoryGroups,
-      visibleCount,
+      pointCount,
     )
     const unit = chartTextUnit(textBox, 600, 320)
     const catFont = (categoryAxis?.labelSize ?? AXIS_LABEL_PT) * unit
@@ -3081,13 +3414,15 @@ export function BarChart({
     const labelLeft = (axisTitles?.category ? 26 : 6) + (rowGroups.length > 0 ? 62 : 0)
     const widest = categoryHidden
       ? 0
-      : Math.max(0, ...Array.from({ length: visibleCount }, (_, i) => categories[i]?.length ?? 0)) *
+      : Math.max(0, ...Array.from({ length: pointCount }, (_, i) => categories[i]?.length ?? 0)) *
         charUnits
     const labelWidth = Math.min(200, Math.max(30, widest + 2))
     const labelRight = labelLeft + labelWidth
     const plotLeft = labelRight + 10
     const plotWidth = 548 - plotLeft
     const canWrap = rowHeight >= 2.3 * catFont
+    // Excel names every n-th row when there is no room for all the names.
+    const rowStride = Math.max(1, Math.ceil(catFont / rowHeight))
     const rowLabelLines = (index: number): readonly string[] => {
       const label = categories[index] ?? String(index + 1)
       const budget = Math.max(3, Math.floor(labelWidth / charUnits))
@@ -3097,10 +3432,7 @@ export function BarChart({
     const scaledTick = (tick: number): number =>
       valueAxis?.displayUnit ? tick / valueAxis.displayUnit : tick
     const textStyle = chartTextStyle(unit, categoryAxis, valueAxis)
-    const barHeight = Math.max(
-      3,
-      isStacked ? rowHeight / (1 + gap) : rowHeight / (seriesList.length + gap),
-    )
+    const barHeight = barThickness(3, rowHeight, isStacked ? 1 : seriesList.length, gap)
     // The value scale sits along the bottom unless c:axPos puts it on top
     // (Excel's placement for maxMin categories crossing at autoZero); the
     // tick gutter and the value title move with it.
@@ -3111,7 +3443,7 @@ export function BarChart({
     // Excel draws bar-chart categories bottom-up and series 0 nearest the
     // category axis under the default minMax orientation; maxMin flips both
     // back to top-down reading order.
-    const rowSlot = (index: number): number => (categoryReversed ? index : visibleCount - 1 - index)
+    const rowSlot = (index: number): number => (categoryReversed ? index : pointCount - 1 - index)
     const seriesSlot = (seriesIndex: number): number =>
       categoryReversed ? seriesIndex : seriesList.length - 1 - seriesIndex
     const groupTop = (index: number): number =>
@@ -3184,11 +3516,11 @@ export function BarChart({
             )}
           </g>
         ))}
-        {Array.from({ length: visibleCount }, (_, index) => {
+        {Array.from({ length: pointCount }, (_, index) => {
           let cursor = 0
           return (
             <g key={`${categories[index] ?? index}-${index}`}>
-              {!categoryHidden && (
+              {!categoryHidden && index % rowStride === 0 && (
                 <text
                   x={labelRight}
                   y={
@@ -3220,8 +3552,10 @@ export function BarChart({
                     width={Math.abs(share) * plotWidth}
                     height={barHeight}
                     fill={seriesColor(series, seriesIndex)}
+                    className={filterTargetClass(clickFilter, categoryLabelAt(index))}
+                    {...filterHitProps(clickFilter, categoryLabelAt(index))}
                     {...barStroke(seriesIndex, index)}
-                    onClick={pickBar ? (event) => pickBar(event, seriesIndex, index) : undefined}
+                    onClick={barClickHandler(seriesIndex, index)}
                   />
                 )
               })}
@@ -3281,7 +3615,6 @@ export function BarChart({
             </g>
           )
         })}
-        <TruncationNote shown={visibleCount} total={pointCount} />
         <AxisTitleTexts
           bottom={axisTitles?.value}
           left={axisTitles?.category}
@@ -3293,14 +3626,11 @@ export function BarChart({
     )
   }
 
-  const columnWidth = 480 / visibleCount
-  const barWidth = Math.max(
-    2,
-    isStacked ? columnWidth / (1 + gap) : columnWidth / (seriesList.length + gap),
-  )
+  const columnWidth = 480 / pointCount
+  const barWidth = barThickness(2, columnWidth, isStacked ? 1 : seriesList.length, gap)
   const groupWidth = barWidth * (isStacked ? 1 : seriesList.length)
   // maxMin mirrors the column order (and the series order inside a group).
-  const catSlot = (index: number): number => (categoryReversed ? visibleCount - 1 - index : index)
+  const catSlot = (index: number): number => (categoryReversed ? pointCount - 1 - index : index)
   const seriesSlot = (seriesIndex: number): number =>
     categoryReversed ? seriesList.length - 1 - seriesIndex : seriesIndex
   const groupLeft = (index: number): number =>
@@ -3311,7 +3641,7 @@ export function BarChart({
   const lineScale =
     lineSeriesList.length > 0
       ? secondaryAxis
-        ? valueAxisScale(Math.max(...lineValues, 0), secondaryAxis, Math.min(...lineValues))
+        ? valueAxisScale(Math.max(lineMax, 0), secondaryAxis, lineMin)
         : bounds
       : undefined
   const lineSpan = lineScale ? lineScale.max - lineScale.min || 1 : 1
@@ -3336,18 +3666,14 @@ export function BarChart({
       stroke,
       width: series.lineWidth ?? 3,
       markerColor: stroke ?? seriesColor(series, paletteIndex),
-      segments: lineSegments(
-        Math.min(series.values.length, visibleCount),
-        series.blanks,
-        dispBlanksAs,
-      ),
+      segments: lineSegments(series.values.length, series.blanks, dispBlanksAs),
       y,
       symbol,
     }
   })
   const columnGroups = visibleCategoryGroups(
     categoryHidden ? undefined : primary.categoryGroups,
-    visibleCount,
+    pointCount,
   )
   // The group band occupies y 284-314; a bottom axis title moves below it
   // on an extended canvas instead of overprinting.
@@ -3372,7 +3698,7 @@ export function BarChart({
     )
   const catPt = categoryAxis?.labelSize ?? AXIS_LABEL_PT
   const bottom = bottomAxisLayout(
-    categoryTicksWrap(categories, visibleCount, columnWidth, CHAR_EM * catPt * layoutFor(320).unit),
+    categoryTicksWrap(categories, pointCount, columnWidth, CHAR_EM * catPt * layoutFor(320).unit),
     Boolean(axisTitles?.category),
     shiftBottomTitle,
     catPt * layoutFor(320).unit,
@@ -3381,7 +3707,7 @@ export function BarChart({
   const viewBoxHeight = bottom.viewBoxHeight
   const { unit, extra } = layoutFor(viewBoxHeight)
   const catFont = catPt * unit
-  const tickStride = categoryTickStride(categories, visibleCount, columnWidth, CHAR_EM * catFont)
+  const tickStride = categoryTickStride(categories, pointCount, columnWidth, CHAR_EM * catFont)
   const textStyle = chartTextStyle(unit, categoryAxis, valueAxis)
   return (
     <svg
@@ -3401,7 +3727,7 @@ export function BarChart({
         displayUnit={valueAxis?.displayUnit}
         onSelect={selectValueAxis}
       />
-      {Array.from({ length: visibleCount }, (_, index) => {
+      {Array.from({ length: pointCount }, (_, index) => {
         let cursor = 0
         return (
           <g key={`${categories[index] ?? index}-${index}`}>
@@ -3420,8 +3746,10 @@ export function BarChart({
                   width={barWidth}
                   height={height}
                   fill={seriesColor(series, seriesIndex)}
+                  className={filterTargetClass(clickFilter, categoryLabelAt(index))}
+                  {...filterHitProps(clickFilter, categoryLabelAt(index))}
                   {...barStroke(seriesIndex, index)}
-                  onClick={pickBar ? (event) => pickBar(event, seriesIndex, index) : undefined}
+                  onClick={barClickHandler(seriesIndex, index)}
                 />
               )
             })}
@@ -3483,7 +3811,8 @@ export function BarChart({
           series.trendline === 'linear' ? (
             <TrendLine
               key={`trend-${seriesIndex}`}
-              values={series.values.slice(0, visibleCount)}
+              values={series.values}
+              ends={series.trendEnds}
               minimum={bounds.min}
               maximum={bounds.max}
               color={seriesColor(series, seriesIndex)}
@@ -3515,6 +3844,28 @@ export function BarChart({
                   color={line.markerColor}
                 />
               ))}
+          {clickFilter &&
+            line.segments.flat().map((index) => {
+              const label = categoryLabelAt(index)
+              if (label.length === 0) return null
+              const isActive =
+                clickFilter.activeCategory !== null && label === clickFilter.activeCategory.trim()
+              return (
+                <circle
+                  key={`filter-pt-${index}`}
+                  cx={comboX(index)}
+                  cy={line.y(index)}
+                  r={isActive ? 6 : 5}
+                  fill={line.markerColor}
+                  className={filterTargetClass(clickFilter, label, 'chart-filter-point')}
+                  {...filterHitProps(clickFilter, label)}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    clickFilter.onFilterCategory(label)
+                  }}
+                />
+              )
+            })}
         </g>
       ))}
       <CategoryGroupBand
@@ -3547,7 +3898,6 @@ export function BarChart({
             )}
           </text>
         ))}
-      <TruncationNote shown={visibleCount} total={pointCount} />
       <AxisTitleTexts
         bottom={axisTitles?.category}
         left={axisTitles?.value}
@@ -3564,12 +3914,15 @@ export function BarChart({
 /// Least-squares regression over (index, value), rendered as a dashed line.
 function TrendLine({
   values,
+  ends = trendEnds(values),
   minimum = 0,
   maximum,
   color,
   xFor,
 }: {
   readonly values: readonly number[]
+  /// The line at both ends, when `values` are only the points drawn.
+  readonly ends?: readonly [first: number, last: number] | undefined
   readonly minimum?: number
   readonly maximum: number
   readonly color: string
@@ -3577,25 +3930,15 @@ function TrendLine({
 }): React.JSX.Element | null {
   const count = values.length
   if (count < 2) return null
-  const meanX = (count - 1) / 2
-  const meanY = values.reduce((sum, value) => sum + value, 0) / count
-  let numerator = 0
-  let denominator = 0
-  for (let index = 0; index < count; index += 1) {
-    numerator += (index - meanX) * ((values[index] ?? 0) - meanY)
-    denominator += (index - meanX) ** 2
-  }
-  const slope = denominator === 0 ? 0 : numerator / denominator
-  const intercept = meanY - slope * meanX
   const span = maximum - minimum || 1
-  const yFor = (index: number): number =>
-    280 - Math.max(0, Math.min(1, (intercept + slope * index - minimum) / span)) * 240
+  const yFor = (value: number): number =>
+    280 - Math.max(0, Math.min(1, (value - minimum) / span)) * 240
   return (
     <line
       x1={xFor(0)}
-      y1={yFor(0)}
+      y1={yFor(ends[0])}
       x2={xFor(count - 1)}
-      y2={yFor(count - 1)}
+      y2={yFor(ends[1])}
       stroke={color}
       strokeWidth="2"
       strokeDasharray="6 4"
@@ -3821,20 +4164,15 @@ function formatLabelValue(
   return fraction ? `${grouped}.${fraction}` : grouped
 }
 
-/// Corner note when the drawing shows fewer categories than the data has.
-function TruncationNote({
-  shown,
-  total,
-}: {
-  readonly shown: number
-  readonly total: number
-}): React.JSX.Element | null {
-  if (total <= shown) return null
-  return (
-    <text x="580" y="14" textAnchor="end" className="axis-label" opacity="0.75">
-      {t('appTruncationNote', { shown, total })}
-    </text>
-  )
+/// Series of one chart that stand on each other instead of side by side.
+function isStackedPlot(grouping: ChartGrouping, seriesCount: number): boolean {
+  return (grouping === 'stacked' || grouping === 'percentStacked') && seriesCount > 1
+}
+
+/// A bar's share of its slot. `least` keeps it visible, as long as the bars of
+/// one slot do not run into those of the next.
+function barThickness(least: number, slot: number, bars: number, gap: number): number {
+  return Math.max(Math.min(least, slot / bars), slot / (bars + gap))
 }
 
 /// Approximate glyph width of the small axis font in the 640-unit viewBox.
@@ -4101,8 +4439,9 @@ export function LineChart({
   plotAreaFill,
   onElement,
   selectedEl,
+  clickFilter,
 }: {
-  readonly seriesList: readonly ChartSeries[]
+  readonly seriesList: readonly DrawnSeries[]
   readonly axisTitles?: ChartAxisTitles
   readonly dataLabels?: ChartDataLabels
   readonly grouping?: ChartGrouping
@@ -4118,8 +4457,7 @@ export function LineChart({
 } & ChartElementProps): React.JSX.Element {
   const primary = seriesList[0]
   if (!primary) return <></>
-  const isStacked =
-    (grouping === 'stacked' || grouping === 'percentStacked') && seriesList.length > 1
+  const isStacked = isStackedPlot(grouping, seriesList.length)
   const isPercent = grouping === 'percentStacked' && seriesList.length > 1
   // Running per-category totals; each line rides on the ones below it
   // (negatives clamp to 0, matching AreaChart).
@@ -4146,10 +4484,10 @@ export function LineChart({
     : axisBounds(
         isStacked
           ? Math.max(...(stackTotals[stackTotals.length - 1] ?? [0]), 0)
-          : Math.max(...seriesList.flatMap((series) => [...series.values]), 0),
+          : Math.max(...seriesList.map((series) => highestOf(series.values)), 0),
         isStacked ? undefined : valueAxis,
         // Stack totals clamp negatives to 0; only the plain branch goes below.
-        isStacked ? 0 : Math.min(...seriesList.flatMap((series) => [...series.values])),
+        isStacked ? 0 : Math.min(...seriesList.map((series) => lowestOf(series.values))),
       )
   const span = bounds.max - bounds.min
   const categories = primary.categories.map((value) =>
@@ -4207,6 +4545,12 @@ export function LineChart({
   const viewBoxHeight = bottom.viewBoxHeight
   const { unit, extra } = layoutFor(viewBoxHeight)
   const catFont = catPt * unit
+  const tickStride = categoryTickStride(
+    categories,
+    primary.values.length,
+    slotWidth,
+    CHAR_EM * catFont,
+  )
   const textStyle = chartTextStyle(unit, categoryAxis, valueAxis)
   return (
     <svg
@@ -4299,6 +4643,7 @@ export function LineChart({
           <TrendLine
             key={`trend-${seriesIndex}`}
             values={displayValues(seriesIndex)}
+            ends={series.trendEnds}
             minimum={bounds.min}
             maximum={bounds.max}
             color={seriesColor(series, seriesIndex)}
@@ -4306,19 +4651,46 @@ export function LineChart({
           />
         ) : null,
       )}
+      {clickFilter &&
+        seriesList.map((series, seriesIndex) => {
+          const values = displayValues(seriesIndex)
+          const pointCount = Math.max(1, values.length - 1)
+          const color = lineStroke(series, seriesIndex) ?? seriesColor(series, seriesIndex)
+          return (
+            <g key={`filter-points-${seriesIndex}`} className="chart-filter-points">
+              {values.map((value, index) => {
+                if (isSkippedBlank(series, index)) return null
+                const label = (categories[index] ?? primary.categories[index] ?? '').trim()
+                if (label.length === 0) return null
+                const isActive =
+                  clickFilter.activeCategory !== null && label === clickFilter.activeCategory.trim()
+                return (
+                  <circle
+                    key={index}
+                    cx={60 + (index / pointCount) * 500}
+                    cy={280 - Math.max(0, Math.min(1, (value - bounds.min) / (span || 1))) * 240}
+                    r={isActive ? 6 : 5}
+                    fill={color}
+                    className={filterTargetClass(clickFilter, label, 'chart-filter-point')}
+                    {...filterHitProps(clickFilter, label)}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      clickFilter.onFilterCategory(label)
+                    }}
+                  />
+                )
+              })}
+            </g>
+          )
+        })}
       {!categoryHidden &&
         primary.values.map((_, index) => (
           <CategoryTick
             key={index}
             x={60 + (index / count) * 500}
             label={categories[index] ?? String(index + 1)}
-            slotWidth={500 / Math.max(1, count)}
-            stride={categoryTickStride(
-              categories,
-              primary.values.length,
-              500 / Math.max(1, count),
-              CHAR_EM * catFont,
-            )}
+            slotWidth={slotWidth}
+            stride={tickStride}
             index={index}
             fontUnits={catFont}
             onClick={
@@ -4394,6 +4766,7 @@ function AreaChart({
   plotAreaFill,
   onElement,
   selectedEl,
+  clickFilter,
 }: {
   readonly seriesList: readonly ChartSeries[]
   readonly axisTitles?: ChartAxisTitles
@@ -4413,8 +4786,7 @@ function AreaChart({
     formatCategoryLabel(value, categoryFormat, numfmtLocaleFor(getLang())),
   )
   const count = Math.max(1, primary.values.length - 1)
-  const isStacked =
-    (grouping === 'stacked' || grouping === 'percentStacked') && seriesList.length > 1
+  const isStacked = isStackedPlot(grouping, seriesList.length)
   const isPercent = grouping === 'percentStacked' && seriesList.length > 1
   // Cumulative per-category boundaries: series N fills between the running
   // total below it and the one including it.
@@ -4436,10 +4808,10 @@ function AreaChart({
     : axisBounds(
         isStacked
           ? Math.max(...(stackBounds[stackBounds.length - 1] ?? [0]), 0)
-          : Math.max(...seriesList.flatMap((series) => [...series.values]), 0),
+          : Math.max(...seriesList.map((series) => highestOf(series.values)), 0),
         isStacked ? undefined : valueAxis,
         // Stack bounds clamp negatives to 0; only the plain branch goes below.
-        isStacked ? 0 : Math.min(...seriesList.flatMap((series) => [...series.values])),
+        isStacked ? 0 : Math.min(...seriesList.map((series) => lowestOf(series.values))),
       )
   const axisSpan = bounds.max - bounds.min
   const stackY = (raw: number, index: number): number =>
@@ -4470,11 +4842,12 @@ function AreaChart({
       ),
     )
   const catPt = categoryAxis?.labelSize ?? AXIS_LABEL_PT
+  const slotWidth = 500 / Math.max(1, count)
   const bottom = bottomAxisLayout(
     categoryTicksWrap(
       categories,
       primary.values.length,
-      500 / Math.max(1, count),
+      slotWidth,
       CHAR_EM * catPt * layoutFor(320).unit,
     ),
     Boolean(axisTitles?.category),
@@ -4484,6 +4857,12 @@ function AreaChart({
   )
   const { unit, extra } = layoutFor(bottom.viewBoxHeight)
   const catFont = catPt * unit
+  const tickStride = categoryTickStride(
+    categories,
+    primary.values.length,
+    slotWidth,
+    CHAR_EM * catFont,
+  )
   return (
     <svg
       className="chart-svg"
@@ -4561,19 +4940,47 @@ function AreaChart({
           </g>
         )
       })}
+      {clickFilter &&
+        seriesList.map((series, seriesIndex) => {
+          const upper = isStacked ? (stackBounds[seriesIndex] ?? []) : series.values
+          const color = seriesColor(series, seriesIndex)
+          return (
+            <g key={`filter-points-${seriesIndex}`} className="chart-filter-points">
+              {upper.map((value, index) => {
+                const label = (categories[index] ?? primary.categories[index] ?? '').trim()
+                if (label.length === 0) return null
+                const cy = isStacked
+                  ? stackY(value, index)
+                  : 280 - Math.max(0, Math.min(1, (value - bounds.min) / (axisSpan || 1))) * 240
+                const isActive =
+                  clickFilter.activeCategory !== null && label === clickFilter.activeCategory.trim()
+                return (
+                  <circle
+                    key={index}
+                    cx={60 + (index / count) * 500}
+                    cy={cy}
+                    r={isActive ? 6 : 5}
+                    fill={color}
+                    className={filterTargetClass(clickFilter, label, 'chart-filter-point')}
+                    {...filterHitProps(clickFilter, label)}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      clickFilter.onFilterCategory(label)
+                    }}
+                  />
+                )
+              })}
+            </g>
+          )
+        })}
       {!categoryHidden &&
         primary.values.map((_, index) => (
           <CategoryTick
             key={index}
             x={60 + (index / count) * 500}
             label={categories[index] ?? String(index + 1)}
-            slotWidth={500 / Math.max(1, count)}
-            stride={categoryTickStride(
-              categories,
-              primary.values.length,
-              500 / Math.max(1, count),
-              CHAR_EM * catFont,
-            )}
+            slotWidth={slotWidth}
+            stride={tickStride}
             index={index}
             fontUnits={catFont}
           />
@@ -4627,12 +5034,14 @@ function RadarChart({
   const categories = primary.categories.map((value) =>
     formatCategoryLabel(value, categoryFormat, numfmtLocaleFor(getLang())),
   )
-  const count = Math.min(Math.max(primary.values.length, 3), 12)
+  const count = Math.max(primary.values.length, 3)
   const cx = 300
   const cy = 168
   const r = 118
+  // The names stand around the rings, a line of text apart.
+  const spokeStride = Math.max(1, Math.ceil((count * 12) / (2 * Math.PI * r * 1.12)))
   const maximum = niceAxisMaximum(
-    Math.max(...seriesList.flatMap((series) => [...series.values]), 0),
+    Math.max(...seriesList.map((series) => highestOf(series.values)), 0),
   )
   const vertex = (index: number, radius: number): [number, number] => {
     const theta = (index / count) * 2 * Math.PI
@@ -4656,6 +5065,7 @@ function RadarChart({
         <polygon key={fraction} points={ringPoints(fraction)} fill="none" stroke="#e3e3e3" />
       ))}
       {Array.from({ length: count }, (_, index) => {
+        if (index % spokeStride !== 0) return null
         const [x, y] = vertex(index, r)
         const [lx, ly] = vertex(index, r * 1.12)
         return (
@@ -4714,6 +5124,11 @@ function RadarChart({
         })}
     </svg>
   )
+}
+
+/// lineMarker / smoothMarker / line / smooth connect the points.
+function scatterJoinsPoints(scatterStyle: string | undefined): boolean {
+  return scatterStyle !== undefined && scatterStyle !== 'marker'
 }
 
 /// Scatter tick labels keep sub-integer precision that formatAxisValue's
@@ -4781,9 +5196,8 @@ export function ScatterChart({
   if (allY.length === 0) return <></>
   const boundsX = scatterAxisBounds(allX, xAxis)
   const boundsY = scatterAxisBounds(allY, valueAxis)
-  // lineMarker / smoothMarker / line / smooth connect the points; a series
-  // whose spPr line is an explicit noFill stays marker-only.
-  const styleWantsLines = scatterStyle !== undefined && scatterStyle !== 'marker'
+  // A series whose spPr line is an explicit noFill stays marker-only.
+  const styleWantsLines = scatterJoinsPoints(scatterStyle)
   const xFormat = xAxis?.numFmt ?? categoryFormat
   const plotX = (value: number): number =>
     60 + Math.max(0, Math.min(1, (value - boundsX.min) / (boundsX.max - boundsX.min))) * 520
@@ -5042,8 +5456,9 @@ function PieChart({
   categoryFormat,
   onElement,
   selectedEl,
+  clickFilter,
 }: {
-  readonly series: ChartSeries
+  readonly series: DrawnSeries
   readonly isDoughnut: boolean
   readonly legend?: ChartMetadata['legend']
   readonly dataLabels?: ChartDataLabels
@@ -5054,9 +5469,11 @@ function PieChart({
   readonly categoryFormat?: string | undefined
 } & ChartElementProps): React.JSX.Element {
   const { values } = series
-  const categories = series.categories.map((value) =>
-    formatCategoryLabel(value, categoryFormat, numfmtLocaleFor(getLang())),
-  )
+  const label = (value: string): string =>
+    formatCategoryLabel(value, categoryFormat, numfmtLocaleFor(getLang()))
+  const categories = series.categories.map(label)
+  const named = series.named?.categories.map(label) ?? categories
+  const nameCount = series.named?.count ?? categories.length
   const total = values.reduce((sum, value) => sum + Math.max(0, value), 0) || 1
   const cx = 210
   const cy = 160
@@ -5125,6 +5542,23 @@ function PieChart({
           const mid = (slice.start + slice.end) / 2
           const offset = offsets[slice.index] ?? 0
           const selected = isSelectedPoint(selectedEl, 0, slice.index)
+          const sliceLabel = (
+            categories[slice.index] ??
+            series.categories[slice.index] ??
+            ''
+          ).trim()
+          const sliceClick =
+            clickFilter && sliceLabel.length > 0
+              ? (event: React.MouseEvent): void => {
+                  event.stopPropagation()
+                  clickFilter.onFilterCategory(sliceLabel)
+                }
+              : onElement
+                ? (event: React.MouseEvent): void => {
+                    event.stopPropagation()
+                    onElement({ kind: 'point', seriesIndex: 0, pointIndex: slice.index })
+                  }
+                : undefined
           return (
             <path
               key={slice.index}
@@ -5137,14 +5571,9 @@ function PieChart({
               fill={slice.color}
               stroke={selected ? '#107C41' : '#fff'}
               strokeWidth={selected ? 2.5 : 1.5}
-              onClick={
-                onElement
-                  ? (event) => {
-                      event.stopPropagation()
-                      onElement({ kind: 'point', seriesIndex: 0, pointIndex: slice.index })
-                    }
-                  : undefined
-              }
+              className={filterTargetClass(clickFilter, sliceLabel)}
+              {...filterHitProps(clickFilter, sliceLabel)}
+              onClick={sliceClick}
             />
           )
         })}
@@ -5181,15 +5610,13 @@ function PieChart({
               : undefined
           }
         >
-          {categories.slice(0, 12).map((category, index) => (
+          {named.slice(0, 12).map((category, index) => (
             <span key={`${category}-${index}`}>
               <i style={{ background: pieSliceColor(series, index) }} />
               {truncateLabel(category, 12)}
             </span>
           ))}
-          {categories.length > 12 && (
-            <span>{t('appMoreItems', { count: categories.length - 12 })}</span>
-          )}
+          {nameCount > 12 && <span>{t('appMoreItems', { count: nameCount - 12 })}</span>}
         </div>
       )}
     </div>

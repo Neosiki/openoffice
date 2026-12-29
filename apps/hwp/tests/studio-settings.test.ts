@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { seededStudioSettings, studioLocale, studioUrl } from '../src/renderer/studio-settings'
+import {
+  defaultZoomCommand,
+  seededStudioSettings,
+  studioLocale,
+  studioUrl,
+} from '../src/renderer/studio-settings'
+import { DOC_ZOOM_PRESETS } from '@genoffice/ui/doc-zoom-pref'
 
 describe('seededStudioSettings', () => {
   it('turns the recovery drafts off and follows the app theme on a first run', () => {
@@ -58,5 +64,29 @@ describe('studio locale and url', () => {
     expect(studioUrl('en', 511, true)).toBe(
       './studio/index.html?chrome=embed&lang=en&fontReads=511&headless=1',
     )
+  })
+})
+
+describe('defaultZoomCommand', () => {
+  it('opens at the app default zoom with the studio command of that percent', () => {
+    expect(defaultZoomCommand(null, 150)).toBe('view:zoom-150')
+    expect(defaultZoomCommand(JSON.stringify({ view: { zoomFitMode: 'none' } }), 200)).toBe(
+      'view:zoom-200',
+    )
+  })
+
+  it('changes nothing at 100%', () => {
+    expect(defaultZoomCommand(null, 100)).toBeNull()
+  })
+
+  it('leaves a fit the user chose in the editor to the editor', () => {
+    expect(
+      defaultZoomCommand(JSON.stringify({ view: { zoomFitMode: 'fitWidth' } }), 150),
+    ).toBeNull()
+  })
+
+  it('names only zoom levels the studio has a command for', () => {
+    const studioLevels = [50, 75, 100, 125, 150, 200, 300, 500]
+    for (const percent of DOC_ZOOM_PRESETS) expect(studioLevels).toContain(percent)
   })
 })

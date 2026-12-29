@@ -6,7 +6,7 @@
  * length, like ß → SS, is left as it is), so a transformed string can be cut back at the
  * original run and DOM text-node boundaries.
  */
-import type { ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+import { sourcePieces, type ShapeRenderNode, type TextLine } from '@genoffice/pptx-render'
 import type { EditParagraph, EditRun } from '../shared/ipc'
 
 export type CaseMode = 'sentence' | 'lower' | 'upper' | 'title' | 'toggle'
@@ -88,31 +88,15 @@ interface Seg {
   br?: boolean
 }
 
-/** One paragraph's source runs in logical order, wrap-swallowed spaces restored, layout fragments merged back. */
+/** One paragraph's source runs in logical order, layout fragments merged back. */
 function paragraphSegs(lines: TextLine[]): Seg[] {
   const segs: Seg[] = []
-  lines.forEach((line, li) => {
-    if (li > 0 && lines[li - 1]!.trailingSpace) {
-      const restored = lines[li - 1]!.trailingText ?? ' '
-      const prev = segs[segs.length - 1]
-      if (prev && !prev.br) prev.text += restored
-    }
-    const logical = [...line.runs].sort(
-      (a, b) =>
-        (a.logicalOrder ?? Number.MAX_SAFE_INTEGER) - (b.logicalOrder ?? Number.MAX_SAFE_INTEGER),
-    )
-    for (const run of logical) {
-      if (run.isBullet || run.text === '') continue
-      const prev = segs[segs.length - 1]
-      if (prev && !prev.br && prev.srcRun != null && prev.srcRun === run.srcRunIdx) {
-        prev.text += run.text
-      } else {
-        segs.push({ srcRun: run.srcRunIdx, text: run.text })
-      }
-    }
-    if (line.softBreakAfter != null)
-      segs.push({ srcRun: line.softBreakAfter, text: '\n', br: true })
-  })
+  for (const { text, srcRun, isBreak } of sourcePieces(lines)) {
+    const prev = segs[segs.length - 1]
+    if (isBreak) segs.push({ srcRun, text, br: true })
+    else if (prev && !prev.br && srcRun != null && prev.srcRun === srcRun) prev.text += text
+    else segs.push({ srcRun, text })
+  }
   return segs
 }
 

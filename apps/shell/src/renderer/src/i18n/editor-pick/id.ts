@@ -27,7 +27,9 @@ export const id = {
   itemHtml: 'HTML',
   itemMindmap: 'Peta pikiran',
   itemDiagram: 'Diagram',
-  itemWhiteboard: "Papan Tulis",
+  itemWhiteboard: 'Papan Tulis',
   itemHwp: 'HWP (Hangul)',
   itemEpub: 'Buku elektronik (EPUB)',
+  itemImage: 'Gambar',
+  itemVoice: 'Catatan suara',
 } satisfies Record<keyof typeof zh, string>

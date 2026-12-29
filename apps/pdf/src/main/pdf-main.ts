@@ -9,9 +9,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { createHash, randomUUID, type Hash } from 'node:crypto'
-import { open, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { BrowserWindow, WebContentsView, app, dialog, ipcMain, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import {
@@ -27,8 +27,11 @@ import {
   printHtmlToPdf,
   recordDiskState,
   safeExternalUrl,
+  saveAsSuggestion,
   shouldDeferAutoSave,
   showOpenDialogWithMemory,
+  showSaveDialogWithMemory,
+  withRecentFileDialogPolicy,
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
@@ -50,12 +53,24 @@ import {
 } from '@genoffice/ai-search'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { copyFileReplacing } from '@genoffice/electron-utils/atomic-write'
 import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
-import { PDF_CHANNELS, PDF_TOOLS_HANDOFF, type PdfToolsHandoffTool } from '../shared/ipc'
-import { CertificateEncryptionError, WrongPasswordError, decryptDocument } from './pdf-crypt'
+import {
+  PDF_CHANNELS,
+  PDF_TOOLS_HANDOFF,
+  SIGNATURE_KEPT_ERROR,
+  type PdfToolsHandoffTool,
+} from '../shared/ipc'
+import {
+  CertificateEncryptionError,
+  WrongPasswordError,
+  canRelock,
+  decryptDocument,
+} from './pdf-crypt'
+import { killAllOcrHelpers, ocrPagePng } from './ocr'
 import { AI_OFF_FALLBACK, createScreenAiJobs } from './screen-ai-jobs'
 import {
   buildExportImagePaths,
@@ -70,6 +85,10 @@ import type {
   ExtractPagesResult,
   InsertBlankPageRequest,
   InsertBlankPageResult,
+  InsertImagePagesRequest,
+  InsertImagePagesResult,
+  InsertDroppedPagesRequest,
+  InsertDroppedPagesResult,
   InsertPdfRequest,
   InsertPdfResult,
   CopyPagesRequest,
@@ -110,6 +129,10 @@ import type {
   SignaturePosition,
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
+import { pacePdfLib } from './pdf-lib-pace'
+import { confirmSignatureLoss, signatureRisk } from './signature-guard'
+import { imagesToPdfBytes, readImageInfo } from './images-to-pdf'
+import { SavedAnnotsCache } from './saved-annots-cache'
 import { watchDiskFile, type DiskWatch, type DiskWatchDeps } from './disk-watch'
 import {
   copyPdfToPath,
@@ -117,6 +140,7 @@ import {
   extractPagesBytes,
   insertBlankPageBytes,
   insertPdfBytes,
+  insertPdfSourcesBytes,
   mergePagesBytes,
   mergePdfBytes,
   readStaticFormFills,
@@ -128,8 +152,14 @@ import {
   savePdfToPath,
   setPageSizeBytes,
   splitPagesBytes,
-  splitPdfBytes,
 } from './save-pdf'
+import { executeSplitPlan, uniqueSplitSubfolder } from './split-pdf'
+import {
+  formatSplitOutputNames,
+  planSplitParts,
+  splitSubfolderName,
+  type SplitPlanRequest,
+} from '../shared/split-plan'
 import { readPdfText } from './read-text'
 import { shrinkDocument } from './pdf-shrink'
 import { PDFDocument } from 'pdf-lib'
@@ -142,13 +172,6 @@ import {
 } from './signature-store'
 import { uniqueGeneratedPdfPath } from './generated-output'
 import { validateRedactionRegions } from './redaction'
-import { SignError, inspectCertificate, openCertificate, signPdf } from './pdf-sign'
-import { readPdfSignatures } from './pdf-signatures'
-import {
-  SystemStoreError,
-  exportSystemCertificate,
-  listSystemCertificates,
-} from './system-certificates'
 import type { ExportedIdentity, SystemCertificateRef } from './system-certificates'
 import {
   createNoteLinkService,
@@ -159,17 +182,19 @@ import {
 import type { PdfNoteResult, PdfRecoveryCopyResult } from '../shared/ipc'
 import { createPdfRecovery, pdfLooksEncrypted } from './pdf-recovery'
 import { copiedPagesOf, heldCopiedPages, holdCopiedPages } from './page-clipboard'
-import { LABEL_SPEC_FILE_NAME } from '@genoffice/electron-utils/print-arranged'
+import { imageSaveDialogSpec, LABEL_SPEC_FILE_NAME } from '@genoffice/electron-utils/print-arranged'
 import { registerPdfPrintLayout } from './print-layout'
 import { ResultStore, documentHashOfFile } from '../../../../packages/pdf-structure/src/store'
 /** the largest slice readFileChunk hands over IPC (the renderer loops) */
 const PDF_READ_CHUNK_MAX_BYTES = 8 * 1024 * 1024
 
+pacePdfLib()
+
 const tDlg = createI18n({
   zh: {
     dlgExportImages: '导出图片到文件夹',
     dlgExtract: '抽取页面为 PDF',
-    dlgInsert: '选择要导入的 PDF',
+    dlgInsert: '选择要导入的 PDF 或图片',
     dlgSplit: '拆分 PDF 到文件夹',
     dlgMerge: '选择要合并的 PDF',
     dlgMergeSave: '合并 PDF 保存为',
@@ -190,7 +215,7 @@ const tDlg = createI18n({
   en: {
     dlgExportImages: 'Export Images to Folder',
     dlgExtract: 'Extract Pages as PDF',
-    dlgInsert: 'Choose a PDF to Import',
+    dlgInsert: 'Choose a PDF or Image to Import',
     dlgSplit: 'Split PDF into Folder',
     dlgMerge: 'Choose PDFs to Merge',
     dlgMergeSave: 'Save Merged PDF As',
@@ -211,7 +236,7 @@ const tDlg = createI18n({
   vi: {
     dlgExportImages: 'Xuất hình ảnh vào thư mục',
     dlgExtract: 'Trích xuất các trang dưới dạng PDF',
-    dlgInsert: 'Chọn một tệp PDF để nhập',
+    dlgInsert: 'Chọn tệp PDF hoặc ảnh để nhập',
     dlgSplit: 'Tách PDF vào thư mục',
     dlgMerge: 'Chọn các tệp PDF để ghép',
     dlgMergeSave: 'Lưu tệp PDF đã ghép dưới dạng',
@@ -232,7 +257,7 @@ const tDlg = createI18n({
   tr: {
     dlgExportImages: 'Görselleri Klasöre Aktar',
     dlgExtract: 'Sayfaları PDF Olarak Çıkar',
-    dlgInsert: 'İçe Aktarılacak PDF’i Seç',
+    dlgInsert: 'İçe Aktarılacak PDF veya Görseli Seç',
     dlgSplit: 'PDF’i Klasöre Böl',
     dlgMerge: 'Birleştirilecek PDF’leri Seç',
     dlgMergeSave: 'Birleştirilmiş PDF’i Farklı Kaydet',
@@ -253,7 +278,7 @@ const tDlg = createI18n({
   ja: {
     dlgExportImages: '画像をフォルダに書き出す',
     dlgExtract: 'ページを PDF として抽出',
-    dlgInsert: 'インポートする PDF を選択',
+    dlgInsert: 'インポートする PDF または画像を選択',
     dlgSplit: 'PDF をフォルダに分割',
     dlgMerge: '結合する PDF を選択',
     dlgMergeSave: '結合した PDF の保存先',
@@ -274,7 +299,7 @@ const tDlg = createI18n({
   ko: {
     dlgExportImages: '이미지를 폴더로 내보내기',
     dlgExtract: '페이지를 PDF로 추출',
-    dlgInsert: '가져올 PDF 선택',
+    dlgInsert: '가져올 PDF 또는 이미지 선택',
     dlgSplit: 'PDF를 폴더로 분할',
     dlgMerge: '병합할 PDF 선택',
     dlgMergeSave: '병합된 PDF 저장',
@@ -295,7 +320,7 @@ const tDlg = createI18n({
   fr: {
     dlgExportImages: 'Exporter les images vers un dossier',
     dlgExtract: 'Extraire les pages en PDF',
-    dlgInsert: 'Choisir un PDF à importer',
+    dlgInsert: 'Choisir un PDF ou une image à importer',
     dlgSplit: 'Diviser le PDF dans un dossier',
     dlgMerge: 'Choisir les PDF à fusionner',
     dlgMergeSave: 'Enregistrer le PDF fusionné sous',
@@ -316,7 +341,7 @@ const tDlg = createI18n({
   de: {
     dlgExportImages: 'Bilder in Ordner exportieren',
     dlgExtract: 'Seiten als PDF extrahieren',
-    dlgInsert: 'Zu importierendes PDF wählen',
+    dlgInsert: 'PDF oder Bild zum Importieren auswählen',
     dlgSplit: 'PDF in Ordner aufteilen',
     dlgMerge: 'Zu vereinende PDFs wählen',
     dlgMergeSave: 'Zusammengeführtes PDF speichern unter',
@@ -337,7 +362,7 @@ const tDlg = createI18n({
   es: {
     dlgExportImages: 'Exportar imágenes a una carpeta',
     dlgExtract: 'Extraer páginas como PDF',
-    dlgInsert: 'Elegir un PDF para importar',
+    dlgInsert: 'Elegir un PDF o una imagen para importar',
     dlgSplit: 'Dividir PDF en una carpeta',
     dlgMerge: 'Elegir PDF para combinar',
     dlgMergeSave: 'Guardar PDF combinado como',
@@ -358,7 +383,7 @@ const tDlg = createI18n({
   th: {
     dlgExportImages: 'ส่งออกรูปภาพไปยังโฟลเดอร์',
     dlgExtract: 'แยกหน้าเป็น PDF',
-    dlgInsert: 'เลือก PDF ที่จะนำเข้า',
+    dlgInsert: 'เลือก PDF หรือรูปภาพที่จะนำเข้า',
     dlgSplit: 'แยก PDF ไปยังโฟลเดอร์',
     dlgMerge: 'เลือก PDF ที่จะรวม',
     dlgMergeSave: 'บันทึก PDF ที่รวมแล้วเป็น',
@@ -379,7 +404,7 @@ const tDlg = createI18n({
   id: {
     dlgExportImages: 'Ekspor gambar ke folder',
     dlgExtract: 'Ekstrak halaman sebagai PDF',
-    dlgInsert: 'Pilih PDF untuk diimpor',
+    dlgInsert: 'Pilih PDF atau gambar untuk diimpor',
     dlgSplit: 'Pisahkan PDF ke folder',
     dlgMerge: 'Pilih PDF untuk digabung',
     dlgMergeSave: 'Simpan PDF gabungan sebagai',
@@ -400,7 +425,7 @@ const tDlg = createI18n({
   ru: {
     dlgExportImages: 'Экспорт изображений в папку',
     dlgExtract: 'Извлечь страницы в PDF',
-    dlgInsert: 'Выберите PDF для импорта',
+    dlgInsert: 'Выберите PDF или изображение для импорта',
     dlgSplit: 'Разделить PDF в папку',
     dlgMerge: 'Выберите PDF для объединения',
     dlgMergeSave: 'Сохранить объединённый PDF как',
@@ -421,7 +446,7 @@ const tDlg = createI18n({
   ar: {
     dlgExportImages: 'تصدير الصور إلى مجلد',
     dlgExtract: 'استخراج الصفحات كملف PDF',
-    dlgInsert: 'اختر PDF للاستيراد',
+    dlgInsert: 'اختر ملف PDF أو صورة للاستيراد',
     dlgSplit: 'تقسيم PDF إلى مجلد',
     dlgMerge: 'اختر ملفات PDF للدمج',
     dlgMergeSave: 'حفظ PDF المدمج باسم',
@@ -442,7 +467,7 @@ const tDlg = createI18n({
   pt: {
     dlgExportImages: 'Exportar imagens para pasta',
     dlgExtract: 'Extrair páginas como PDF',
-    dlgInsert: 'Escolher um PDF para importar',
+    dlgInsert: 'Escolher um PDF ou uma imagem para importar',
     dlgSplit: 'Dividir PDF em uma pasta',
     dlgMerge: 'Escolher PDFs para mesclar',
     dlgMergeSave: 'Salvar PDF mesclado como',
@@ -463,7 +488,7 @@ const tDlg = createI18n({
   it: {
     dlgExportImages: 'Esporta immagini in una cartella',
     dlgExtract: 'Estrai pagine come PDF',
-    dlgInsert: 'Scegli un PDF da importare',
+    dlgInsert: 'Scegli un PDF o un’immagine da importare',
     dlgSplit: 'Dividi il PDF in una cartella',
     dlgMerge: 'Scegli i PDF da unire',
     dlgMergeSave: 'Salva il PDF unito come',
@@ -484,7 +509,7 @@ const tDlg = createI18n({
   pl: {
     dlgExportImages: 'Eksportuj obrazy do folderu',
     dlgExtract: 'Wyodrębnij strony jako PDF',
-    dlgInsert: 'Wybierz PDF do zaimportowania',
+    dlgInsert: 'Wybierz PDF lub obraz do zaimportowania',
     dlgSplit: 'Podziel PDF do folderu',
     dlgMerge: 'Wybierz pliki PDF do scalenia',
     dlgMergeSave: 'Zapisz scalony PDF jako',
@@ -505,7 +530,7 @@ const tDlg = createI18n({
   cs: {
     dlgExportImages: 'Exportovat obrázky do složky',
     dlgExtract: 'Extrahovat stránky jako PDF',
-    dlgInsert: 'Vyberte PDF k importu',
+    dlgInsert: 'Vyberte PDF nebo obrázek k importu',
     dlgSplit: 'Rozdělit PDF do složky',
     dlgMerge: 'Vyberte soubory PDF ke sloučení',
     dlgMergeSave: 'Uložit sloučený PDF jako',
@@ -526,7 +551,7 @@ const tDlg = createI18n({
   nl: {
     dlgExportImages: 'Afbeeldingen naar map exporteren',
     dlgExtract: "Pagina's extraheren als PDF",
-    dlgInsert: 'Kies een PDF om te importeren',
+    dlgInsert: 'Kies een PDF of afbeelding om te importeren',
     dlgSplit: 'PDF splitsen naar map',
     dlgMerge: "Kies PDF's om samen te voegen",
     dlgMergeSave: 'Samengevoegde PDF opslaan als',
@@ -547,7 +572,7 @@ const tDlg = createI18n({
   ms: {
     dlgExportImages: 'Eksport imej ke folder',
     dlgExtract: 'Ekstrak halaman sebagai PDF',
-    dlgInsert: 'Pilih PDF untuk diimport',
+    dlgInsert: 'Pilih PDF atau imej untuk diimport',
     dlgSplit: 'Pisahkan PDF ke folder',
     dlgMerge: 'Pilih PDF untuk digabungkan',
     dlgMergeSave: 'Simpan PDF gabungan sebagai',
@@ -568,7 +593,7 @@ const tDlg = createI18n({
   he: {
     dlgExportImages: 'ייצוא תמונות לתיקייה',
     dlgExtract: 'חילוץ עמודים כ-PDF',
-    dlgInsert: 'בחרו PDF לייבוא',
+    dlgInsert: 'בחרו קובץ PDF או תמונה לייבוא',
     dlgSplit: 'פיצול PDF לתיקייה',
     dlgMerge: 'בחרו קובצי PDF למיזוג',
     dlgMergeSave: 'שמירת ה-PDF הממוזג בשם',
@@ -589,7 +614,7 @@ const tDlg = createI18n({
   hi: {
     dlgExportImages: 'चित्र फ़ोल्डर में निर्यात करें',
     dlgExtract: 'पृष्ठों को PDF के रूप में निकालें',
-    dlgInsert: 'आयात करने के लिए PDF चुनें',
+    dlgInsert: 'आयात करने के लिए PDF या छवि चुनें',
     dlgSplit: 'PDF को फ़ोल्डर में विभाजित करें',
     dlgMerge: 'मर्ज करने के लिए PDF चुनें',
     dlgMergeSave: 'मर्ज किया गया PDF इस रूप में सहेजें',
@@ -610,7 +635,7 @@ const tDlg = createI18n({
   'zh-TW': {
     dlgExportImages: '匯出圖片到資料夾',
     dlgExtract: '擷取頁面為 PDF',
-    dlgInsert: '選擇要匯入的 PDF',
+    dlgInsert: '選擇要匯入的 PDF 或圖片',
     dlgSplit: '拆分 PDF 到資料夾',
     dlgMerge: '選擇要合併的 PDF',
     dlgMergeSave: '合併 PDF 儲存為',
@@ -831,6 +856,17 @@ const imageTargetByWc = new Map<number, string>()
 /** Only a copy produced by this view may receive subsequent in-place redactions. */
 const redactionPathByWc = new Map<number, string>()
 const redactionFlows = new Set<number>()
+/** Active split AbortController per view so long splits (e.g. maxSize) can be canceled */
+const splitAbortByWc = new Map<number, AbortController>()
+/** Queued split-dialog open requests for tabs that have not mounted their listener yet */
+const pendingSplitDialogByWc = new Set<number>()
+
+/** Ask an open PDF editor view to open its Split dialog */
+export function requestPdfSplitDialog(contents: WebContents): void {
+  if (contents.isDestroyed()) return
+  pendingSplitDialogByWc.add(contents.id)
+  contents.send(PDF_CHANNELS.splitDialogRequest)
+}
 
 // ── Split-copy save guard (decision 0036): remember the disk state of every
 // read and write per view and path, so that while the same document is open in
@@ -956,6 +992,19 @@ function stopViewWatch(wcId: number): void {
   diskWatchByWc.delete(wcId)
 }
 
+/** Each view's saved pen, shape and text-box annotations, read once per file version */
+const savedAnnotsCache = new SavedAnnotsCache({
+  version: async (path) => {
+    const { size, mtimeMs } = await stat(path)
+    return `${size}:${mtimeMs}`
+  },
+  readFile: async (path) => new Uint8Array(await readFile(path)),
+  readAll: async (bytes, password) => {
+    const { readAllEditableAnnots } = await import('./read-editable-annots')
+    return readAllEditableAnnots(bytes, password === undefined ? {} : { password })
+  },
+})
+
 /**
  * Write `path` as this view: other views' watchers wait while it is written,
  * and on success this view's record and watcher move to the written bytes, so
@@ -970,11 +1019,51 @@ async function writeOwnFile<T>(wcId: number, path: string, write: () => Promise<
     if (watcher?.path === path) watcher.rebase(docDiskStates.get(wcId)?.get(path) ?? null)
     return result
   } finally {
+    savedAnnotsCache.dropPath(path)
     const left = (ownWritesInFlight.get(path) ?? 1) - 1
     if (left > 0) ownWritesInFlight.set(path, left)
     else ownWritesInFlight.delete(path)
   }
 }
+
+/**
+ * Password-protected files this view was allowed to write over although they may be signed.
+ * Once a plain file is rewritten its signatures read as broken and nothing is asked again;
+ * behind a password that cannot be seen, so the answer is kept here.
+ */
+const signatureLossAccepted = new Map<number, Set<string>>()
+
+/** True when a write over the open file must stop to keep a certificate signature that still holds */
+async function signatureStopsWrite(
+  contents: WebContents,
+  path: string,
+  auto: boolean,
+): Promise<boolean> {
+  if (signatureLossAccepted.get(contents.id)?.has(path)) return false
+  // an unreadable file is the write's own failure to report
+  const risk = await viewDocumentBytes(contents.id, path).then(signatureRisk, () => 'none' as const)
+  if (risk === 'none') return false
+  if (auto) return true
+  if (!(await confirmSignatureLoss(BrowserWindow.fromWebContents(contents), getUiLang()))) {
+    return true
+  }
+  if (risk === 'unknown') {
+    const accepted = signatureLossAccepted.get(contents.id) ?? new Set<string>()
+    signatureLossAccepted.set(contents.id, accepted.add(path))
+  }
+  return false
+}
+
+/** A page change written straight over the open file; throws when the person keeps its signature */
+async function rewriteOpenFile(
+  contents: WebContents,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  if (await signatureStopsWrite(contents, path, false)) throw new Error(SIGNATURE_KEPT_ERROR)
+  await writeOwnFile(contents.id, path, () => writePdfAtomically(path, bytes))
+}
+
 /** A derived copy (redacted or certificate-signed) becomes this tab's document */
 let pdfRedactionSavedHook: ((wc: WebContents, path: string) => void) | null = null
 
@@ -1011,7 +1100,10 @@ async function certMaterial(
   storePassword?: string,
 ): Promise<{ p12: Uint8Array; password: string }> {
   if (entry.kind === 'file') return { p12: await readCertificateFile(entry.path), password }
-  entry.identity ??= await exportSystemCertificate(entry.ref, storePassword)
+  if (!entry.identity) {
+    const { exportSystemCertificate } = await import('./system-certificates')
+    entry.identity = await exportSystemCertificate(entry.ref, storePassword)
+  }
   return entry.identity
 }
 
@@ -1587,8 +1679,8 @@ const noteLinks = createNoteLinkService({
       properties: ['createDirectory' as const],
     }
     const picked = parent
-      ? await dialog.showSaveDialog(parent, options)
-      : await dialog.showSaveDialog(options)
+      ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+      : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
     return picked.canceled || !picked.filePath ? null : picked.filePath
   },
   noteWord: () => noteDialogText(getUiLang(), 'noteWord'),
@@ -1663,8 +1755,17 @@ function registerPdfIpc(): void {
         filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
+    async pickImageSavePath(event, editor, image) {
+      const parent = BrowserWindow.fromWebContents(event.sender as WebContents)
+      const spec = imageSaveDialogSpec(basename(editor.path).replace(/\.pdf$/i, ''), image)
+      const options = { defaultPath: spec.defaultFileName, filters: spec.filters }
+      const picked = parent
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       return picked.canceled || !picked.filePath ? null : picked.filePath
     },
   })
@@ -1780,6 +1881,7 @@ function registerPdfIpc(): void {
         permissions: opened.permissions,
         neededPassword: opened.neededPassword,
         unlockedAs: opened.unlockedAs,
+        relockable: canRelock(opened),
       }
     } catch (err) {
       if (err instanceof WrongPasswordError) return { ok: false as const, reason: 'wrong-password' }
@@ -1890,6 +1992,9 @@ function registerPdfIpc(): void {
       if (await conflictStopsSave(e.sender, path, auto)) {
         return { ok: false, error: 'external-modified' }
       }
+      if (await signatureStopsWrite(e.sender, path, auto)) {
+        return { ok: false, error: SIGNATURE_KEPT_ERROR }
+      }
     }
     if (request.redactions !== undefined) {
       let regions
@@ -1914,6 +2019,7 @@ function registerPdfIpc(): void {
       if (
         request.markups.length ||
         request.annotDeletes?.length ||
+        request.annotMoves?.length ||
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
@@ -1922,6 +2028,7 @@ function registerPdfIpc(): void {
         request.textInserts?.length ||
         request.imageEdits?.length ||
         request.rotations?.length ||
+        request.pageMargins?.length ||
         request.deletedPages?.length ||
         request.pageOrder?.length ||
         request.metadata
@@ -1938,13 +2045,18 @@ function registerPdfIpc(): void {
     const restoredSource = recovery.viewBytes(e.sender.id, path)
     try {
       // Refresh the record for the written bytes (writeOwnFile does, watcher included)
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await writeOwnFile(
-        e.sender.id,
-        target,
-        () =>
-          restoredSource
-            ? savePdfBytesToPath(restoredSource, target, request)
-            : savePdfToPath(path, target, request),
+      const {
+        skippedTextEdits,
+        skippedTextInserts,
+        skippedImageEdits,
+        skippedAnnotMoves,
+        skippedRewrites,
+        skippedFreeTexts,
+        skippedPageMargins,
+      } = await writeOwnFile(e.sender.id, target, () =>
+        restoredSource
+          ? savePdfBytesToPath(restoredSource, target, request)
+          : savePdfToPath(path, target, request),
       )
       // a save in place changed the document's hash: its note link follows (spec 5.4)
       if (target === path && request.redactions === undefined) void noteLinks.afterSave(path)
@@ -1979,6 +2091,10 @@ function registerPdfIpc(): void {
         ...(skippedTextEdits.length > 0 ? { skippedTextEdits } : {}),
         ...(skippedTextInserts.length > 0 ? { skippedTextInserts } : {}),
         ...(skippedImageEdits.length > 0 ? { skippedImageEdits } : {}),
+        ...(skippedAnnotMoves?.length ? { skippedAnnotMoves } : {}),
+        ...(skippedRewrites?.length ? { skippedRewrites } : {}),
+        ...(skippedFreeTexts?.length ? { skippedFreeTexts } : {}),
+        ...(skippedPageMargins?.length ? { skippedPageMargins } : {}),
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2002,8 +2118,8 @@ function registerPdfIpc(): void {
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       if (picked.canceled || !picked.filePath || isSameRedactionCopyPath(path, picked.filePath))
         return false
       return await requestPdfSaveAs(e.sender, picked.filePath)
@@ -2068,8 +2184,8 @@ function registerPdfIpc(): void {
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       if (picked.canceled || !picked.filePath) return null
       const target = /\.pdf$/i.test(picked.filePath) ? picked.filePath : `${picked.filePath}.pdf`
       await copyFileReplacing(path, target)
@@ -2122,9 +2238,10 @@ function registerPdfIpc(): void {
         return { ok: false as const, reason: 'pdf: malformed export request' }
       }
       const parent = BrowserWindow.fromWebContents(e.sender)
+      const options = withRecentFileDialogPolicy({ defaultPath: join(dirname(path), name) })
       const picked = parent
-        ? await dialog.showSaveDialog(parent, { defaultPath: join(dirname(path), name) })
-        : await dialog.showSaveDialog({ defaultPath: join(dirname(path), name) })
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
       if (picked.canceled || !picked.filePath) return { ok: false as const, cancelled: true }
       try {
         await writeFile(picked.filePath, Buffer.from(bytesBase64, 'base64'))
@@ -2232,6 +2349,24 @@ function registerPdfIpc(): void {
     return readAnnotSubjects(await viewDocumentBytes(e.sender.id, path))
   })
 
+  // only the view's own files: the ink tools' editable saved annotations of the asked
+  // pages (spec S12), read from the file (or the view's recovery copy), never written.
+  // The first question reads every page; the rest are answered from that
+  ipcMain.handle(PDF_CHANNELS.savedAnnots, async (e, request: unknown) => {
+    const r = (request ?? {}) as { path?: unknown; pages?: unknown; password?: unknown }
+    if (!pdfPathGranted(e.sender.id, r.path)) {
+      throw new Error('pdf: path not granted to this view')
+    }
+    if (!Array.isArray(r.pages)) throw new Error('pdf: malformed saved-annots request')
+    const pages = r.pages.filter((n): n is number => Number.isInteger(n) && n >= 0)
+    const copy = recovery.viewBytes(e.sender.id, r.path)
+    return savedAnnotsCache.pages(
+      e.sender.id,
+      { path: r.path, copy, ...(typeof r.password === 'string' ? { password: r.password } : {}) },
+      pages,
+    )
+  })
+
   ipcMain.handle(PDF_CHANNELS.listStaticFormFills, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('pdf: path not granted to this view')
@@ -2239,11 +2374,17 @@ function registerPdfIpc(): void {
     return readStaticFormFills(await viewDocumentBytes(e.sender.id, path))
   })
 
-  ipcMain.handle(PDF_CHANNELS.ocrPage, async (_e, png: unknown) => {
+  ipcMain.handle(PDF_CHANNELS.ocrPage, async (_e, image: unknown) => {
     // bad payload = failed page ([]), never "no engine" (null) — null stops the caller's pass
-    if (typeof png !== 'string' || png.length === 0 || png.length > 64 * 1024 * 1024) return []
-    const { ocrPagePng } = await import('./ocr')
-    return ocrPagePng(png)
+    if (typeof image === 'string') {
+      if (image.length === 0 || image.length > 64 * 1024 * 1024) return []
+      return ocrPagePng(image)
+    }
+    if (image instanceof Uint8Array) {
+      if (image.byteLength === 0 || image.byteLength > 64 * 1024 * 1024) return []
+      return ocrPagePng(image)
+    }
+    return []
   })
 
   ipcMain.handle(
@@ -2358,6 +2499,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2377,18 +2519,23 @@ function registerPdfIpc(): void {
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
       const picked = await showOpenDialogWithMemory(dialog, win, {
         title: tm('dlgInsert'),
-        filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
+        filters: [{ name: 'PDF, JPG, PNG', extensions: ['pdf', 'jpg', 'jpeg', 'png'] }],
         properties: ['openFile'],
       })
       const other = picked.filePaths[0]
       if (picked.canceled || !other) return { ok: true, canceled: true }
       try {
+        const source = await readFile(other)
+        const sourcePdf =
+          extname(other).toLowerCase() === '.pdf'
+            ? source
+            : await imagesToPdfBytes([source], { paper: null, marginPt: 0 })
         const { merged, count } = await insertPdfBytes(
           new Uint8Array(await readFile(path)),
-          new Uint8Array(await readFile(other)),
+          sourcePdf,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2442,8 +2589,115 @@ function registerPdfIpc(): void {
           copied.bytes,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  // Pictures dropped on the view: the bytes come from the view, so no picked path
+  // is granted; each must be a JPEG or PNG the page builder can read.
+  ipcMain.handle(
+    PDF_CHANNELS.insertImagePages,
+    async (e, request: InsertImagePagesRequest): Promise<InsertImagePagesResult> => {
+      const { path, afterPageIndex, images, paper } = request ?? {}
+      if (!pdfPathGranted(e.sender.id, path)) {
+        return { ok: false, error: 'pdf: path not granted to this view' }
+      }
+      if (
+        !Array.isArray(images) ||
+        images.length === 0 ||
+        !images.every((b) => b instanceof Uint8Array && readImageInfo(b) !== null)
+      ) {
+        return { ok: false, error: 'pdf: not a JPEG or PNG picture' }
+      }
+      const w = Number(paper?.w)
+      const h = Number(paper?.h)
+      const paperPt =
+        Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+          ? { w: Math.min(w, h), h: Math.max(w, h) }
+          : null
+      try {
+        const target = new Uint8Array(await readFile(path))
+        if (pdfLooksEncrypted(target))
+          return { ok: false, error: 'pdf: protected', protected: true }
+        const pictures = await imagesToPdfBytes(images, {
+          paper: paperPt,
+          marginPt: 0,
+          orientation: 'auto',
+        })
+        const { merged, count } = await insertPdfBytes(
+          target,
+          pictures,
+          typeof afterPageIndex === 'number' ? afterPageIndex : -1,
+        )
+        await rewriteOpenFile(e.sender, path, merged)
+        return { ok: true, insertedCount: count }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      }
+    },
+  )
+
+  // PDFs and pictures dropped on the thumbnails, in drop order and in one write.
+  // The bytes come from the view (it unlocks password PDFs first through
+  // decryptPdf), so each item is checked here and a bad one is only skipped.
+  ipcMain.handle(
+    PDF_CHANNELS.insertDroppedPages,
+    async (e, request: InsertDroppedPagesRequest): Promise<InsertDroppedPagesResult> => {
+      const { path, afterPageIndex, items, paper } = request ?? {}
+      if (!pdfPathGranted(e.sender.id, path)) {
+        return { ok: false, error: 'pdf: path not granted to this view' }
+      }
+      if (!Array.isArray(items)) return { ok: false, error: 'pdf: malformed drop request' }
+      const w = Number(paper?.w)
+      const h = Number(paper?.h)
+      const paperPt =
+        Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+          ? { w: Math.min(w, h), h: Math.max(w, h) }
+          : null
+      try {
+        const target = new Uint8Array(await readFile(path))
+        if (pdfLooksEncrypted(target))
+          return { ok: false, error: 'pdf: protected', protected: true }
+        const sources: Uint8Array[] = []
+        let skippedCount = 0
+        for (const item of items as unknown[]) {
+          const it = item as { kind?: unknown; bytes?: unknown } | null
+          const bytes = it?.bytes
+          if (!(bytes instanceof Uint8Array)) {
+            skippedCount++
+          } else if (it?.kind === 'pdf') {
+            // a PDF the view did not unlock would land without its protection
+            if (pdfLooksEncrypted(bytes)) skippedCount++
+            else sources.push(bytes)
+          } else if (it?.kind === 'image' && readImageInfo(bytes) !== null) {
+            try {
+              sources.push(
+                await imagesToPdfBytes([bytes], {
+                  paper: paperPt,
+                  marginPt: 0,
+                  orientation: 'auto',
+                }),
+              )
+            } catch {
+              skippedCount++
+            }
+          } else {
+            skippedCount++
+          }
+        }
+        const { merged, count, skipped } = await insertPdfSourcesBytes(
+          target,
+          sources,
+          typeof afterPageIndex === 'number' ? afterPageIndex : -1,
+        )
+        skippedCount += skipped.length
+        if (!merged) return { ok: true, insertedCount: 0, skippedCount }
+        await rewriteOpenFile(e.sender, path, merged)
+        return { ok: true, insertedCount: count, skippedCount }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
@@ -2513,12 +2767,10 @@ function registerPdfIpc(): void {
     // the file name belongs in defaultPath: `title` only labels the dialog and
     // leaves the name field empty with no directory
     const filters = [{ name: tm('filterPdf'), extensions: ['pdf'] }]
+    const options = withRecentFileDialogPolicy({ defaultPath: base + '-small.pdf', filters })
     const picked = parent
-      ? await dialog.showSaveDialog(parent, {
-          defaultPath: base + '-small.pdf',
-          filters,
-        })
-      : await dialog.showSaveDialog({ defaultPath: base + '-small.pdf', filters })
+      ? await dialog.showSaveDialog(parent, options)
+      : await dialog.showSaveDialog(options)
     if (picked.canceled || !picked.filePath) return { ok: false as const, canceled: true }
     try {
       const source = new Uint8Array(await readFile(path))
@@ -2564,7 +2816,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(path)),
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2572,35 +2824,139 @@ function registerPdfIpc(): void {
     },
   )
 
+  ipcMain.handle(PDF_CHANNELS.splitPdfCancel, (e) => {
+    splitAbortByWc.get(e.sender.id)?.abort()
+  })
+
+  ipcMain.handle(PDF_CHANNELS.takeSplitDialogRequest, (e) => {
+    return pendingSplitDialogByWc.delete(e.sender.id)
+  })
+
   ipcMain.handle(
     PDF_CHANNELS.splitPdf,
     async (e, request: SplitPdfRequest): Promise<SplitPdfResult> => {
-      const { path, chunkSize, baseName } = request ?? {}
+      const { path, chunkSize, baseName, plan: rawPlan, output } = request ?? {}
       if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
         return { ok: false, error: 'pdf: path not granted to this view' }
       }
       const win =
         BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
-      const picked = await showOpenDialogWithMemory(dialog, win, {
-        title: tm('dlgSplit'),
-        properties: ['openDirectory', 'createDirectory'],
-      })
-      const dir = picked.filePaths[0]
-      if (picked.canceled || !dir) return { ok: true, canceled: true }
-      try {
-        const parts = await splitPdfBytes(
-          new Uint8Array(await readFile(path)),
-          typeof chunkSize === 'number' ? chunkSize : 1,
-        )
-        const safeBase = String(baseName || 'split').replace(/[/\\:*?"<>|]/g, '_')
-        for (const [i, bytes] of parts.entries()) {
-          await writeFile(join(dir, `${safeBase}-${i + 1}.pdf`), bytes)
+      const plan: SplitPlanRequest = rawPlan ?? {
+        mode: 'fixed',
+        kind: 'pagesPerFile',
+        value: typeof chunkSize === 'number' ? chunkSize : 1,
+      }
+      const sourceName = String(baseName || basename(path, '.pdf') || 'split')
+      const singleMerged = plan.mode === 'ranges' && plan.mergeRanges === true
+
+      const sameFilePath = (a: string, b: string): boolean => {
+        const ra = resolve(a)
+        const rb = resolve(b)
+        return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
+      }
+
+      let singleTarget: string | null = null
+      let chosenDir: string | null = null
+      if (singleMerged) {
+        const preview = planSplitParts(plan, Number.MAX_SAFE_INTEGER)
+        const suggested =
+          preview.ok && !preview.dynamic
+            ? formatSplitOutputNames(preview.parts, `${sourceName}.pdf`, output)[0]!
+            : `${sourceName}-split.pdf`
+        const saved = await showSaveDialogWithMemory(dialog, win, {
+          title: tm('dlgSplit'),
+          defaultPath: saveAsSuggestion(path, suggested),
+          filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
+        })
+        if (saved.canceled || !saved.filePath) return { ok: true, canceled: true }
+        singleTarget = /\.pdf$/i.test(saved.filePath) ? saved.filePath : `${saved.filePath}.pdf`
+        if (sameFilePath(path, singleTarget)) {
+          return { ok: false, error: 'pdf: cannot overwrite the source file' }
         }
-        // Many output files — don't open tabs; reveal them so success is never silent
-        shell.showItemInFolder(join(dir, `${safeBase}-1.pdf`))
-        return { ok: true, savedDir: dir, count: parts.length }
+      } else {
+        const picked = await showOpenDialogWithMemory(
+          dialog,
+          win,
+          {
+            title: tm('dlgSplit'),
+            defaultPath: dirname(path),
+            properties: ['openDirectory', 'createDirectory'],
+          },
+          dirname(path),
+        )
+        const dir = picked.filePaths[0]
+        if (picked.canceled || !dir) return { ok: true, canceled: true }
+        chosenDir = dir
+      }
+
+      const ac = new AbortController()
+      splitAbortByWc.get(e.sender.id)?.abort()
+      splitAbortByWc.set(e.sender.id, ac)
+      const sender = e.sender
+      try {
+        const sourceBytes = new Uint8Array(await readFile(path))
+        const result = await executeSplitPlan(sourceBytes, plan, {
+          sourceName: `${sourceName}.pdf`,
+          output,
+          signal: ac.signal,
+          onProgress: (done, total) => {
+            if (!sender.isDestroyed()) sender.send(PDF_CHANNELS.splitPdfProgress, { done, total })
+          },
+        })
+        if (result.parts.length === 0) {
+          return { ok: false, error: 'pdf: split produced no output files' }
+        }
+
+        if (singleTarget) {
+          await writePdfAtomically(singleTarget, result.parts[0]!.bytes)
+          noteDocumentMade({ path: singleTarget, webContentsId: sender.id })
+          shell.showItemInFolder(singleTarget)
+          return {
+            ok: true,
+            savedDir: dirname(singleTarget),
+            count: 1,
+            firstPath: singleTarget,
+            ...(result.oversizedPages.length > 0 ? { oversizedPages: result.oversizedPages } : {}),
+          }
+        }
+
+        let targetDir = chosenDir!
+        if (result.parts.length >= 2 && output?.createSubfolder) {
+          const folder = splitSubfolderName(sourceName, output.prefix)
+          targetDir = uniqueSplitSubfolder(targetDir, folder, existsSync)
+          await mkdir(targetDir, { recursive: true })
+        }
+
+        const written: string[] = []
+        const taken = new Set<string>()
+        for (const part of result.parts) {
+          const target = uniqueGeneratedPdfPath(
+            targetDir,
+            part.name,
+            (candidate) =>
+              existsSync(candidate) || taken.has(candidate) || sameFilePath(path, candidate),
+          )
+          taken.add(target)
+          await writePdfAtomically(target, part.bytes)
+          noteDocumentMade({ path: target, webContentsId: sender.id })
+          written.push(target)
+        }
+        const firstPath = written[0]!
+        shell.showItemInFolder(firstPath)
+        return {
+          ok: true,
+          savedDir: targetDir,
+          count: written.length,
+          firstPath,
+          ...(result.oversizedPages.length > 0 ? { oversizedPages: result.oversizedPages } : {}),
+        }
       } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError' || ac.signal.aborted) {
+          return { ok: true, canceled: true }
+        }
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      } finally {
+        if (splitAbortByWc.get(e.sender.id) === ac) splitAbortByWc.delete(e.sender.id)
       }
     },
   )
@@ -2628,6 +2984,11 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged.pdf'),
         )
         await writeFile(targetPath, merged)
+        noteDocumentMade({
+          path: targetPath,
+          webContentsId: e.sender.id,
+          sources: picked.filePaths,
+        })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath, appendedCount: appended }
       } catch (err) {
@@ -2657,6 +3018,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'merged-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2692,7 +3054,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(other)),
           pages,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, removed, inserted }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2734,7 +3096,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await setPageSizeBytes(new Uint8Array(await readFile(path)), width, height)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2759,6 +3121,7 @@ function registerPdfIpc(): void {
           String(suggestedName || 'split-pages.pdf'),
         )
         await writeFile(targetPath, bytes)
+        noteDocumentMade({ path: targetPath, webContentsId: e.sender.id })
         openGeneratedPdf(targetPath)
         return { ok: true, savedPath: targetPath }
       } catch (err) {
@@ -2782,7 +3145,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await cropPagesBytes(new Uint8Array(await readFile(path)), pages, rect)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2809,6 +3172,7 @@ function registerPdfIpc(): void {
         try {
           for (const [i, b64] of images.entries()) {
             await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+            noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
           }
           // Reveal the exported images so success is never silent
           shell.showItemInFolder(outputPaths[0]!)
@@ -2830,6 +3194,7 @@ function registerPdfIpc(): void {
         const outputPaths = buildExportImagePaths(dir, baseName, pageNumbers, ext)
         for (const [i, b64] of images.entries()) {
           await writeFile(outputPaths[i]!, Buffer.from(b64, 'base64'))
+          noteDocumentMade({ path: outputPaths[i]!, webContentsId: e.sender.id })
         }
         // Reveal the exported images so success is never silent
         shell.showItemInFolder(outputPaths[0]!)
@@ -2867,6 +3232,7 @@ function registerPdfIpc(): void {
             ),
             // a user request from the AI panel: the connected subscription may be used
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId },
             signal,
           },
         ),
@@ -2878,6 +3244,7 @@ function registerPdfIpc(): void {
           abortMediaCalls(senderId)
           return run.catch(() => undefined)
         },
+        owner: senderId,
       })
       try {
         return await run
@@ -2900,6 +3267,7 @@ function registerPdfIpc(): void {
     async (e, path: unknown): Promise<PdfSignatureInfo[]> => {
       if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) return []
       try {
+        const { readPdfSignatures } = await import('./pdf-signatures')
         return await readPdfSignatures(await viewDocumentBytes(e.sender.id, path))
       } catch {
         return []
@@ -2915,8 +3283,8 @@ function registerPdfIpc(): void {
       filters: [{ name: tm('filterCertificate'), extensions: ['p12', 'pfx'] }],
     }
     const picked = parent
-      ? await dialog.showOpenDialog(parent, options)
-      : await dialog.showOpenDialog(options)
+      ? await dialog.showOpenDialog(parent, withRecentFileDialogPolicy(options))
+      : await dialog.showOpenDialog(withRecentFileDialogPolicy(options))
     const file = picked.filePaths[0]
     if (picked.canceled || !file) return null
     // The renderer only ever sees an opaque id; the path stays in the main process
@@ -2927,6 +3295,7 @@ function registerPdfIpc(): void {
   ipcMain.handle(
     PDF_CHANNELS.listSystemCertificates,
     async (e, storePassword: unknown): Promise<ListSystemCertificatesResult> => {
+      const { listSystemCertificates } = await import('./system-certificates')
       const listing = await listSystemCertificates(
         typeof storePassword === 'string' && storePassword ? storePassword : undefined,
       )
@@ -2950,7 +3319,15 @@ function registerPdfIpc(): void {
   )
 
   ipcMain.on(PDF_CHANNELS.releaseCertificate, (e, certId: unknown) => {
-    releaseCertEntry(certEntryOf(e.sender.id, certId))
+    if (typeof certId !== 'string') return
+    const entries = certEntriesByWc.get(e.sender.id)
+    const entry = entries?.get(certId)
+    if (!entry) return
+    releaseCertEntry(entry)
+    // The renderer releases when its dialog closes (#2927): the id stops
+    // resolving, so inspect and sign cannot start from it again
+    entries!.delete(certId)
+    if (entries!.size === 0) certEntriesByWc.delete(e.sender.id)
   })
 
   ipcMain.handle(
@@ -2964,6 +3341,7 @@ function registerPdfIpc(): void {
       const entry = certEntryOf(e.sender.id, certId)
       if (!entry || typeof password !== 'string') return { ok: false, error: 'cert-invalid' }
       try {
+        const { inspectCertificate } = await import('./pdf-sign')
         const material = await certMaterial(
           entry,
           password,
@@ -2971,6 +3349,7 @@ function registerPdfIpc(): void {
         )
         return inspectCertificate(material.p12, material.password)
       } catch (err) {
+        const { SystemStoreError } = await import('./system-certificates')
         return { ok: false, error: err instanceof SystemStoreError ? err.code : 'cert-invalid' }
       }
     },
@@ -3002,6 +3381,7 @@ function registerPdfIpc(): void {
       }
       redactionFlows.add(e.sender.id)
       setPdfSaveAsInFlight(e.sender, true)
+      const { SignError, openCertificate, signPdf } = await import('./pdf-sign')
       try {
         const material = await certMaterial(
           certEntry,
@@ -3022,8 +3402,8 @@ function registerPdfIpc(): void {
           filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
         }
         const picked = parent
-          ? await dialog.showSaveDialog(parent, dialogOptions)
-          : await dialog.showSaveDialog(dialogOptions)
+          ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(dialogOptions))
+          : await dialog.showSaveDialog(withRecentFileDialogPolicy(dialogOptions))
         if (picked.canceled || !picked.filePath) return { ok: false, cancelled: true }
         const target = picked.filePath
         // Never overwrite the source: the original stays exactly as the user left it
@@ -3047,6 +3427,7 @@ function registerPdfIpc(): void {
         }
         return { ok: true, path: target }
       } catch (err) {
+        const { SystemStoreError } = await import('./system-certificates')
         if (err instanceof SignError || err instanceof SystemStoreError) {
           return { ok: false, error: err.code }
         }
@@ -3146,6 +3527,13 @@ function registerPdfIpc(): void {
   // Language channel shared with other modules; removeHandler tolerates duplicate registration
   ipcMain.removeHandler(PDF_CHANNELS.getLanguage)
   ipcMain.handle(PDF_CHANNELS.getLanguage, () => getUiLang())
+
+  // no OCR helper process outlives the app: will-quit for normal exit, 'exit'
+  // for app.exit() / process.exit() (which skip will-quit)
+  if (typeof app.on === 'function') {
+    app.on('will-quit', () => killAllOcrHelpers())
+  }
+  process.on('exit', () => killAllOcrHelpers())
 }
 
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
@@ -3172,11 +3560,16 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     openPathByWc.delete(wcId)
     redactionPathByWc.delete(wcId)
     redactionFlows.delete(wcId)
+    splitAbortByWc.get(wcId)?.abort()
+    splitAbortByWc.delete(wcId)
+    pendingSplitDialogByWc.delete(wcId)
     allowedByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     docDiskStates.delete(wcId)
+    signatureLossAccepted.delete(wcId)
     sliceDigests.delete(wcId)
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
     certEntriesByWc.delete(wcId)
     saveAsTargetByWc.delete(wcId)
     imageTargetByWc.delete(wcId)
@@ -3192,6 +3585,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     dirtyByWc.delete(wcId)
     // the remounted renderer watches again once it has read its file
     stopViewWatch(wcId)
+    savedAnnotsCache.dropView(wcId)
   })
 }
 

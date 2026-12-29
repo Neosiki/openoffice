@@ -8,6 +8,7 @@ Collega Google Drive per aprire in GenOffice i file di Drive che scegli e modifi
 2. Leggi **Prima di usare i file di Drive con l'IA**, disattiva l'addestramento dei modelli negli account IA che usi con i file di Drive, poi seleziona quella voce.
    - Claude: in **Impostazioni ▸ Privacy** di Claude, disattiva l'addestramento dei modelli.
    - ChatGPT e Codex: in **Impostazioni ▸ Controlli dati** di ChatGPT, disattiva **Migliora il modello per tutti**.
+   - Antigravity: in **Settings ▸ Account** dell'app Antigravity, disattiva **Enable Telemetry**. In Antigravity CLI, digita `/config` e disattiva la stessa voce. Non usare i file di Drive con i modelli che funzionano solo quando è attiva.
    - I fornitori con chiave API non usano i dati dell'API per l'addestramento per impostazione predefinita.
    - Le connessioni IA gratuite (modelli gratuiti di OpenRouter, Gemini) non ricevono mai file di Drive.
 3. Fai clic su **Collega Google Drive**. La pagina di accesso di Google si apre nel browser. Accedi e consenti l'accesso.

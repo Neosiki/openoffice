@@ -20,7 +20,7 @@ import { loadLearnedWords, saveLearnedWords } from './spellcheck-pref'
  */
 interface SpellWorkbookLike {
   getSheets(): { getSheetId(): string; getSheetName(): string }[] | null
-  getSnapshot(): unknown
+  getWorkbook(): { getSnapshot(): unknown }
   getSheetBySheetId(sheetId: string): SpellWorksheetLike | null
 }
 
@@ -102,10 +102,11 @@ export function SpellingDialog({
     }
     setPhase('done')
     learnedRef.current = new Set(loadLearnedWords().map((word) => word.toLowerCase()))
-    // the runtime snapshot is a structural superset of SpellSnapshot; the
-    // cast only erases Univer's branded matrix types, the shape is the same
+    // the workbook's data is a structural superset of SpellSnapshot; the cast
+    // only erases Univer's branded matrix types, the shape is the same. (The
+    // facade's own getSnapshot would copy every cell first.)
     const { cells, truncated: capped } = collectWorkbookTextCells(
-      workbook.getSnapshot() as SpellSnapshot,
+      workbook.getWorkbook().getSnapshot() as SpellSnapshot,
       sheets.map((sheet) => ({
         sheetId: sheet.getSheetId(),
         sheetName: sheet.getSheetName(),
@@ -153,7 +154,7 @@ export function SpellingDialog({
     const workbook = getWorkbook()
     const worksheet = workbook?.getSheetBySheetId(finding.cell.sheetId)
     if (!workbook || !worksheet) return false
-    const snapshot = workbook.getSnapshot() as SpellSnapshot
+    const snapshot = workbook.getWorkbook().getSnapshot() as SpellSnapshot
     const live = liveCell(snapshot, finding.cell.sheetId, finding.cell.row, finding.cell.column)
     if (live === null) return false
     const rich = (

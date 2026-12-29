@@ -29,12 +29,19 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import {
   AGENT_PLUGIN_MODULE,
+  CELL_EDITS_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
+  HANGUL_FACES_MODULE,
   HANCOM_KEYS_MODULE,
+  HEADER_FOOTER_CELLS_MODULE,
+  IOS_INPUT_MODULE,
   NOTE_TEXT_MODULE,
   PC_FONTS_MODULE,
+  RULER_MARKS_MODULE,
+  SPLIT_WINDOW_MODULE,
   STUDIO_PATCHES,
+  TEXTBOX_EDIT_MODULE,
   WHEEL_ZOOM_MODULE,
   missingHancomCommands,
   missingPluginHooks,
@@ -65,6 +72,8 @@ const PINNED_COMMITS = {
   'v0.8.7': '1a76570e833917d15817415a53c09ad61ab3203f',
   'devel-7d06d5c70': '7d06d5c706f1d89f1662e739abf2b1b25d2a98e4',
   'v0.9.0': 'c9095c5f67632e6721e800ccc7fb43ea49d26682',
+  'v0.9.1': '981ce66b4183b13c1a3b5907e04a8969c8c42034',
+  'v0.9.3': 'd29161a12171a8dab4982089752b25414fd2bd4f',
 }
 /**
  * Only what the build reads. The repository also carries gigabytes of sample
@@ -80,6 +89,8 @@ const SPARSE_PATTERNS = [
   '!/rhwp-studio/public/fonts',
   '!/rhwp-studio/public/samples',
   '/npm/hwpctrl-ocx/src/',
+  // the password-save contract the studio shares with the embed SDK
+  '/npm/editor/',
   // modules the studio shares with the other rhwp front ends (forms, PDF import)
   '/rhwp-shared/',
   // the advance widths of the enclosed-character glyphs; the fonts beside it stay out
@@ -93,10 +104,17 @@ const OUT = join(APP, 'public', 'studio')
 const PLUGIN_DIR = join(APP, 'studio-plugin')
 const AGENT_PLUGIN = join(PLUGIN_DIR, 'agent-plugin.mjs')
 const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
+const HEADER_FOOTER_CELLS = join(PLUGIN_DIR, 'header-footer-cells.mjs')
+const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
+const CELL_EDITS = join(PLUGIN_DIR, 'cell-edits.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
+const HANGUL_FACES = join(PLUGIN_DIR, 'hangul-faces.mjs')
 const NOTE_TEXT = join(PLUGIN_DIR, 'note-text.mjs')
+const TEXTBOX_EDIT = join(PLUGIN_DIR, 'textbox-edit.mjs')
+const RULER_MARKS = join(PLUGIN_DIR, 'ruler-marks.mjs')
+const SPLIT_WINDOW = join(PLUGIN_DIR, 'split-window.mjs')
 /** The Ctrl+wheel zoom steps every editor shares; it has no imports, so the studio takes it as is. */
 const WHEEL_ZOOM = join(APP, '..', '..', 'packages', 'ui', 'src', 'wheel-zoom.ts')
 const HANJA_CACHE = join(APP, 'node_modules', '.cache', 'libhangul-hanja')
@@ -254,10 +272,17 @@ async function buildStudio() {
         ),
         [AGENT_PLUGIN_MODULE]: AGENT_PLUGIN,
         [HANCOM_KEYS_MODULE]: HANCOM_KEYS,
+        [HEADER_FOOTER_CELLS_MODULE]: HEADER_FOOTER_CELLS,
+        [IOS_INPUT_MODULE]: IOS_INPUT,
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
+        [CELL_EDITS_MODULE]: CELL_EDITS,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,
+        [HANGUL_FACES_MODULE]: HANGUL_FACES,
         [NOTE_TEXT_MODULE]: NOTE_TEXT,
+        [TEXTBOX_EDIT_MODULE]: TEXTBOX_EDIT,
+        [RULER_MARKS_MODULE]: RULER_MARKS,
+        [SPLIT_WINDOW_MODULE]: SPLIT_WINDOW,
         [WHEEL_ZOOM_MODULE]: WHEEL_ZOOM,
       },
     },

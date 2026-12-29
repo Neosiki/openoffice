@@ -10,6 +10,7 @@ import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
 import { createHash } from 'node:crypto'
 import { XMLParser } from 'fast-xml-parser'
+import { PartMap } from './parts'
 import type { SlideSize } from './types'
 import { asXmlNode, canonicalizeNsPrefixes, xmlArray } from './xml-utils'
 
@@ -62,9 +63,9 @@ export function assertZipWithinLimits(zip: JSZip): void {
 }
 
 export class PackageArchive {
-  private constructor(
+  constructor(
     /** Original bytes of every entry, keyed by path inside the zip */
-    readonly entries: Map<string, Uint8Array>,
+    readonly entries: PartMap,
     readonly originalHash: string,
   ) {}
 
@@ -76,7 +77,7 @@ export class PackageArchive {
     await assertZipInflatesWithinLimits(bytes, PPTX_ZIP_LIMITS)
     const zip = await JSZip.loadAsync(bytes)
     assertZipWithinLimits(zip)
-    const entries = new Map<string, Uint8Array>()
+    const entries = new PartMap()
     const names = Object.keys(zip.files)
     for (const name of names) {
       const file = zip.files[name]
@@ -252,12 +253,12 @@ export class PackageArchive {
   }
 }
 
-function isXmlPart(name: string): boolean {
+export function isXmlPart(name: string): boolean {
   return /\.(xml|rels)$/i.test(name)
 }
 
 /** Only re-encodes when a prefix actually changed, so untouched parts stay byte-identical. */
-function canonicalXmlBytes(bytes: Uint8Array): Uint8Array {
+export function canonicalXmlBytes(bytes: Uint8Array): Uint8Array {
   const text = Buffer.from(bytes).toString('utf8')
   const fixed = canonicalizeNsPrefixes(text)
   return fixed === text ? bytes : new Uint8Array(Buffer.from(fixed, 'utf8'))

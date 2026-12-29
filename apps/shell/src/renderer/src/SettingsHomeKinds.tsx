@@ -34,6 +34,7 @@ export const HOME_KIND_LABEL: Record<HomeKind, { title: StringKey; sub?: string 
   xmind: { title: 'newMindmap', sub: '.xmind' },
   drawio: { title: 'newDiagram', sub: '.drawio' },
   whiteboard: { title: 'newWhiteboard', sub: '.whiteboard' },
+  voice: { title: 'newVoice', sub: '.voicenote' },
   hwp: { title: 'newHwp', sub: '.hwp' },
   pdf: { title: 'newPdf', sub: '.pdf' },
   pdfTools: { title: 'pdfToolsCard' },

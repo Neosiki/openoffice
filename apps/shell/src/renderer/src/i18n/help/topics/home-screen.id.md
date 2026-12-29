@@ -1,14 +1,14 @@
 # Layar Beranda: tempat file Anda berada
 
-Beranda adalah halaman awal GenOffice: bilah navigasi di sebelah kiri, daftar file dan kartu pembuatan cepat di sebelah kanan.
+Beranda adalah halaman awal GenOffice: bilah navigasi di sebelah kiri; di sebelah kanan ada ubin dokumen baru, tombol **Buka file**, dan daftar file Anda.
 
 ## Navigasi bilah sisi
 
-- **Terbaru**: file yang baru saja Anda buka. Setiap baris diberi cap waktu — hari ini, kemarin, atau tanggalnya.
+- **Terbaru**: file yang baru saja Anda buka. Setiap baris diberi cap waktu — hari ini, kemarin, atau tanggalnya. Di Pengaturan → Umum, Anda dapat menyembunyikan daftar di Beranda atau menonaktifkan pencatatan. Anda juga dapat menghapus daftar di sini.
 - **Berbintang**: file yang Anda beri bintang. Arahkan kursor ke baris file lalu klik bintang untuk menambah atau menghapusnya. **Pindahkan ke grup** di menu ⋯ menyortir berkas berbintang ke grup bernama; tampilan Berbintang menyaring menurutnya.
 - **Panduan Pengguna**: membuka panduan ini.
 - **Ask AI**: panel basis pengetahuan — ajukan pertanyaan dan dapatkan jawaban yang mengutip berkas berbintang Anda (lihat di bawah).
-- **Proyek**: folder (proyek) yang bisa dikerjakan AI. Buat proyek atau gunakan folder yang ada, lalu buka salah satunya untuk mengelola instruksi, memori, file, dan obrolannya. Lihat [Proyek](help://projects).
+- **Proyek**: daftar folder (proyek) tempat Anda bekerja. Buat proyek atau gunakan folder yang ada. Klik salah satu untuk membukanya di tab berisi dokumen, konten bersama, dan obrolannya. Tempat lama dan dokumen yang perlu diperiksa ditampilkan di samping namanya. Lihat [Proyek](help://projects).
 - **Folder**: direktori yang Anda tambahkan ke bilah sisi dengan **Tambah folder…**, atau Anda seret ke sana dari aplikasi file. Masing-masing menjadi akar yang bisa Anda buka, buat subfolder di dalamnya, ganti namanya, dan hapus; akar yang jadi luring ditampilkan sebagai tidak tersedia dan bisa dilepas dari daftar. **Folder baru** membuat folder lagi.
 - **Baris di bagian bawah**: menunjukkan apakah AI sudah terhubung — **Hubungkan AI**, atau nama langganan yang terhubung — dan membuka Pengaturan.
 
@@ -16,7 +16,7 @@ Tidak ada entri Sampah di sini. File yang dihapus masuk ke tempat sampah sistem,
 
 ## Daftar file
 
-Setiap baris menampilkan ikon, nama file, waktu modifikasi, dan lainnya. **Menu ⋯** pada baris menyediakan:
+Label daftar, filter jenis (**Semua**, ...), dan kotak pencarian berada di satu baris, dan daftarnya tampil di bawahnya dalam satu kotak berbingkai. Setiap baris menampilkan ikon, nama file, waktu modifikasi, dan lainnya. **Menu ⋯** pada baris menyediakan:
 
 - **Buka**, dan **Tampilkan di folder** untuk menemukan file di aplikasi file Anda.
 - **Salin jalur**.
@@ -33,28 +33,29 @@ Centang kotak pada sebuah baris, atau ⌘/ctrl-klik, untuk menyusun sebuah pilih
 
 ## Pencarian
 
-Kotak pencarian di atas mencocokkan dua hal sekaligus:
+Kotak pencarian di baris tepat di atas daftar file mencocokkan dua hal sekaligus:
 
 - **Nama file**: penyaringan cepat berdasarkan nama.
 - **Isi file**: GenOffice mengindeks file Anda di latar belakang (teks di dalam docx/odt/xlsx/pptx/pdf/md/html), sehingga mencari teks isi pun menemukan file. Cakupan dan sakelarnya ada di pengaturan pencarian.
 
-## Kartu Mulai cepat
+## Buat baru
 
-Kartu di atas daftar membuat dokumen baru dalam satu langkah. Mengklik kartu membuat file bertipe tersebut dan membuka editornya — langsung mulai menulis, atau biarkan AI yang membuat drafannya (setiap editor punya **tombol AI** di pita, dan **Tanya AI** di menu konteks pilihan).
+Ubin kecil di bawah **Buat baru** membuat dokumen baru dalam satu langkah. Tiap ubin menampilkan ikon dan nama formatnya; arahkan penunjuk ke ubin untuk melihat ekstensinya. Mengklik ubin membuat file bertipe tersebut dan membuka editornya — langsung mulai menulis, atau biarkan AI yang membuat drafannya (setiap editor punya **tombol AI** di pita, dan **Tanya AI** di menu konteks pilihan).
 
 File baru akan masuk ke folder yang sedang dipilih di bilah sisi; jika tidak ada yang dipilih, file masuk ke folder bawaan.
 
-Untuk menyembunyikan kartu atau mengubah urutannya, pilih di **Dokumen baru di Beranda** pada Pengaturan → Umum. Jenis yang dimatikan hanya hilang dari kartu dan menu Baru; file jenis itu tetap terbuka seperti biasa. Di Beranda, ⌘N/Ctrl+N membuat jenis pertama yang masih tampil. Mematikan editor di Pengaturan → Editor dan AI itu berbeda: kartu dan item menunya juga hilang, dan membuka filenya akan ditanyakan dulu.
+Untuk menyembunyikan ubin atau mengubah urutannya, pilih di **Dokumen baru di Beranda** pada Pengaturan → Umum. Jenis yang dimatikan hanya hilang dari ubin dan menu Baru; file jenis itu tetap terbuka seperti biasa. Di Beranda, ⌘N/Ctrl+N membuat jenis pertama yang masih tampil. Mematikan editor di Pengaturan → Editor dan AI itu berbeda: ubin dan item menunya juga hilang, dan membuka filenya akan ditanyakan dulu.
 
-Apa yang dilakukan tiap kartu:
+Apa yang dilakukan beberapa ubin:
 
-- **AI Docs** (.docx): dokumen teks kosong di editor Docs. File baru ditulis ke disk saat **penyimpanan pertama**; dokumen baru terbuka dengan panel AI terbentang (nonaktifkan lewat Pengaturan → "Buka panel AI di dokumen baru").
-- **AI Sheets** (.xlsx): spreadsheet kosong di editor Sheets. Sebelum Anda menyimpan, belum ada file di disk — namanya dicadangkan untuk penyimpanan pertama; setelah generasi AI pertama, file juga bisa diberi nama otomatis dari isinya.
-- **AI Slides** (.pptx): presentasi kosong di editor Slides.
-- **AI Markdown** (.md): dokumen Markdown kosong di editor Markdown.
-- **AI HTML** (.html): halaman web kosong di editor HTML.
-- **AI PDF** (.pdf): berbeda dari yang lain — kartu ini **segera** membuat PDF kosong satu halaman yang sungguhan di folder tujuan dan membukanya sebagai file biasa (editor PDF bekerja pada file asli). Bagus untuk memberi anotasi, menutupi bagian, atau menambahkan teks; file bisa diberi nama otomatis dari isinya saat penyimpanan pertama.
-- **Buka File Lokal**: pemilih file sistem untuk Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown), dan halaman web (.html/.htm). Bisa memilih banyak file sekaligus; tiap file mendapat tabnya sendiri. Berkas teks (.txt, .json) juga terbuka di sini — mereka masuk ke tampilan sumber editor Markdown.
+- **Docs** (.docx): dokumen teks kosong di editor Docs. File baru ditulis ke disk saat **penyimpanan pertama**; dokumen baru terbuka dengan panel AI terbentang (nonaktifkan lewat Pengaturan → "Buka panel AI di dokumen baru").
+- **Sheets** (.xlsx): spreadsheet kosong di editor Sheets. Sebelum Anda menyimpan, belum ada file di disk — namanya dicadangkan untuk penyimpanan pertama; setelah generasi AI pertama, file juga bisa diberi nama otomatis dari isinya.
+- **Slides** (.pptx): presentasi kosong di editor Slides.
+- **Markdown** (.md): dokumen Markdown kosong di editor Markdown.
+- **HTML** (.html): halaman web kosong di editor HTML.
+- **PDF** (.pdf): berbeda dari yang lain — ubin ini **segera** membuat PDF kosong satu halaman yang sungguhan di folder tujuan dan membukanya sebagai file biasa (editor PDF bekerja pada file asli). Bagus untuk memberi anotasi, menutupi bagian, atau menambahkan teks; file bisa diberi nama otomatis dari isinya saat penyimpanan pertama.
+
+Di bawah ubin, tombol **Buka file** membuka pemilih file sistem untuk Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown), dan halaman web (.html/.htm). Bisa memilih banyak file sekaligus; tiap file mendapat tabnya sendiri. Berkas teks (.txt, .json) juga terbuka di sini — mereka masuk ke tampilan sumber editor Markdown. **Alat PDF ›** di sebelahnya membuka jendela [Alat PDF](help://pdf-tools).
 
 > Tip: menu Arquivo ▸ Novo di bilah menu membuat jenis dokumen yang sama (⌘N/Ctrl+N memakai dokumen teks secara bawaan); menyeret file ke jendela akan membukanya.
 
@@ -63,6 +64,6 @@ Apa yang dilakukan tiap kartu:
 - Bintangi berkas dulu (jenis apa pun yang aplikasi baca); kepala panel menghitung korpus, dan basis kosong mengajak Anda membintangi sesuatu.
 - Jawaban mengutip berkas sumbernya; klik kutipan untuk membuka berkas di editornya.
 - Memerlukan AI yang terhubung; lihat [Koneksi langganan](help://subscription). Percakapan hanya hidup di memori — menutup aplikasi mengakhirinya.
-- Pilih proyek di bawah kotak masukan, maka file di folder itu ikut dicari dan dibaca, dan obrolannya disimpan di folder tersebut sehingga bisa dilanjutkan di editor lain. Tanpa proyek, obrolan hanya hidup di memori, seperti di atas.
+- Ask AI di Beranda tidak memiliki proyek. Untuk bertanya tentang folder sebuah proyek, buka proyek itu dari **Proyek** dan pakai obrolan proyek di tabnya. Obrolan itu disimpan di folder, sehingga bisa dilanjutkan di editor lain.
 - Pencarian berjalan di indeks berkas lokal, seperti pencarian Beranda; berkas yang hilang diam-diam keluar dari korpus.
 - Grup hanya merapikan daftar Berbintang — basis pengetahuan selalu mencakup semua berkas berbintang.

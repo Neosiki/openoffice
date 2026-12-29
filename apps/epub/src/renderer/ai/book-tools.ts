@@ -12,11 +12,23 @@
  * so one call is one entry of the tab's history and is all or nothing. Every
  * op is checked here first, so a refused call names every refused op, not
  * only the first one the main process would meet.
+ *
+ * generate_image and insert_image put one picture after a block. The bytes
+ * go to the main process first (`addPicture`), then the same controller
+ * places it, so it is one entry of the history like any other edit. The
+ * place is checked before a picture is made: a refused place costs nothing.
  */
 import type { BlockKind, ChapterBlock, NotationContext, OpenChapter } from '@genoffice/epub-engine'
 import { isLang, LANGS, type Lang } from '@genoffice/i18n'
 import { findInText } from '@genoffice/ui'
-import type { EpubBookSummary, EpubChapterResult, EpubReadOnlyReason } from '../../shared/ipc'
+import type {
+  EpubAddPictureResult,
+  EpubBookSummary,
+  EpubChapterResult,
+  EpubGeneratedImage,
+  EpubPictureSource,
+  EpubReadOnlyReason,
+} from '../../shared/ipc'
 import type {
   EditGroup,
   EditGroupsOutcome,
@@ -136,6 +148,19 @@ interface BlockEntry extends AiBlock {
   reading: string
   /** characters of text (read_book's count) */
   chars: number
+}
+
+/** Where a picture's bytes come from, and the way they go into the open book. */
+export interface BookPictures {
+  /** one AI illustration, as a file of the app's own store */
+  generate(op: {
+    prompt: string
+    aspectRatio?: string
+    model?: string
+  }): Promise<EpubGeneratedImage>
+  /** the bytes of a picture attached to this chat; a string says why there are none */
+  attached(name: string): Promise<Uint8Array | string>
+  add(source: EpubPictureSource): Promise<EpubAddPictureResult>
 }
 
 interface ChapterView {
@@ -622,6 +647,102 @@ export class BookTools {
       mutated: true,
       detail: { done: ops.length },
     }
+  }
+
+  // ---- generate_image, insert_image ----
+
+  /** The block a picture goes after, or why it cannot go there. */
+  private async picturePlace(
+    input: Record<string, unknown>,
+  ): Promise<{ spineIndex: number; blockId: string } | string> {
+    const book = this.openBook()
+    if (!book) return 'no book is open'
+    if (book.fixedLayout) return 'this book has a fixed layout; it cannot be changed'
+    const editor = this.host().editor()
+    if (editor.isLocked) {
+      return 'locked — a book translation runs in this tab; nothing can be changed until it ends'
+    }
+    const count = book.spine.length
+    const chapter = input.chapter as number
+    if (!Number.isInteger(chapter) || chapter < 1 || chapter > count) {
+      return `chapter must be a chapter number from 1 to ${count}`
+    }
+    await editor.flush()
+    const view = await this.chapter(book, chapter - 1)
+    if (typeof view === 'string') return `the chapter could not be read (${view})`
+    if (view.readOnlyReason) return `read-only chapter — ${READ_ONLY_TEXT[view.readOnlyReason]}`
+    const block = view.blocks.find((b) => b.id === input.blockId)
+    if (!block) return `unknown block — chapter ${chapter} has no block with this id`
+    if (!block.flowing || block.kind === 'li') {
+      return `a picture cannot go after a ${block.kind} block; name a p, h1–h6, blockquote or div block`
+    }
+    return { spineIndex: chapter - 1, blockId: block.id }
+  }
+
+  private async placePicture(
+    place: { spineIndex: number; blockId: string },
+    pictures: BookPictures,
+    source: EpubPictureSource,
+    alt: string,
+    signal: AbortSignal | undefined,
+  ): Promise<BookToolResult> {
+    const added = await pictures.add(source)
+    if (signal?.aborted) return err('stopped by the user; the picture was not inserted')
+    if (!added.ok) return err(`the picture was not inserted: ${added.message ?? added.error}`)
+    const outcome = await this.host()
+      .editor()
+      .applyEditGroups(
+        [
+          {
+            spineIndex: place.spineIndex,
+            edits: [{ op: 'insert_picture', blockId: place.blockId, path: added.path, alt }],
+          },
+        ],
+        { atomic: true },
+      )
+    if (!outcome.ok) {
+      return err(`Refused; nothing was changed: ${failureText(outcome.failure)}`)
+    }
+    return {
+      output: `The picture is in chapter ${place.spineIndex + 1}, right after block ${place.blockId}, as one step the user can take back with Ctrl+Z. The book is not saved until the user saves it.`,
+      mutated: true,
+    }
+  }
+
+  async generateImage(
+    input: Record<string, unknown>,
+    pictures: BookPictures,
+    signal?: AbortSignal,
+  ): Promise<BookToolResult> {
+    const text = (key: string): string => String(input[key] ?? '').trim()
+    const prompt = text('prompt')
+    if (!prompt) return err('prompt must not be empty')
+    const place = await this.picturePlace(input)
+    if (typeof place === 'string') return err(`No picture was made: ${place}`)
+    const made = await pictures.generate({
+      prompt,
+      ...(text('aspectRatio') ? { aspectRatio: text('aspectRatio') } : {}),
+      ...(text('model') ? { model: text('model') } : {}),
+    })
+    if (signal?.aborted) return err('stopped by the user; the picture was not inserted')
+    if (!made.url) return err(made.error ?? 'image generation failed')
+    const source = { generatedUrl: made.url }
+    const placed = await this.placePicture(place, pictures, source, text('alt'), signal)
+    // the shared tool's remark (e.g. Codex picked the image model) reaches the model
+    return made.note ? { ...placed, output: `${placed.output}\nNote: ${made.note}` } : placed
+  }
+
+  async insertImage(
+    input: Record<string, unknown>,
+    pictures: BookPictures,
+    signal?: AbortSignal,
+  ): Promise<BookToolResult> {
+    const place = await this.picturePlace(input)
+    if (typeof place === 'string') return err(`Refused; nothing was changed: ${place}`)
+    const bytes = await pictures.attached(String(input.attachment ?? '').trim())
+    if (typeof bytes === 'string') return err(bytes)
+    const alt = String(input.alt ?? '').trim()
+    return this.placePicture(place, pictures, { bytes }, alt, signal)
   }
 
   private appliedText(count: number, results: readonly OkEdit[]): string {

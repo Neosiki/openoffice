@@ -96,20 +96,29 @@ export function agentPolicyVerdict(
   const base = action.cwd ? comparablePath(action.cwd, root, platform) : root
   const paths = action.paths.map((path) => comparablePath(path, base, platform))
   const protectedPaths = ctx.protectedPaths.map((path) => comparablePath(path, root, platform))
-  const openDocuments = new Set(
-    ctx.openDocuments.map((path) => comparablePath(path, root, platform)),
-  )
+  const openDocuments = ctx.openDocuments.map((path) => comparablePath(path, root, platform))
   const skills = ctx.skillBundleDir ? comparablePath(ctx.skillBundleDir, root, platform) : undefined
   const inScope = (path: string): boolean =>
     isInsidePath(path, root, platform) ||
     (skills !== undefined && isInsidePath(path, skills, platform))
 
-  if (paths.some((path) => protectedPaths.some((guard) => isInsidePath(path, guard, platform)))) {
+  if (
+    paths.some(
+      (path) =>
+        path.toLowerCase().split(pathApi(platform).sep).includes('.ieumoffice') ||
+        protectedPaths.some(
+          (guard) =>
+            isInsidePath(path, guard, platform) ||
+            (action.kind === 'write' && isInsidePath(guard, path, platform)),
+        ),
+    )
+  ) {
     return { decision: 'deny', reason: 'protected-path' }
   }
   if (
     action.command &&
-    protectedPaths.some((guard) => commandNamesPath(action.command ?? '', guard, platform))
+    (/(^|[/\\\s'"])\.ieumoffice(?=$|[/\\\s'"])/i.test(action.command) ||
+      protectedPaths.some((guard) => commandNamesPath(action.command ?? '', guard, platform)))
   ) {
     return { decision: 'deny', reason: 'protected-path' }
   }
@@ -122,10 +131,10 @@ export function agentPolicyVerdict(
       // outside the folder the person chose, someone looks first, whatever the mode
       return paths.every(inScope) ? { decision: 'allow' } : { decision: 'ask' }
     case 'write': {
-      if (paths.some((path) => openDocuments.has(path))) {
+      if (paths.some((path) => openDocuments.some((doc) => isInsidePath(doc, path, platform)))) {
         return { decision: 'deny', reason: 'open-document' }
       }
-      if (!paths.every((path) => isInsidePath(path, root, platform))) {
+      if (paths.length === 0 || !paths.every((path) => isInsidePath(path, root, platform))) {
         return { decision: 'deny', reason: 'outside-project' }
       }
       return ctx.mode === 'ask-writes' ? { decision: 'ask' } : { decision: 'allow' }

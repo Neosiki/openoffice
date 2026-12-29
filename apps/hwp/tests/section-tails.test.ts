@@ -199,7 +199,11 @@ describe('saving a document whose file had lists after the body', () => {
     doc.insertText(0, 0, 0, '또 ')
     const next = doc.exportHwp()
     doc.free()
-    expect(streamNames(next)).toEqual(streamNames(saved))
+    // none is lost. The engine adds one mark of its own when it writes a section again that
+    // still holds lines another program laid out, here the master page's (rhwp #9566)
+    const added = streamNames(next).filter((name) => !streamNames(saved).includes(name))
+    expect(streamNames(next)).toEqual(expect.arrayContaining(streamNames(saved)))
+    expect(added).toEqual(['Root Entry/RhwpPreservedLineCache'])
     expect(streamNames(next).join(' ')).toContain('PrvImage')
   })
 

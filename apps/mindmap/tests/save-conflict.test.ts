@@ -6,7 +6,7 @@
  * disk copy; an automatic save defers silently. Without a copy pair the save
  * behaves exactly as before, and the bytes written are untouched by the guard.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -95,8 +95,15 @@ vi.mock('electron', () => ({
 }))
 
 import { setOpenPathProbe } from '@genoffice/electron-utils'
+import { withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { onDocumentWritten, type DocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { createXmindDocument } from '@genoffice/xmind-engine'
-import { createMindmapView } from '../src/main/mindmap-main'
+import {
+  configureMindmapRuntime,
+  createMindmapView,
+  mindmapFileRenamed,
+  setMindmapFileSavedHook,
+} from '../src/main/mindmap-main'
 import { MINDMAP_CHANNELS } from '../src/shared/ipc'
 import type { OpenFileResult, SaveMindmapResult } from '../src/shared/ipc'
 
@@ -237,6 +244,163 @@ describe('a copy pair holds this map (the path is open in another pane)', () => 
 
     const edited = await mapBytes('Edited here')
     expect(await save(contents, { bytes: edited, mode: 'save' })).toEqual({ ok: true, path })
+    expect(showMessageBox).not.toHaveBeenCalled()
+  })
+})
+
+describe('telling the rest of the app of a save', () => {
+  const written: DocumentWritten[] = []
+  let off = () => {}
+  /** a note reaches its listeners only after the save has answered */
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return written.splice(0)
+  }
+
+  beforeEach(() => {
+    off = onDocumentWritten((each) => written.push(each))
+  })
+  afterEach(() => {
+    off()
+    setMindmapFileSavedHook(() => {})
+    configureMindmapRuntime({ preloadPath: '' })
+  })
+
+  const savedMap = async (): Promise<{ path: string; contents: FakeContents }> => {
+    const path = join(dir, 'map.xmind')
+    writeFileSync(path, await mapBytes('Original'))
+    return { path, contents: await openedView(path) }
+  }
+  const untitled = () => createMindmapView().webContents as unknown as FakeContents
+
+  it('an ordinary save and an automatic one, each as what it was', async () => {
+    const { path, contents } = await savedMap()
+    const bytes = await mapBytes('Edited')
+    await save(contents, { bytes, mode: 'save' })
+    expect(await told()).toEqual([{ path, webContentsId: contents.id, auto: false }])
+    await save(contents, { bytes, mode: 'save', auto: true })
+    expect(await told()).toEqual([{ path, webContentsId: contents.id, auto: true }])
+  })
+
+  it('Save As, under the new path', async () => {
+    const { contents } = await savedMap()
+    const filePath = join(dir, 'copy.xmind')
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath })
+    await save(contents, { bytes: await mapBytes('Edited'), mode: 'saveAs' })
+    expect(await told()).toEqual([{ path: filePath, webContentsId: contents.id, auto: false }])
+  })
+
+  it('a first save, where the shell moved the new file to', async () => {
+    const contents = untitled()
+    const moved = join(dir, 'moved.xmind')
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: join(dir, 'new.xmind') })
+    setMindmapFileSavedHook((wc, saved) => {
+      renameSync(saved, moved)
+      mindmapFileRenamed(wc, saved, moved)
+    })
+    await save(contents, { bytes: await mapBytes('New'), mode: 'save' })
+    expect(await told()).toEqual([{ path: moved, webContentsId: contents.id, auto: false }])
+  })
+
+  it('a first save the project folder took', async () => {
+    const made = join(dir, 'made.xmind')
+    configureMindmapRuntime({
+      preloadPath: '',
+      writeNewDocument: async (_id, _name, bytes) => {
+        writeFileSync(made, bytes)
+        return made
+      },
+    })
+    const contents = untitled()
+    const bytes = await mapBytes('Made')
+    await handlers.get(MINDMAP_CHANNELS.saveIntoProject)!({ sender: contents }, { bytes })
+    expect(await told()).toEqual([{ path: made, webContentsId: contents.id, auto: false }])
+  })
+
+  it('nothing for a save that was cancelled, declined, failed or an export', async () => {
+    const { path, contents } = await savedMap()
+    const bytes = await mapBytes('Edited')
+    showSaveDialog.mockResolvedValue({ canceled: true })
+    await save(contents, { bytes, mode: 'saveAs' })
+    showSaveDialog.mockResolvedValue({ canceled: false, filePath: join(dir, 'map.pdf') })
+    expect(await save(contents, { bytes, mode: 'saveAs' })).toHaveProperty('export')
+    await externalWrite(path)
+    setOpenPathProbe((each) => each === path)
+    showMessageBox.mockResolvedValue({ response: 1 })
+    await save(contents, { bytes, mode: 'save' })
+    await save(contents, { bytes, mode: 'save', auto: true })
+    setOpenPathProbe(null)
+    rmSync(dir, { recursive: true, force: true })
+    expect(await save(contents, { bytes, mode: 'save' })).toMatchObject({ ok: false })
+    expect(await told()).toEqual([])
+  })
+})
+
+describe('the write lock', () => {
+  /** another writer of this app: has the lock until `finish`, then leaves its bytes */
+  const otherWriter = (path: string, write: () => void) => {
+    let finish!: () => void
+    const turn = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const done = withDocumentWriteLock(path, async () => {
+      await turn
+      write()
+    })
+    return { finish, done }
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30))
+
+  const openedMap = async (): Promise<{ path: string; contents: FakeContents }> => {
+    const path = join(dir, 'map.xmind')
+    writeFileSync(path, await mapBytes('Original'))
+    return { path, contents: await openedView(path) }
+  }
+
+  it('an automatic save that waited for another writer leaves what that one wrote', async () => {
+    const { path, contents } = await openedMap()
+    const theirs = Buffer.from(await mapBytes('Another writer'))
+    const other = otherWriter(path, () => writeFileSync(path, theirs))
+    const saving = save(contents, { bytes: await mapBytes('Mine'), mode: 'save', auto: true })
+    await pause()
+    other.finish()
+    expect(await saving).toEqual({ ok: false, error: 'external-modified' })
+    expect(readFileSync(path).equals(theirs)).toBe(true)
+    expect(showMessageBox).not.toHaveBeenCalled()
+  })
+
+  it('a manual save asks about it, and keeps nobody waiting while it asks', async () => {
+    const { path, contents } = await openedMap()
+    showMessageBox.mockImplementation(async () => {
+      // hangs when the question is asked with the lock in hand
+      await withDocumentWriteLock(path, async () => {})
+      return { response: 0 }
+    })
+    const theirs = await mapBytes('Another writer')
+    const mine = await mapBytes('Mine')
+    const other = otherWriter(path, () => writeFileSync(path, theirs))
+    const saving = save(contents, { bytes: mine, mode: 'save' })
+    await pause()
+    other.finish()
+    expect(await saving).toEqual({ ok: true, path })
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
+    expect(readFileSync(path).equals(Buffer.from(mine))).toBe(true)
+  })
+
+  it('a save that follows another of the same copy asks nothing', async () => {
+    const { path, contents } = await openedMap()
+    const second = await mapBytes('Second')
+    const other = otherWriter(path, () => {})
+    const saves = [save(contents, { bytes: await mapBytes('First'), mode: 'save', auto: true })]
+    await pause()
+    saves.push(save(contents, { bytes: second, mode: 'save' }))
+    await pause()
+    other.finish()
+    expect(await Promise.all(saves)).toEqual([
+      { ok: true, path },
+      { ok: true, path },
+    ])
+    expect(readFileSync(path).equals(Buffer.from(second))).toBe(true)
     expect(showMessageBox).not.toHaveBeenCalled()
   })
 })

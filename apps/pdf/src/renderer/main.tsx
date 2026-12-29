@@ -16,9 +16,11 @@ import '@genoffice/ui/ai-panel-prefs.css'
 import '@genoffice/ui/ai-scope-quote.css'
 import './styles.css'
 import '@genoffice/ui/ai-panel.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installMiddleAutoscroll, installScreenTips } from '@genoffice/ui'
 
 installScreenTips()
+// the middle button: a click autoscrolls, a drag grabs the page as it always has
+installMiddleAutoscroll(window, { drag: 'pan' })
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')

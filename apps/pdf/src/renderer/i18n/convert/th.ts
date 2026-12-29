@@ -40,6 +40,7 @@ export const th = {
   cvOpenFolder: 'เปิดโฟลเดอร์',
   cvClose: 'ปิด',
   cvWarnPageAsImage: 'หน้าที่ใส่เป็นรูปภาพเพราะอ่านข้อความไม่ได้: {pages}',
+  cvWarnPageLost: 'หน้าที่ไม่รวมไว้เพราะไม่มีอยู่ในไฟล์ PDF: {pages}',
   cvWarnScannedHint: 'หน้าที่สแกนไว้จะกลายเป็นข้อความได้ หากให้ AI อ่านหน้าก่อน',
   cvWarnAllPagesAsImages: 'ทุกหน้าถูกใส่เป็นรูปภาพ หากให้ AI อ่านหน้าก่อน จะเปลี่ยนเป็นข้อความได้',
   cvWarnFigureWithoutImage: 'รูปภาพที่ดึงออกมาไม่ได้ ในหน้า: {pages}',

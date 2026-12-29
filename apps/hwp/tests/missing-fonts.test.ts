@@ -70,6 +70,113 @@ describe('fontOnPc', () => {
   })
 })
 
+/** A PC whose records hold exactly these names. */
+const holding = (...names: string[]) => ({
+  resolveLocalFont: () => null,
+  records: () => [
+    {
+      family: names[0],
+      fullName: names[0],
+      postscriptName: names[0],
+      displayName: names[0],
+      aliases: names,
+    },
+  ],
+  detected: () => new Set<string>(),
+  state: () => ({ source: 'local-font-access', count: 1, detectedAt: 1 }),
+})
+
+describe('fontOnPc across the ways a font is written', () => {
+  it('takes a name that differs only by spaces, hyphens or underscores', () => {
+    fonts.installFontPresence(holding('HaansoftBatang', '\ub9d1\uc740 \uace0\ub515'))
+    expect(fonts.fontOnPc('Haansoft Batang')).toBe(true)
+    expect(fonts.fontOnPc('\ub9d1\uc740\uace0\ub515')).toBe(true)
+    expect(fonts.fontOnPc('Haansoft Dotum')).toBe(false)
+  })
+
+  it('takes another name of the same font program', () => {
+    fonts.installFontPresence(holding('HY\uadf8\ub798\ud53dM'))
+    expect(fonts.fontOnPc('HY\uadf8\ub798\ud53d')).toBe(true)
+    expect(fonts.fontOnPc('HYGraphic-Medium')).toBe(true)
+    fonts.installFontPresence(holding('\ud55c\ucef4\ubc14\ud0d5'))
+    expect(fonts.fontOnPc('Haansoft Batang')).toBe(true)
+  })
+
+  it('does not take a font that only stands in for another', () => {
+    fonts.installFontPresence(holding('\ubc14\ud0d5'))
+    expect(fonts.fontOnPc('\ud568\ucd08\ub864\ubc14\ud0d5')).toBe(false)
+    fonts.installFontPresence(holding('\ud55c\ucef4\ubc14\ud0d5'))
+    expect(fonts.fontOnPc('\ud568\ucd08\ub864\ubc14\ud0d5')).toBe(false)
+  })
+
+  it('asks the PC when no list has the name', () => {
+    fonts.installFontPresence(holding('Cascadia Code'))
+    fonts.setSystemFontProbe((name: string) => name === '#\uc2e0\ubb38\ud0dc\uba85')
+    expect(fonts.fontOnPc('#\uc2e0\ubb38\ud0dc\uba85')).toBe(true)
+    expect(fonts.fontOnPc('#\ud0dc\uba85\uc870')).toBe(false)
+    fonts.setSystemFontProbe(null)
+    expect(fonts.fontOnPc('#\uc2e0\ubb38\ud0dc\uba85')).toBe(false)
+  })
+
+  it('reads a font a page drew with its own font setter, by width or by ink box', async () => {
+    const equation = await import('../studio-plugin/equation-fonts.mjs')
+    const draws = new Map<string, { width: number; ascent: number }>([
+      ['monospace', { width: 600, ascent: 50 }],
+      ['serif', { width: 640, ascent: 52 }],
+      ['sans-serif', { width: 660, ascent: 54 }],
+    ])
+    let family = ''
+    const context = {
+      set font(value: string) {
+        family = value.replace(/^72px /, '')
+      },
+      get font() {
+        return family
+      },
+      measureText: () => {
+        const own = family.startsWith('"') ? family.slice(1, family.indexOf('"', 1)) : ''
+        const fallback = family.slice(family.lastIndexOf(' ') + 1)
+        const found = draws.get(own) ?? draws.get(fallback)!
+        return {
+          width: found.width,
+          actualBoundingBoxAscent: found.ascent,
+          actualBoundingBoxDescent: 10,
+          actualBoundingBoxLeft: 0,
+          actualBoundingBoxRight: found.width,
+        }
+      },
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    )
+    const scope = {
+      CanvasRenderingContext2D: {
+        prototype: Object.defineProperty({}, 'font', {
+          configurable: true,
+          get: () => family,
+          set: (value: string) => {
+            family = value.replace(/^72px /, '')
+          },
+        }),
+      },
+    }
+    expect(equation.installEquationFonts(scope as never)).toBe(true)
+    fonts.installFontPresence(holding('Cascadia Code'))
+    // same width as the fallback, other ink box: a one-em Hangul font
+    draws.set('Fixed Em Font', { width: 600, ascent: 58 })
+    expect(fonts.fontOnPc('Fixed Em Font')).toBe(true)
+    // a font that is not there is drawn as the fallback
+    expect(fonts.fontOnPc('Nowhere Font')).toBe(false)
+    // a web font the page loaded is not a font of the PC
+    draws.set('Page Web Font', { width: 700, ascent: 60 })
+    const loaded = [{ family: '"Page Web Font"' }]
+    Object.defineProperty(document, 'fonts', { configurable: true, value: loaded })
+    expect(fonts.fontOnPc('Page Web Font')).toBe(false)
+    Reflect.deleteProperty(document, 'fonts')
+    vi.restoreAllMocks()
+  })
+})
+
 describe('missingFonts', () => {
   it('names each missing font once, in the order the document gives them', () => {
     fonts.installFontPresence(probe())

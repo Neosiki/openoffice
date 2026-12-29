@@ -8,6 +8,7 @@ import {
 import {
   coupleDuplex,
   createDuplexCoupling,
+  duplexHintKey,
   effectiveCollate,
   forcedDuplex,
   isCollateLocked,
@@ -352,5 +353,31 @@ describe('layoutSchematic', () => {
     )
     expect(view.faces).toEqual([])
     expect(view.issue?.code).toBe('poster-single-tile')
+  })
+})
+
+describe('duplexHintKey', () => {
+  const LAND: PageSize = { widthPt: A4.heightPt, heightPt: A4.widthPt }
+
+  it('says nothing for one-sided printing or before the sheets are known', () => {
+    expect(duplexHintKey('simplex', [A4])).toBeNull()
+    expect(duplexHintKey('printer', [A4])).toBeNull()
+    expect(duplexHintKey('longEdge', undefined)).toBeNull()
+    expect(duplexHintKey('longEdge', [])).toBeNull()
+  })
+
+  it('portrait sheets: long edge turns sideways, short edge upward', () => {
+    expect(duplexHintKey('longEdge', pages(3))).toBe('duplexHintPortraitLong')
+    expect(duplexHintKey('shortEdge', pages(3))).toBe('duplexHintPortraitShort')
+  })
+
+  it('landscape sheets: the long edge is the top, so long edge turns upward', () => {
+    expect(duplexHintKey('longEdge', [LAND, LAND])).toBe('duplexHintLandscapeLong')
+    expect(duplexHintKey('shortEdge', [LAND])).toBe('duplexHintLandscapeShort')
+  })
+
+  it('mixed sheets get the line that covers both', () => {
+    expect(duplexHintKey('longEdge', [A4, LAND])).toBe('duplexHintMixed')
+    expect(duplexHintKey('shortEdge', [LAND, A4])).toBe('duplexHintMixed')
   })
 })

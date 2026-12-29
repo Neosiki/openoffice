@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { localizeSaveError, stripIpcErrorWrapper } from '../src/renderer/save-actions'
+import { MAX_PATCH_ENTRY_BYTES, type WorkbookFile } from '../src/shared/desktop-api'
+import {
+  localizeSaveError,
+  stripIpcErrorWrapper,
+  unsavableSheetNotice,
+} from '../src/renderer/save-actions'
 
 describe('localizeSaveError', () => {
   it('maps user-reachable gateway errors to localized messages', () => {
@@ -21,12 +26,26 @@ describe('localizeSaveError', () => {
       'Only pie and doughnut charts support explosion.',
       'Converting a scatter is not supported.',
       'Replacing series on a pie is not supported.',
+      "The insert would push A1048576 off the end of the sheet, and that cell isn't blank. Undo the insert to save.",
+      'The process that writes the workbook ended (134).',
+      'xl/worksheets/sheet1.xml is 734003200 bytes uncompressed — too large to edit. Entries above 500MB can be preserved but not patched.',
     ]
     for (const message of localized) {
       const mapped = localizeSaveError(message)
       expect(mapped, message).not.toBeNull()
       expect(mapped, message).not.toBe(message)
     }
+  })
+
+  it('names the limit of a sheet too large to save, at the open already', () => {
+    const sheets = (sourceXmlBytes: number) =>
+      ({ sheets: [{ sourceXmlBytes: 1_000 }, { sourceXmlBytes }] }) as unknown as WorkbookFile
+    const notice = unsavableSheetNotice(sheets(MAX_PATCH_ENTRY_BYTES + 1))
+    expect(notice).toContain('500')
+    expect(localizeSaveError('xl/worksheets/sheet1.xml is 9 bytes — too large to edit.')).toBe(
+      notice,
+    )
+    expect(unsavableSheetNotice(sheets(MAX_PATCH_ENTRY_BYTES))).toBeNull()
   })
 
   it('passes unknown messages through as null', () => {

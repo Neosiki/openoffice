@@ -1,6 +1,24 @@
 /* @ts-self-types="./hwp5_wasm.d.ts" */
 
 /**
+ * The current text of an HWPX with tracked changes: the file, empty bytes when its record
+ * cannot be taken out, or nothing when it has none.
+ * @param {Uint8Array | number[]} bytes
+ * @returns {Uint8Array | undefined}
+ */
+export function hwpx_without_tracked_changes(bytes) {
+    const ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.hwpx_without_tracked_changes(ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
  * @param {Uint8Array | number[]} bytes
  * @returns {string}
  */

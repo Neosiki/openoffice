@@ -1,11 +1,24 @@
-// Main-process / worker entry for rendering: face images, the grayscale PDF and
-// the job runner. Not part of `./plan` (Node only).
+// Main-process / worker entry for rendering: face images, the grayscale PDF,
+// overlays, JPEG/ZIP export and the job runner. Not part of `./plan` (Node only).
 export { encodePng } from './png'
-export { loadRasterPdfium, pdfiumWasmPath, type RasterPdfium } from './pdfium'
+export { encodeJpeg } from './jpeg'
+export { buildStoreZip, type ZipStoreEntry } from './zip-store'
+export { applyPdfOverlays, type PdfOverlayBundle, type PdfOverlayPlacement } from './overlay'
+export { loadRasterPdfium, pdfiumWasmPath, useSystemFonts, type RasterPdfium } from './pdfium'
+export {
+  CHINESEBIG5_CHARSET,
+  GB2312_CHARSET,
+  HANGUL_CHARSET,
+  SHIFTJIS_CHARSET,
+  type MissingFont,
+  type SystemFontSource,
+} from './system-fonts'
 export {
   AUTO_FLOOR_DPI,
   AUTO_PIXEL_BUDGET,
   AUTO_TARGET_DPI,
+  encodeBgrxToJpeg,
+  encodeBgrxToPng,
   rasterDpiFor,
   rasterizePdf,
   type RasterFace,
@@ -15,6 +28,7 @@ export {
 export { grayscalePdf, rotateLandscapeFaces, type GrayPdfOptions } from './grayscale'
 export {
   isRasterWorkerData,
+  numberedImagePaths,
   PREVIEW_LONG_SIDE_MAX_PX,
   PREVIEW_LONG_SIDE_MIN_PX,
   PREVIEW_LONG_SIDE_PX,

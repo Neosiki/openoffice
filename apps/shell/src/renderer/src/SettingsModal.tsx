@@ -1,3 +1,4 @@
+import { OpenRouterConnection } from './FreeAiCards'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RELEASE_IS_BETA } from '../../shared/release-stage'
 import type { ReactNode } from 'react'
@@ -13,6 +14,7 @@ import {
   clampAiCustomFontSize,
 } from '@genoffice/ui'
 import type { AiFontSize, AiPanelPrefs, AiPanelSide, AiPanelStart } from '@genoffice/ui'
+import { DEFAULT_DOC_ZOOM, DOC_ZOOM_PRESETS } from '@genoffice/ui/doc-zoom-pref'
 import { PRODUCT_CONTACT_EMAIL, PRODUCT_REPO_SLUG } from '@genoffice/i18n'
 import type { Lang } from '@genoffice/i18n'
 import type {
@@ -33,6 +35,8 @@ import {
   customEndpointLabel,
   isSubscriptionProvider,
   keyProviderModels,
+  isOpenRouterFreeModel,
+  OPENROUTER_FREE_MODELS,
   newCustomEndpointId,
   normalizeAiSettings,
   removeCustomEndpoint,
@@ -53,15 +57,22 @@ import type {
   AiSubscriptionStatuses,
 } from '@genoffice/ai-provider'
 import { useI18n } from './locale'
+import { MobileStoreAboutRow } from './MobileStore'
 import type { StringKey, TFunc } from './locale'
 import type { AiCatalogEntry, DocTheme, UiTheme } from '../../shared/home-api'
 import { ProviderLogo } from './provider-logos'
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
 import { AiSection, SubscriptionSummary } from './SettingsAiSection'
 import { HomeKindsField } from './SettingsHomeKinds'
+import { RecentFilesSettingsField } from './SettingsRecentFiles'
 import { QuickLookField } from './SettingsQuickLook'
 import { SlidesFontsField } from './SettingsSlidesFonts'
 import { ResultStoreField } from './SettingsResultStore'
+import { SpeechModelsField } from './SettingsSpeechModels'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { VersionTimelineStoreField } from './SettingsVersionTimeline'
+import { DiagnosticsPreviewModal, type DiagnosticsPreviewPayload } from './DiagnosticsPreviewModal'
+import { diagnosticsUiText } from './i18n/strings-diagnostics'
 import { useSubscriptionConnection, type SubscriptionConnection } from './subscription-client'
 import { SkillsPane } from './skills/SkillsPane'
 import { useUsableMcpServers } from './mcp/mcp-open-request'
@@ -139,6 +150,9 @@ const DOC_THEME_OPTIONS = [
   { value: 'light', labelKey: 'themeLight' },
   { value: 'dark', labelKey: 'themeDark' },
 ] as const satisfies readonly { value: DocTheme; labelKey: StringKey }[]
+
+// Interface scale steps — the same presets as View → Interface Zoom (ui-scale.ts)
+const UI_SCALE_OPTIONS = [1, 1.1, 1.25, 1.5] as const
 
 const AI_FONT_SIZE_OPTIONS = [
   { value: 'default', labelKey: 'aiFontSizeDefault' },
@@ -467,13 +481,15 @@ export function withAdvancedCustomSave(
 /**
  * AI model pane (Advanced): provider / model / key / base URL, saved to
  * userData/ai-settings.json. The provider picked here is the one being filled
- * in; which AI is in use is chosen in the section above, never here.
+ * in. The explicit use action also appears here once its settings are saved.
  */
 function AiModelPane({
   t,
+  keyEntry = false,
   onCliPathSaved,
 }: {
   t: TFunc
+  keyEntry?: boolean
   /** a CLI's path was saved: check that program again so its card shows what the path found */
   onCliPathSaved?: (provider: AiSubscriptionProviderId) => void
 }) {
@@ -481,6 +497,14 @@ function AiModelPane({
     () => window.aiOffice.getAiProviders?.() ?? [],
   )
   const [settings, setSettings] = useState<AiSettings | null>(null)
+  const scrollToApiKey = useCallback(
+    (input: HTMLInputElement | null) => {
+      if (!keyEntry || !input) return
+      const frame = requestAnimationFrame(() => input.scrollIntoView?.({ block: 'center' }))
+      return () => cancelAnimationFrame(frame)
+    },
+    [keyEntry],
+  )
   /** the provider whose fields are shown; null until the user picks one */
   const [editing, setEditing] = useState<AiProviderId | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -554,7 +578,7 @@ function AiModelPane({
   // stays a no-op while any other provider is shown — a local server saved
   // months ago is never contacted while another provider is being set up.
   const editProvider = settings
-    ? (editing ?? initialAdvancedProvider(settings, catalog))
+    ? (editing ?? initialAdvancedProvider(settings, catalog, keyEntry))
     : undefined
   const endpointProvider = catalog.find(
     (entry) => entry.id === editProvider && entry.needsBaseUrl,
@@ -624,9 +648,21 @@ function AiModelPane({
   const cliProvider = meta?.needsCliPath === true
   /** an API-key provider: the fixed catalog plus what the vendor listed for the key (decision 0087) */
   const keyProvider = !meta?.needsBaseUrl && !isSubscriptionProvider(provider)
-  const modelOptions = keyProvider
+  const catalogModels = keyProvider
     ? keyProviderModels(provider, config.model, config.models)
     : (meta?.models ?? [])
+  const modelOptions =
+    provider === 'openrouter'
+      ? [
+          ...new Set([
+            ...keyProviderModels(provider, OPENROUTER_FREE_MODELS[0] ?? '', config.models),
+            ...catalogModels,
+            ...keyProviderModels(provider, '', config.models).filter(
+              (model) => !isOpenRouterFreeModel(model),
+            ),
+          ]),
+        ]
+      : catalogModels
 
   const touch = () => {
     setDirty(true)
@@ -876,6 +912,9 @@ function AiModelPane({
       <div className="set-field">
         <div className="set-field-text">
           <label className="set-field-label">{t('setAiModelId')}</label>
+          {provider === 'openrouter' && (
+            <div className="set-field-desc">{t('openRouterModelBilling')}</div>
+          )}
         </div>
         {meta && modelOptions.length > 0 && !typingModel ? (
           <Dropdown
@@ -939,11 +978,26 @@ function AiModelPane({
                 <label className="set-field-label" htmlFor="set-ai-key">
                   {t('setAiApiKey')}
                 </label>
-                <div className="set-field-desc">{t('setAiKeyHint')}</div>
+                <div className="set-field-desc">
+                  {t(provider === 'gemini' ? 'freeGeminiBilling' : 'setAiKeyHint')}
+                </div>
+                {provider === 'gemini' && (
+                  <>
+                    <div className="set-field-desc">{t('freeGeminiDesc')}</div>
+                    <button
+                      type="button"
+                      className="ai-sub-link"
+                      onClick={() => void window.aiOffice.openFreeAiKeyPage('gemini')}
+                    >
+                      {t('freeGetKey')}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
             <input
               id="set-ai-key"
+              ref={scrollToApiKey}
               className="set-input"
               type="password"
               value={config.apiKey}
@@ -953,6 +1007,12 @@ function AiModelPane({
               onChange={(e) => updateConfig({ apiKey: e.target.value.trim() })}
             />
           </div>
+          {provider === 'openrouter' && (
+            <OpenRouterConnection t={t} config={config} disabled={dirty || testing} />
+          )}
+          {(provider === 'gemini' || provider === 'openrouter') && (
+            <p className="set-field-desc">{t('freePrivacy')}</p>
+          )}
           <div className="set-field">
             <div className="set-field-text">
               <div className="set-field-stack">
@@ -1136,6 +1196,8 @@ function AiMediaPane({
   const search: AiSearchSettings = settings.search
   /** decision 0062: only an explicit false turns the editors' outbound tools off */
   const internetToolsOn = settings.internetTools !== false
+  /** decision 0190: only an explicit true skips the address question */
+  const skipAddressCheck = settings.skipAddressCheck === true
 
   const touch = () => {
     setDirty(true)
@@ -1446,17 +1508,21 @@ function AiMediaPane({
   const specialLabel = (choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodex')
-      : choice === 'chat'
-        ? t('setAiAnalysisChat')
-        : t('setAiMediaNone')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravity')
+        : choice === 'chat'
+          ? t('setAiAnalysisChat')
+          : t('setAiMediaNone')
   const specialHint = (cap: Exclude<Capability, 'search'>, choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodexHint')
-      : choice === 'chat'
-        ? t('setAiAnalysisChatHint')
-        : cap === 'image'
-          ? t('setAiImageNoneHint')
-          : t('setAiVideoNoneHint')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravityHint')
+        : choice === 'chat'
+          ? t('setAiAnalysisChatHint')
+          : cap === 'image'
+            ? t('setAiImageNoneHint')
+            : t('setAiVideoNoneHint')
 
   /** one media block: provider → model → key → base URL (key/base URL shared per vendor) */
   const mediaBlock = (cap: Exclude<Capability, 'search'>) => {
@@ -1558,6 +1624,25 @@ function AiMediaPane({
             aria-label={t('setAiInternetTools')}
             onClick={() => {
               setSettings({ ...settings, internetTools: !internetToolsOn })
+              touch()
+            }}
+          />
+        </div>
+        <div className="set-field">
+          <div className="set-field-text">
+            <div className="set-field-stack">
+              <div className="set-field-label">{t('setAiSkipAddressCheck')}</div>
+              <div className="set-field-desc">{t('setAiSkipAddressCheckDesc')}</div>
+            </div>
+          </div>
+          <button
+            className="set-switch"
+            role="switch"
+            aria-checked={internetToolsOn && skipAddressCheck}
+            aria-label={t('setAiSkipAddressCheck')}
+            disabled={!internetToolsOn}
+            onClick={() => {
+              setSettings({ ...settings, skipAddressCheck: !skipAddressCheck })
               touch()
             }}
           />
@@ -1774,12 +1859,16 @@ export function SettingsModal({
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
   const [saveDir, setSaveDir] = useState('')
   const [hwpFormat, setHwpFormat] = useState<HwpDefaultFormat>('hwp')
+  const [hwpBackupMode, setHwpBackupMode] = useState<'same' | 'custom'>('same')
+  const [hwpBackupDir, setHwpBackupDir] = useState('')
   const [autoSaveOn, setAutoSaveOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [defaultApp, setDefaultApp] = useState<DefaultAppStatus | null>(null)
   const [defaultAppBusy, setDefaultAppBusy] = useState(false)
   const [defaultAppFailed, setDefaultAppFailed] = useState(false)
   const [aiPrefs, setAiPrefs] = useState<AiPanelPrefs>(DEFAULT_AI_PANEL_PREFS)
+  const [uiScale, setUiScale] = useState(1)
+  const [docZoom, setDocZoom] = useState<number>(DEFAULT_DOC_ZOOM)
   const [authorName, setAuthorName] = useState<AuthorNameSetting>({ value: '', fallback: '' })
   const [channel, setChannel] = useState<'stable' | 'beta'>('stable')
   const [appVersion, setAppVersion] = useState('')
@@ -1803,6 +1892,18 @@ export function SettingsModal({
         if (alive && format) setHwpFormat(format)
       })
       .catch(() => undefined)
+    void Promise.resolve(window.aiOffice.getHwpBackupDir?.())
+      .then((dir) => {
+        if (!alive) return
+        if (typeof dir === 'string' && dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        } else {
+          setHwpBackupDir('')
+          setHwpBackupMode('same')
+        }
+      })
+      .catch(() => undefined)
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
       if (alive) setAutoSaveOn(v.on)
     })
@@ -1812,6 +1913,16 @@ export function SettingsModal({
     void window.aiOffice.getAiPanelPrefs?.().then((prefs) => {
       if (alive) setAiPrefs(prefs)
     })
+    void Promise.resolve(window.aiOffice.getUiScale?.())
+      .then((v) => {
+        if (alive && typeof v === 'number') setUiScale(v)
+      })
+      .catch(() => undefined)
+    void Promise.resolve(window.aiOffice.getDocDefaultZoom?.())
+      .then((v) => {
+        if (alive && typeof v === 'number') setDocZoom(v)
+      })
+      .catch(() => undefined)
     void window.aiOffice.getAuthorName?.().then((v) => {
       if (alive) setAuthorName(v)
     })
@@ -1879,6 +1990,17 @@ export function SettingsModal({
     })
   }
 
+  const pickHwpBackupDir = () => {
+    void Promise.resolve(window.aiOffice.pickHwpBackupDir?.())
+      .then((dir) => {
+        if (dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        }
+      })
+      .catch(() => undefined)
+  }
+
   // Windows only opens the system page; re-read ownership when the user comes back
   useEffect(() => {
     if (!defaultApp?.manualOnly) return
@@ -1904,6 +2026,12 @@ export function SettingsModal({
 
   // the media area is part of the AI section: a target naming it lights the AI entry
   const navSection = section && navSectionOf(section)
+
+  // a new section starts at its top, not at the scroll offset the last one was left at
+  const paneRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (paneRef.current) paneRef.current.scrollTop = 0
+  }, [navSection])
 
   const defaultAppDesc = (() => {
     if (!defaultApp) return ''
@@ -1954,7 +2082,7 @@ export function SettingsModal({
               </button>
             ))}
           </nav>
-          <div className="set-pane">
+          <div className="set-pane" ref={paneRef}>
             {/* one live view of the two subscription connections for the whole
                 dialog, only once AI is known to be on: AI off starts no subscription check */}
             {choice?.aiFeatures && (
@@ -1974,10 +2102,20 @@ export function SettingsModal({
                         t={t}
                         lang={lang}
                         connection={connection}
-                        openTab={section === 'aiMedia' ? 'media' : undefined}
+                        openTab={
+                          section === 'aiMedia'
+                            ? 'media'
+                            : section === 'aiApiKey'
+                              ? 'model'
+                              : undefined
+                        }
                         advanced={(tab, showCard) =>
                           tab === 'model' ? (
-                            <AiModelPane t={t} onCliPathSaved={connection.recheck} />
+                            <AiModelPane
+                              t={t}
+                              keyEntry={section === 'aiApiKey'}
+                              onCliPathSaved={connection.recheck}
+                            />
                           ) : (
                             <AiMediaPane
                               t={t}
@@ -2051,6 +2189,48 @@ export function SettingsModal({
                       label: t(opt.labelKey),
                     }))}
                     onPick={(v) => applyDocumentTheme(v as DocTheme)}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setUiScale')}</div>
+                      <div className="set-field-desc">{t('setUiScaleDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(uiScale)}
+                    ariaLabel={t('setUiScale')}
+                    options={UI_SCALE_OPTIONS.map((scale) => ({
+                      value: String(scale),
+                      label: `${Math.round(scale * 100)}%`,
+                    }))}
+                    onPick={(v) => {
+                      setUiScale(Number(v))
+                      void window.aiOffice.setUiScale?.(Number(v)).then(setUiScale)
+                    }}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setDocZoom')}</div>
+                      <div className="set-field-desc">{t('setDocZoomDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(docZoom)}
+                    ariaLabel={t('setDocZoom')}
+                    options={DOC_ZOOM_PRESETS.map((percent) => ({
+                      value: String(percent),
+                      label: `${percent}%`,
+                    }))}
+                    onPick={(v) => {
+                      setDocZoom(Number(v))
+                      void window.aiOffice.setDocDefaultZoom?.(Number(v)).then(setDocZoom)
+                    }}
                   />
                 </div>
                 {/* the AI panel rows: AI-only, hidden while AI is off */}
@@ -2216,6 +2396,52 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <label className="set-field-label">{t('setHwpBackupLocation')}</label>
+                      <div className="set-field-desc">{t('setHwpBackupLocationDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={hwpBackupMode}
+                    ariaLabel={t('setHwpBackupLocation')}
+                    options={[
+                      { value: 'same', label: t('setHwpBackupSameFolder') },
+                      { value: 'custom', label: t('setHwpBackupCustomFolder') },
+                    ]}
+                    onPick={(v) => {
+                      if (v === 'custom') {
+                        setHwpBackupMode('custom')
+                        if (hwpBackupDir) {
+                          void Promise.resolve(window.aiOffice.setHwpBackupDir?.(hwpBackupDir))
+                            .then((saved) => {
+                              if (saved) setHwpBackupDir(saved)
+                            })
+                            .catch(() => undefined)
+                        }
+                      } else {
+                        setHwpBackupMode('same')
+                        void Promise.resolve(window.aiOffice.setHwpBackupDir?.(null)).catch(
+                          () => undefined,
+                        )
+                      }
+                    }}
+                  />
+                </div>
+                {hwpBackupMode === 'custom' && (
+                  <Field
+                    label={t('setHwpBackupFolder')}
+                    value={hwpBackupDir || t('setHwpBackupFolderEmpty')}
+                    valueTitle={hwpBackupDir || undefined}
+                    action={
+                      <button type="button" className="set-btn" onClick={pickHwpBackupDir}>
+                        {hwpBackupDir ? t('setChange') : t('setHwpBackupChooseFolder')}
+                      </button>
+                    }
+                  />
+                )}
                 {aiOn && <SlidesFontsField focus={target?.field === 'slidesAiFonts'} />}
                 <div className="set-field">
                   <div className="set-field-text">
@@ -2237,8 +2463,11 @@ export function SettingsModal({
                   />
                 </div>
                 <HomeKindsField off={choice?.off} />
+                <RecentFilesSettingsField />
                 <QuickLookField />
                 <ResultStoreField />
+                {voiceNotesOffered() && <SpeechModelsField />}
+                <VersionTimelineStoreField />
               </>
             )}
             {section === 'skills' && <SkillsPane usableMcpServers={usableMcpServers} />}
@@ -2323,6 +2552,7 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <MobileStoreAboutRow />
                 <Field
                   label={t('setGithub')}
                   value={`github.com/${PRODUCT_REPO_SLUG}`}
@@ -2337,8 +2567,10 @@ export function SettingsModal({
                 />
                 <div className="set-field">
                   <div className="set-field-text">
-                    <label className="set-field-label">{t('setFeedback')}</label>
-                    <div className="set-field-desc">{t('setFeedbackDesc')}</div>
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setFeedback')}</div>
+                      <div className="set-field-desc">{t('setFeedbackDesc')}</div>
+                    </div>
                   </div>
                   <button
                     className="set-btn"
@@ -2347,10 +2579,13 @@ export function SettingsModal({
                     {t('feedbackOpen')}
                   </button>
                 </div>
+                <DiagnosticsExportRow lang={lang} />
                 <div className="set-field">
                   <div className="set-field-text">
-                    <label className="set-field-label">{t('setLicenses')}</label>
-                    <div className="set-field-desc">{t('setLicensesDesc')}</div>
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setLicenses')}</div>
+                      <div className="set-field-desc">{t('setLicensesDesc')}</div>
+                    </div>
                   </div>
                   <button
                     className="set-btn"
@@ -2361,9 +2596,11 @@ export function SettingsModal({
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
-                    <label className="set-field-label">{t('setRightsContact')}</label>
-                    <div className="set-field-desc">{t('setRightsContactDesc')}</div>
-                    <div className="set-field-value">{PRODUCT_CONTACT_EMAIL}</div>
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setRightsContact')}</div>
+                      <div className="set-field-desc">{t('setRightsContactDesc')}</div>
+                      <div className="set-field-desc set-field-email">{PRODUCT_CONTACT_EMAIL}</div>
+                    </div>
                   </div>
                   <button
                     className="set-btn"
@@ -2374,10 +2611,12 @@ export function SettingsModal({
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
-                    <div className="set-field-desc">{t('setBasedOn')}</div>
-                    <div className="set-field-desc">{t('setHwpNotice')}</div>
-                    <div className="set-field-desc">{t('setTrademarks')}</div>
-                    <div className="set-field-desc">{t('setDisclaimer')}</div>
+                    <div className="set-field-stack set-legal">
+                      <div className="set-field-desc">{t('setBasedOn')}</div>
+                      <div className="set-field-desc">{t('setHwpNotice')}</div>
+                      <div className="set-field-desc">{t('setTrademarks')}</div>
+                      <div className="set-field-desc">{t('setDisclaimer')}</div>
+                    </div>
                   </div>
                 </div>
               </>
@@ -2401,4 +2640,70 @@ function SubscriptionScope({
 }) {
   const connection = useSubscriptionConnection()
   return <>{children(connection)}</>
+}
+
+declare global {
+  interface Window {
+    aiOfficeDiagnostics?: {
+      preview(): Promise<DiagnosticsPreviewPayload>
+      saveZip(): Promise<{ ok: boolean; cancelled?: boolean }>
+    }
+  }
+}
+
+function DiagnosticsExportRow({ lang }: { readonly lang: Lang }) {
+  const [preview, setPreview] = useState<DiagnosticsPreviewPayload | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const openPreview = async () => {
+    const api = window.aiOfficeDiagnostics
+    if (!api) return
+    setSaved(false)
+    try {
+      setPreview(await api.preview())
+    } catch {
+      setPreview(null)
+    }
+  }
+
+  const saveZip = async () => {
+    const api = window.aiOfficeDiagnostics
+    if (!api || saving) return
+    setSaving(true)
+    try {
+      const res = await api.saveZip()
+      if (res.ok) {
+        setPreview(null)
+        setSaved(true)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="set-field" data-testid="diagnostics-export-row">
+        <div className="set-field-text">
+          <label className="set-field-label">
+            {diagnosticsUiText(lang, 'exportDiagnosticsBtn')}
+          </label>
+          {saved && <div className="set-field-desc">{diagnosticsUiText(lang, 'savedNotice')}</div>}
+        </div>
+        <button type="button" className="set-btn" onClick={() => void openPreview()}>
+          {diagnosticsUiText(lang, 'exportDiagnosticsBtn')}
+        </button>
+      </div>
+      {preview && (
+        <DiagnosticsPreviewModal
+          lang={lang}
+          preview={preview}
+          saving={saving}
+          onSave={() => void saveZip()}
+          onClose={() => setPreview(null)}
+        />
+      )}
+    </>
+  )
 }

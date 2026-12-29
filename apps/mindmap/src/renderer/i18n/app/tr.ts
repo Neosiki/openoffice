@@ -68,6 +68,9 @@ export const tr = {
   zoomReset: 'Gerçek boyut',
   tbExport: 'Dışa aktar',
   exportPng: 'Görsel olarak dışa aktar (PNG)…',
+  copyAsImage: 'Görsel olarak kopyala',
+  copyImageDone: 'Görsel kopyalandı',
+  copyImageFailed: 'Görsel kopyalanamadı',
   exportSvg: 'Görsel olarak dışa aktar (SVG)…',
   exportPdf: 'PDF olarak dışa aktar…',
   exportMarkdown: 'Markdown ana hatları olarak dışa aktar…',
@@ -102,6 +105,8 @@ export const tr = {
     'Bu dosyada burada gösterilmeyen {count} öğe var. Kaydetmek bunları silmez. Yalnızca kendi sildiğiniz bir konuya bağlı olanlar onunla birlikte silinir.',
   noticeTheme:
     'Bu harita burada varsayılan görünümle gösteriliyor. Dosyanın teması değiştirilmiyor.',
+  noticeThinkWiseImport:
+    'Konu başlıkları ve dal yapısı ThinkWise dosyasından (.twd) içe aktarıldı. Zihin haritası {ext} olarak kaydedilir.',
   noticeImported:
     'Bu, bir FreeMind veya Freeplane dosyasından (.mm) içe aktarılmış yeni bir haritadır. Kaydetmek yeni bir dosya yazar; .mm dosyası olduğu gibi kalır. Resimler, simgeler, renkler ve yazı tipleri içe aktarılmaz.',
   importedPicture: '(resim)',
@@ -110,6 +115,8 @@ export const tr = {
   openUnreadable: 'Bu dosya okunamıyor',
   openRejected: 'Bu dosya boyutu veya yapısı nedeniyle açılamıyor',
   labelHint: 'Birden çok etiketi virgülle ayırın',
+  hiddenLinkChangeBody:
+    'Devam ederseniz başka bir konuya veya eke giden gizli bağlantı kaybolacak. Devam etmek istiyor musunuz?',
   linkHint: 'Bir web adresi (http, https) veya e-posta adresi (mailto) girin',
   linkPreviewOption: 'Önizleme resmini ve başlığı getir',
   linkPreviewNote:

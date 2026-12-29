@@ -46,13 +46,13 @@ Sambungan disemak apabila aplikasi dimulakan, apabila anda membuka Tetapan, dan 
 
 Jika kad Claude atau Codex menyatakan log masuk tidak selesai, pilih **Buka tetingkap log masuk**. Kod yang dipaparkan pelayar perlu ditampal di tetingkap itu; kod yang dipaparkan sebelum ini tidak lagi berfungsi.
 
-## Tanpa langganan: AI percuma
+## Sambung dengan kunci API
 
-Tiada langganan Claude atau ChatGPT? Di bawah Tetapan ▸ AI, **Guna secara percuma** menyambungkan AI percuma sebagai gantinya. Memilih **Belum ada kedua-duanya** pada langkah menyambung AI dalam skrin alu-aluan memaparkan kad yang sama, dan memilihnya dalam panel AI apabila tiada apa-apa yang disambungkan menawarkan **Sambungkan AI percuma**.
+Buka model AI dalam Tetapan ▸ AI ▸ Lanjutan. Pautan **Sambung dengan kunci API** pada skrin alu-aluan dan panel AI membuka tab yang sama.
 
-- **OpenRouter**: tekan **Sambung dalam pelayar**. Pelayar anda membuka OpenRouter; daftar atau log masuk, dan benarkan akses. Apabila pelayar menyatakan sudah bersambung, tutup tab itu dan kembali. Tiada kunci untuk disalin, dan kad itu menunjukkan baki permintaan percuma hari ini.
-- **Google Gemini**: tekan **Dapatkan kunci**, buat kunci dalam Google AI Studio, tampalkan ke dalam kad dan tekan **Sambung**. Hanya untuk mereka yang berumur 18 tahun ke atas. Kunci yang dibuat dalam projek Google yang pengebilannya dihidupkan boleh dikenakan caj.
-- Setelah disambungkan, AI itu menjadi **AI yang digunakan**. Jika kedua-duanya disambungkan, **Guna AI ini** pada kad akan bertukar antara keduanya. **Putuskan sambungan** membuang kunci itu daripada GenOffice.
+- **OpenRouter**: Tampal kunci atau benarkan sambungan dalam pelayar. Sambungan melalui pelayar menyimpan model percuma. Model berakhiran :free adalah percuma. Baki kuota dipaparkan jika OpenRouter melaporkannya.
+- **Google Gemini**: Cipta kunci dalam Google AI Studio, tampal dan pilih model. Untuk pengguna berumur 18 tahun ke atas. Projek yang mendayakan pengebilan boleh dikenakan caj.
+- Simpan kunci dan model, kemudian pilih untuk menggunakan AI ini.
 - Model percuma lebih lemah daripada model langganan, dan setiap hari hanya membenarkan bilangan permintaan yang terhad. Satu suntingan dokumen boleh menggunakan beberapa permintaan. Apabila kuota hari ini habis, panel AI akan memberitahu anda, dan bila ia boleh digunakan semula.
 - Semasa anda menggunakannya secara percuma, apa yang anda hantar mungkin digunakan untuk menambah baik AI syarikat itu. Berhati-hati dengan dokumen yang mengandungi maklumat peribadi.
 
@@ -124,7 +124,7 @@ Apa-apa yang anda sembunyikan dengan **Sembunyikan pemilihan daripada AI** tidak
 
 - **Kelajuan.** Balasan melalui Claude Code atau Codex bermula beberapa saat lebih lewat berbanding balasan melalui kunci API, kerana program itu perlu dimulakan dahulu. ChatGPT yang disambungkan terus tidak memulakan sebarang program.
 - **Pelan ChatGPT percuma.** Ia dipaparkan sebagai Disambungkan, tetapi hadnya kecil, jadi permintaan terhenti lebih cepat. Baris penggunaan tidak muncul untuknya.
-- **Penjanaan imej.** Dengan AI mana pun anda berbual, imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) melalui program Codex dan dicaj kepada pelan itu. Pelan percuma tiada alat imej, jadi tidak boleh. ChatGPT yang disambungkan terus tidak boleh menjana imej, kerana OpenAI tidak membenarkannya; untuk menggunakan pelan ChatGPT anda bagi imej, sambungkan program Codex dengan akaun ChatGPT yang sama. Log masuk yang dicaj mengikut penggunaan tidak digunakan untuk imej; lihat [Model AI dan tetapan](help://ai-models).
+- **Penjanaan imej.** Dengan AI mana pun anda berbual, imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) melalui program Codex dan dicaj kepada pelan itu. Pelan percuma tiada alat imej, jadi tidak boleh. ChatGPT yang disambungkan terus tidak boleh menjana imej, kerana OpenAI tidak membenarkannya; untuk menggunakan pelan ChatGPT anda bagi imej, sambungkan program Codex dengan akaun ChatGPT yang sama. Jika Google Antigravity disambungkan, imej juga boleh dijana dengan pelan Google AI anda. Log masuk yang dicaj mengikut penggunaan tidak digunakan untuk imej; lihat [Model AI dan tetapan](help://ai-models).
 - **Proksi.** Claude Code dan Codex tidak mengambil tetapan proksi daripada GenOffice. Kedua-duanya menggunakan proksi yang ditetapkan untuk PC ini, contohnya pemboleh ubah persekitaran `HTTPS_PROXY`, sama seperti apabila anda menjalankannya dalam terminal. Jika kedua-duanya tidak dapat bersambung dalam terminal, kedua-duanya juga tidak dapat bersambung dari sini.
 - **Perintah dan program lain.** Permintaan yang datang daripada perintah `ieumoffice` atau daripada ejen penulisan kod yang disambungkan tidak menggunakan langganan anda melainkan anda membenarkannya. Walaupun begitu, ia menggunakan Claude Code atau Codex, tidak sekali-kali ChatGPT yang disambungkan terus. Lihat [Menyambungkan ejen penulisan kod](help://mcp).
 - **Mod ejen.** [Mod ejen](help://agent-mode) menjalankan Claude Code atau Codex pada PC ini. ChatGPT yang disambungkan terus tidak dapat menjalankan ejen.

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { directoryOf, hasUrlScheme, normalizeZipPath, resolveHref } from '../src/paths'
+import {
+  directoryOf,
+  hasUrlScheme,
+  normalizeZipPath,
+  relativeHref,
+  resolveHref,
+} from '../src/paths'
 
 describe('normalizeZipPath', () => {
   it('collapses dot segments and duplicate slashes', () => {
@@ -81,5 +87,18 @@ describe('resolveHref', () => {
     expect(resolveHref('OEBPS/content.opf', 'https://example.com/a.css')).toBeNull()
     expect(resolveHref('OEBPS/content.opf', 'file:///etc/passwd')).toBeNull()
     expect(resolveHref('OEBPS/content.opf', '//cdn.example.com/x.js')).toBeNull()
+  })
+})
+
+describe('relativeHref', () => {
+  it.each([
+    ['OEBPS/text/c1.xhtml', 'OEBPS/images/a.png', '../images/a.png'],
+    ['OEBPS/content.opf', 'OEBPS/images/a b#1.png', 'images/a%20b%231.png'],
+    ['content.opf', 'images/a.png', 'images/a.png'],
+    ['a/b/c.xhtml', 'd.png', '../../d.png'],
+    ['a/b/c.xhtml', 'a/b/그림.png', '%EA%B7%B8%EB%A6%BC.png'],
+  ])('from %s to %s', (from, to, href) => {
+    expect(relativeHref(from, to)).toBe(href)
+    expect(resolveHref(from, href)).toEqual({ path: to, fragment: null })
   })
 })

@@ -40,6 +40,7 @@ export const pl = {
   cvOpenFolder: 'Otwórz folder',
   cvClose: 'Zamknij',
   cvWarnPageAsImage: 'Strony wstawione jako obraz, bo nie udało się odczytać ich tekstu: {pages}',
+  cvWarnPageLost: 'Strony pominięte, bo nie ma ich w pliku PDF: {pages}',
   cvWarnScannedHint:
     'Zeskanowane strony mogą stać się tekstem, jeśli najpierw odczytasz je za pomocą AI.',
   cvWarnAllPagesAsImages:

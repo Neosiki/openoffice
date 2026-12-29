@@ -1,37 +1,42 @@
-/**
- * Selection pane (right side, PowerPoint Home ▸ Arrange ▸ Selection Pane / Alt+F10): every
- * element of the current slide listed front to back, hidden ones included. Clicking a row
- * selects the element (Ctrl/Shift-click adds to the selection; a group member enters its
- * group); the two buttons move the selection one step forward or backward in the stacking
- * order. Top-level rows carry an eye (hide/show) and rename on double-click.
- * Names come from the file (cNvPr name); unnamed members of a group show their kind.
- */
 import React, { useEffect, useState } from 'react'
-import type { ShapeKey } from '../../shared/ipc'
-import type {
-  GroupRenderNode,
-  RenderNode,
-  RenderSlide,
-  ShapeRenderNode,
-} from '@genoffice/pptx-render'
+import type { EditGroupMemberOp, SlideObjectRow } from '../../shared/ipc'
+import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
 import { useI18n, type StringKey } from '../i18n/locale'
-import { IconEye, IconEyeOff, IconSidebarCollapse } from './icons'
+import {
+  committedName,
+  dropStackIndex,
+  hideAllTargets,
+  lockAllTargets,
+  membersOf,
+  paneLines,
+  selectionAfterRowClick,
+  type PaneLine,
+} from '../selection-pane'
+import { IconEye, IconEyeOff, IconLock, IconLockOpen, IconSidebarCollapse } from './icons'
 
 interface Props {
   slideIndex: number
+  /** as drawn; the rows are read again with every change of it */
   slide: RenderSlide | undefined
   selectedIds: string[]
+  /** the group whose members are being picked on the slide, if any */
   enteredGroupId: string | null
-  onSelect: (id: string, groupId: string | null, additive: boolean) => void
-  onMove: (dir: 'forward' | 'backward') => void
-  /** Eye: hide/show a top-level element */
-  onSetHidden: (id: string, hidden: boolean) => void
-  /** Rename a top-level element */
-  onRename: (id: string, name: string) => void
+  onSelect: (ids: string[]) => void
+  /** picks one member of a top-level group, at any depth: an object or a group inside it */
+  onSelectMember: (groupId: string, memberId: string) => void
+  onSetHidden: (sourceIds: string[], hidden: boolean) => void
+  onSetLocked: (sourceIds: string[], locked: boolean) => void
+  onRename: (sourceId: string, name: string) => void
+  onReorder: (dir: 'forward' | 'backward') => void
+  /** moves a top-level object to a place in the stacking order (0 = back) */
+  onMove: (sourceId: string, toIndex: number) => void
+  /** one member of a group renamed, hidden, locked or moved among the members of its group */
+  onEditMember: (groupId: string, nvId: string, edit: EditGroupMemberOp['edit']) => void
   onCollapse: () => void
 }
 
-function kindKey(node: RenderNode): StringKey {
+/** What an object without a name of its own is called by. */
+export function kindKey(node: RenderNode): StringKey {
   if (node.type === 'group') return 'paneSelKindGroup'
   if (node.type === 'picture') {
     return node.media === 'video'
@@ -48,160 +53,129 @@ function kindKey(node: RenderNode): StringKey {
   return 'paneSelKindShape'
 }
 
-/** First words of a text-bearing node (helps tell unnamed members apart) */
-function textSnippet(node: RenderNode): string {
-  if (node.type !== 'shape' && node.type !== 'text') return ''
-  const text = (node as ShapeRenderNode).text?.lines
-    .flatMap((l) => l.runs)
-    .filter((r) => !r.isBullet)
-    .map((r) => r.text)
-    .join('')
-    .trim()
-  return text ? (text.length > 24 ? `${text.slice(0, 24)}…` : text) : ''
+/** The same by the kind the deck gives; a member without a name of its own is called by it */
+const KINDS: Record<string, StringKey | undefined> = {
+  group: 'paneSelKindGroup',
+  picture: 'paneSelKindPicture',
+  table: 'paneSelKindTable',
+  chart: 'paneSelKindChart',
+  text: 'paneSelKindTextBox',
 }
 
-const listable = (n: RenderNode) => !n.decoration && n.type !== 'placeholder-chip'
-
+/** PowerPoint's Selection Pane: the slide's objects, frontmost first */
 export function SelectionPane({
   slideIndex,
   slide,
   selectedIds,
   enteredGroupId,
   onSelect,
-  onMove,
+  onSelectMember,
   onSetHidden,
+  onSetLocked,
   onRename,
+  onReorder,
+  onMove,
+  onEditMember,
   onCollapse,
 }: Props) {
   const { t } = useI18n()
-  const [keys, setKeys] = useState<ShapeKey[]>([])
-  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null)
-
-  // Element names and hidden flags live in the deck; re-read them whenever the slide re-renders
+  const [rows, setRows] = useState<SlideObjectRow[]>([])
   useEffect(() => {
-    let alive = true
-    void window.slidesApi.getShapeKeys(slideIndex).then((k) => {
-      if (alive) setKeys(k)
-    })
+    let live = true
+    void window.slidesApi.listObjects(slideIndex).then((r) => live && setRows(r))
     return () => {
-      alive = false
+      live = false
     }
   }, [slideIndex, slide])
-
-  const names = new Map(keys.map((k) => [k.sourceId, k.name]))
-  const nodeById = new Map((slide?.nodes ?? []).map((n) => [n.sourceId, n]))
-  const selected = new Set(selectedIds)
-  const canMove = selectedIds.length > 0 && !enteredGroupId
+  const [renaming, setRenaming] = useState<{ sourceId: string; draft: string } | null>(null)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  /** the dragged row: a top-level object, or a member, which stays among the members of `parentId` */
+  const [drag, setDrag] = useState<PaneLine | null>(null)
+  const dragId = drag?.sourceId ?? null
+  /** the row the dragged one would land above; '' is the end of the list */
+  const [dropBefore, setDropBefore] = useState<string | null>(null)
+  const all = hideAllTargets(rows)
+  const allLock = lockAllTargets(rows)
+  const canReorder = selectedIds.length > 0 && !enteredGroupId
+  const lines = paneLines(rows, collapsed)
 
   const commitRename = () => {
-    if (!renaming) return
-    const value = renaming.value.trim()
-    if (value && value !== names.get(renaming.id)) onRename(renaming.id, value)
+    const line = lines.find((l) => l.sourceId === renaming?.sourceId)
+    const name = line && renaming ? committedName(line, renaming.draft) : null
     setRenaming(null)
+    if (!line || !name) return
+    if (line.nvId) onEditMember(line.top.sourceId, line.nvId, { name })
+    else onRename(line.sourceId, name)
   }
 
-  const row = (
-    id: string,
-    node: RenderNode | undefined,
-    groupId: string | null,
-    depth: number,
-    hidden = false,
-  ) => {
-    const kind = node ? t(kindKey(node)) : ''
-    const name = names.get(id) || (node ? textSnippet(node) : '')
-    const topLevel = groupId == null
-    const label = name || kind || t('paneSelKindShape')
-    return (
-      <div
-        key={`${groupId ?? ''}/${id}`}
-        className={`sel-row${selected.has(id) ? ' selected' : ''}${hidden ? ' hidden' : ''}`}
-        style={{ paddingLeft: 8 + depth * 16 }}
-        onClick={(e) => {
-          if (!hidden) onSelect(id, groupId, e.ctrlKey || e.metaKey || e.shiftKey)
-        }}
-        onDoubleClick={() => {
-          if (topLevel) setRenaming({ id, value: names.get(id) ?? '' })
-        }}
-      >
-        {renaming?.id === id ? (
-          <input
-            className="sel-row-input"
-            autoFocus
-            value={renaming.value}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => setRenaming({ id, value: e.target.value })}
-            onBlur={commitRename}
-            onKeyDown={(e) => {
-              e.stopPropagation()
-              if (e.key === 'Enter') commitRename()
-              else if (e.key === 'Escape') setRenaming(null)
-            }}
-          />
-        ) : (
-          <>
-            {name && kind && <span className="sel-row-kind">{kind}</span>}
-            <span className="sel-row-name" data-tip={topLevel ? t('paneSelRenameTip') : undefined}>
-              {label}
-            </span>
-          </>
-        )}
-        {topLevel && (
-          <button
-            className="sel-row-eye"
-            data-tip={hidden ? t('paneSelShow') : t('paneSelHide')}
-            aria-label={hidden ? t('paneSelShow') : t('paneSelHide')}
-            onClick={(e) => {
-              e.stopPropagation()
-              onSetHidden(id, !hidden)
-            }}
-          >
-            {hidden ? <IconEyeOff size={14} /> : <IconEye size={14} />}
-          </button>
-        )}
-      </div>
+  const toggleCollapsed = (key: string) =>
+    setCollapsed((now) => {
+      const next = new Set(now)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+
+  const endDrag = () => {
+    setDrag(null)
+    setDropBefore(null)
+  }
+
+  const drop = () => {
+    if (drag && dropBefore !== null) {
+      const among = drag.parentId ? membersOf(rows, drag.parentId) : rows
+      const to = dropStackIndex(among, drag.sourceId, dropBefore === '' ? null : dropBefore)
+      if (to !== null) {
+        if (drag.nvId) onEditMember(drag.top.sourceId, drag.nvId, { to })
+        else onMove(drag.sourceId, to)
+      }
+    }
+    endDrag()
+  }
+
+  /** The row a drop over `line` would put the dragged one above ('' = the end), or null when it cannot land there */
+  const dropTarget = (line: PaneLine, upper: boolean): string | null => {
+    if (!drag) return null
+    if (!drag.parentId) {
+      // the row the pointer is in the upper half of, else the top-level row after it
+      const here = rows.findIndex((r) => r.sourceId === line.top.sourceId)
+      const target = upper && line.depth === 0 ? line.top : rows[here + 1]
+      return target ? target.sourceId : ''
+    }
+    if (line.parentId !== drag.parentId) return null
+    const among = membersOf(rows, drag.parentId)
+    const target = upper ? line : among[among.findIndex((m) => m.sourceId === line.sourceId) + 1]
+    return target ? target.sourceId : ''
+  }
+
+  const lineSelected = (line: PaneLine): boolean =>
+    line.depth === 0
+      ? !enteredGroupId && selectedIds.includes(line.sourceId)
+      : enteredGroupId === line.top.sourceId && selectedIds.includes(line.sourceId)
+
+  const moveSelection = (e: React.KeyboardEvent, at: number) => {
+    const next = lines[at + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (!next) return
+    e.preventDefault()
+    pick(next, false)
+    const list = e.currentTarget.parentElement
+    requestAnimationFrame(() =>
+      list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(next.sourceId)}"]`)?.focus(),
     )
   }
 
-  const rows: React.ReactNode[] = []
-  // spTree order is back to front; the pane lists the front-most first (PowerPoint)
-  for (const key of [...keys].reverse()) {
-    if (key.hidden) {
-      rows.push(row(key.sourceId, undefined, null, 0, true))
-      continue
-    }
-    const node = nodeById.get(key.sourceId)
-    if (!node || !listable(node)) continue
-    rows.push(row(key.sourceId, node, null, 0))
-    if (node.type === 'group') {
-      for (const child of [...(node as GroupRenderNode).children].reverse()) {
-        if (listable(child)) rows.push(row(child.sourceId, child, node.sourceId, 1))
-      }
+  const pick = (line: PaneLine, adding: boolean) => {
+    if (line.depth === 0) {
+      onSelect(selectionAfterRowClick(line.top, enteredGroupId ? [] : selectedIds, adding))
+    } else if (!line.top.hidden && !line.hidden) {
+      onSelectMember(line.top.sourceId, line.sourceId)
     }
   }
 
   return (
-    <aside className="comments-pane sel-pane">
+    <aside className="comments-pane selection-pane">
       <div className="ai-panel-header">
         <span className="ai-panel-title">{t('paneSelTitle')}</span>
         <div className="ai-panel-header-actions">
-          <button
-            className="ai-header-btn"
-            disabled={!canMove}
-            onClick={() => onMove('forward')}
-            data-tip={t('appCtxBringForward')}
-            aria-label={t('appCtxBringForward')}
-          >
-            ▲
-          </button>
-          <button
-            className="ai-header-btn"
-            disabled={!canMove}
-            onClick={() => onMove('backward')}
-            data-tip={t('appCtxSendBackward')}
-            aria-label={t('appCtxSendBackward')}
-          >
-            ▼
-          </button>
           <button
             className="ai-header-btn"
             onClick={onCollapse}
@@ -212,14 +186,183 @@ export function SelectionPane({
           </button>
         </div>
       </div>
-      <div className="comments-list">
-        {rows.length === 0 ? (
+
+      <div className="selection-pane-bar">
+        <button
+          className="selection-pane-btn"
+          disabled={rows.length === 0}
+          onClick={() => onSetLocked(allLock.sourceIds, allLock.locked)}
+        >
+          {allLock.locked || rows.length === 0 ? t('paneSelLockAll') : t('paneSelUnlockAll')}
+        </button>
+        <button
+          className="selection-pane-btn"
+          disabled={rows.length === 0}
+          onClick={() => onSetHidden(all.sourceIds, all.hidden)}
+        >
+          {all.hidden || rows.length === 0 ? t('paneSelHideAll') : t('paneSelShowAll')}
+        </button>
+      </div>
+
+      <div
+        className="comments-list selection-pane-list"
+        role="tree"
+        aria-multiselectable
+        aria-label={t('paneSelTitle')}
+        onDragOver={(e) => {
+          if (dragId === null) return
+          e.preventDefault()
+          // past the last row: the back of the stack
+          if (e.target === e.currentTarget && !drag?.parentId) setDropBefore('')
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          drop()
+        }}
+      >
+        {rows.length === 0 && (
           <div className="comments-empty">
             <p>{t('paneSelEmpty')}</p>
           </div>
-        ) : (
-          rows
         )}
+        {lines.map((line, at) => {
+          const row = line.top
+          const selected = lineSelected(line)
+          const hideLabel = line.hidden ? t('paneSelShow') : t('paneSelHide')
+          const lockLabel = line.locked ? t('paneSelUnlock') : t('paneSelLock')
+          const open = !collapsed.has(line.key)
+          return (
+            <div
+              key={`${line.parentId ?? ''}/${line.sourceId}`}
+              data-row={line.sourceId}
+              role="treeitem"
+              tabIndex={selected || (at === 0 && selectedIds.length === 0) ? 0 : -1}
+              aria-level={line.depth + 1}
+              aria-selected={selected}
+              aria-expanded={line.expandable ? open : undefined}
+              draggable={renaming === null}
+              className={`selection-pane-row${selected ? ' selected' : ''}${
+                row.hidden || line.hidden ? ' is-hidden' : ''
+              }${dragId === line.sourceId ? ' dragging' : ''}${
+                dropBefore === line.sourceId && drag && drag.parentId === line.parentId
+                  ? ' drop-before'
+                  : ''
+              }`}
+              style={{ paddingLeft: 8 + line.depth * 16 }}
+              onClick={(e) => pick(line, e.shiftKey || e.metaKey || e.ctrlKey)}
+              onDoubleClick={() => setRenaming({ sourceId: line.sourceId, draft: line.name })}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return
+                // arrows walk the list; they must not also nudge the object on the slide
+                if (e.key.startsWith('Arrow')) e.stopPropagation()
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moveSelection(e, at)
+                else if (line.expandable && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                  e.preventDefault()
+                  if (open !== (e.key === 'ArrowRight')) toggleCollapsed(line.key)
+                }
+              }}
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', line.name)
+                setDrag(line)
+              }}
+              onDragOver={(e) => {
+                if (!drag) return
+                const box = e.currentTarget.getBoundingClientRect()
+                const target = dropTarget(line, e.clientY < box.top + box.height / 2)
+                if (target === null) return
+                e.preventDefault()
+                e.stopPropagation()
+                e.dataTransfer.dropEffect = 'move'
+                setDropBefore(target)
+              }}
+              onDragEnd={endDrag}
+            >
+              {line.expandable ? (
+                <button
+                  className={`selection-pane-twisty${open ? ' open' : ''}`}
+                  aria-label={open ? t('paneSelCollapseGroup') : t('paneSelExpandGroup')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleCollapsed(line.key)
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  ▸
+                </button>
+              ) : (
+                <span className="selection-pane-twisty" aria-hidden />
+              )}
+              {renaming?.sourceId === line.sourceId ? (
+                <input
+                  className="selection-pane-input"
+                  autoFocus
+                  value={renaming.draft}
+                  aria-label={t('paneSelTitle')}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onChange={(e) => setRenaming({ sourceId: line.sourceId, draft: e.target.value })}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.key === 'Enter') commitRename()
+                    else if (e.key === 'Escape') setRenaming(null)
+                  }}
+                />
+              ) : (
+                <span className="selection-pane-name" data-tip={t('paneSelRenameTip')}>
+                  {line.name || t(KINDS[line.kind] ?? 'paneSelKindShape')}
+                </span>
+              )}
+              <button
+                className={`selection-pane-lock${line.locked ? ' is-on' : ''}`}
+                data-tip={lockLabel}
+                aria-label={lockLabel}
+                aria-pressed={line.locked}
+                disabled={row.hidden || line.hidden}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (line.nvId) onEditMember(row.sourceId, line.nvId, { locked: !line.locked })
+                  else onSetLocked([row.sourceId], !row.locked)
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {line.locked ? <IconLock size={16} /> : <IconLockOpen size={16} />}
+              </button>
+              <button
+                className="selection-pane-eye"
+                data-tip={hideLabel}
+                aria-label={hideLabel}
+                aria-pressed={line.hidden}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (line.nvId) onEditMember(row.sourceId, line.nvId, { hidden: !line.hidden })
+                  else onSetHidden([row.sourceId], !row.hidden)
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {line.hidden ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+              </button>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="selection-pane-bar selection-pane-order">
+        <button
+          className="selection-pane-btn"
+          disabled={!canReorder}
+          onClick={() => onReorder('forward')}
+        >
+          {t('appCtxBringForward')}
+        </button>
+        <button
+          className="selection-pane-btn"
+          disabled={!canReorder}
+          onClick={() => onReorder('backward')}
+        >
+          {t('appCtxSendBackward')}
+        </button>
       </div>
     </aside>
   )

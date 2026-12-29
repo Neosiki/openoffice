@@ -92,9 +92,17 @@ export const faceKey = (name: string): string =>
 
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4
 
-/** East Asian faces: Word drops hhea lineGap and applies its 1.3 multiplier */
+/**
+ * East Asian faces: Word drops hhea lineGap and applies its 1.3 multiplier
+ * (a product of the recorded four-decimal metrics, kept at that precision).
+ * A Latin face keeps its hhea total as the font gives it: Word lays lines out
+ * at the exact metric (probe 2026-12-15: Times New Roman 12pt single is
+ * 2355/2048 x 12 = 13.7988pt, Calibri 10pt 12.207pt, neither rounded to a
+ * twip), and 1.1499 for 2355/2048 puts a 12pt double line just under the
+ * Blink layout unit the exact value lands on, half a unit short a line
+ */
 export function lineFactorOf(m: FaceMetrics): number {
-  return round4(m.eastAsian ? (m.ascent + m.descent) * 1.3 : m.hheaTotal)
+  return m.eastAsian ? round4((m.ascent + m.descent) * 1.3) : m.hheaTotal
 }
 
 /** Word's own symbol-encoded faces win over the macOS copies of the same name */
@@ -117,8 +125,13 @@ const THAI_RE =
   /^th |sarabun|angsana|cordia|browallia|eucrosia|freesia|iris ?upc|jasmine|kodchiang|lily ?upc|dillenia|\bupc$|thai/
 /** M365 cloud Arabic faces Word downloads and lays out with real metrics */
 const ARABIC_CLOUD_RE = /dubai|simplified arabic|traditional arabic|sakkal majalla|aldhabi|andalus/
-/** Word drops a style word or the MT tag and lays out the base family (probe 2026-10-22: Arial Bold, Courier New Regular, Arial MT) */
-const STYLE_SUFFIX_RE = / (?:regular|bold|italic|bold italic|mt)$/
+/**
+ * Word drops a style word and lays out the base family (probes 2026-10-22,
+ * 2026-11-20: Arial Bold, Courier New Regular, Montserrat Regular). The MT tag
+ * only drops from Arial MT: Georgia MT, Century Gothic MT and Abadi MT take
+ * the Calibri / Cambria fallback although the base family lays out itself
+ */
+const STYLE_SUFFIX_RE = /(?: (?:regular|bold|italic|bold italic)|(?<=^arial) mt)$/
 
 export interface SubstitutionRule {
   id: string

@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { LANGS } from '@genoffice/i18n'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
+import { SAVE_IMAGES_DEST, SAVE_PDF_DEST } from '@genoffice/ui'
 import { PrintDialog, type PrintDialogProps } from '../src/renderer/PrintDialog'
 import { strings } from '../src/renderer/i18n/strings'
 
@@ -54,14 +55,29 @@ async function mount(over: Partial<PrintDialogProps> = {}) {
 const q = <T extends Element>(sel: string) => container!.querySelector<T>(sel)
 const range = (v: string) => q<HTMLInputElement>(`input[data-print-range="${v}"]`)!
 const printButton = () => q<HTMLButtonElement>('[data-print-confirm]')!
+const printerSelect = () => q<HTMLSelectElement>('[data-print="printer"]')!
+const copiesInput = () => q<HTMLInputElement>('[data-print="copies"]')!
+const collateInput = () => q<HTMLInputElement>('[data-print="collate"]')!
+const duplexSelect = () => q<HTMLSelectElement>('[data-print="duplex"]')!
 const click = (el: Element) => act(async () => (el as HTMLElement).click())
+const setValue = async (el: HTMLInputElement | HTMLSelectElement, value: string) => {
+  const proto =
+    el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
+    el.dispatchEvent(
+      new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }),
+    )
+  })
+}
+const DEFAULT_JOB = { deviceName: '', copies: 1, collate: true, duplex: 'simplex' }
 
 describe('PrintDialog', () => {
-  it('shows the shared layout panel with paper and fit', async () => {
+  it('shows the shared layout panel with paper and scaling', async () => {
     await mount()
     expect(q('[data-pl="mode"]')).not.toBeNull()
     expect(q('[data-pl="paper"]')).not.toBeNull()
-    expect(q('[data-pl="fit"]')).not.toBeNull()
+    expect(q('[data-pl="scaling"]')).not.toBeNull()
   })
 
   it('offers "picked pages" only for two or more picked thumbnails', async () => {
@@ -86,10 +102,61 @@ describe('PrintDialog', () => {
     await click(printButton())
     const onPrint = props.onPrint as ReturnType<typeof vi.fn>
     expect(onPrint.mock.calls).toEqual([
-      [undefined, createDefaultOptions()],
-      [[2], createDefaultOptions()],
-      [[3, 5], createDefaultOptions()],
+      [undefined, createDefaultOptions(), DEFAULT_JOB],
+      [[2], createDefaultOptions(), DEFAULT_JOB],
+      [[3, 5], createDefaultOptions(), DEFAULT_JOB],
     ])
+  })
+
+  it('passes chosen printer, copies, collate and duplex to onPrint', async () => {
+    const listPrinters = vi.fn(async () => [{ name: 'HP-Office', displayName: 'HP Office' }])
+    const props = await mount({ listPrinters })
+    expect(listPrinters).toHaveBeenCalledTimes(1)
+    await setValue(printerSelect(), 'HP-Office')
+    await setValue(copiesInput(), '3')
+    await click(collateInput())
+    await setValue(duplexSelect(), 'longEdge')
+    await click(printButton())
+    expect(props.onPrint).toHaveBeenCalledWith(undefined, createDefaultOptions(), {
+      deviceName: 'HP-Office',
+      copies: 3,
+      collate: false,
+      duplex: 'longEdge',
+    })
+  })
+
+  it('disables copies, collate and duplex when system print dialog is chosen', async () => {
+    const props = await mount()
+    await setValue(printerSelect(), '\u0000system-dialog')
+    expect(copiesInput().disabled).toBe(true)
+    expect(collateInput().disabled).toBe(true)
+    expect(duplexSelect().disabled).toBe(true)
+    await click(printButton())
+    expect(props.onPrint).toHaveBeenCalledWith(undefined, createDefaultOptions(), {
+      deviceName: null,
+    })
+  })
+
+  it('couples duplex with booklet and odd/even, and locks collate for layout options', async () => {
+    await mount()
+    await setValue(copiesInput(), '2')
+    await click(collateInput())
+    expect(collateInput().checked).toBe(false)
+
+    await setValue(duplexSelect(), 'longEdge')
+    await click(q('input[data-pl="mode"][value="booklet"]')!)
+    expect(duplexSelect().value).toBe('shortEdge')
+    expect(collateInput().checked).toBe(true)
+    expect(collateInput().disabled).toBe(true)
+
+    await click(q('input[data-pl="sides"][value="odd"]')!)
+    expect(duplexSelect().value).toBe('simplex')
+
+    await click(q('input[data-pl="mode"][value="single"]')!)
+    await click(q('input[data-pl="sides"][value="all"]')!)
+    expect(duplexSelect().value).toBe('longEdge')
+    expect(collateInput().checked).toBe(false)
+    expect(collateInput().disabled).toBe(false)
   })
 
   it('hands chosen layout options to the editor', async () => {
@@ -115,7 +182,7 @@ describe('PrintDialog', () => {
   it('marks a custom range that does not parse instead of printing', async () => {
     const props = await mount()
     await click(range('custom'))
-    const field = q<HTMLInputElement>('input.pdf-modal-input')!
+    const field = q<HTMLInputElement>('input[data-print="range-custom"]')!
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       setter.call(field, '9')
@@ -123,36 +190,42 @@ describe('PrintDialog', () => {
     })
     await click(printButton())
     expect(props.onPrint).not.toHaveBeenCalled()
-    expect(q('input.pdf-modal-input.invalid')).not.toBeNull()
+    expect(q('input[data-print="range-custom"].invalid')).not.toBeNull()
   })
 })
 
 describe('a PDF with permission restrictions', () => {
-  const chooseNup = () => click(container!.querySelector('input[data-pl="mode"][value="nup"]')!)
-  const saveButton = () => q('[data-pl="save-pdf"]')
+  const savePdfOption = () => [...printerSelect().options].find((o) => o.value === SAVE_PDF_DEST)
+  const saveImagesOption = () =>
+    [...printerSelect().options].find((o) => o.value === SAVE_IMAGES_DEST)
   const reason = () => q('[data-print-save-restricted]')
 
-  it('offers no "save the arranged result as PDF" and says why', async () => {
+  it('disables Save as PDF and Save as images in the destination list and says why', async () => {
     const onSavePdf = vi.fn()
-    await mount({ onSavePdf, saveRestricted: true })
-    await chooseNup()
-    expect(saveButton()).toBeNull()
-    expect(reason()?.textContent).toBe(strings.en.printSaveRestricted)
+    const onSaveImages = vi.fn()
+    await mount({ onSavePdf, onSaveImages, saveRestricted: true })
+    expect(savePdfOption()?.disabled).toBe(true)
+    expect(saveImagesOption()?.disabled).toBe(true)
+    expect(reason()).not.toBeNull()
     // printing stays available
     expect(printButton().disabled).toBe(false)
   })
 
-  it('keeps the save button and no reason line for an unrestricted PDF', async () => {
+  it('enables Save as PDF and Save as images with no restriction line for an unrestricted PDF', async () => {
     const onSavePdf = vi.fn()
-    await mount({ onSavePdf })
-    await chooseNup()
-    expect(saveButton()).not.toBeNull()
+    const onSaveImages = vi.fn()
+    await mount({ onSavePdf, onSaveImages })
+    expect(savePdfOption()?.disabled).toBe(false)
+    expect(saveImagesOption()?.disabled).toBe(false)
     expect(reason()).toBeNull()
-  })
 
-  it('says nothing while no layout option is chosen (there is no save button then)', async () => {
-    await mount({ onSavePdf: vi.fn(), saveRestricted: true })
-    expect(reason()).toBeNull()
+    await setValue(printerSelect(), SAVE_IMAGES_DEST)
+    await click(printButton())
+    expect(onSaveImages).toHaveBeenCalledWith(undefined, createDefaultOptions(), {
+      format: 'png',
+      quality: 90,
+      bundle: 'files',
+    })
   })
 })
 

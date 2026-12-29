@@ -30,16 +30,25 @@ export type {
   AiVideoAnalysisProviderSelection,
 } from './types'
 export {
+  AI_BATCH_SUBSCRIPTION_PROVIDERS,
+  AI_BRAIN_SUBSCRIPTION_PROVIDERS,
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   isKeyProviderConfigured,
   isSubscriptionProvider,
   providerSelectionOf,
+  chatOnlyProviderSelected,
+  isChatOnlyProvider,
   selectAiProvider,
   subscriptionConnection,
   subscriptionOffIn,
   subscriptionStateOf,
 } from './provider-selection'
-export type { AiNotConnectedReason, AiProviderChoice } from './provider-selection'
+export type {
+  AiNotConnectedReason,
+  AiProviderChoice,
+  SelectAiProviderOptions,
+} from './provider-selection'
 export {
   DEFAULT_AI_ANALYSIS_PROVIDER,
   DEFAULT_AI_IMAGE_PROVIDER,
@@ -168,6 +177,7 @@ export type {
   AiLocalTestResult,
 } from './local-test'
 export { getProviderAdapter, modelLacksVision } from './registry'
+export { keyModelIdsOf } from './key-models'
 export {
   FREE_AI_IPC_CHANNELS,
   FREE_AI_KEY_PAGES,
@@ -191,3 +201,47 @@ export type {
 } from './free-ai'
 export { AI_MEDIA_PROVIDERS } from './media'
 export { AI_SEARCH_PROVIDERS } from './search-settings'
+
+// Free Solar: what the screens show and the IPC they use (no token here)
+export {
+  FREE_PARTNER_ACTIVE_BASE_URL,
+  FREE_PARTNER_DATA_HEADER,
+  FREE_PARTNER_DATA_HEADER_VALUE,
+  FREE_PARTNER_ID,
+  FREE_PARTNER_IPC_CHANNELS,
+  FREE_PARTNER_NO_DATA_CONSENT,
+  FREE_PARTNER_MOBILE_BASE_URL,
+  FREE_PARTNER_MODEL_ID,
+  FREE_PARTNER_OFF_STATUS,
+  FREE_PARTNER_STOP_CODES,
+  FREE_SOLAR_BRIDGE_KEY,
+  FREE_SOLAR_NAME,
+  UPSTAGE_KEY_PAGE,
+  UPSTAGE_PRIVACY_URL,
+  UPSTAGE_TERMS_URL,
+  FREE_PARTNER_CONSENT_VERSION,
+  nextFreePartnerDataConsent,
+  freePartnerDataConsentInForce,
+  freePartnerDataAllowed,
+  freePartnerDataConsentOf,
+  freePartnerEnableResultOf,
+  freeSolarBridge,
+  upstageKeyResultOf,
+  withUpstageKey,
+  withoutUpstageKey,
+  freePartnerOn,
+  freePartnerStatusOf,
+  isFreePartnerStopCode,
+} from './free-partner'
+export type {
+  FreePartnerDataConsent,
+  StoredFreePartnerDataConsent,
+  UpstagePage,
+  FreePartnerEnableResult,
+  FreePartnerProviderId,
+  FreePartnerQuota,
+  FreePartnerStatus,
+  FreePartnerStopCode,
+  FreeSolarBridge,
+  UpstageKeyResult,
+} from './free-partner'

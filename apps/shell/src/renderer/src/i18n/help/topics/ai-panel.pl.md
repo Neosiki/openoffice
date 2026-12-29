@@ -34,14 +34,14 @@ W panelu AI edytorów Docs, Sheets, Slides, Hangul, HTML i map myśli możesz za
 - **Załącz z dokumentów GenOffice**: ten przycisk obok przycisku załączania otwiera tę samą listę w oknie, w którym możesz zaznaczyć kilka dokumentów i załączyć je naraz.
 - Dokumenty z niezapisanymi zmianami i nowe dokumenty, których nigdy nie zapisano, są wyszarzone i nie można ich wybrać. Zapisz je i wybierz ponownie — AI czyta zapisany plik.
 - Gdy dwa dokumenty mają tę samą nazwę, ale leżą w różnych folderach, dodawana jest nazwa folderu bezpośrednio nadrzędnego, np. `@plan.docx(II semestr)`, i tę nazwę folderu dostaje też AI.
-- Edytory PDF i Markdown nie mają jeszcze załączników, więc żaden z tych sposobów nie jest tam dostępny.
+- W każdym edytorze wpisz raz `@` i wybierz do 20 dokumentów za pomocą pól wyboru lub klawisza Tab. Enter dołącza pliki, a Esc anuluje wybór.
 
 ## Projekty
 
-- Kliknij nazwę projektu po lewej, pod polem wpisywania, aby wybrać projekt (jeden folder na twoim komputerze). AI odpowiada wtedy, znając pliki, instrukcje i pamięć tego folderu, a rozmowa jest zapisywana w folderze, więc możesz ją kontynuować w innym edytorze. Zobacz [Projekty](help://projects).
+- Kliknij nazwę projektu po lewej, pod polem wpisywania, aby wybrać projekt (jeden folder na twoim komputerze). AI odpowiada wtedy, znając pliki, instrukcje i pamięć tego folderu, a rozmowa jest zapisywana w folderze, więc możesz ją kontynuować w innym edytorze. Mały przycisk z ikoną obok nazwy, **Otwórz projekt**, otwiera jego kartę. Zobacz [Projekty](help://projects).
 - Gdy projekt jest wybrany, u góry panelu widać tytuł bieżącej rozmowy. Kliknij go, aby zobaczyć listę rozmów tego projektu i **Nowa rozmowa**.
 - Lista `@` w polu wpisywania pokazuje „Pliki w tym projekcie” po otwartych dokumentach.
-- Zapytanie z wybranym projektem wysyła do używanego AI również instrukcje (razem z `AGENTS.md` i `CLAUDE.md` z głównego poziomu folderu, które można wyłączyć na stronie projektu), pamięć i listę nazw plików tego projektu, krótki fragment każdego pliku, który AI znajdzie, przeszukując folder, oraz tekst każdego pliku, który AI przeczyta.
+- Zapytanie z wybranym projektem wysyła do używanego AI również instrukcje (razem z `AGENTS.md` i `CLAUDE.md` z głównego poziomu folderu, które można wyłączyć w ustawieniach projektu), pamięć, wspólne treści i listę nazw plików tego projektu, krótki fragment każdego pliku, który AI znajdzie, przeszukując folder, oraz tekst każdego pliku, który AI przeczyta.
 
 ## Cofanie i bezpieczeństwo
 

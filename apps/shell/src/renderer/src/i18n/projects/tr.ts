@@ -9,7 +9,6 @@ export const tr = {
   newNameLabel: 'Yeni proje adı',
   create: 'Oluştur',
   cancel: 'İptal',
-  backToList: 'Tüm projeler',
   projectNameLabel: 'Proje adı',
   saveName: 'Adı kaydet',
   renameHint: 'Klasörün adı değişmez.',
@@ -80,7 +79,7 @@ export const tr = {
   ignoredEmpty: 'Yok.',
   restoreAria: 'Geri al: {name}',
   chatsDesc:
-    'Bu projedeki sohbetler. Birine tıklayarak en son kullanıldığı belgenin AI panelinde sürdürün.',
+    'Bu projedeki sohbetler. Birine tıklayarak en son kullanıldığı belgenin AI panelinde sürdürün. Belgesi olmayan bir sohbet proje sekmesinde sürer.',
   actionFailed: 'Bu işlem olmadı. Yeniden deneyin.',
   loadFailed: 'Proje okunamadı.',
   addExistingFolder: 'Var olan bir klasörü kullan',

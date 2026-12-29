@@ -846,6 +846,109 @@ describe('styleParagraphs', () => {
     }
   })
 
+  it('gives lines that start with a mark the look of a numbering style without its number', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    const result = plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 1', startsWith: '□' },
+        { style: '개요 2', startsWith: '○' },
+      ],
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      paragraphs: 4,
+      numberOff: [
+        { style: '개요 1', paragraphs: 2 },
+        { style: '개요 2', paragraphs: 2 },
+      ],
+    })
+    expect(styleOf(doc(), 1)).toBe('개요 1')
+    expect([1, 2, 4, 5].map(heads)).toEqual(['None', 'None', 'None', 'None'])
+    // nothing is drawn in front of the marks
+    const page = drawnPages(doc())[0]!
+    expect(page).toContain('□추진배경')
+    expect(page).not.toMatch(/\d[.)]\s*□/)
+    // a paragraph the style numbers on purpose, named by find, keeps its number
+    const named = plugin.styleParagraphs({ styles: [], apply: [{ style: '개요 1', find: TITLE }] })
+    expect(named).toMatchObject({ ok: true, paragraphs: 1 })
+    expect(named).not.toHaveProperty('numberOff')
+    expect(heads(0)).toBe('Outline')
+  })
+
+  it('keeps a numbering style from doubling the mark of a line named by its words', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    const text = (para: number) => doc().getTextRange(0, para, 0, doc().getParagraphLength(0, para))
+    const result = plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 1', find: TITLE },
+        { style: '개요 1', find: text(1).trim() },
+        { style: '개요 2', find: text(2).trim() },
+      ],
+    })
+    // the title has no mark, but shares its style with a line that has one
+    expect(result).toMatchObject({
+      ok: true,
+      numberOff: [
+        { style: '개요 1', paragraphs: 2 },
+        { style: '개요 2', paragraphs: 1 },
+      ],
+    })
+    expect([0, 1, 2].map(heads)).toEqual(['None', 'None', 'None'])
+    expect(drawnPages(doc())[0]!).not.toMatch(/(?:\d|[가-하])[.)]\s*[□○]/)
+    // one paragraph at a time goes the same way
+    expect(plugin.formatParagraph(text(3).trim(), null, { style: '개요 3' })).toMatchObject({
+      ok: true,
+    })
+    expect(styleOf(doc(), 3)).toBe('개요 3')
+    expect(heads(3)).toBe('None')
+    // a style that numbers lines without a mark still does
+    const fresh = open()
+    expect(fresh.plugin.formatParagraph(TITLE, null, { style: '개요 1' })).toMatchObject({
+      ok: true,
+    })
+    expect(JSON.parse(fresh.doc().getParaPropertiesAt(0, 0))).toMatchObject({ headType: 'Outline' })
+  })
+
+  it('takes the letter typed for a circle as the mark it stands for', () => {
+    const { plugin, doc } = open()
+    const at = doc().getTextRange(0, 2, 0, 3).indexOf('○')
+    doc().deleteText(0, 2, at, 1)
+    doc().insertText(0, 2, at, 'ㅇ')
+    const line = doc().getTextRange(0, 2, 0, doc().getParagraphLength(0, 2)).trim()
+    expect(line).toMatch(/^ㅇ /)
+    expect(
+      plugin.styleParagraphs({ styles: [], apply: [{ style: '개요 2', find: line }] }),
+    ).toMatchObject({ ok: true, numberOff: [{ style: '개요 2', paragraphs: 1 }] })
+    expect(plugin.formatParagraph(line, null, { indent: 'mark' })).toMatchObject({
+      ok: true,
+      hang: { hung: 1 },
+    })
+  })
+
+  it('leaves the bullet a line had when its style goes without the number', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    expect(plugin.formatParagraph(TITLE, null, { list: 'bullet' })).toMatchObject({ ok: true })
+    expect(heads(0)).toBe('Bullet')
+    const marked = doc().getTextRange(0, 3, 0, doc().getParagraphLength(0, 3)).trim()
+    plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 3', find: TITLE },
+        { style: '개요 3', find: marked },
+      ],
+    })
+    expect(heads(3)).toBe('None')
+    expect(heads(0)).not.toBe('None')
+  })
+
   it('changes a style the document already has, and its paragraphs with it', () => {
     const { plugin, doc } = open()
     plugin.styleParagraphs({ styles: STYLES, apply: [{ style: '중제목', startsWith: '□' }] })
@@ -1579,9 +1682,11 @@ describe('the limits of one call', () => {
     ).toThrow(/^styles takes up to 12; send the rest in another call$/)
     expect(() =>
       plugin.styleParagraphs({
-        apply: many(41).map((find) => ({ style: '바탕글', find })),
+        apply: many(201).map((find) => ({ style: '바탕글', find })),
       }),
-    ).toThrow(/^apply takes up to 40 rules; send the rest in another call$/)
+    ).toThrow(
+      /^apply takes up to 200 rules; nothing was changed\. Lines that start with the same mark .* take one rule with startsWith/,
+    )
     expect(() =>
       plugin.insertTable(
         TITLE,
@@ -1903,6 +2008,26 @@ describe('page number, header and footer', () => {
       ok: false,
       reason: 'not_there',
     })
+  })
+
+  it.each([
+    ['header', 'hwp'],
+    ['header', 'hwpx'],
+    ['footer', 'hwp'],
+    ['footer', 'hwpx'],
+  ] as const)('rewrites reopened %s page fields in %s', (kind, format) => {
+    const { plugin, doc } = open(blank(['본문']))
+    const text = 'A 😀 {page} / {pages} B'
+    expect(plugin.setHeaderFooter(kind, { text })).toMatchObject({ ok: true })
+    const save = (hwp: HwpDocument) => (format === 'hwp' ? hwp.exportHwp() : hwp.exportHwpx())
+    const reopened = open(new HwpDocument(save(doc())))
+    expect(reopened.plugin.pageLayout()[kind]).toMatchObject({ text, plain: true })
+    const rewritten = 'C {pages} / {page} D'
+    expect(reopened.plugin.setHeaderFooter(kind, { text: rewritten })).toMatchObject({ ok: true })
+    const saved = open(new HwpDocument(save(reopened.doc())))
+    expect(saved.plugin.pageLayout()[kind]).toMatchObject({ text: rewritten, plain: true })
+    const rendered = drawnPages(saved.doc()).join('').replace(/\s/g, '')
+    expect(rendered.replace('본문', '')).toBe('C1/1D')
   })
 
   it('takes a footer back as it was read, page fields and all', () => {
@@ -2430,13 +2555,15 @@ describe('columns and breaks', () => {
     expect(pages[0]).not.toContain('5.')
     expect(pages[1]).toContain('5.셋째항목6.넷째항목')
 
+    // 1 goes back to the list before the restart, as Hangul's "이전 번호 목록에 이어" does
+    // (rhwp v0.9.3, #10073): 1, 2, then 5, then 3
     doc().setNumberingRestart(0, 4, 1, 0)
     expect(plugin.insertBreak('넷째 항목', null, 'page')).toMatchObject({ ok: true })
-    // the engine tells what a paragraph carries only in the answer of a join
-    doc().insertPageBreak(0, 4, 0)
-    expect(JSON.parse(doc().mergeParagraph(0, 4)).removedParaMeta.numbering_restart).toBe(
-      'ContinuePrevious',
-    )
+    for (const bytes of [doc().exportHwp(), doc().exportHwpx()]) {
+      const reopened = new HwpDocument(bytes)
+      const pages = drawnPages(reopened)
+      expect(pages.join('')).toContain('5.셋째항목3.넷째항목')
+    }
   })
 
   it('leaves a paragraph that holds a mark of its place as it is', () => {
@@ -3808,14 +3935,29 @@ describe('removing what follows a table', () => {
   })
 
   it('removes the title line of a table of contents once its table is gone', () => {
-    const { plugin, doc } = open(
-      blank(['보고서 제목', '1. 추진 배경', '배경 글입니다.', '2. 추진 계획', '계획 글입니다.']),
-    )
-    plugin.insertTitleBox('보고서 제목', null, { look: 'box' })
-    plugin.insertToc('1. 추진 배경', null, 'before', '차 례', [
-      { find: '1. 추진 배경', level: 1 },
-      { find: '2. 추진 계획', level: 1 },
+    const start = blank([
+      '보고서 제목',
+      '1. 추진 배경',
+      '배경 글입니다.',
+      '2. 추진 계획',
+      '계획 글입니다.',
     ])
+    const styles = JSON.parse(start.getStyleList()) as Array<{ id: number; name: string }>
+    const h1 = styles.find((s) => s.name === '개요 1')!.id
+    start.applyStyle(0, 1, h1)
+    start.applyStyle(0, 3, h1)
+    const { plugin, doc } = open(start)
+    plugin.insertTitleBox('보고서 제목', null, { look: 'box' })
+    expect(
+      plugin.insertToc({
+        anchor: '1. 추진 배경',
+        occurrence: null,
+        where: 'before',
+        title: '차 례',
+        layout: 'table',
+        links: false,
+      }),
+    ).toMatchObject({ ok: true })
     expect(plugin.listTables().count).toBe(2)
     expect(bodyText(doc()).slice(0, 3)).toEqual(['', '차 례', ''])
     expect(plugin.deleteTable(2)).toMatchObject({ ok: true })
@@ -3887,7 +4029,7 @@ describe('what a change leaves on the pages', () => {
     expect([map.spans, map.past]).toEqual([[], []])
   })
 
-  it('names a heading that ends a page while its text starts the next one', () => {
+  it('names no heading at a page foot once it is kept with its text: the two move together', () => {
     const { plugin } = open(blank(lines(70)))
     const foot = plugin.pageLayout().map.pages[0]
     if (!('last' in foot) || !('text' in foot.last)) throw new Error('page 1 ends with no text')
@@ -3896,38 +4038,32 @@ describe('what a change leaves on the pages', () => {
       styles: [{ name: '머리', format: {}, keepWithNext: true }],
       apply: [{ style: '머리', find: foot.last.text }],
     })
-    expect(plugin.pageLayout().map.alone).toEqual([
-      { page: 1, kind: 'line', text: foot.last.text, style: '머리', nextPage: 2, kept: true },
-    ])
+    // "keep with next" is laid out as Hangul does it since rhwp v0.9.3 (#8521, Hangul 2020 PDF)
+    const { map } = plugin.pageLayout()
+    expect(map.pages[1]).toMatchObject({ first: { text: foot.last.text } })
+    expect(map.alone).toEqual([])
   })
 
-  it('looks past empty lines after a lone line, and calls a caption only what is one', () => {
+  it('finds no lone line where a kept line went to the next page with what follows it', () => {
     const { plugin } = open(blank([...lines(40), '□ 머리 제목', '', ...lines(20, '다음 줄')]))
     plugin.styleParagraphs({
       styles: [{ name: '머리', format: {}, keepWithNext: true }],
       apply: [{ style: '머리', find: '□ 머리 제목' }],
     })
     const { map } = plugin.pageLayout()
-    expect(map.pages[1]).toMatchObject({ first: { text: '다음 줄 1' } })
-    expect(map.alone).toEqual([
-      { page: 1, kind: 'line', text: '□ 머리 제목', style: '머리', nextPage: 2, kept: true },
-    ])
+    // the kept line took the empty line after it, its next paragraph, along to the new page
+    expect(map.pages[1]).toMatchObject({ first: { text: '□ 머리 제목' } })
+    expect(map.alone).toEqual([])
     const before = open(blank([...lines(36), '이용자 수는 아래와 같다']))
     before.plugin.insertTable('이용자 수는 아래와 같다', null, 'after', rows(10), false)
     before.plugin.styleParagraphs({
       styles: [{ name: '앞줄', format: {}, keepWithNext: true }],
       apply: [{ style: '앞줄', find: '이용자 수는 아래와 같다' }],
     })
-    expect(before.plugin.pageLayout().map.alone).toEqual([
-      {
-        page: 1,
-        kind: 'line',
-        text: '이용자 수는 아래와 같다',
-        style: '앞줄',
-        nextPage: 2,
-        kept: true,
-      },
-    ])
+    // and a line kept with a table goes with it; before the table it is no caption either way
+    const withTable = before.plugin.pageLayout().map
+    expect(withTable.pages[1]).toMatchObject({ first: { text: '이용자 수는 아래와 같다' } })
+    expect(withTable.alone).toEqual([])
   })
 
   it('keeps a kept line apart from its text only when the empty line after it stays on its page', () => {
@@ -4088,7 +4224,14 @@ describe('what a change leaves on the pages', () => {
   })
 
   it('gives the number of the table it made and says how many there are', () => {
-    const { plugin } = open()
+    const { plugin, doc } = open()
+    const styles = JSON.parse(doc().getStyleList()) as Array<{ id: number; name: string }>
+    const h1 = styles.find((s) => s.name === '개요 1')!.id
+    for (let p = 0; p < doc().getParagraphCount(0); p++) {
+      const len = doc().getParagraphLength(0, p)
+      const text = len > 0 ? doc().getTextRange(0, p, 0, len) : ''
+      if (text.includes('□ 세부 일정')) doc().applyStyle(0, p, h1)
+    }
     expect(plugin.insertTable('□ 세부 일정', null, 'after', ROWS, true)).toMatchObject({
       table: 1,
       tables: 1,
@@ -4098,7 +4241,13 @@ describe('what a change leaves on the pages', () => {
       tables: 2,
     })
     expect(
-      plugin.insertToc('□ 추진 배경', null, 'before', '차 례', [{ find: '□ 세부 일정', level: 1 }]),
+      plugin.insertToc({
+        anchor: '□ 추진 배경',
+        occurrence: null,
+        where: 'before',
+        title: '차 례',
+        layout: 'table',
+      }),
     ).toMatchObject({ ok: true, table: 1, tables: 3 })
     expect(plugin.insertTitleBox(TITLE, null, { look: 'box' })).toMatchObject({
       ok: true,
@@ -4959,5 +5108,62 @@ describe('a test paper in two columns', () => {
     for (const column of drawn) {
       expect(Math.abs((column.width * 25.4) / 96 - examColumnWidthMm())).toBeLessThan(0.2)
     }
+  })
+})
+
+describe('read_page_layout on second lines (hangs)', () => {
+  it('names marked lines whose second line starts under the mark, and lines set in with spaces', () => {
+    const lines = [
+      `1. ${WRAPPING}`,
+      `가. ${WRAPPING}`,
+      '  나. 띄어 쓴 줄',
+      '짧은 줄',
+      `본문 ${WRAPPING}`,
+    ]
+    const { plugin } = open(blank(lines))
+    const { hangs } = plugin.pageLayout().map
+    expect(hangs.off.map((line) => line.text.slice(0, 3))).toEqual(['1. ', '가. '])
+    for (const line of hangs.off) {
+      expect(line.hangPt).toBe(0)
+      expect(line.markPt).toBeGreaterThan(3)
+    }
+    expect(hangs.spaced).toEqual([{ text: '나. 띄어 쓴 줄' }])
+    expect(hangs.offMore).toBeUndefined()
+  })
+
+  it('names none once indent "mark" hangs them', () => {
+    const lines = [`1. ${WRAPPING}`, `가. ${WRAPPING}`, '짧은 줄']
+    const { plugin } = open(blank(lines))
+    plugin.styleParagraphs({
+      styles: [
+        { name: '번호', format: { size: 13, align: 'justify', indent: 'mark' } },
+        { name: '가나', format: { size: 13, align: 'justify', marginLeft: 13, indent: 'mark' } },
+      ],
+      apply: [
+        { style: '번호', numbered: '1.' },
+        { style: '가나', numbered: '가.' },
+      ],
+    })
+    expect(plugin.pageLayout().map.hangs).toEqual({ off: [], spaced: [] })
+  })
+
+  it('stores an indent of any points as an even unit, so the engine draws it where asked', () => {
+    const { plugin, doc } = open(blank([`1. ${WRAPPING}`]))
+    plugin.formatParagraph('1. 연수', null, { align: 'left', marginLeft: 10.005, indent: -14.255 })
+    const runs = JSON.parse(doc().getPageTextLayout(0)).runs as { x: number; y: number }[]
+    const starts = [...new Set(runs.map((run) => run.y))].map((y) =>
+      Math.min(...runs.filter((run) => run.y === y).map((run) => run.x)),
+    )
+    // the second line 14.26 pt (19 px) further in than the first, not five times as far
+    expect(Math.abs(starts[1]! - starts[0]! - (14.26 * 96) / 72)).toBeLessThan(0.5)
+  })
+
+  it('names a hang that no longer fits its mark after the mark grew', () => {
+    const { plugin } = open(blank([`1. ${WRAPPING}`]))
+    plugin.formatParagraph('1. 연수', null, { size: 11, align: 'left', indent: 'mark' })
+    expect(plugin.pageLayout().map.hangs.off).toEqual([])
+    plugin.formatParagraph('1. 연수', null, { size: 16 })
+    const [off] = plugin.pageLayout().map.hangs.off
+    expect(off.markPt).toBeGreaterThan(off.hangPt + 1)
   })
 })

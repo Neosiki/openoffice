@@ -38,6 +38,26 @@ function build(lines: (string | string[][])[]): HwpDocument {
   return doc
 }
 
+/** The document as Hangul writes it once " 지운 글" was deleted with changes tracked. */
+async function withDeletedText(doc: HwpDocument): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(doc.exportHwpx())
+  const edit = async (name: string, change: (xml: string) => string) =>
+    zip.file(name, change(await zip.file(name)!.async('string')))
+  await edit('Contents/header.xml', (xml) =>
+    xml.replace(
+      '</hh:refList>',
+      '<hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges>$&',
+    ),
+  )
+  await edit('Contents/section0.xml', (xml) =>
+    xml.replace(
+      ' 지운 글',
+      '<hp:deleteBegin Id="1" TcId="1"/>$&<hp:deleteEnd Id="1" TcId="1" paraend="0"/>',
+    ),
+  )
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
 const REPORT: (string | string[][])[] = [
   '등록제 시행 안내',
   '7월 1일부터 시행합니다.',
@@ -304,5 +324,16 @@ describe('the bytes handed to an engine that reads them itself', () => {
     await expect(checkedHwpBytes(new TextEncoder().encode('plain text'), 'hwp')).rejects.toThrow(
       /Content mismatch/,
     )
+  })
+})
+
+describe('a document with tracked changes', () => {
+  it('is read as it reads now, without what was deleted', async () => {
+    const file = await withDeletedText(build(['남은 글 지운 글 뒤', '끝']))
+    // the engine takes what was deleted for text
+    expect(new HwpDocument(file).getTextFileText()).toContain('지운 글')
+    expect(await hwpToText(file)).toBe('남은 글 뒤\n끝')
+    const handed = await checkedHwpBytes(file, 'hwpx')
+    expect(new HwpDocument(handed).getTextFileText()).not.toContain('지운 글')
   })
 })

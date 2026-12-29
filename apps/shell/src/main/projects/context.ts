@@ -6,6 +6,7 @@ import {
   type ProjectSettings,
   type ProjectTrustRecord,
 } from '@genoffice/project-store'
+import { parseBundle } from './bundle/file'
 import { hashText } from './folder-files'
 import { MEMORY_SOFT_LIMIT_CHARS, memoryHasContent } from './memory'
 import type { HashedTexts } from './trust'
@@ -32,6 +33,8 @@ export interface TrustedContext {
   instructions: { text: string; sources: ProjectInstructionsSource[] } | null
   memory: { text: string; chars: number } | null
   notices: ProjectNotice[]
+  /** The project has shared content; what of it a request carries is not decided here */
+  hasShared: boolean
   /** New hash per changed file; null drops the hash of a file that is gone */
   hashUpdates: Partial<Record<ProjectHashedFile, string | null>>
 }
@@ -51,7 +54,8 @@ export function cutAt(text: string, limit: number): string {
  *   "instructions-truncated" notice.
  * - Memory: the whole `memory.md`, never cut; over `memoryLimitChars` adds "memory-long".
  * - A file whose hash differs from the record changed outside the app: one
- *   "instructions-changed" / "memory-changed" notice, and its new hash is returned.
+ *   "instructions-changed" / "memory-changed" / "shared-changed" notice, and its new
+ *   hash is returned.
  */
 export function assembleTrustedContext(
   texts: HashedTexts,
@@ -64,9 +68,11 @@ export function assembleTrustedContext(
   const hashUpdates: Partial<Record<ProjectHashedFile, string | null>> = {}
   const changed: ProjectInstructionsSource[] = []
   let memoryChanged = false
+  let sharedChanged = false
+  const hasShared = parseBundle(texts.bundle).bundle.shared.length > 0
   const watched: ProjectHashedFile[] = switches.readAgentsFiles
-    ? ['instructions', 'agents', 'claude', 'memory']
-    : ['instructions', 'memory']
+    ? ['instructions', 'agents', 'claude', 'memory', 'bundle']
+    : ['instructions', 'memory', 'bundle']
   for (const file of watched) {
     const text = texts[file]
     const known = record.hashes[file]
@@ -78,10 +84,12 @@ export function assembleTrustedContext(
     if (hash === known) continue
     hashUpdates[file] = hash
     if (file === 'memory') memoryChanged = memoryHasContent(text)
+    else if (file === 'bundle') sharedChanged = hasShared
     else if (text.trim() !== '') changed.push(file)
   }
   if (changed.length > 0) notices.push({ kind: 'instructions-changed', files: changed })
   if (memoryChanged) notices.push({ kind: 'memory-changed' })
+  if (sharedChanged) notices.push({ kind: 'shared-changed' })
 
   let instructions: TrustedContext['instructions'] = null
   const parts: { source: ProjectInstructionsSource; text: string }[] = []
@@ -113,5 +121,5 @@ export function assembleTrustedContext(
       notices.push({ kind: 'memory-long', chars: texts.memory.length, limit: memoryLimitChars })
     }
   }
-  return { instructions, memory, notices, hashUpdates }
+  return { instructions, memory, hasShared, notices, hashUpdates }
 }

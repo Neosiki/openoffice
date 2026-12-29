@@ -19,7 +19,7 @@ Sekmeler: **Giriş / Ekle / Çizim / Sayfa Düzeni / Tasarım / Başvurular / G�
 - **Gözden Geçir**: **Düzenleyici** tüm belgeyi yazım, dilbilgisi ve noktalama açısından denetler; **Çevir**; yazım denetimi; açıklamalar (açık olanları **AI Açıklamaları Çöz** işler); Tümü/Basit işaretleme görünümleriyle değişiklikleri izleme, kabul et/reddet ve **AI Revizyon Özeti**; sözcük sayısı; başka bir dosyayla **Karşılaştır**; **Belgeyi Koru**.
 - **Görünüm**: dosyaya bakmanın beş yolu — **Baskı Düzeni**, **Web Düzeni**, **Anahat**, **Okuma Modu** ve **Sayfa Önizlemesi**; uzaklaştır/yakınlaştır/%100/sayfa genişliği/tek sayfa; **AI Paneli**; **Koyu Mod**; cetvel, kılavuz çizgileri ve gezinti bölmesi; **Yeni Sekme**, **Böl** ve **Sekmeler Arasında Geçiş**; aranabilir **klavye kısayolları penceresi**.
   - **Koyu Mod** sayfayı ve çevresindeki tuvali koyulaştırır, şeridi asla — Word'ün koyu düzenleme yüzeyi ile koyu pencere arasındaki ayrımı. Seçim hatırlanır ve her iki durumda da uygulama temasına üstün gelir.
-  - **Böl**, altında bağımsız kaydırılan ve birincisini aynalayan ikinci bir bölme açar; kenarındaki × ile kapatın.
+  - **Böl** bir belgeyi üst üste iki bölmede gösterir. Her bölme ayrı kaydırılır ve birindeki düzenleme ötekinde hemen görünür. Orada düzenlemeye devam etmek için öteki bölmeye tıklayın. Kapatmak için **Böl**'e yeniden basın veya bölmeler arasındaki çizgiyi kenara kadar itin.
 
 ## Gezinti bölmesi
 

@@ -193,16 +193,16 @@ test.describe('editor choice and AI off', () => {
 
       // ---- Home: no PowerPoint card, the others stay ----
       await expect(page.locator('.home-hero')).toBeVisible()
-      await expect(quickCard(page, 'AI Docs')).toHaveCount(1)
-      await expect(quickCard(page, 'AI Slides')).toHaveCount(0)
+      await expect(quickCard(page, 'Docs')).toHaveCount(1)
+      await expect(quickCard(page, 'Slides')).toHaveCount(0)
       await page.screenshot({ path: screenshotPath('editor-choice-home-off') })
 
       // ---- the tab bar's "+" menu: no PowerPoint ----
       const plusMenu = await captureNextMenu(app, () =>
         page.locator('.tab-bar .tab-new-btn').click(),
       )
-      expect(plusMenu).toContain('AI Docs')
-      expect(plusMenu).not.toContain('AI Slides')
+      expect(plusMenu).toContain('Docs')
+      expect(plusMenu).not.toContain('Slides')
 
       // ---- Settings: opens on General, no account / AI / skills sections ----
       const settingsButton = page.getByRole('button', { name: 'Settings', exact: true })
@@ -218,7 +218,7 @@ test.describe('editor choice and AI off', () => {
       await page.locator('.set-close').click()
 
       // ---- a new Word document: no AI dock, no AI ribbon buttons ----
-      await quickCard(page, 'AI Docs').click()
+      await quickCard(page, 'Docs').click()
       const docs = await waitForPageWithUrl(app, '://docs/')
       await docs.locator('.doc-page[contenteditable="true"]').waitFor()
       // the ribbon is drawn: Home's spelling button sits beside where the AI buttons were
@@ -254,11 +254,11 @@ test.describe('editor choice and AI off', () => {
         'true',
       )
       await page.locator('.set-close').click()
-      await expect(quickCard(page, 'AI Slides')).toHaveCount(1)
+      await expect(quickCard(page, 'Slides')).toHaveCount(1)
       const plusAgain = await captureNextMenu(app, () =>
         page.locator('.tab-bar .tab-new-btn').click(),
       )
-      expect(plusAgain).toContain('AI Slides')
+      expect(plusAgain).toContain('Slides')
 
       const saved = await storedSettings(userDataDir)
       expect(saved.aiFeatures).not.toBe(false)
@@ -327,7 +327,7 @@ test.describe('editor choice and AI off', () => {
     const { app, page, userDataDir } = launched
     try {
       await expect(page.locator('.home-hero')).toBeVisible()
-      await expect(quickCard(page, 'AI Slides')).toHaveCount(0)
+      await expect(quickCard(page, 'Slides')).toHaveCount(0)
 
       // ---- Cancel: nothing opens, PowerPoint stays off ----
       await stubQuestion(app, 'cancel')
@@ -354,13 +354,13 @@ test.describe('editor choice and AI off', () => {
         .not.toContain('slides')
       // the card is back on Home
       await page.evaluate(() => (window as unknown as ShellWindow).aiOfficeTabs.activate('home'))
-      await expect(quickCard(page, 'AI Slides')).toHaveCount(1)
+      await expect(quickCard(page, 'Slides')).toHaveCount(1)
 
       // ---- off again with the deck open: the open deck stays, opening it again asks nothing ----
       await page.evaluate(() =>
         (window as unknown as ShellWindow).aiOfficeEditorChoice.set({ off: ['slides'] }),
       )
-      await expect(quickCard(page, 'AI Slides')).toHaveCount(0)
+      await expect(quickCard(page, 'Slides')).toHaveCount(0)
       expect(await tabKinds(page)).toContain('slides')
       await stubQuestion(app, 'cancel')
       await openFromOs(app, deck)

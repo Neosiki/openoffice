@@ -26,6 +26,7 @@ function state(overrides: Record<string, unknown> = {}): LazyWorkbookState {
       structuralOps: new Map(),
       sheets: { added: new Set(), removed: new Set() },
     },
+    flags: { preloadComplete: false },
     ...overrides,
   } as unknown as LazyWorkbookState
 }
@@ -304,6 +305,9 @@ describe('structuralDeleteFormulaErrorSync (UI gate)', () => {
       },
     })
     expect(structuralDeleteFormulaErrorSync(streamedShifted, wb, delD)).toBeNull()
+    // All the values in the grid do not bring the formulas along (the phone).
+    const valuesOnly = { ...streamedShifted, flags: { preloadComplete: true } }
+    expect(structuralDeleteFormulaErrorSync(valuesOnly as LazyWorkbookState, wb, delD)).toBeNull()
   })
 
   it('uses the harvested formula index on streamed workbooks', () => {

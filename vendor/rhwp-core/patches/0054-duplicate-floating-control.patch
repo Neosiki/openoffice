@@ -1,7 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: pblsketch <239486537+pblsketch@users.noreply.github.com>
 Date: Mon, 16 Nov 2026 00:00:00 +0900
-Subject: [PATCH 54/54] feat(object): 떠 있는 그림·도형을 같은 문단에 복제한다
+Subject: [PATCH] =?UTF-8?q?feat(object):=20=EB=96=A0=20=EC=9E=88=EB=8A=94?=
+ =?UTF-8?q?=20=EA=B7=B8=EB=A6=BC=C2=B7=EB=8F=84=ED=98=95=EC=9D=84=20?=
+ =?UTF-8?q?=EA=B0=99=EC=9D=80=20=EB=AC=B8=EB=8B=A8=EC=97=90=20=EB=B3=B5?=
+ =?UTF-8?q?=EC=A0=9C=ED=95=9C=EB=8B=A4?=
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -17,15 +20,15 @@ Content-Transfer-Encoding: 8bit
 같은 이미지 자료를 쓴다. 글자처럼 취급한 개체, 그림·도형이 아닌 컨트롤, 셀·글상자 안의
 개체는 거절한다.
 ---
- .../commands/object_ops/picture.rs            | 87 +++++++++++++++++++
- src/wasm_api.rs                               | 23 +++++
+ src/document_core/commands/object_ops/picture.rs | 87 ++++++++++++++++++++++++
+ src/wasm_api.rs                                  | 23 +++++++
  2 files changed, 110 insertions(+)
 
 diff --git a/src/document_core/commands/object_ops/picture.rs b/src/document_core/commands/object_ops/picture.rs
-index d987c534c..8453a0f3d 100644
+index 497c67b608..5328bfe696 100644
 --- a/src/document_core/commands/object_ops/picture.rs
 +++ b/src/document_core/commands/object_ops/picture.rs
-@@ -2042,6 +2042,93 @@ impl DocumentCore {
+@@ -2084,6 +2084,93 @@ impl DocumentCore {
              para_idx, new_ctrl_idx, logical_after
          )))
      }
@@ -118,12 +121,12 @@ index d987c534c..8453a0f3d 100644
 +    }
  }
  
- #[cfg(test)]
+ /// 그림 캡션 글 폭. 캡션이 없으면 None이다.
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 265091ce1..80b8efb86 100644
+index 01c3e32389..5b3a99d5b9 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -5339,6 +5339,29 @@ impl HwpDocument {
+@@ -6763,6 +6763,29 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  

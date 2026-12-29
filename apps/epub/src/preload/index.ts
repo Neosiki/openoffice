@@ -3,9 +3,12 @@
  */
 import type { AiPanelPrefs } from '@genoffice/ui'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
 import { driveAiBridge } from '@genoffice/electron-utils/drive-ai-bridge'
 import { mcpToolsBridge } from '@genoffice/electron-utils/mcp-tools-bridge'
 import { outboundBridge } from '@genoffice/electron-utils/outbound-bridge'
+import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
+import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
 import {
   PROJECT_FOLDER_BRIDGE_KEY,
@@ -18,6 +21,7 @@ import { connectorAttachBridge } from '@genoffice/electron-utils/connector-attac
 import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector-attach-channels'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import type { Lang } from '@genoffice/i18n'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
@@ -210,10 +214,20 @@ const ai: EpubAiApi = {
   aiStreamCancelRequest: (requestId) =>
     ipcRenderer.invoke(AI_CHANNELS.streamCancel, requestId, 'request'),
   onAiStream: (handler) => listen<[AiStreamChunk]>(AI_CHANNELS.streamChunk, handler),
-  webSearch: (query, maxResults) => ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
-  readUrl: (url, offset) => ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  webSearch: (query, maxResults, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults),
+  readUrl: (url, offset, callId) =>
+    callId !== undefined
+      ? ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset, callId)
+      : ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset),
+  cancelToolCall: (callId) => ipcRenderer.invoke(AI_CHANNELS.toolCancel, callId),
   imageSearch: (query, maxResults) =>
     ipcRenderer.invoke(AI_CHANNELS.imageSearch, query, maxResults),
+  aiToolCapabilities: () => ipcRenderer.invoke(AI_CHANNELS.toolCapabilities),
+  generateImage: (op) => ipcRenderer.invoke(EPUB_CHANNELS.aiGenerateImage, op),
+  addPicture: (source) => ipcRenderer.invoke(EPUB_CHANNELS.addPicture, source),
 }
 
 const api: EpubApi = { ...core, ...translate, ...ai }
@@ -231,6 +245,7 @@ contextBridge.exposeInMainWorld('epubApi', api)
 contextBridge.exposeInMainWorld('aiOfficeDriveAi', driveAiBridge())
 // the internet-tools switch and the address question before the AI reaches off the PC (decision 0062)
 contextBridge.exposeInMainWorld('aiOfficeOutbound', outboundBridge())
+contextBridge.exposeInMainWorld(ACP_TOOL_BRIDGE_KEY, acpToolBridge())
 // the person's MCP servers for this editor's AI: list and call approved tools (the shell checks each)
 contextBridge.exposeInMainWorld('aiOfficeMcpTools', mcpToolsBridge())
 // the person's skills: the AI panel's `/` list and skill reads, skill cards (shell main checks each)
@@ -243,6 +258,8 @@ contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRender
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 // whether AI features are on (Settings): read and follow only, this tab never changes it
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,
@@ -250,5 +267,6 @@ contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
 // project folders (decision 0088): main identifies this window, the bridge forwards ids only
 contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(ipcRenderer))
 
+contextBridge.exposeInMainWorld('aiOfficeGenerateEditor', generateEditorBridge())
 // open documents dragged from the OS onto this tab as a new shell tab
 installDropOpenBridge()

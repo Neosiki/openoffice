@@ -46,13 +46,13 @@ The connection is checked when the app starts, when you open Settings, and when 
 
 If the Claude or Codex card says a sign-in did not finish, choose **Open the sign-in window**. A code the browser shows has to be pasted into that window; a code shown earlier no longer works.
 
-## Without a subscription: free AI
+## Connect with an API key
 
-No Claude or ChatGPT subscription? Under Settings ▸ AI, **Use for free** connects a free AI instead. Choosing **Neither yet** in the AI connection step of the welcome screens shows the same cards, and choosing it in the AI panel when nothing is connected offers **Connect a free AI**.
+In Settings ▸ AI ▸ Advanced, open AI Model. The **Connect with an API key** link in the welcome screens and the AI panel opens the same tab.
 
-- **OpenRouter**: press **Connect in browser**. Your browser opens OpenRouter; sign up or sign in, and allow access. When the browser says it is connected, close the tab and come back. There is no key to copy, and the card shows how many free requests are left today.
-- **Google Gemini**: press **Get a key**, make a key in Google AI Studio, paste it into the card and press **Connect**. Only for people aged 18 or older. A key made in a Google project with billing turned on can be charged.
-- Once connected, that AI becomes the **AI to use**. With both connected, **Use this AI** on a card switches between them. **Disconnect** removes the key from GenOffice.
+- **OpenRouter**: Paste a key or select **Connect in browser** and approve access. Browser setup saves a free model. Models ending in :free are free, and the tab shows the remaining free requests if OpenRouter reports them.
+- **Google Gemini**: Select **Get a key** to open Google AI Studio. Paste the key and choose a model. Use is limited to people aged 18 or older. A billing-enabled project can incur charges.
+- After saving the key and model, select **Use this AI**.
 - Free models are weaker than subscription models, and each day allows a limited number of requests. One edit of a document can take several. When today's allowance is used up, the AI panel says so, and when it can be used again.
 - While you use it for free, what you send may be used to improve that company's AI. Take care with documents that hold personal information.
 
@@ -124,7 +124,7 @@ Anything you hid with **Hide the selection from AI** is not sent, whichever AI y
 
 - **Speed.** A reply through Claude Code or Codex starts a few seconds later than one through an API key, because the program has to start up first. ChatGPT connected directly starts no program.
 - **Free ChatGPT plan.** It shows as Connected, but its limits are small, so requests stop sooner. The usage line does not appear for it.
-- **Image generation.** Whichever AI you chat with, pictures are made with your ChatGPT plan (Plus or higher) through the Codex program and charged to that plan. The free plan has no image tool, so it cannot. ChatGPT connected directly cannot make pictures, because OpenAI does not allow it; to use your ChatGPT plan for pictures, connect the Codex program with the same ChatGPT account. A sign-in charged by usage is not used for pictures. See [AI models and settings](help://ai-models).
+- **Image generation.** Whichever AI you chat with, pictures are made with your ChatGPT plan (Plus or higher) through the Codex program and charged to that plan. The free plan has no image tool, so it cannot. ChatGPT connected directly cannot make pictures, because OpenAI does not allow it; to use your ChatGPT plan for pictures, connect the Codex program with the same ChatGPT account. A sign-in charged by usage is not used for pictures. With Google Antigravity connected, pictures can also be made on your Google AI plan. See [AI models and settings](help://ai-models).
 - **Proxies.** Claude Code and Codex do not take proxy settings from GenOffice. They use the proxy set for this PC, for example the `HTTPS_PROXY` environment variable, just as when you run them in a terminal. If they cannot connect in a terminal, they cannot connect from here either.
 - **Commands and other programs.** A request that arrives from the `ieumoffice` command or from a connected coding agent does not use your subscription unless you allow it. Even then it uses Claude Code or Codex, never ChatGPT connected directly. See [Connecting a coding agent](help://mcp).
 - **Agent mode.** [Agent mode](help://agent-mode) runs Claude Code or Codex on this PC. ChatGPT connected directly cannot run the agent.

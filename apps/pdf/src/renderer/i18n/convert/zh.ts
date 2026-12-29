@@ -38,6 +38,7 @@ export const zh = {
   cvOpenFolder: '打开文件夹',
   cvClose: '关闭',
   cvWarnPageAsImage: '因无法读取文字而以图片放入的页面：{pages}',
+  cvWarnPageLost: '因在 PDF 文件中缺失而未包含的页面：{pages}',
   cvWarnScannedHint: '扫描页可先用 AI 读取页面，再转换为文字。',
   cvWarnAllPagesAsImages: '所有页面都以图片放入。先用 AI 读取页面即可转换为文字。',
   cvWarnFigureWithoutImage: '无法提取图片的页面：{pages}',

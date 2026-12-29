@@ -2,13 +2,23 @@
  * Op definitions over the pending-edit buckets. Each op's apply reads only the
  * buckets it declares in `touches` (see registry.ts). Cross-bucket rules the UI
  * used to spell out at every call site live here once: deleting a page drops its
- * pending markups/drawings, rotating a page keeps image stamps upright, deleting
- * a saved note voids its pending content edit, removing a static-form-fill image
- * edit turns into a delete of the underlying image.
+ * pending markups/drawings, rotating a page keeps image stamps and text boxes
+ * upright, deleting a saved note voids its pending content edit, removing a
+ * static-form-fill image edit turns into a delete of the underlying image.
  */
 import type {
   DrawingInput,
   FormFieldInput,
+  FreeTextFontId,
+  InkTool,
+  NotePaper,
+  NotePaperStyle,
+  OutlineEntryInput,
+  PageBoxEdge,
+  PageMarginInput,
+  PicturePlace,
+  RecordingInput,
+  SavedBookmarkRef,
   FormWidgetEditInput,
   FormValueInput,
   ImageEditInput,
@@ -19,16 +29,33 @@ import type {
   TextEditInput,
   TextInsertInput,
 } from '../../shared/ipc'
+import { isVaryingPen } from '../../shared/ipc'
+import { geomDispSize, pdfToView, viewToPdf, type PageGeom } from '../../shared/page-geom'
 import type { LocalMarkup } from '../annotations'
 import type { LocalDrawing } from '../DrawLayer'
 import type { LocalImageEdit } from '../ImageEditLayer'
 import { imageRectKey } from '../ImageEditLayer'
 import type { LocalTextEdit, LocalTextInsert } from '../text-edit-preview'
 import type { SavedNoteAnnot } from '../note-threads'
-import type { LocalBlankPage, LocalFormField, SavedMarkupAnnot, StampConfig } from '../edit-state'
-import { GuidedError, register, type Op, type OpContext } from './registry'
+import type {
+  EditSnapshot,
+  LocalAnnotMove,
+  LocalBlankPage,
+  LocalBookmarkEdits,
+  LocalFormField,
+  LocalRecordingEdits,
+  SavedDrawnAnnot,
+  SavedMarkupAnnot,
+  SavedOtherAnnot,
+  StampConfig,
+} from '../edit-state'
+import { SAVED_DRAWN_SUBTYPES, isSavedDrawnAnnot, savedAnnotKey } from '../edit-state'
+import { GuidedError, lookup, register, type Op, type OpContext } from './registry'
 
 type Rect = [number, number, number, number]
+
+/** What deleteSavedAnnot takes: a saved markup, note, pen/shape/text box or other annotation */
+type SavedAnnotToDelete = SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot | SavedOtherAnnot
 
 const str = (v: unknown, field: string): string => {
   if (typeof v !== 'string' || v.length === 0)
@@ -91,6 +118,22 @@ const color = (v: unknown, field = 'color'): [number, number, number] => {
   return v as [number, number, number]
 }
 
+/** A picture's box, with some width and height, and its turn */
+const picturePlace = (v: Record<string, unknown>, field: string): void => {
+  const [x1, y1, x2, y2] = rect(v.box, `${field}box`)
+  if (x1 === x2 || y1 === y2) throw new GuidedError(`"${field}box" must have a width and a height`)
+  if (typeof v.angle !== 'number' || !Number.isFinite(v.angle))
+    throw new GuidedError(`"${field}angle" must be a number of degrees`)
+}
+
+/** What an op may not touch: its maker locked it in the file (isLockedAnnot) */
+const notLocked = (a: { locked?: true; objNum: number }): void => {
+  if (a.locked === true)
+    throw new GuidedError(
+      `Saved annotation ${a.objNum} is locked in the file: it cannot be changed or deleted`,
+    )
+}
+
 // ── annotate ──────────────────────────────────────────────────────────
 
 register({
@@ -102,8 +145,29 @@ register({
     pageIndex(m.pageIndex, ctx, 'markup.pageIndex')
     if (!['highlight', 'underline', 'strikeout', 'squiggly'].includes(m.type))
       throw new GuidedError('markup.type must be highlight | underline | strikeout | squiggly')
-    if (!Array.isArray(m.quads) || m.quads.length === 0)
+    // save-pdf's validMarkup() refuses a malformed quad/color while building
+    // the appearance stream, but it only skipped the markup: the op reported
+    // success and the save silently dropped it. Fail in the plan instead.
+    const color = m.color
+    if (
+      !Array.isArray(color) ||
+      color.length !== 3 ||
+      !color.every((c) => typeof c === 'number' && Number.isFinite(c) && c >= 0 && c <= 1)
+    ) {
+      throw new GuidedError('markup.color must be three numbers in 0..1')
+    }
+    if (
+      !Array.isArray(m.quads) ||
+      m.quads.length === 0 ||
+      !m.quads.every(
+        (q) =>
+          Array.isArray(q) &&
+          q.length === 8 &&
+          q.every((v) => typeof v === 'number' && Number.isFinite(v)),
+      )
+    ) {
       throw new GuidedError('markup.quads must hold at least one 8-number quad')
+    }
   },
   apply(op, s) {
     const m = op.markup as MarkupInput
@@ -140,19 +204,302 @@ register({
 
 register({
   name: 'deleteSavedAnnot',
-  touches: ['annotDeletes', 'noteEdits'],
+  touches: ['annotDeletes', 'noteEdits', 'pictureMoves'],
   additive: true,
   validate(op, ctx) {
-    const a = obj<SavedMarkupAnnot | SavedNoteAnnot>(op.annot, 'annot')
+    const a = obj<SavedAnnotToDelete>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
     if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
+    notLocked(a)
+    if (isSavedDrawnAnnot(a)) notInUse(a, ctx)
+  },
+  advance(op, ctx) {
+    const a = op.annot as SavedAnnotToDelete
+    return isSavedDrawnAnnot(a) ? taking(a, ctx) : {}
   },
   apply(op, s) {
-    const annot = op.annot as SavedMarkupAnnot | SavedNoteAnnot
+    const annot = op.annot as SavedAnnotToDelete
     return {
       annotDeletes: [...s.annotDeletes, { id: id(op), annot }],
       noteEdits: s.noteEdits.filter((e) => e.annot.objNum !== annot.objNum),
+      ...withoutPlace(annot, s),
     }
+  },
+})
+
+// ── saved pen, shape and text-box annotations (spec S13) ─────────────
+
+const savedDrawn = (v: unknown, ctx: OpContext): SavedDrawnAnnot => {
+  const a = obj<SavedDrawnAnnot>(v, 'annot')
+  pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
+  if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
+  if (!SAVED_DRAWN_SUBTYPES.includes(a.type))
+    throw new GuidedError(`annot.type must be ${SAVED_DRAWN_SUBTYPES.join(' | ')}`)
+  rect(a.rect, 'annot.rect')
+  notLocked(a)
+  return a
+}
+
+/** Spec S13: a saved annotation a pending delete, rewrite or move already holds takes
+    no second one (edits after a rewrite go to the pending drawings it made). */
+function notInUse(a: SavedDrawnAnnot, ctx: OpContext): void {
+  if (ctx.savedAnnotsInUse?.has(savedAnnotKey(a)))
+    throw new GuidedError(
+      `Saved annotation ${a.objNum} (${a.type}) already has a pending delete, rewrite or move; edit the drawings that replace it, or undo that change first`,
+    )
+}
+
+/** The context after an op takes `a`: later ops of the same batch see it as held */
+const taking = (
+  a: SavedDrawnAnnot,
+  ctx: OpContext,
+  by: 'delete' | 'move' = 'delete',
+): Partial<OpContext> => ({
+  savedAnnotsInUse: new Map(ctx.savedAnnotsInUse ?? []).set(savedAnnotKey(a), by),
+})
+
+/** The pending places of saved pictures without that of `annot`, which is on its way out */
+const withoutPlace = (
+  annot: { objNum: number; type: string },
+  s: EditSnapshot,
+): Pick<EditSnapshot, 'pictureMoves'> => {
+  const key = savedAnnotKey(annot)
+  return s.pictureMoves?.some((m) => savedAnnotKey(m.annot) === key)
+    ? { pictureMoves: s.pictureMoves.filter((m) => savedAnnotKey(m.annot) !== key) }
+    : {}
+}
+
+/** A saved picture of this app: a Stamp, on a page that is still there and not locked */
+const savedPicture = (v: unknown, ctx: OpContext): SavedOtherAnnot => {
+  const a = obj<SavedOtherAnnot>(v, 'annot')
+  pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
+  if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
+  if (a.type !== 'stamp') throw new GuidedError('annot.type must be stamp')
+  rect(a.rect, 'annot.rect')
+  notLocked(a)
+  return a
+}
+
+/** Drawing kinds a saved annotation may be rewritten as */
+const REWRITE_KINDS: readonly DrawingInput['kind'][] = [
+  'ink',
+  'rect',
+  'ellipse',
+  'line',
+  'arrow',
+  'measure',
+  'polygon',
+  'freetext',
+  'tape',
+]
+
+register({
+  /**
+   * Rewrite a saved annotation (partial erase, recolor, resize, rotate): one delete
+   * plus the drawings that replace it, bound by one key, as one undo step. The save
+   * writes the drawings only when the delete succeeded (spec S13). No drawings → a
+   * plain delete. A picture of this app is rewritten as pictures (it was cropped).
+   */
+  name: 'rewriteSavedAnnot',
+  touches: ['annotDeletes', 'drawings', 'pictureMoves'],
+  additive: true,
+  validate(op, ctx) {
+    const isPicture = (op.annot as { type?: unknown } | undefined)?.type === 'stamp'
+    if (isPicture) savedPicture(op.annot, ctx)
+    else notInUse(savedDrawn(op.annot, ctx), ctx)
+    if (!Array.isArray(op.drawings))
+      throw new GuidedError('"drawings" must list the drawings that replace the annotation')
+    const add = lookup('addDrawing')
+    const kinds = isPicture ? (['picture'] as const) : REWRITE_KINDS
+    op.drawings.forEach((d: unknown, i) => {
+      const drawing = obj<DrawingInput>(d, `drawings[${i}]`)
+      if (!(kinds as readonly string[]).includes(drawing.kind))
+        throw new GuidedError(`drawings[${i}].kind must be ${kinds.join(' | ')}`)
+      add.validate({ op: 'addDrawing', drawing }, ctx)
+    })
+  },
+  advance(op, ctx) {
+    return taking(op.annot as SavedDrawnAnnot, ctx)
+  },
+  apply(op, s) {
+    const key = id(op)
+    const annot = op.annot as SavedDrawnAnnot | SavedOtherAnnot
+    const drawings = op.drawings as DrawingInput[]
+    const replacing = drawings.length > 0
+    return {
+      ...withoutPlace(annot, s),
+      annotDeletes: [
+        ...s.annotDeletes,
+        { id: key, annot, ...(replacing ? { replaceKey: key } : {}) },
+      ],
+      drawings: [
+        ...s.drawings,
+        ...drawings.map((d, i): LocalDrawing => ({
+          id: `${key}-${i}`,
+          // REWRITE_KINDS all carry `replaces` (validated above)
+          input: { ...d, replaces: key } as DrawingInput,
+        })),
+      ],
+    }
+  },
+})
+
+register({
+  /**
+   * Move a saved drawn annotation in place (spec S13). One move per annotation: to
+   * move it again, batch clearSavedAnnotMove with a move by the new total.
+   */
+  name: 'moveSavedAnnot',
+  touches: ['annotMoves'],
+  additive: true,
+  validate(op, ctx) {
+    notInUse(savedDrawn(op.annot, ctx), ctx)
+    point([op.dx, op.dy], 'dx/dy')
+  },
+  advance(op, ctx) {
+    return taking(op.annot as SavedDrawnAnnot, ctx, 'move')
+  },
+  apply(op, s) {
+    const move: LocalAnnotMove = {
+      id: id(op),
+      annot: op.annot as SavedDrawnAnnot,
+      dx: op.dx as number,
+      dy: op.dy as number,
+    }
+    return { annotMoves: [...(s.annotMoves ?? []), move] }
+  },
+})
+
+register({
+  /** Drop the pending in-place move of a saved annotation (frees it for the next op of the batch) */
+  name: 'clearSavedAnnotMove',
+  touches: ['annotMoves'],
+  validate(op, ctx) {
+    const a = savedDrawn(op.annot, ctx)
+    if (ctx.savedAnnotsInUse?.get(savedAnnotKey(a)) !== 'move')
+      throw new GuidedError(`Saved annotation ${a.objNum} (${a.type}) has no pending move`)
+  },
+  advance(op, ctx) {
+    const keys = new Map(ctx.savedAnnotsInUse ?? [])
+    keys.delete(savedAnnotKey(op.annot as SavedDrawnAnnot))
+    return { savedAnnotsInUse: keys }
+  },
+  apply(op, s) {
+    const key = savedAnnotKey(op.annot as SavedDrawnAnnot)
+    const moves = s.annotMoves ?? []
+    if (!moves.some((m) => savedAnnotKey(m.annot) === key)) return {}
+    return { annotMoves: moves.filter((m) => savedAnnotKey(m.annot) !== key) }
+  },
+})
+
+// ── pictures ──────────────────────────────────────────────────────────
+
+register({
+  /** Place a saved picture anew: another box, turn or both; the last place given counts */
+  name: 'placeSavedPicture',
+  touches: ['pictureMoves'],
+  additive: true,
+  validate(op, ctx) {
+    savedPicture(op.annot, ctx)
+    picturePlace(op, '')
+  },
+  apply(op, s) {
+    const annot = op.annot as SavedOtherAnnot
+    const key = savedAnnotKey(annot)
+    const { box, angle } = op as unknown as PicturePlace
+    return {
+      pictureMoves: [
+        ...(s.pictureMoves ?? []).filter((m) => savedAnnotKey(m.annot) !== key),
+        { id: id(op), annot, box, angle },
+      ],
+    }
+  },
+})
+
+register({
+  /** Change a picture that is not saved yet: its place, or the picture itself (a crop) */
+  name: 'patchPicture',
+  touches: ['drawings'],
+  validate(op) {
+    id(op)
+    const patch = obj<Record<string, unknown>>(op.patch, 'patch')
+    const extra = Object.keys(patch).filter((k) => !PICTURE_FIELDS.includes(k))
+    if (extra.length > 0)
+      throw new GuidedError(
+        `patch may only set ${PICTURE_FIELDS.join(', ')} (not ${extra.join(', ')})`,
+      )
+    validatePicture({ box: [0, 0, 1, 1], angle: 0, image: '-', format: 'png', ...patch }, 'patch.')
+  },
+  apply(op, s) {
+    const patch = op.patch as Partial<Extract<DrawingInput, { kind: 'picture' }>>
+    return {
+      drawings: s.drawings.map((d) =>
+        d.id === op.id && d.input.kind === 'picture'
+          ? { ...d, input: { ...d.input, ...patch } }
+          : d,
+      ),
+    }
+  },
+})
+
+const PICTURE_FIELDS: readonly string[] = ['box', 'angle', 'image', 'format']
+
+function validatePicture(d: Record<string, unknown>, field: string): void {
+  picturePlace(d, field)
+  str(d.image, `${field}image`)
+  if (d.format !== 'png' && d.format !== 'jpeg')
+    throw new GuidedError(`"${field}format" must be png | jpeg`)
+}
+
+// ── page margins (spec S11, S13) ───────────────────────────────────────
+
+const PAGE_BOX_EDGES: readonly PageBoxEdge[] = ['x1', 'y1', 'x2', 'y2']
+
+register({
+  name: 'setPageMargin',
+  touches: ['margins'],
+  validate(op, ctx) {
+    const m = obj<PageMarginInput>(op.margin, 'margin')
+    pageIndex(m.pageIndex, ctx, 'margin.pageIndex')
+    if (m.originalBox !== undefined) rect(m.originalBox, 'margin.originalBox')
+    if ('remove' in m) {
+      if (m.remove !== true) throw new GuidedError('margin.remove must be true')
+      return
+    }
+    if (m.side !== 'right' && m.side !== 'bottom')
+      throw new GuidedError('margin.side must be "right" or "bottom"')
+    if (m.edge !== undefined && !PAGE_BOX_EDGES.includes(m.edge))
+      throw new GuidedError(`margin.edge must be ${PAGE_BOX_EDGES.join(' | ')}`)
+    if (m.removeSaved !== undefined && m.removeSaved !== true)
+      throw new GuidedError('margin.removeSaved must be true')
+    if (
+      typeof m.amount !== 'number' ||
+      !Number.isFinite(m.amount) ||
+      m.amount <= 0 ||
+      m.amount > MAX_COORD
+    )
+      throw new GuidedError(`margin.amount must be a positive number of points up to ${MAX_COORD}`)
+  },
+  apply(op, s) {
+    const m = op.margin as PageMarginInput
+    const margins = new Map(s.margins ?? [])
+    margins.set(m.pageIndex, m)
+    return { margins }
+  },
+})
+
+register({
+  /** Drop the pending margin entry of a page (grow or remove) */
+  name: 'clearPageMargin',
+  touches: ['margins'],
+  validate(op, ctx) {
+    pageIndex(op.pageIndex, ctx)
+  },
+  apply(op, s) {
+    if (!s.margins?.has(op.pageIndex as number)) return {}
+    const margins = new Map(s.margins)
+    margins.delete(op.pageIndex as number)
+    return { margins }
   },
 })
 
@@ -163,6 +510,7 @@ register({
   validate(op, ctx) {
     const a = obj<SavedNoteAnnot>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
+    notLocked(a)
     if (typeof op.contents !== 'string') throw new GuidedError('"contents" must be a string')
   },
   apply(op, s) {
@@ -177,6 +525,68 @@ register({
     return { noteEdits: noop ? rest : [...rest, { id: id(op), annot, contents }] }
   },
 })
+
+const INK_TOOLS: readonly InkTool[] = ['fountain', 'ballpoint', 'highlighter', 'brush', 'dashed']
+const FREETEXT_FONTS: readonly FreeTextFontId[] = ['arial', 'times', 'courier']
+
+const finiteList = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+
+/** The new-format ink fields (spec S13); an ink without them is not checked further,
+    as before */
+function validateInkExtras(d: Extract<DrawingInput, { kind: 'ink' }>): void {
+  if ((d.widths !== undefined || d.outlines !== undefined) && !Array.isArray(d.paths))
+    throw new GuidedError('drawing.paths must list each stroke as [x1,y1,x2,y2,…]')
+  if (d.tool !== undefined && !INK_TOOLS.includes(d.tool))
+    throw new GuidedError(`drawing.tool must be ${INK_TOOLS.join(' | ')}`)
+  if (d.widths !== undefined) {
+    if (!isVaryingPen(d.tool))
+      throw new GuidedError('drawing.widths is for the fountain pen and the brush only')
+    if (
+      !Array.isArray(d.widths) ||
+      d.widths.length !== d.paths.length ||
+      d.widths.some(
+        (w, i) => !finiteList(w) || w.length * 2 !== d.paths[i]!.length || w.some((n) => n < 0),
+      )
+    )
+      throw new GuidedError('drawing.widths needs one non-negative width per point of each path')
+  }
+  if (d.outlines !== undefined) {
+    if (
+      !Array.isArray(d.outlines) ||
+      d.outlines.length !== d.paths.length ||
+      d.outlines.some((o) => !finiteList(o) || o.length % 2 !== 0)
+    )
+      throw new GuidedError(
+        'drawing.outlines needs one flat [x1,y1,x2,y2,…] polygon per path (PDF user space)',
+      )
+  }
+  if (d.signature !== undefined && d.signature !== true)
+    throw new GuidedError('drawing.signature must be true when present')
+  if (d.recording !== undefined || d.times !== undefined) {
+    recordingId(d.recording, 'drawing.recording')
+    if (!finiteList(d.times) || d.times.length !== d.paths.length || d.times.some((ms) => ms < 0))
+      throw new GuidedError('drawing.times needs one non-negative time in ms per path')
+  }
+}
+
+/** What the file keeps a recording under (ipc.ts RecordingInfo.id) */
+const recordingId = (v: unknown, field: string): string => {
+  if (typeof v !== 'string' || !/^[\w-]{1,64}$/.test(v))
+    throw new GuidedError(`"${field}" must be 1 to 64 letters, digits, "-" or "_"`)
+  return v
+}
+
+function validateFreeText(d: Extract<DrawingInput, { kind: 'freetext' }>): void {
+  rect(d.rect, 'drawing.rect')
+  if (typeof d.text !== 'string') throw new GuidedError('a freetext drawing needs string text')
+  if (typeof d.fontSize !== 'number' || !Number.isFinite(d.fontSize) || d.fontSize <= 0)
+    throw new GuidedError('drawing.fontSize must be a positive number of points')
+  color(d.color, 'drawing.color')
+  if (typeof d.bold !== 'boolean') throw new GuidedError('drawing.bold must be true or false')
+  if (!FREETEXT_FONTS.includes(d.font))
+    throw new GuidedError(`drawing.font must be ${FREETEXT_FONTS.join(' | ')}`)
+}
 
 register({
   name: 'addDrawing',
@@ -198,11 +608,22 @@ register({
         'measure',
         'caret',
         'polygon',
+        'freetext',
+        'tape',
+        'picture',
       ].includes(d.kind)
     )
       throw new GuidedError(
-        'drawing.kind must be ink | rect | ellipse | line | arrow | image | note | link | measure | caret | polygon',
+        'drawing.kind must be ink | rect | ellipse | line | arrow | image | note | link | measure | caret | polygon | freetext | tape | picture',
       )
+    if (d.kind === 'ink') validateInkExtras(d)
+    if (d.kind === 'tape') {
+      const [x1, y1, x2, y2] = rect(d.rect, 'drawing.rect')
+      if (x1 === x2 || y1 === y2) throw new GuidedError('a tape needs a width and a height')
+      color(d.color, 'drawing.color')
+    }
+    if (d.kind === 'picture') validatePicture(d as unknown as Record<string, unknown>, 'drawing.')
+    if (d.kind === 'freetext') validateFreeText(d)
     if (d.kind === 'note' && typeof d.contents !== 'string')
       throw new GuidedError('a note drawing needs string contents')
     if (d.kind === 'caret') point(d.point, 'drawing.point')
@@ -261,6 +682,13 @@ register({
   },
 })
 
+const shiftedRect = ([x1, y1, x2, y2]: Rect, dx: number, dy: number): Rect => [
+  x1 + dx,
+  y1 + dy,
+  x2 + dx,
+  y2 + dy,
+]
+
 register({
   name: 'moveDrawing',
   touches: ['drawings'],
@@ -288,23 +716,23 @@ register({
               input: {
                 ...input,
                 paths: input.paths.map((p) => p.map((v, i) => (i % 2 === 0 ? v + dx : v + dy))),
+                ...(input.outlines
+                  ? {
+                      outlines: input.outlines.map((p) =>
+                        p.map((v, i) => (i % 2 === 0 ? v + dx : v + dy)),
+                      ),
+                    }
+                  : {}),
               },
             }
           case 'rect':
           case 'ellipse':
           case 'image':
-            return {
-              ...d,
-              input: {
-                ...input,
-                rect: [
-                  input.rect[0] + dx,
-                  input.rect[1] + dy,
-                  input.rect[2] + dx,
-                  input.rect[3] + dy,
-                ] as Rect,
-              },
-            }
+          case 'freetext':
+          case 'tape':
+            return { ...d, input: { ...input, rect: shiftedRect(input.rect, dx, dy) } }
+          case 'picture':
+            return { ...d, input: { ...input, box: shiftedRect(input.box, dx, dy) } }
           case 'line':
           case 'arrow':
           case 'measure':
@@ -351,7 +779,46 @@ register({
     const r = op.rect as Rect
     return {
       drawings: s.drawings.map((d) =>
-        d.id === op.id && d.input.kind === 'image' ? { ...d, input: { ...d.input, rect: r } } : d,
+        d.id === op.id &&
+        (d.input.kind === 'image' || d.input.kind === 'freetext' || d.input.kind === 'tape')
+          ? { ...d, input: { ...d.input, rect: r } }
+          : d,
+      ),
+    }
+  },
+})
+
+register({
+  /** Change the text or format of a pending annotation text box (spec S9) */
+  name: 'patchFreeText',
+  touches: ['drawings'],
+  validate(op) {
+    id(op)
+    const patch = obj<Record<string, unknown>>(op.patch, 'patch')
+    const allowed = ['text', 'fontSize', 'color', 'bold', 'font', 'rect']
+    const extra = Object.keys(patch).filter((k) => !allowed.includes(k))
+    if (extra.length > 0)
+      throw new GuidedError(`patch may only set ${allowed.join(', ')} (not ${extra.join(', ')})`)
+    // the patched fields follow the same rules as a new text box
+    validateFreeText({
+      kind: 'freetext',
+      pageIndex: 0,
+      rect: [0, 0, 1, 1],
+      text: '',
+      fontSize: 1,
+      color: [0, 0, 0],
+      bold: false,
+      font: 'arial',
+      ...patch,
+    } as Extract<DrawingInput, { kind: 'freetext' }>)
+  },
+  apply(op, s) {
+    const patch = op.patch as Partial<Extract<DrawingInput, { kind: 'freetext' }>>
+    return {
+      drawings: s.drawings.map((d) =>
+        d.id === op.id && d.input.kind === 'freetext'
+          ? { ...d, input: { ...d.input, ...patch } }
+          : d,
       ),
     }
   },
@@ -379,6 +846,8 @@ register({
       ...(op.baseInk ? { baseInk: op.baseInk as string } : {}),
       ...(op.baseFont ? { baseFont: op.baseFont as LocalTextEdit['baseFont'] } : {}),
       ...(op.paper ? { paper: op.paper as string } : {}),
+      ...(op.scanLayer === true ? { scanLayer: true as const } : {}),
+      ...(op.replaced ? { replaced: op.replaced as LocalTextEdit['replaced'] } : {}),
     }
     const i = s.textEdits.findIndex((e) => e.id === edit.id)
     return {
@@ -434,9 +903,14 @@ register({
   apply(op, s) {
     const patch = op.input as Partial<TextInsertInput>
     return {
-      textInserts: s.textInserts.map((e) =>
-        e.id === op.id ? { ...e, input: { ...e.input, ...patch } } : e,
-      ),
+      textInserts: s.textInserts.map((e) => {
+        if (e.id !== op.id) return e
+        const input = { ...e.input, ...patch }
+        // selection styles index the old text: a retyped insert can't keep them
+        if (patch.text !== undefined && patch.text !== e.input.text && !patch.styleRuns)
+          delete input.styleRuns
+        return { ...e, input }
+      }),
     }
   },
 })
@@ -478,6 +952,7 @@ register({
       ...(typeof op.origAbove === 'boolean' ? { origAbove: op.origAbove } : {}),
       ...(op.staticFill ? { staticFill: op.staticFill as StaticFormFillRecord } : {}),
       ...(typeof op.opacityBase === 'string' ? { opacityBase: op.opacityBase } : {}),
+      ...(op.scanPatch === true ? { scanPatch: true as const } : {}),
     }
     return { imageEdits: [...s.imageEdits, added] }
   },
@@ -805,6 +1280,17 @@ register({
 
 // ── page ──────────────────────────────────────────────────────────────
 
+const NOTE_PAPERS: readonly NotePaper[] = [
+  'blank',
+  'lined',
+  'grid',
+  'dots',
+  'cornell',
+  'staff',
+  'checklist',
+  'week',
+]
+
 register({
   name: 'insertBlankPage',
   touches: ['blankPages', 'order'],
@@ -819,6 +1305,15 @@ register({
       if (typeof op[k] !== 'number' || !Number.isFinite(op[k]) || (op[k] as number) <= 0)
         throw new GuidedError(`"${k}" must be a positive number of PDF points`)
     }
+    if (op.paper !== undefined && !NOTE_PAPERS.includes(op.paper as NotePaper))
+      throw new GuidedError(`"paper" must be ${NOTE_PAPERS.join(' | ')}`)
+    if (op.paperStyle !== undefined) {
+      const { spacing, tone } = obj<NotePaperStyle>(op.paperStyle, 'paperStyle')
+      if (spacing !== undefined && spacing !== 'narrow' && spacing !== 'wide')
+        throw new GuidedError('paperStyle.spacing must be narrow | wide, or left out')
+      if (tone !== undefined && tone !== 'cream')
+        throw new GuidedError('paperStyle.tone must be cream, or left out')
+    }
   },
   advance(_op, ctx) {
     return { pageCount: ctx.pageCount + 1 }
@@ -828,7 +1323,14 @@ register({
     const after = op.after as number | null
     const blank: LocalBlankPage = {
       id: id(op),
-      input: { pageIndex: idx, width: op.width as number, height: op.height as number },
+      input: {
+        pageIndex: idx,
+        width: op.width as number,
+        height: op.height as number,
+        // a note page (spec S11); absent keeps the plain blank page
+        ...(op.paper !== undefined ? { paper: op.paper as NotePaper } : {}),
+        ...(op.paperStyle !== undefined ? { paperStyle: op.paperStyle as NotePaperStyle } : {}),
+      },
     }
     const base = s.order ?? Array.from({ length: idx }, (_, i) => i)
     const at = after === null ? 0 : base.indexOf(after) + 1
@@ -838,6 +1340,50 @@ register({
     }
   },
 })
+
+/** Inner padding and line height of a text box (freetext-annot.ts, ink/ink-text.ts) */
+const TEXT_BOX_PADDING = 2
+const TEXT_BOX_LINE_HEIGHT = 1.2
+
+/** `r` with its width and height swapped about its center */
+const swappedRect = ([x1, y1, x2, y2]: Rect): Rect => {
+  const cx = (x1 + x2) / 2
+  const cy = (y1 + y2) / 2
+  const hw = (x2 - x1) / 2
+  const hh = (y2 - y1) / 2
+  return [cx - hh, cy - hw, cx + hh, cy + hw]
+}
+
+/**
+ * The rect a text box takes when its page (shown as `geom`) turns by `dir`: as wide and
+ * tall on screen as before, about the same point of the page, pushed back where it would
+ * leave the page. One wider than the turned page is narrowed to it, with room for the
+ * lines that wrap then.
+ */
+function turnedTextBox(r: Rect, fontSize: number, geom: PageGeom, dir: number): Rect {
+  const unit = geom.userUnit ?? 1
+  const turned = { ...geom, rot: geom.rot + dir }
+  const page = geomDispSize(turned)
+  const [ax, ay] = pdfToView(geom, r[0], r[1])
+  const [bx, by] = pdfToView(geom, r[2], r[3])
+  let w = Math.abs(bx - ax)
+  let h = Math.abs(by - ay)
+  if (w > page.width) {
+    const pad = 2 * TEXT_BOX_PADDING * unit
+    const line = fontSize * TEXT_BOX_LINE_HEIGHT * unit
+    const lines = Math.max(1, Math.round((h - pad) / line))
+    // a wrapped line loses up to a word at its end: leave a little more than the share
+    const share = (w - pad) / Math.max(1, page.width - pad)
+    h = Math.ceil(lines * share * 1.15) * line + pad
+    w = page.width
+  }
+  const [cx, cy] = pdfToView(turned, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2)
+  const x = Math.max(0, Math.min(cx - w / 2, page.width - w))
+  const y = Math.max(0, Math.min(cy - h / 2, page.height - h))
+  const [px, py] = viewToPdf(turned, x, y)
+  const [qx, qy] = viewToPdf(turned, x + w, y + h)
+  return [Math.min(px, qx), Math.min(py, qy), Math.max(px, qx), Math.max(py, qy)]
+}
 
 register({
   name: 'rotatePages',
@@ -849,6 +1395,28 @@ register({
     if (op.dir !== 90 && op.dir !== -90 && op.dir !== 180)
       throw new GuidedError('"dir" must be 90, -90 or 180')
   },
+  stamp(op, ctx) {
+    const { geoms: _geoms, ...rest } = op
+    const geomOf = ctx.pageGeom
+    if (!geomOf || op.dir === 180) return rest
+    const geoms = new Map<number, PageGeom>()
+    for (const p of op.pages as number[]) {
+      const geom = geomOf(p)
+      if (geom) geoms.set(p, geom)
+    }
+    return { ...rest, geoms }
+  },
+  advance(op, ctx) {
+    const geomOf = ctx.pageGeom
+    if (!geomOf) return {}
+    const pages = new Set(op.pages as number[])
+    return {
+      pageGeom: (p) => {
+        const geom = geomOf(p)
+        return geom && pages.has(p) ? { ...geom, rot: geom.rot + (op.dir as number) } : geom
+      },
+    }
+  },
   apply(op, s) {
     const pages = new Set(op.pages as number[])
     const dir = op.dir as 90 | -90 | 180
@@ -859,16 +1427,23 @@ register({
       else rotations.set(p, nv)
     }
     if (dir === 180) return { rotations, drawings: s.drawings }
-    // Image stamps draw upright, so a quarter turn swaps their displayed width and
-    // height: swap the user-space rect about its center to keep the aspect ratio
+    // Image stamps and text boxes draw upright, so a quarter turn swaps their displayed
+    // width and height: swap the user-space rect about its center to keep the shape
+    const geoms = op.geoms as ReadonlyMap<number, PageGeom> | undefined
     const drawings = s.drawings.map((d) => {
-      if (d.input.kind !== 'image' || !pages.has(d.input.pageIndex)) return d
-      const [x1, y1, x2, y2] = d.input.rect
-      const cx = (x1 + x2) / 2
-      const cy = (y1 + y2) / 2
-      const hw = (x2 - x1) / 2
-      const hh = (y2 - y1) / 2
-      return { ...d, input: { ...d.input, rect: [cx - hh, cy - hw, cx + hh, cy + hw] as Rect } }
+      const { input } = d
+      if (!pages.has(input.pageIndex)) return d
+      if (input.kind === 'image') {
+        return { ...d, input: { ...input, rect: swappedRect(input.rect) } }
+      }
+      if (input.kind === 'freetext') {
+        const geom = geoms?.get(input.pageIndex)
+        const rect = geom
+          ? turnedTextBox(input.rect, input.fontSize, geom, dir)
+          : swappedRect(input.rect)
+        return { ...d, input: { ...input, rect } }
+      }
+      return d
     })
     return { rotations, drawings }
   },
@@ -941,5 +1516,199 @@ register({
   },
   apply(op) {
     return { metadata: op.metadata as MetadataInput | null }
+  },
+})
+
+const title = (v: unknown, field: string): string => {
+  if (typeof v !== 'string' || v.trim() === '')
+    throw new GuidedError(`"${field}" must be a title, not blank`)
+  return v
+}
+
+const topOf = (v: unknown, field: string): void => {
+  if (v !== undefined && v !== null && (typeof v !== 'number' || !Number.isFinite(v)))
+    throw new GuidedError(`"${field}" must be a height on the page (PDF user space) or null`)
+}
+
+register({
+  /** Write the document's contents (its outline) anew; null goes back to the file's */
+  name: 'setOutline',
+  touches: ['outline'],
+  validate(op, ctx) {
+    if (op.outline === null) return
+    const check = (list: unknown, field: string): void => {
+      if (!Array.isArray(list)) throw new GuidedError(`"${field}" must be a list of entries`)
+      list.forEach((v: unknown, i) => {
+        const at = `${field}[${i}]`
+        const entry = obj<OutlineEntryInput>(v, at)
+        title(entry.title, `${at}.title`)
+        // a page the session deleted is left to the save, which drops its entries
+        if (entry.nowhere !== true)
+          pageIndex(entry.pageIndex, { ...ctx, deleted: new Set() }, `${at}.pageIndex`)
+        topOf(entry.top, `${at}.top`)
+        if (entry.children !== undefined) check(entry.children, `${at}.children`)
+      })
+    }
+    check(op.outline, 'outline')
+  },
+  apply(op) {
+    return { outline: op.outline as OutlineEntryInput[] | null }
+  },
+})
+
+const NO_BOOKMARK_EDITS: LocalBookmarkEdits = { added: [], removed: [], renamed: [] }
+
+/** `saved` of a bookmark op: which of the file's bookmarks is meant */
+const savedBookmark = (v: unknown): SavedBookmarkRef => {
+  const b = obj<SavedBookmarkRef>(v, 'saved')
+  if (!Number.isInteger(b.index) || b.index < 0 || typeof b.title !== 'string')
+    throw new GuidedError('"saved" must be a bookmark as read from the file: {index, title}')
+  return b
+}
+
+register({
+  name: 'addBookmark',
+  touches: ['bookmarks'],
+  additive: true,
+  validate(op, ctx) {
+    title(op.title, 'title')
+    pageIndex(op.pageIndex, ctx)
+    topOf(op.top, 'top')
+  },
+  apply(op, s) {
+    const edits = s.bookmarks ?? NO_BOOKMARK_EDITS
+    const added = {
+      id: id(op),
+      title: op.title as string,
+      pageIndex: op.pageIndex as number,
+      ...(op.top !== undefined ? { top: op.top as number | null } : {}),
+    }
+    return { bookmarks: { ...edits, added: [...edits.added, added] } }
+  },
+})
+
+register({
+  /** Take a bookmark away: a pending one by `id`, one in the file by `saved` */
+  name: 'removeBookmark',
+  touches: ['bookmarks'],
+  validate(op) {
+    if (op.saved === undefined) id(op)
+    else savedBookmark(op.saved)
+  },
+  apply(op, s) {
+    const edits = s.bookmarks ?? NO_BOOKMARK_EDITS
+    if (op.saved === undefined)
+      return { bookmarks: { ...edits, added: edits.added.filter((b) => b.id !== op.id) } }
+    const { index, title: was } = op.saved as SavedBookmarkRef
+    return {
+      bookmarks: {
+        ...edits,
+        removed: [...edits.removed.filter((b) => b.index !== index), { index, title: was }],
+        renamed: edits.renamed.filter((b) => b.index !== index),
+      },
+    }
+  },
+})
+
+register({
+  name: 'renameBookmark',
+  touches: ['bookmarks'],
+  validate(op) {
+    if (op.saved === undefined) id(op)
+    else savedBookmark(op.saved)
+    title(op.title, 'title')
+  },
+  apply(op, s) {
+    const edits = s.bookmarks ?? NO_BOOKMARK_EDITS
+    const to = op.title as string
+    if (op.saved === undefined)
+      return {
+        bookmarks: {
+          ...edits,
+          added: edits.added.map((b) => (b.id === op.id ? { ...b, title: to } : b)),
+        },
+      }
+    const { index, title: was } = op.saved as SavedBookmarkRef
+    const rest = edits.renamed.filter((b) => b.index !== index)
+    return {
+      bookmarks: {
+        ...edits,
+        renamed: to === was ? rest : [...rest, { index, title: was, to }],
+      },
+    }
+  },
+})
+
+const NO_RECORDING_EDITS: LocalRecordingEdits = { added: [], removed: [], renamed: [] }
+
+register({
+  /** Keep a recording made in this session in the document */
+  name: 'addRecording',
+  touches: ['recordings'],
+  validate(op) {
+    const r = obj<RecordingInput>(op.recording, 'recording')
+    recordingId(r.id, 'recording.id')
+    title(r.name, 'recording.name')
+    str(r.fileName, 'recording.fileName')
+    str(r.mime, 'recording.mime')
+    if (!(r.bytes instanceof Uint8Array) || r.bytes.length === 0)
+      throw new GuidedError('recording.bytes must hold the sound')
+    for (const k of ['createdMs', 'durationMs'] as const)
+      if (typeof r[k] !== 'number' || !Number.isFinite(r[k]) || r[k] < 0)
+        throw new GuidedError(`recording.${k} must be a non-negative number of ms`)
+  },
+  apply(op, s) {
+    const edits = s.recordings ?? NO_RECORDING_EDITS
+    const recording = op.recording as RecordingInput
+    const rest = edits.added.filter((r) => r.id !== recording.id)
+    return { recordings: { ...edits, added: [...rest, recording] } }
+  },
+})
+
+register({
+  /** Take a recording out by its id, one made in this session or one in the file */
+  name: 'removeRecording',
+  touches: ['recordings'],
+  validate(op) {
+    recordingId(op.id, 'id')
+  },
+  apply(op, s) {
+    const edits = s.recordings ?? NO_RECORDING_EDITS
+    const gone = op.id as string
+    if (edits.added.some((r) => r.id === gone))
+      return { recordings: { ...edits, added: edits.added.filter((r) => r.id !== gone) } }
+    return {
+      recordings: {
+        ...edits,
+        removed: [...edits.removed.filter((r) => r !== gone), gone],
+        renamed: edits.renamed.filter((r) => r.id !== gone),
+      },
+    }
+  },
+})
+
+register({
+  name: 'renameRecording',
+  touches: ['recordings'],
+  validate(op) {
+    recordingId(op.id, 'id')
+    title(op.name, 'name')
+  },
+  apply(op, s) {
+    const edits = s.recordings ?? NO_RECORDING_EDITS
+    const [which, name] = [op.id as string, op.name as string]
+    if (edits.added.some((r) => r.id === which))
+      return {
+        recordings: {
+          ...edits,
+          added: edits.added.map((r) => (r.id === which ? { ...r, name } : r)),
+        },
+      }
+    return {
+      recordings: {
+        ...edits,
+        renamed: [...edits.renamed.filter((r) => r.id !== which), { id: which, name }],
+      },
+    }
   },
 })

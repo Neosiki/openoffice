@@ -9,7 +9,14 @@
  * API-key providers and metered CLI logins run only when the user selected
  * them, and a selected provider that cannot run is reported, never replaced.
  */
-import { AI_PROVIDERS, AI_SUBSCRIPTION_PROVIDERS, isSubscriptionCli } from './providers'
+import {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
+  AI_BRAIN_SUBSCRIPTION_PROVIDERS,
+  AI_PROVIDERS,
+  AI_SUBSCRIPTION_PROVIDERS,
+  isSubscriptionCli,
+} from './providers'
+import { FREE_PARTNER_ID, freePartnerOn } from './free-partner'
 import type {
   AiProviderId,
   AiProviderSelection,
@@ -20,7 +27,12 @@ import type {
   AiSubscriptionStatuses,
 } from './types'
 
-export { AI_SUBSCRIPTION_PROVIDERS } from './providers'
+export {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
+  AI_BATCH_SUBSCRIPTION_PROVIDERS,
+  AI_BRAIN_SUBSCRIPTION_PROVIDERS,
+  AI_SUBSCRIPTION_PROVIDERS,
+} from './providers'
 
 /**
  * Why no provider can run; `no-subscription` is the `auto` case, the rest name
@@ -102,10 +114,12 @@ export function subscriptionConnection(
  * providers and removed ids are never "configured".
  */
 export function isKeyProviderConfigured(
-  settings: Pick<AiSettings, 'providers'>,
+  settings: Pick<AiSettings, 'providers' | 'freePartnerOn'>,
   provider: AiProviderId,
 ): boolean {
   if (isSubscriptionProvider(provider)) return false
+  // the free AI has no key: it is usable once the person turned it on
+  if (provider === FREE_PARTNER_ID) return freePartnerOn(settings)
   const meta = AI_PROVIDERS.find((m) => m.id === provider)
   const config = settings.providers?.[provider]
   if (!meta || !config) return false
@@ -132,7 +146,10 @@ export function subscriptionStateOf(
   statuses: AiSubscriptionStatuses,
   id: AiSubscriptionProviderId,
 ): AiSubscriptionStatus['state'] {
-  return statuses[id]?.state ?? (id === 'chatgpt' ? 'signed-out' : 'checking')
+  return (
+    statuses[id]?.state ??
+    (id === 'chatgpt' || id === 'antigravity' || id === 'copilot' ? 'signed-out' : 'checking')
+  )
 }
 
 const SUBSCRIPTION_BLOCKERS: Record<
@@ -160,14 +177,51 @@ const SUBSCRIPTION_BLOCKERS: Record<
  *   accepted metered login, a configured key provider) and is reported as not
  *   connected otherwise. There is no fallback from an explicit selection.
  */
-export function selectAiProvider(
-  settings: Pick<AiSettings, 'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff'>,
+export interface SelectAiProviderOptions {
+  /**
+   * Subscription providers eligible for this surface. Defaults to every
+   * interactive subscription provider (`AI_SUBSCRIPTION_PROVIDERS`); batch and
+   * headless callers pass `AI_BATCH_SUBSCRIPTION_PROVIDERS`.
+   */
+  readonly subscriptions?: readonly AiSubscriptionProviderId[] | undefined
+}
+
+/**
+ * The provider an AI chat would run on now answers only as an agent in front
+ * of the person (Antigravity, decision 0192): one-off text requests are
+ * refused, so an editor offers tools the agent writes through itself instead
+ * of tools that hand the writing to a second request.
+ */
+export function chatOnlyProviderSelected(
+  settings:
+    | Pick<AiSettings, 'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff'>
+    | null
+    | undefined,
   statuses: AiSubscriptionStatuses,
+): boolean {
+  if (!settings) return false
+  const choice = selectAiProvider(settings, statuses)
+  return choice.connected && isChatOnlyProvider(choice.provider)
+}
+
+/** Runs only as an agent in front of the person and refuses one-off text requests (decision 0192) */
+export function isChatOnlyProvider(provider: AiProviderId): boolean {
+  return isSubscriptionProvider(provider) && !AI_BRAIN_SUBSCRIPTION_PROVIDERS.includes(provider)
+}
+
+export function selectAiProvider(
+  settings: Pick<
+    AiSettings,
+    'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff' | 'freePartnerOn'
+  >,
+  statuses: AiSubscriptionStatuses,
+  options?: SelectAiProviderOptions,
 ): AiProviderChoice {
+  const allowedSubscriptions = options?.subscriptions ?? AI_SUBSCRIPTION_PROVIDERS
   const selection = providerSelectionOf(settings)
   if (selection === 'auto') {
     let ready: AiSubscriptionProviderId | undefined
-    for (const id of AI_SUBSCRIPTION_PROVIDERS) {
+    for (const id of options?.subscriptions ?? AI_AUTO_SUBSCRIPTION_PROVIDERS) {
       const state = subscriptionOffIn(settings, id) ? 'off' : subscriptionStateOf(statuses, id)
       if (state === 'ready') ready = id
       if (state === 'ready' || state === 'checking') break
@@ -191,6 +245,14 @@ export function selectAiProvider(
           reason: 'not-configured',
           errorKind: 'not-connected',
         }
+  }
+  if (!allowedSubscriptions.includes(selection)) {
+    return {
+      connected: false,
+      selection,
+      reason: 'no-subscription',
+      errorKind: 'not-connected',
+    }
   }
   const status = statuses[selection]
   const connection = subscriptionConnection(settings, status)

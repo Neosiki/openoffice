@@ -33,6 +33,10 @@ export const ar = {
   appPageBreakPreviewOn: 'تم تشغيل معاينة فواصل الصفحات.',
   appPageBreakPreviewOff: 'تم إيقاف معاينة فواصل الصفحات.',
   appPageWatermark: 'الصفحة {page}',
+  appPageBreakDragRow: 'الصف {row}',
+  appPageBreakDragCol: 'العمود {col}',
+  appPageBreakMoved: 'تم نقل فاصل الصفحة إلى {target}',
+  appPageBreakFitScale: 'تم ضبط المقياس إلى {scale}% لاحتواء الصفحة',
   appUnprotectWorkbook: 'إلغاء حماية المصنف',
   appProtectWorkbookTitle: 'قفل بنية المصنف (بدون كلمة مرور)',
   appWorkbookProtectionWillWrite: 'ستتم كتابة حماية بنية المصنف عند الحفظ (بدون كلمة مرور).',
@@ -125,7 +129,6 @@ export const ar = {
   appDeleteChart: 'حذف المخطط',
   appMoreSeries: '+{count} سلسلة أخرى…',
   appMoreItems: '+{count} عنصرًا آخر…',
-  appTruncationNote: 'أول {shown} من {total}',
   appGoToButtonTitle: 'الانتقال إلى (⌘G)',
   appPivotChartHintIn: 'إنشاء مخطط PivotChart من الجدول المحوري الحالي',
   appPivotChartHintOut: 'حدد أولاً خلية داخل ناحية إخراج الجدول المحوري ثم اختر نوع المخطط',
@@ -277,6 +280,10 @@ export const ar = {
   appSaveSecondCanceled:
     'أُلغيت مرحلة الحفظ الثانية — حُفظت البنية؛ لم تُكتب الجداول المحورية/الجداول/الأسماء المعرفة بعد.',
   appSavedTwoPhase: 'تم الحفظ.',
+  appFormulaKeptOldResult:
+    'تعذّرت إعادة حساب بعض الصيغ وما زالت تعرض نتائجها السابقة ({cells}). تحقق منها قبل طباعة هذا الملف أو إرساله.',
+  appSavedFormulasStale:
+    'تم الحفظ. تعذّرت إعادة حساب بعض الصيغ فاحتفظت بنتائجها السابقة، وسيعيد Excel حسابها عند فتح الملف.',
   appSaveSecondFailed:
     'حُفظت البنية لكن المرحلة الثانية (الجداول المحورية/الجداول/الأسماء المعرفة) فشلت: {reason}',
   appReadyInitial: 'جاهز لأوامر الذكاء الاصطناعي المحلية الحتمية.',
@@ -314,6 +321,7 @@ export const ar = {
   appSortRangeTooLarge:
     'هذا النطاق كبير جدًا بحيث لا يمكن فرزه أو نقله دفعة واحدة — حدد عددًا أقل من الخلايا.',
   appDialogCancel: 'إلغاء',
+  appArrayFormulaStays: 'لا يمكن نقل أو فرز الخلايا التي تنتمي إلى صيغة صفيف.',
   appPivotSheetNoMove: 'تحتوي هذه الورقة على جدول محوري — نقل النطاقات غير مدعوم بعد.',
   appMergeOverTable: 'التحديد يتداخل مع جدول Excel — دمج الخلايا داخل الجدول غير مدعوم حتى الآن.',
   appFilterToggleFailed: 'لم يتم تطبيق عامل التصفية — حدد أولاً النطاق الذي يحتوي على بياناتك.',
@@ -373,16 +381,17 @@ export const ar = {
   appPivotOnAddedSheet:
     'الجداول المحورية على الأوراق المضافة في هذه الجلسة غير مدعومة بعد — احفظ أولاً.',
   appPivotSourceNeedsRows: 'يحتاج مصدر الجدول المحوري إلى صف رؤوس وصفوف بيانات.',
-  appPivotSourceRowLimit: 'يقتصر مصدر الجدول المحوري على 10,000 صف بيانات.',
+  appPivotSourceRowLimit: 'يقتصر مصدر الجدول المحوري على 1,048,575 صف بيانات.',
+  appPivotNoRoom: 'لا تتسع الورقة للجدول المحوري في هذا الموضع. اختر خلية أعلى أو ورقة أخرى.',
   appPivotSourceColLimit: 'يقتصر مصدر الجدول المحوري على 200 عمود.',
   appPivotHeaderBlank: 'يجب ألا تكون أي خلية من خلايا رؤوس المصدر فارغة.',
   appPivotHeaderDuplicate: 'يجب أن تكون أسماء رؤوس المصدر فريدة.',
   appPivotFieldNotHeader: 'الحقل «{label}» ليس رأس مصدر.',
-  appPivotTooManyRowItems: 'يحتوي الجدول المحوري على أكثر من 10,000 عنصر صفوف.',
+  appPivotTooManyRowItems: 'يحتوي الجدول المحوري على أكثر من 1,048,575 عنصر صفوف.',
   appPivotTooManyColItems: 'يحتوي الجدول المحوري على أكثر من 1,000 عنصر أعمدة.',
   appPivotTooManyColLines: 'يحتوي الجدول المحوري على أكثر من 1,000 سطر تخطيط أعمدة.',
   appPivotNeedsValues: 'يحتاج الجدول المحوري إلى حقل قيمة واحد.',
-  appPivotTooManyRowLines: 'يحتوي الجدول المحوري على أكثر من 20,000 سطر تخطيط صفوف.',
+  appPivotTooManyRowLines: 'يحتوي الجدول المحوري على أكثر من 1,048,575 سطر تخطيط صفوف.',
   appPivotOverlapSource: 'ستتداخل ناحية إخراج الجدول المحوري مع نطاق المصدر — اختر خلية هدف أخرى.',
   appPivotOverlapExisting:
     'ستتداخل ناحية إخراج الجدول المحوري مع جدول محوري موجود في الورقة الهدف.',
@@ -469,6 +478,7 @@ export const ar = {
   appAutofnSelectCells: 'حدد الخلايا المراد تجميعها — ستوضع {fn} في الصف التالي.',
   appRowBelowStreaming: 'الصف التالي لا يزال قيد التحميل بالبث — أعد المحاولة لاحقًا.',
   appAutofnInserted: 'أُدرجت {fn} أسفل التحديد.',
+  appAutofnNoRoom: 'لا يوجد صف فارغ أسفل البيانات لوضع النتيجة فيه.',
   appSortedCustom: 'تم الفرز حسب مستوياتك المخصصة.',
   appDedupeNeedsFullLoad:
     'تتطلب إزالة التكرارات وضع التحميل الكامل — هذا المصنف كبير جدًا ومحمّل جزئيًا بالبث.',
@@ -518,6 +528,7 @@ export const ar = {
   appHfUpdated: 'حُدّثت الرؤوس والتذييلات — احفظ بـ ⌘S.',
   appPdfNeedsFullLoad: 'يتطلب تصدير PDF مصنفًا محمّلاً بالكامل — انتظر حتى ينتهي التحميل.',
   appPdfRendering: 'جارٍ إخراج PDF…',
+  appPdfPages: 'جارٍ إنشاء ملف PDF… {done} من {total} صفحة',
   appPdfCanceled: 'أُلغي تصدير PDF.',
   appPdfExported: 'تم التصدير: {path}.',
   appPdfExportFailed: 'يتعذر تصدير PDF.',
@@ -546,6 +557,11 @@ export const ar = {
   appSavingEdits: 'جارٍ حفظ {count} من التعديلات…',
   appSaveCanceled: 'أُلغي الحفظ.',
   appSaved: 'تم الحفظ.',
+  appEditWhileSaving: 'الحفظ جارٍ. أعد المحاولة بعد انتهائه.',
+  appTypedWhileSaving: 'الخلايا المكتوبة أثناء الحفظ لم تُحفظ بعد.',
+  appChangeWhileSavingLost: 'لم يُحتفظ بتغيير أُجري أثناء الحفظ. يُرجى إجراؤه مجددًا.',
+  appSaveOtherWorkbook: 'كان هذا الحفظ لمصنف لم يعد مفتوحًا، لذا أُلغي.',
+  appPictureSheetGone: 'لم تعد الورقة التي أُفلتت عليها الصورة موجودة.',
   appSaveFailed: 'يتعذر حفظ المصنف.',
   appCfRuleUnsaveable: 'لا يمكن حفظ قاعدة التنسيق الشرطي هذه في xlsx — استخدم نوع قاعدة آخر.',
   appSaveErrMultiSelectList:
@@ -563,6 +579,10 @@ export const ar = {
     'عدّل برنامج آخر الملف على القرص — أُوقف الحفظ؛ أعد فتح الملف ثم حاول مجددًا.',
   appSaveErrTargetLocked:
     'تعذّر استبدال الملف — يبدو أنه مقفل بواسطة برنامج آخر (مفتوح في Excel أو قيد الفحص/المزامنة). أغلقه هناك ثم احفظ مجددًا.',
+  appSaveErrProcessEnded:
+    'توقف البرنامج الذي يكتب المصنف قبل أن ينتهي، ربما لنقص الذاكرة. لم يتغير الملف: أغلق البرامج الأخرى واحفظ مرة أخرى.',
+  appSheetTooLargeToSave:
+    'توجد في هذا المصنف ورقة يتجاوز حجمها {limit} ميغابايت بعد فك الضغط. لا يمكن حفظ التغييرات التي تُجرى عليها.',
   appSaveErrStylesheetLimited:
     'تفتقر ورقة أنماط هذا المصنف إلى البنية الأساسية، فلا يمكن حفظ تغييرات الأنماط.',
   appSaveErrPackageGuard: 'سيغيّر الحفظ بنية حزمة المصنف — أُوقف لحماية الملف.',
@@ -574,10 +594,12 @@ export const ar = {
     'نوع المخطط هذا لا يدعم هذا التحرير، وأُوقف الحفظ — تراجع عن تغيير المخطط.',
   appSaveErrMoveOverlap:
     'توجد صيغة أو نطاق منسق أو شكل أو جدول يمتد عبر الصفوف المنقولة، وأُوقف الحفظ — تراجع عن النقل.',
+  appSaveErrPushedOff:
+    'الصفوف أو الأعمدة المُدرجة تدفع خلايا مستخدمة إلى خارج نهاية الورقة، وأُوقف الحفظ — تراجع عن الإدراج.',
   appFromTextCsvTitle: 'استيراد ملف CSV/نصي إلى التحديد الحالي',
   appCsvImported: 'تم استيراد {rows} صفًا × {columns} عمودًا من الملف إلى {cell}.',
   appCsvEmpty: 'لا توجد بيانات في ملف CSV.',
-  appCsvTooLarge: 'ملف CSV كبير جدًا — إذا تجاوز 50,000 خلية فاستخدم «فتح» كمصنف جديد.',
+  appCsvTooLarge: 'لا تتسع هذه الورقة لملف CSV. استخدم «فتح» لتحميله كمصنف جديد.',
   appCsvImportFailed: 'فشل استيراد CSV.',
   appNoNotesOnSheet: 'لا توجد تعليقات في الورقة الحالية.',
   appNotePrevTitle: 'الانتقال إلى التعليق السابق',
@@ -628,10 +650,12 @@ export const ar = {
   appCopyLoadingRange: 'جارٍ تحميل {range} للنسخ…',
   appCopyValuesOnly:
     'تم نسخ {range} كقيم فقط ({cells} خلية): يُحتفظ بالتنسيقات حتى {max} خلية فقط.',
+  appCopyPlainElsewhere:
+    'تم نسخ {cells} خلية: تحصل البرامج الأخرى على القيم من دون تنسيقات. داخل هذا المصنف تُلصق التنسيقات والصيغ أيضًا.',
   appSheetStillIndexing: 'الورقة لا تزال قيد الفهرسة — أعد المحاولة لاحقًا.',
   appPrintNothing: 'لا يوجد في الورقة ما يمكن طباعته.',
   appPrintTooLarge:
-    'نطاق الطباعة كبير جدًا — عيّن ناحية طباعة أصغر من علامة التبويب «تخطيط الصفحة».',
+    'عدد الصفحات أكبر من أن يُطبع دفعة واحدة. اطبع نطاقًا من الصفحات في كل مرة، أو صدّر إلى PDF.',
   appPrintBadArea: 'ناحية الطباعة «{area}» غير صالحة.',
   appPrintBadTitles: 'عناوين الطباعة «{titles}» غير صالحة.',
   appPrintTitlesLimit: 'تكرر عناوين الطباعة 21 صفًا كحد أقصى.',
@@ -1130,6 +1154,11 @@ export const ar = {
   appCalcManualOn: 'تم تفعيل الحساب اليدوي — استخدم احسب الآن للتحديث.',
   appCalcAutoOn: 'تم تفعيل الحساب التلقائي.',
   appRecalculated: 'تمت إعادة الحساب.',
+  appCalculating: 'جارٍ الحساب… تبقّت {count} صيغة.',
+  appWaitsForLoad: 'سيُنفَّذ هذا بعد تحميل المصنف بالكامل.',
+  appWaitsForResults: 'سيُنفَّذ هذا بعد انتهاء الحساب.',
+  appFormulaNotHere:
+    'هذا المصنف أكبر من أن يتسع بأكمله في الذاكرة، لذا لا يمكن حساب هذه الصيغة هنا. يحسبها Excel عند فتح الملف.',
   appCalculateNowTitle: 'إعادة حساب المصنف بالكامل',
   appCalculateSheetTitle: 'إعادة حساب الورقة النشطة فقط',
   appCalculateNow: 'حساب الآن',
@@ -1289,6 +1318,8 @@ export const ar = {
   appBorderBottom: 'حد سفلي',
   appBorderLeft: 'حد أيسر',
   appBorderRight: 'حد أيمن',
+  appBorderDiagonalDown: '＼ قطري للأسفل',
+  appBorderDiagonalUp: '／ قطري للأعلى',
   appBorderNone: 'بلا حدود',
   appBorderColor: 'لون الحدود',
   appGroupAlignment: 'محاذاة',
@@ -1537,4 +1568,11 @@ export const ar = {
   // ── ODS import ──
   appOdsImportNotice: 'تم فتح ملف ODS كنسخة xlsx. سيؤدي الحفظ إلى حفظ ملف xlsx.',
   appOdsFormulasDropped: 'تم الاحتفاظ بقيم {count} من الصيغ فقط دون صيغها.',
+  appWorkbookLoadFailedTitle: 'تعذر فتح مصنف جديد',
+  appWorkbookLoadFailedBody:
+    'فشل إنشاء ملف المصنف أو تحميله. تم إيقاف التحرير مؤقتًا لمنع فقدان البيانات.',
+  appWorkbookLoadRetry: 'إعادة المحاولة',
+  appChartFilterApplied: 'تم تطبيق عامل التصفية: {value}',
+  appChartFilterCleared: 'تم مسح عامل التصفية: {value}',
+  appChartFilterBroken: 'لم يتم العثور على خلية التصفية المرتبطة؛ تم مسح عامل تصفية النقر.',
 } satisfies Record<keyof typeof zh, string>

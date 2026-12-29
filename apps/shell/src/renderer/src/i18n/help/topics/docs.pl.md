@@ -19,7 +19,7 @@ Karty: **Narzędzia główne / Wstawianie / Rysowanie / Układ / Projektowanie /
 - **Recenzja**: **Edytor** sprawdza cały dokument pod kątem pisowni, gramatyki i interpunkcji; **Przetłumacz**; sprawdzanie pisowni; komentarze (**Komentarze z AI** opracowuje nierozwiązane); śledzenie zmian z widokami Cała adiustacja / Prosta adiustacja, akceptowanie/odrzucanie oraz **Podsumowanie zmian AI**; licznik słów; **Porównaj** z innym plikiem; **Chroń dokument**.
 - **Widok**: pięć sposobów patrzenia na plik — **Układ wydruku**, **Układ sieci Web**, **Konspekt**, **Tryb czytania** i **Podgląd stron**; pomniejsz/powiększ/100 %/szerokość strony/jedna strona; **Panel AI**; **Tryb ciemny**; linijka, linie siatki i okienko nawigacji; **Nowa karta**, **Podziel** i **Przełącz karty**; wyszukiwalne okno **skrótów klawiaturowych**.
   - **Tryb ciemny** przyciemnia stronę i płótno wokół niej, nigdy wstążkę — podział programu Word między ciemną powierzchnią edycji a ciemnym oknem. Wybór jest zapamiętywany i w każdym przypadku ma pierwszeństwo przed motywem aplikacji.
-  - **Podziel** otwiera poniżej drugie okienko, które przewija się niezależnie i odwzorowuje pierwsze; zamknij je krzyżykiem × na jego krawędzi.
+  - **Podziel** pokazuje jeden dokument w dwóch panelach, jeden nad drugim. Każdy panel przewija się osobno, a zmiana w jednym od razu widać w drugim. Kliknij drugi panel, aby tam kontynuować edycję. Naciśnij ponownie **Podziel** lub dosuń linię między panelami do krawędzi, aby zamknąć.
 
 ## Okno nawigacji
 

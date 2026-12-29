@@ -13,7 +13,7 @@
  * own LICENSE (Apache-2.0) ships beside it as LICENSE.txt; the NOTICE that
  * license requires to travel with the work opens the generated file.
  *
- * The six Rust sections need cargo, and the rhwp one a sparse checkout of the
+ * The Rust sections need cargo, and the rhwp one a sparse checkout of the
  * rhwp tag (manifests only, cached under node_modules/.cache). Without them a
  * local build degrades to a pointer; with CI or IEUM_RELEASE set the gap is an
  * error, and electron-builder's beforePack rejects a notice that has it.
@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { builtinModules, createRequire } from 'node:module'
 import { licenseText } from './license-text.mjs'
+import { voiceSection } from './voice-notices.mjs'
 import { loadDrawio, loadInventory, VENDOR_DIR as DRAWIO_VENDOR } from '../vendor/drawio/bundle.mjs'
 
 const require = createRequire(import.meta.url)
@@ -72,7 +73,9 @@ const SRC_GLOBS = [
   'apps/epub/src',
   'apps/diagram/src',
   'apps/whiteboard/src',
+  'apps/image/src',
   'apps/markdown/src',
+  'apps/mobile/src',
   'apps/pdf/src',
   'apps/sheets/src',
   'apps/shell/src',
@@ -632,6 +635,42 @@ function whiteboardEngineWasmCrates() {
   )
 }
 
+/** Rust crates compiled into image_engine_bg.wasm (bundled with the image editor's page) */
+function imageEngineWasmCrates() {
+  return linkedRustCrates(join(ROOT, 'packages/image-engine/rust/Cargo.toml'), 'image-engine', [
+    '--filter-platform',
+    RHWP_TARGET,
+  ])
+}
+
+/** Rust crates statically linked into the two voice programs, or null */
+function voiceCrates() {
+  const manifest = join(ROOT, 'packages/voice-recorder/native/Cargo.toml')
+  const both = new Map()
+  for (const program of ['ieum-voice-recorder', 'ieum-voice-tool']) {
+    const crates = linkedRustCrates(manifest, program)
+    if (crates === null) return null
+    for (const crate of crates) both.set(`${crate.name} ${crate.version}`, crate)
+  }
+  return [...both.entries()]
+    .filter(([, { name }]) => !name.startsWith('ieum-'))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, crate]) => crate)
+}
+
+/** Rust crates compiled into ink_engine_bg.wasm (bundled with the PDF editor's page) */
+function inkEngineWasmCrates() {
+  return linkedRustCrates(join(ROOT, 'packages/ink-engine/rust/Cargo.toml'), 'ink-engine', [
+    '--filter-platform',
+    RHWP_TARGET,
+  ])
+}
+
+/** Rust crates statically linked into the Tauri 2 Mobile backend (apps/mobile/src-tauri) */
+function mobileTauriCrates() {
+  return linkedRustCrates(join(ROOT, 'apps/mobile/src-tauri/Cargo.toml'), 'ieumoffice-mobile')
+}
+
 /** the crate list and each distinct license text; the count line is what electron-builder checks */
 function crateSection(crates) {
   let text = `\n${crates.length} crates, all under permissive terms:\n\n`
@@ -756,9 +795,7 @@ if (printLayoutCrates === null) {
 }
 
 const whiteboardEngineCrates = whiteboardEngineWasmCrates()
-out += hr(
-  '7. Rust crates (whiteboard-engine, compiled into whiteboard_engine_bg.wasm)',
-)
+out += hr('7. Rust crates (whiteboard-engine, compiled into whiteboard_engine_bg.wasm)')
 out += `
 whiteboard-engine (packages/whiteboard-engine/rust) is built for ${RHWP_TARGET} and ships as
 resources/wasm/whiteboard_engine_bg.wasm for .whiteboard ZIP archives, edit planning,
@@ -770,6 +807,54 @@ if (whiteboardEngineCrates === null) {
   out += ' packages/whiteboard-engine/rust/Cargo.lock for the full crate list.\n'
 } else {
   out += crateSection(whiteboardEngineCrates)
+}
+
+const mobileCrates = mobileTauriCrates()
+out += hr('7b. Rust crates (ieumoffice-mobile Tauri 2 backend, apps/mobile/src-tauri)')
+out += `
+ieumoffice-mobile (apps/mobile/src-tauri) is the Tauri 2 Mobile Rust backend for
+Android and iOS, linking hwp5-wasm and tauri-plugin-ieum-mobile directly.
+`
+if (mobileCrates === null) {
+  gap('cargo metadata failed for apps/mobile/src-tauri (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' apps/mobile/src-tauri/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(mobileCrates)
+}
+
+const imageEngineCrates = imageEngineWasmCrates()
+out += hr('7c. Rust crates (image-engine, compiled into image_engine_bg.wasm)')
+out += `
+image-engine (packages/image-engine/rust) is built for ${RHWP_TARGET} and ships inside the
+image editor's page: layers, edit commands, filters, and reading and writing picture files.
+`
+if (imageEngineCrates === null) {
+  gap('cargo metadata failed for packages/image-engine/rust (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' packages/image-engine/rust/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(imageEngineCrates)
+}
+
+const inkEngineCrates = inkEngineWasmCrates()
+out += hr('7d. Rust crates (ink-engine, compiled into ink_engine_bg.wasm)')
+out += `
+ink-engine (packages/ink-engine/rust) is built for ${RHWP_TARGET} and ships inside the PDF
+editor's page: smoothing handwriting, stroke outlines, shape recognition, eraser and lasso.
+`
+if (inkEngineCrates === null) {
+  gap('cargo metadata failed for packages/ink-engine/rust (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' packages/ink-engine/rust/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(inkEngineCrates)
+}
+
+if (JSON.parse(readFileSync(join(ROOT, 'apps/voice/release.json'), 'utf8')).released) {
+  out += hr('7e. Voice notes (ieum-voice-recorder, ieum-voice-tool and the speech engine)')
+  const hasEngine = process.env.GENOFFICE_WIN_ARM64 !== '1'
+  out += voiceSection({ root: ROOT, crates: voiceCrates(), crateSection, sub, gap, hasEngine })
 }
 
 const GOTHIC_KR_COPYRIGHT = [
@@ -858,6 +943,13 @@ const FONTS = [
       'KaTeX_Main, KaTeX_Math, KaTeX_SansSerif, KaTeX_Script, KaTeX_Size1, ' +
       'KaTeX_Size2, KaTeX_Size3, KaTeX_Size4, and KaTeX_Typewriter.',
   ],
+  [
+    'Pretendard Variable 1.309 (UI font, resources/ui-fonts)',
+    'SIL OFL 1.1',
+    'Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),\n' +
+      'with Reserved Font Name Pretendard. Full SIL OFL 1.1 license text reproduced\n' +
+      'under Pretendard 1.309 below.',
+  ],
 ]
 
 /**
@@ -890,6 +982,14 @@ const TEMPLATE_FONTS = [
 ]
 
 out += hr('8. Bundled fonts')
+out += `
+The SIL OFL 1.1 Korean font subsets (GenOffice Serif KR, GenOffice Sans KR,
+GenOffice Gothic KR, GenOffice Che Latin KR) are also bundled in the mobile app
+(apps/mobile/src/renderer/assets/fonts/, LICENSE-OFL.txt) for Hangul layout fidelity.
+Pretendard 1.309 (Pretendard-Regular.woff2, Pretendard-Bold.woff2, Pretendard-OFL.txt,
+SIL OFL 1.1, Reserved Font Name "Pretendard") is also bundled in the mobile app UI
+as a lossless WOFF2 container of packages/ui/template-fonts/Pretendard-{Regular,Bold}.otf.
+`
 for (const [name, spdx, copyright] of FONTS) out += sub(`${name} — ${spdx}`) + copyright + '\n'
 for (const [name, file, copyright] of TEMPLATE_FONTS) {
   out += sub(`${name} (slide design templates, resources/template-fonts) — SIL OFL 1.1`)
@@ -990,7 +1090,7 @@ ${self.copyright}
 
 The diagram editor ships the files of the draw.io release asset
 ${config.url}
-(SHA-256 ${config.sha256}) under resources/modules/diagram/drawio.
+(SHA-256 ${config.sha256}) in the archive resources/modules/diagram/drawio.asar.
 ${self.note}
 
 Changes from the release:
@@ -1071,7 +1171,7 @@ console.log(
     `${resolved.length} npm packages, ${crates?.length ?? 0} xlsx-sidecar crates, ` +
     `${wasmCrates?.length ?? 0} rhwp crates, ${sidecarCrates?.length ?? 0} parse-sidecar crates, ` +
     `${hwp5Crates?.length ?? 0} hwp5-wasm crates, ${printLayoutCrates?.length ?? 0} print-layout-wasm crates, ` +
-    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
+    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, ${inkEngineCrates?.length ?? 0} ink-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
 )
 if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)
 if (missing.size > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)

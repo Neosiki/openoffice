@@ -1,6 +1,70 @@
-﻿export declare const AGENT_PLUGIN_ID: 'ieum-agent'
+export declare const AGENT_PLUGIN_ID: 'ieum-agent'
 
 import type { DocumentProfile } from '@genoffice/doc-rules'
+import type {
+  FindCaption,
+  FindMatch,
+  FindOptions,
+  FindReplaceResult,
+  FindReplaceSelection,
+  FindResult,
+  RevealFindResult,
+} from './find.mjs'
+import type {
+  ChangeOutlineLevelParams,
+  ChangeOutlineLevelResult,
+  MoveOutlineSectionParams,
+  MoveOutlineSectionResult,
+  OutlineCaret,
+  OutlineStyleMap,
+  ReadOutlineOptions,
+  ReadOutlineResult,
+  WriteDocOutlineMapResult,
+} from './outline.mjs'
+import type { LegacyTocInfo, TocKind, TocLayout, TocRangeInfo, TocWriteResult } from './toc.mjs'
+import type {
+  AddIndexMarkResult,
+  AddIndexMarksAllOptions,
+  AddIndexMarksAllResult,
+  BuildIndexBlockOptions,
+  BuildIndexBlockResult,
+  IndexMarkItem,
+  RefreshIndexBlockOptions,
+} from './index-marks.mjs'
+import type {
+  BibliographyMenuLabels,
+  MacroMenuLabels,
+  WorkpaneMenuLabels,
+} from './workpane-menu.mjs'
+import type { MacroValidateSyntaxResult } from './macro-interpreter.mjs'
+import type { MacroHostOptions, MacroHostResult } from './macro-host.mjs'
+import type { MacroRecorderStateSnapshot, MacroRecorderStopResult } from './macro-recorder.mjs'
+import type { TocIndexDialogLabels } from './toc-dialogs.mjs'
+import type { MenuReservePlace } from './menu-reserve.mjs'
+import type { BibEntry, CitationStyle } from './citation-styles.mjs'
+import type {
+  AuditCitationsOptions,
+  AuditCitationsResult,
+  BibliographyManualEditsResult,
+  BibliographyOptions,
+  BibliographyWriteResult,
+  CitationMarkRecord,
+  DetectUnmarkedBibliographyResult,
+  InsertCitationOptions,
+  InsertCitationResult,
+  PatternCitationMatch,
+  RewriteCitationKeysResult,
+  SetCitationStyleResult,
+  SwitchCitationStyleOptions,
+  SwitchCitationStyleResult,
+} from './citations.mjs'
+import type {
+  StalenessCheckOptions,
+  StalenessCheckResult,
+  StalenessRefreshAllResult,
+  StalenessRefreshOptions,
+  SubmissionCopyResult,
+} from './staleness.mjs'
 
 /**
  * What the document is made of, for the format checks of `@genoffice/doc-rules`. The
@@ -25,6 +89,8 @@ export interface AgentFindResult {
   count: number
   /** the first matches only; `count` is the real total */
   matches: AgentMatch[]
+  /** the captions that hold the text; not counted in `count`, and out of reach of a replace */
+  captions?: FindCaption[]
 }
 
 /**
@@ -37,6 +103,16 @@ export interface AgentPlace {
   path?: { controlIndex: number; cellIndex: number; cellParaIndex: number }[]
   offset: number
   length: number
+}
+
+/** A paragraph with text: of the body, or of a table cell or text box where it has a path */
+export interface AgentParagraphText extends Pick<AgentPlace, 'sec' | 'para' | 'path'> {
+  text: string
+}
+
+/** A run to mark in a paragraph, and how that paragraph reads */
+export interface AgentMarkedText extends AgentPlace {
+  paragraph: string
 }
 
 export type AgentReplaceResult =
@@ -230,6 +306,11 @@ export type AgentStyleParagraphsResult =
       rules: { style: string; paragraphs: number; skipped?: number }[]
       place?: AgentPlace
       keptOwnLook?: number
+      /**
+       * paragraphs given a style that numbers its paragraphs where lines start with a mark of
+       * their own: they took the look without the number, by style
+       */
+      numberOff?: { style: string; paragraphs: number }[]
       standIn?: AgentStandInFont[]
     }
   | { ok: false; reason: 'style_exists' }
@@ -339,6 +420,177 @@ export type AgentHeaderFooterState =
       size?: number
     }
 
+export type AgentPageFitProfile = 'minimal' | 'readable' | 'gongmun'
+
+export interface AgentPageFitOptions {
+  profile?: AgentPageFitProfile
+  dryRun?: boolean
+  adjustTracking?: boolean
+}
+
+export interface AgentPageFitIssue {
+  kind: string
+  page: number
+  sec: number
+  para: number
+  detail: string
+}
+
+export interface AgentPageFitInspect {
+  profile: AgentPageFitProfile
+  pageCount: number
+  pages: { page: number; fillPercent: number; freeMm: number }[]
+  skippedSections: number[]
+  issues: AgentPageFitIssue[]
+}
+
+export interface AgentPageFitResult {
+  profile: AgentPageFitProfile
+  dryRun: boolean
+  pagesBefore: number
+  pagesAfter: number
+  applied: { kind: string; count: number }[]
+  remaining: AgentPageFitIssue[]
+  pages: { page: number; fillPercent: number; freeMm: number }[]
+}
+
+export type AgentFormCoverage = {
+  area: 'body' | 'tables' | 'fields' | 'layout' | 'structure' | 'metadata'
+  status: 'checked' | 'partial' | 'unavailable' | 'excluded'
+  reason: 'unsupported' | 'readError' | 'limit' | 'ambiguous' | 'noBaseline' | null
+}
+export interface AgentFormReviewIdentity {
+  documentId: string
+  revision: number
+}
+export interface AgentFormReviewRef extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+}
+export type AgentFormReviewLocation = AgentFormReviewRef &
+  ({ issueId: string } | { changeIndex: number })
+export interface AgentFormRepairRequest extends AgentFormReviewRef {
+  issueId: string
+  value: string
+}
+export type AgentFormRepairResult =
+  | { status: 'applied'; revision: number }
+  | { status: 'stale'; reason: 'changed' }
+  | { status: 'invalid'; reason: 'empty' | 'format' }
+  | { status: 'blocked'; reason: 'locked' | 'protected' }
+  | { status: 'failed'; reason: 'editor' }
+export type AgentFormRevealResult = { status: 'shown' | 'stale' | 'unavailable' }
+
+export interface AgentFormReviewShape {
+  rows: number
+  cols: number
+}
+export interface AgentFormReviewMerge {
+  row: number
+  col: number
+  rowSpan: number
+  colSpan: number
+}
+export interface AgentFormReviewBaseline extends AgentFormReviewIdentity {
+  pageCount: number | null
+  tables: (AgentFormReviewShape & { table: number; key: string; merges: AgentFormReviewMerge[] })[]
+  structureComplete: boolean
+  clips: (AgentCutCell & { page: number })[]
+  layoutComplete: boolean
+}
+export interface AgentFormReviewOptions {
+  roundId: string | null
+  scanId: string
+  source: 'manual' | 'auto' | 'repair'
+  interrupted?: boolean
+  mixedEdits?: boolean
+  baseline?: AgentFormReviewBaseline | null
+  forbidWords?: string[]
+}
+export interface AgentFormTarget {
+  kind: 'text' | 'cell' | 'field' | 'page' | 'metadata'
+  place: AgentPlace | null
+  page: number | null
+  table: number | null
+  row: number | null
+  col: number | null
+  field: number | null
+}
+export interface AgentFormIssue {
+  id: string
+  group: 'priority' | 'candidate' | 'personal'
+  reasons: (
+    | 'required'
+    | 'emptyField'
+    | 'placeholder'
+    | 'forbidden'
+    | 'clipped'
+    | 'possibleBlank'
+    | 'personal'
+  )[]
+  label: string
+  target: AgentFormTarget
+  editable: boolean
+  clipOrigin: 'new' | 'existing' | 'unknown' | null
+}
+export type AgentFormChange = { target: AgentFormTarget | null } & (
+  | { kind: 'tableCount'; before: number; after: number }
+  | { kind: 'tableRemoved'; before: AgentFormReviewShape; after: null }
+  | { kind: 'tableAdded'; before: null; after: AgentFormReviewShape }
+  | { kind: 'dimensions'; before: AgentFormReviewShape; after: AgentFormReviewShape }
+  | { kind: 'merges'; before: AgentFormReviewMerge[]; after: AgentFormReviewMerge[] }
+)
+export interface AgentFormReview extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+  source: AgentFormReviewOptions['source']
+  interrupted: boolean
+  mixedEdits: boolean
+  state: 'idle' | 'checking' | 'ready' | 'partial' | 'failed' | 'stale'
+  comparison: 'none' | 'complete' | 'partial'
+  pages: { before: number | null; after: number | null }
+  issues: AgentFormIssue[]
+  changes: AgentFormChange[]
+  coverage: AgentFormCoverage[]
+}
+
+export interface AgentFormSnapshot {
+  pageCount: number
+  tableCount: number
+  tables: { table: number; rows: number; cols: number; spanSig: string }[]
+}
+
+export interface AgentFormGuardOptions {
+  baseline?: AgentFormSnapshot | null
+  forbidWords?: string[]
+  checkPlaceholders?: boolean
+}
+
+export interface AgentFormResidue {
+  where: 'body' | 'cell' | 'field' | 'metadata'
+  kind: 'placeholder' | 'forbidden'
+  token: string
+  snippet: string
+  sec?: number
+  para?: number
+  table?: number
+  row?: number
+  col?: number
+  field?: number | string
+  name?: string
+}
+
+export interface AgentFormGuardResult {
+  coverage?: AgentFormCoverage[]
+  ok: boolean
+  pageCount: number
+  pageDelta?: number
+  structureOk: boolean
+  structureDiffs: Record<string, unknown>[]
+  residueCount: number
+  residues: AgentFormResidue[]
+}
+
 export interface AgentPageLayout {
   sections: number
   pages: number
@@ -393,6 +645,22 @@ export interface AgentPageMap {
   /** tables drawn over more than one page, from page to page */
   spans: { table: number; from: number; to: number }[]
   past: AgentTablePastFoot[]
+  hangs: AgentHangs
+}
+
+/**
+ * Where the later lines of the body paragraphs start (an official document sets a second line
+ * under the first letter of the item's words). `off`: paragraphs that start with a mark (1.,
+ * 가., □, ○, -) and run over two lines or more, aligned left or justified, whose later lines do
+ * not start under the words after the mark; `hangPt` how far in from the first line they start
+ * now, `markPt` how wide the mark is with its space. `spaced`: paragraphs set in with typed
+ * spaces. Ten of each at most; `offMore` and `spacedMore` count the rest. Table cells are left out.
+ */
+export interface AgentHangs {
+  off: { text: string; hangPt: number; markPt: number }[]
+  offMore?: number
+  spaced: { text: string }[]
+  spacedMore?: number
 }
 
 /**
@@ -428,6 +696,27 @@ export type AgentColumnsResult =
       wide?: number[]
       line?: AgentColumnLineDrawn | 'none'
       lineKept?: true
+    }
+  /** from a paragraph on (다단 설정 나누기): the paragraph the columns start at */
+  | {
+      ok: true
+      count: number
+      gapMm: number
+      from: { sec: number; para: number }
+      place: AgentPlace
+      wide?: number[]
+    }
+  | {
+      ok: false
+      reason:
+        | 'not_found'
+        | 'ambiguous'
+        | 'no_such_occurrence'
+        | 'in_table'
+        | 'at_start'
+        | 'unsupported_engine'
+      count: number
+      matches?: AgentMatch[]
     }
   | AgentMemoRemovalRefusal
 
@@ -472,7 +761,7 @@ export type AgentPictureResizeResult =
   | { ok: false; reason: 'no_such_picture' | 'unsupported_place'; count: number }
   | AgentMemoRemovalRefusal
 
-export type AgentBreakKind = 'page' | 'column'
+export type AgentBreakKind = 'page' | 'column' | 'section'
 
 export type AgentBreakResult =
   | { ok: true; kind: AgentBreakKind; columns: number; place: AgentPlace }
@@ -549,6 +838,8 @@ export interface AgentParagraphBorder {
   width?: number
   /** #RRGGBB */
   color?: string
+  /** room between the line and the words, in mm (0 to 10), on the sides with a line */
+  gapMm?: number
 }
 
 export interface AgentTextFormat {
@@ -866,6 +1157,8 @@ export interface AgentTableSummary {
   cols: number
   /** the number of the table whose cell this one sits in; absent for a table of the body */
   inTable?: number
+  /** the text of the table's own caption; absent when it has none */
+  caption?: string
   /** the line of text the table follows, cut short; empty when there is none close by */
   near: string
   /** the text of its first cells that hold any, each cut short */
@@ -903,6 +1196,8 @@ export type AgentReadTableResult =
       table: number
       rows: number
       cols: number
+      /** the text of the table's own caption; absent when it has none */
+      caption?: string
       cells: AgentTableCell[]
       /** the table goes on: the row to read from next */
       nextRow?: number
@@ -1102,7 +1397,15 @@ export type AgentDeleteTableResult =
 
 /** What a File menu item of the editor asks the app to do. */
 export type AgentFileCommand =
-  'open' | 'save' | 'saveAs' | 'importPdf' | 'pdf' | 'preview' | 'print'
+  | 'open'
+  | 'save'
+  | 'saveAs'
+  | 'saveSubmission'
+  | 'importPdf'
+  | 'pdf'
+  | 'preview'
+  | 'print'
+  | 'password'
 
 /** The event those items fire on the editor's window; `detail` is the AgentFileCommand. */
 export declare const FILE_COMMAND_EVENT: 'ieum:file-command'
@@ -1158,6 +1461,9 @@ export interface AgentMissingFontLabels {
   /** the tooltip of that entry and of the font box */
   hint: string
 }
+
+/** A 53-bit hash of bytes (cyrb53), as hex with the length: equal bytes give equal keys. */
+export declare function bytesDigest(bytes: Uint8Array): string
 
 /**
  * Whether a line break between the texts `left` and `right` of a cell splits a word, as
@@ -1654,41 +1960,155 @@ export interface AgentTabMeasure {
   fill: number
 }
 
+export interface AgentInsertTocParams {
+  sec?: number
+  para?: number
+  anchor?: string
+  occurrence?: number | null
+  where?: AgentWhere
+  kind?: TocKind
+  layout?: TocLayout
+  maxLevel?: number
+  links?: boolean
+  title?: string | null
+  appStyleMap?: OutlineStyleMap | null
+  replaceLegacy?: boolean
+  replaceExisting?: boolean
+}
+
+export interface AgentRefreshTocParams {
+  kind?: TocKind
+  layout?: TocLayout
+  maxLevel?: number
+  links?: boolean
+  title?: string | null
+  appStyleMap?: OutlineStyleMap | null
+  allowOverwriteManual?: boolean
+  replaceLegacy?: boolean
+}
+
 export type AgentInsertTocResult =
-  /** `table`: the contents table's number, as listTables numbers tables, of `tables` */
-  | { ok: true; count: number; pages: number[]; table: number; tables: number; place: AgentPlace }
+  | (Extract<TocWriteResult, { ok: true }> & { table?: number; tables?: number })
+  | Extract<TocWriteResult, { ok: false }>
   | AgentPlaceRefusal
-  | { ok: false; reason: 'in_table'; count: number }
-  /** a heading could not be decided: `why` is not_found, ambiguous, no_such_occurrence or unsupported_place */
-  | {
-      ok: false
-      reason: 'no_heading'
-      heading: string
-      why: string
-      count: number
-      matches?: AgentMatch[]
-    }
-  /**
-   * contents insertToc made in this document are there: table `table`, `title` when the
-   * paragraph right above it is a line of text, `first` when it is the first paragraph of the document
-   */
-  | { ok: false; reason: 'toc_exists'; count: number; table: number; title?: string; first?: true }
-  /** a 차례 or 목차 line `title` has Hangul's contents of tab lines under it already */
-  | { ok: false; reason: 'toc_exists'; count: number; lines: true; title: string }
+  | AgentMemoRemovalRefusal
 
 export type AgentRefreshTocResult =
-  | {
-      ok: true
-      /** rows that hold a page number */
-      lines: number
-      changed: number
-      /** headings no longer found in the body */
-      missing?: string[]
-      place: AgentPlace
-    }
+  | (Extract<TocWriteResult, { ok: true }> & { table?: number; tables?: number })
+  | Extract<TocWriteResult, { ok: false }>
   | AgentPlaceRefusal
-  | { ok: false; reason: 'in_table'; count: number }
-  | { ok: false; reason: 'no_toc'; count: number }
+  | AgentMemoRemovalRefusal
+
+export interface AgentAddIndexMarkParams {
+  sec?: number
+  para?: number
+  offset?: number
+  find?: string
+  occurrence?: number | null
+  term?: string
+  subTerm?: string
+  selectedText?: string
+}
+
+export type AgentAddIndexMarkResult =
+  | (Extract<AddIndexMarkResult, { ok: true }> & { place: AgentPlace })
+  | Extract<AddIndexMarkResult, { ok: false }>
+  | AgentPlaceRefusal
+  | AgentMemoRemovalRefusal
+
+export type AgentAddIndexMarksAllResult =
+  | (Extract<AddIndexMarksAllResult, { ok: true }> & { place?: AgentPlace })
+  | Extract<AddIndexMarksAllResult, { ok: false }>
+  | AgentMemoRemovalRefusal
+
+export interface AgentRemoveIndexMarkParams {
+  id?: string
+  names?: readonly string[]
+  term?: string
+  subTerm?: string
+}
+
+export type AgentRemoveIndexMarkResult =
+  | { ok: true; removedMarks: number; removedBookmarks: number; names: string[] }
+  | { ok: false; reason: 'not_found' | 'invalid_term' | 'invalid_options' | 'has_objects' }
+  | AgentMemoRemovalRefusal
+
+export interface AgentBuildIndexBlockParams extends BuildIndexBlockOptions {
+  sec?: number
+  para?: number
+  anchor?: string
+  occurrence?: number | null
+  where?: AgentWhere
+}
+
+export type AgentBuildIndexBlockResult =
+  | (Extract<BuildIndexBlockResult, { ok: true }> & {
+      place: AgentPlace
+      table?: number
+      tables?: number
+    })
+  | Extract<BuildIndexBlockResult, { ok: false }>
+  | AgentPlaceRefusal
+  | AgentMemoRemovalRefusal
+
+export type AgentRefreshIndexBlockResult =
+  | (Extract<BuildIndexBlockResult, { ok: true }> & {
+      place: AgentPlace
+      table?: number
+      tables?: number
+    })
+  | Extract<BuildIndexBlockResult, { ok: false }>
+  | AgentPlaceRefusal
+  | AgentMemoRemovalRefusal
+
+export type AgentRefreshAllStaleResult = Omit<StalenessRefreshAllResult, 'reason'> & {
+  reason?: StalenessRefreshAllResult['reason'] | 'has_objects' | 'memo_removal_requires_approval'
+}
+
+export type AgentCitationChangeOptions = AgentChangeOptions & {
+  foreign?: boolean
+}
+
+export type AgentSetCitationStyleResult =
+  | SetCitationStyleResult
+  | { ok: false; reason: 'has_objects'; count: number }
+  | AgentMemoRemovalRefusal
+
+export type AgentInsertCitationOptions = InsertCitationOptions & AgentCitationChangeOptions
+
+export type AgentInsertCitationResult =
+  | (Extract<InsertCitationResult, { ok: true }> & { place?: AgentPlace })
+  | Extract<InsertCitationResult, { ok: false }>
+  | { ok: false; reason: 'has_objects'; count: number }
+  | AgentMemoRemovalRefusal
+
+export type AgentSwitchCitationStyleOptions = SwitchCitationStyleOptions &
+  AgentCitationChangeOptions
+
+export type AgentSwitchCitationStyleResult =
+  | SwitchCitationStyleResult
+  | Extract<BibliographyWriteResult, { ok: false }>
+  | { ok: false; reason: 'has_objects'; count: number }
+  | AgentMemoRemovalRefusal
+
+export type AgentBibliographyOptions = BibliographyOptions & AgentCitationChangeOptions
+
+export type AgentBibliographyWriteResult =
+  | (Extract<BibliographyWriteResult, { ok: true }> & { place: AgentPlace })
+  | Extract<BibliographyWriteResult, { ok: false }>
+  | { ok: false; reason: 'has_objects'; count: number }
+  | AgentMemoRemovalRefusal
+
+export type AgentRewriteCitationKeysResult =
+  | RewriteCitationKeysResult
+  | { ok: false; reason: 'has_objects'; count: number }
+  | AgentMemoRemovalRefusal
+
+export interface AgentHighlightRangeInput {
+  sec: number
+  startPara: number
+  endPara?: number
+}
 
 export type AgentUndoResult =
   { ok: boolean; undone: number } | { ok: false; reason: 'changed'; undone: 0 }
@@ -1705,6 +2125,9 @@ export interface AgentPicture {
   near: string
   /** the table it sits in, as listTables numbers tables; null when it is in the body text */
   table: number | null
+  /** the text of the picture's own caption; absent when it has none */
+  caption?: string
+  placement?: { kind: 'inline' } | { kind: 'floating'; xMm: number; yMm: number }
 }
 
 export interface AgentPictureList {
@@ -1721,14 +2144,49 @@ export type AgentReadPictureResult =
   /** larger than the panel sends to the model */
   | { ok: false; reason: 'too_large'; bytes: number }
 
+export type AgentPictureEditResult =
+  | { ok: true; place: AgentPlace }
+  | { ok: false; reason: 'no_such_picture'; count: number }
+  | AgentMemoRemovalRefusal
+
+export interface AgentPictureReplacement {
+  base64: string
+  extension: 'png' | 'jpg' | 'gif'
+  width: number
+  height: number
+  revision: number
+}
+
+export type AgentPictureDestination =
+  | { kind: 'inline'; section: number; paragraph: number; offset: number }
+  | { kind: 'floating'; xMm?: number; yMm?: number }
+
 /** What the plugin answers to, by method name (the studio's `plugins.invoke`). */
 export interface AgentPluginSurface {
   foreignChanges(): number
   /** moves with every edit of the document and every document swapped in */
   documentRevision(): number
-  readText(): string
+  /** a short key of what the document holds: equal while an edit left it as it was */
+  documentDigest(): string
+  notifySavedAtRevision(
+    fileName: string | undefined,
+    expectedRevision: number,
+  ): Promise<{ ok: true; wasDirty: boolean }> | undefined
+  /** the document's text; with `captions` the captions of tables and pictures are lines of it */
+  readText(options?: { captions?: boolean }): string
   listPictures(): AgentPictureList
   readPicture(picture: number): AgentReadPictureResult
+  deletePicture(picture: number, options?: AgentChangeOptions): AgentPictureEditResult
+  replacePicture(
+    picture: number,
+    image: AgentPictureReplacement,
+    options?: AgentChangeOptions,
+  ): AgentPictureEditResult
+  movePicture(
+    picture: number,
+    destination: AgentPictureDestination,
+    options?: AgentChangeOptions,
+  ): AgentPictureEditResult
   /** What the document is made of (paragraphs, tables, pictures, fonts); reads only. */
   documentProfile(): AgentDocumentProfile
   findText(find: string): AgentFindResult
@@ -1805,6 +2263,12 @@ export interface AgentPluginSurface {
   /** every cut-off cell of the document, measured as checkLayout does, in one call; reads only */
   cutCells(): AgentCutCell[]
   readTable(table: number, fromRow?: number | null): AgentReadTableResult
+  /** Local comparison keys in request order, empty for blank text and null for missing locations. */
+  formCellDigests(
+    table: number,
+    cells: { row: number; col: number }[],
+    choices: boolean,
+  ): (string | null)[] | null
   fillCells(
     table: number,
     cells: AgentCellText[],
@@ -1832,13 +2296,20 @@ export interface AgentPluginSurface {
     options?: AgentChangeOptions,
   ): AgentRemoveLinesResult
   deleteTable(table: number, options?: AgentChangeOptions): AgentDeleteTableResult
-  installFileMenu(labels: Record<AgentFileCommand, string>): { ok: boolean }
+  installFileMenu(
+    labels: Record<Exclude<AgentFileCommand, 'password'>, string> & { password?: string },
+  ): { ok: boolean }
   installEasyWords(label: string): { ok: boolean }
   removeEasyWords(): { ok: boolean }
   showCharCount(labels: AgentCharCountLabels): { ok: boolean }
   watchMissingFonts(labels: AgentMissingFontLabels): { ok: boolean }
   reveal(place: AgentPlace): { ok: boolean }
   selection(): AgentSelectionResult
+  readMobileSelectionFonts(): { revision: number; selected: string; families: string[] } | null
+  setMobileSelectionFont(
+    shown: { revision: number; selected: string },
+    font: string,
+  ): AgentFormatSelectionResult
   replaceSelection(
     segments: AgentSegment[],
     texts: string[],
@@ -1851,19 +2322,37 @@ export interface AgentPluginSurface {
   ): AgentFormatSelectionResult
   listFields(): AgentField[]
   fillField(field: number, value: string, options?: AgentChangeOptions): AgentFillResult
+  listTocRanges(): TocRangeInfo[]
+  detectLegacyToc(options?: { made?: string[][] }): LegacyTocInfo | null
   insertToc(
-    anchor: string,
-    occurrence: number | null,
-    where: AgentWhere,
-    title: string | null,
-    entries: AgentTocEntry[],
-    options?: AgentChangeOptions,
+    params: AgentInsertTocParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
   ): AgentInsertTocResult
   refreshToc(
-    title: string,
-    occurrence: number | null,
-    options?: AgentChangeOptions,
+    params?: AgentRefreshTocParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
   ): AgentRefreshTocResult
+  listIndexMarks(): IndexMarkItem[]
+  addIndexMark(
+    params: AgentAddIndexMarkParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentAddIndexMarkResult
+  addIndexMarksAll(
+    params: AddIndexMarksAllOptions,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentAddIndexMarksAllResult
+  removeIndexMark(
+    params: AgentRemoveIndexMarkParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentRemoveIndexMarkResult
+  buildIndexBlock(
+    params?: AgentBuildIndexBlockParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentBuildIndexBlockResult
+  refreshIndexBlock(
+    params?: RefreshIndexBlockOptions,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentRefreshIndexBlockResult
   listNotes(): AgentNoteList
   /** the equations of the body text, numbered for editEquation */
   listEquations(): AgentEquationList
@@ -1919,7 +2408,7 @@ export interface AgentPluginSurface {
     options?: AgentChangeOptions,
   ): AgentEditStyleResult
   /** pages for printing from `from`, as many as are drawn in about two seconds */
-  printPages(from: number): AgentPrintPages
+  printPages(from: number, options?: { textLayout?: boolean }): AgentPrintPages
   /** once the start-up look at the PC's fonts is over: whether print can use the screen's fonts */
   printFontsReady(): Promise<boolean>
   /** each page's size as the print path lays it out, from `from`, measured for about two seconds */
@@ -1963,8 +2452,28 @@ export interface AgentPluginSurface {
   documentShape(): AgentDocumentShape
   /** the page number, header and footer of the document */
   pageLayout(): AgentPageLayout
+  /** read-only page-fit diagnosis */
+  inspectPageFit(options?: AgentPageFitOptions): AgentPageFitInspect
+  /** deterministically fit pages and readability in one undoable step */
+  fitPages(options?: AgentPageFitOptions, changeOptions?: AgentChangeOptions): AgentPageFitResult
+  /** capture table structure and page count before filling a form */
+  snapshotForm(): AgentFormSnapshot
+  formReviewIdentity(): AgentFormReviewIdentity
+  formReviewBaseline(): AgentFormReviewBaseline
+  reviewForm(options: AgentFormReviewOptions): AgentFormReview
+  applyFormRepair(request: AgentFormRepairRequest): AgentFormRepairResult
+  revealFormReview(request: AgentFormReviewLocation): AgentFormRevealResult
+  /** check form structure integrity, page growth, and leftover placeholders/forbidden words */
+  checkFormGuard(options?: AgentFormGuardOptions): AgentFormGuardResult
   setColumns(
-    spec: { count: number; gapMm?: number | null; line?: AgentColumnLine | 'none' | null },
+    spec: {
+      count: number
+      gapMm?: number | null
+      line?: AgentColumnLine | 'none' | null
+      /** text of the body paragraph the columns start at (다단 설정 나누기); left out, the whole document */
+      from?: string | null
+      occurrence?: number | null
+    },
     options?: AgentChangeOptions,
   ): AgentColumnsResult
   insertBreak(
@@ -1989,6 +2498,13 @@ export interface AgentPluginSurface {
     spec: AgentHeaderFooterChange,
     options?: AgentChangeOptions,
   ): AgentHeaderFooterResult
+  /** the paragraphs with text in reading order, for the app to find texts in (markTexts) */
+  paragraphTexts(): AgentParagraphText[]
+  /**
+   * mark these texts on the pages like the changes, instead of the ones marked so before; how
+   * many there are. clearMarks leaves them
+   */
+  markTexts(places: AgentMarkedText[]): { ok: true; count: number }
   /** take the marks of the changes made so far off the pages */
   clearMarks(): { ok: true }
   undo(steps: number, expectedForeign: number): AgentUndoResult
@@ -2001,10 +2517,14 @@ export interface AgentPluginSurface {
     anchor: AgentMemoAnchor,
     author: string,
     text: string,
-    options?: AgentChangeOptions,
+    options?: AgentChangeOptions & { memoLockOwner?: string },
   ): AgentInsertMemoResult
   /** replace the text of a memo, keeping its author and date; one undo step */
-  setMemo(id: number, text: string, options?: AgentChangeOptions): AgentSetMemoResult
+  setMemo(
+    id: number,
+    text: string,
+    options?: AgentChangeOptions & { memoLockOwner?: string },
+  ): AgentSetMemoResult
   /** remove a memo and keep the text it was put on; one undo step */
   removeMemo(id: number, options?: AgentChangeOptions): AgentRemoveMemoResult
   /** show the memo anchors on the pages while the panel is open, or take them off */
@@ -2012,14 +2532,157 @@ export interface AgentPluginSurface {
   /** make one memo's anchor stronger on the pages, or none */
   selectMemo(id: number | null): { ok: true; id: number | null }
   /** take the editor's input away while the app's memo modal is open */
-  setMemoLock(locked: boolean): { ok: true; locked: boolean }
+  setMemoLock(locked: boolean, owner?: string): { ok: true; locked: boolean }
+  /** register View menu items for the left workpane (Outline / Find / optional Bibliography) */
+  installWorkpaneMenu(labels: WorkpaneMenuLabels): { ok: boolean }
+  /** register Tool menu items for citation & bibliography commands */
+  installBibliographyMenu(labels: BibliographyMenuLabels): { ok: boolean }
+  /** register Tool menu items and context-menu probes for TOC & Index */
+  installTocIndexMenu(
+    labels: TocIndexDialogLabels,
+    options?: { appStyleMap?: OutlineStyleMap | null },
+  ): { ok: boolean }
+  /** read-only staleness check across all registered checkers (TOC, index, bibliography, and extensions) */
+  checkStaleItems(options?: StalenessCheckOptions): StalenessCheckResult
+  /** refresh all stale items in one undo step (rolls back atomically on failure, manual edits, or object loss) */
+  refreshAllStale(
+    options?: StalenessRefreshOptions,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): AgentRefreshAllStaleResult
+  /** build a clean submission copy on an isolated clone without mutating the live document */
+  exportSubmissionCopy(format?: 'hwp' | 'hwpx'): SubmissionCopyResult
+  /** whether the document, written as .hwp and as .hwpx, opens as the same whole document */
+  savedCopiesAgree(): boolean
+  /** read active document citation style (`apa` | `chicago` | `mla` | `ieee`) */
+  getCitationStyle(): { ok: true; style: CitationStyle }
+  /** set active document citation style in one undo step */
+  setCitationStyle(
+    style: CitationStyle,
+    options?: AgentCitationChangeOptions,
+  ): AgentSetCitationStyleResult
+  /** list all marked in-text citations in document order */
+  listCitationMarks(entries?: readonly BibEntry[] | null): {
+    ok: true
+    marks: CitationMarkRecord[]
+  }
+  /** find unmarked textual citations across body, tables, text boxes, and notes */
+  findPatternCitations(entries?: readonly BibEntry[] | null): {
+    ok: true
+    citations: PatternCitationMatch[]
+  }
+  /** insert a citation at `options.place` or the current editor caret in one undo step */
+  insertCitation(options: AgentInsertCitationOptions): AgentInsertCitationResult
+  /** switch citation style across marks, document setting, and bibliography in one undo step */
+  switchCitationStyle(
+    newStyle: CitationStyle,
+    entries: readonly BibEntry[],
+    options?: AgentSwitchCitationStyleOptions,
+  ): AgentSwitchCitationStyleResult
+  /** insert or replace a marked bibliography block in one undo step */
+  insertBibliographyBlock(
+    entries: readonly BibEntry[],
+    options?: AgentBibliographyOptions,
+  ): AgentBibliographyWriteResult
+  /** refresh an existing marked bibliography block in one undo step */
+  refreshBibliographyBlock(
+    entries: readonly BibEntry[],
+    options?: AgentBibliographyOptions,
+  ): AgentBibliographyWriteResult
+  /** detect an existing unmarked bibliography section read-only */
+  detectUnmarkedBibliography(): DetectUnmarkedBibliographyResult
+  /** detect manual edits inside a marked bibliography block read-only */
+  detectBibliographyManualEdits(): BibliographyManualEditsResult
+  /** select and scroll a paragraph range into view in the editor */
+  highlightBibliographyRange(range: AgentHighlightRangeInput): { ok: boolean }
+  /** rewrite renamed citation keys across marks and bibliography metadata in one undo step */
+  rewriteCitationKeys(
+    keyMap: Map<string, string> | Record<string, string>,
+    entries?: readonly BibEntry[] | null,
+    options?: AgentCitationChangeOptions,
+  ): AgentRewriteCitationKeysResult
+  /** run all six read-only citation and bibliography audit checks */
+  auditCitations(
+    entries?: readonly BibEntry[],
+    options?: AuditCitationsOptions,
+  ): AuditCitationsResult
+  /** search across body, tables (including nested), text boxes, and footnotes/endnotes */
+  findMatches(options?: FindOptions, deferTableDetails?: boolean): FindResult
+  findMatchDetails(
+    matches: FindMatch[],
+    expectedRevision: number,
+  ): Pick<FindMatch, 'page' | 'spansObject'>[] | null
+  /** replace one, selected, or all matches in a single user undo step */
+  replaceFindMatches(
+    options: FindOptions,
+    replacement: string,
+    selection?: FindReplaceSelection,
+    changeOptions?: AgentChangeOptions,
+  ): FindReplaceResult
+  /** move caret and select a find match (entering footnote edit when supported) */
+  revealFindMatch(match: FindMatch): RevealFindResult
+  /** read document outline items (native outline paragraphs + mapped styles) */
+  readOutline(options?: ReadOutlineOptions): ReadOutlineResult
+  /** write or clear the document-scoped outline style-to-level map (`설정:개요수준`) */
+  setDocOutlineMap(
+    map: OutlineStyleMap | null,
+    changeOptions?: AgentChangeOptions,
+  ): WriteDocOutlineMapResult
+  /** current caret body paragraph `(sec, para)`, or null if unavailable */
+  caretPosition(): OutlineCaret | null
+  /** 0-based page index where the caret or active selection focus is rendered, or null */
+  caretPage(): number | null
+  /** promote or demote an outline heading (and subtree by default) in one undo step */
+  changeOutlineLevel(
+    params: ChangeOutlineLevelParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): ChangeOutlineLevelResult | AgentMemoRemovalRefusal
+  /** move an outline heading and its section before or after another heading in one undo step */
+  moveOutlineSection(
+    params: MoveOutlineSectionParams,
+    changeOptions?: AgentChangeOptions & { foreign?: boolean },
+  ): MoveOutlineSectionResult | AgentMemoRemovalRefusal
+  /** execute a macro script inside one atomic user transaction and sync the caret */
+  runMacro(
+    source: string,
+    options?: MacroHostOptions,
+  ): Promise<
+    | MacroHostResult
+    | {
+        ok: false
+        code: 'unsupported_place'
+        error: string
+        messages: string[]
+        steps: number
+        elapsedMs: number
+      }
+  >
+  /** validate macro script syntax without modifying the document */
+  validateMacro(source: string): MacroValidateSyntaxResult
+  /** start keystroke and editor command macro recording */
+  startMacroRecording():
+    | { ok: true; recording: true }
+    | { ok: false; recording: false; reason: 'unsupported_place'; error: string }
+  /** stop macro recording and return the generated script and skipped commands */
+  stopMacroRecording(): { ok: true; recording: false } & MacroRecorderStopResult
+  /** read current macro recording state, recorded step count, and skipped commands */
+  getMacroRecordingState(): MacroRecorderStateSnapshot
+  /** register Tool menu items for macro recording and management */
+  installMacroMenu(labels: MacroMenuLabels): { ok: boolean }
+  /** sync occupied macro slots (1..11) so unassigned Alt shortcuts pass through */
+  syncMacroSlots(slots: readonly number[]): { ok: true; slots: number[] }
+  /**
+   * hold a slot `width` px wide at the right end of the menu-tab row for the app's own
+   * buttons (0 lets it go) and say where it is; later changes come as MENU_RESERVE_EVENT
+   */
+  reserveMenuSpace(width: number): MenuReservePlace
 }
 
 /** Pages drawn for printing: SVG, and each page's size in CSS pixels. */
 export interface AgentPrintPages {
   pageCount: number
   from: number
-  pages: { svg: string; width: number; height: number }[]
+  /** `textLayout` (the engine's JSON) only when asked for; it also holds text no page draws */
+  pages: { svg: string; width: number; height: number; textLayout?: string }[]
 }
 
 /** Page sizes in CSS pixels as the print path lays the pages out, from page `from`. */
@@ -2080,6 +2743,12 @@ export interface AgentPluginHost {
     addMenuItem?(spec: { menuId: string; commandId: string; position?: 'top' | 'bottom' }): void
   }
 }
+
+export declare function resolveCaretPageIndex(
+  input: unknown,
+  wasm: unknown,
+  objectEditingPage?: number | null,
+): number | null
 
 export declare const agentPlugin: {
   id: typeof AGENT_PLUGIN_ID

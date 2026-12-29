@@ -38,7 +38,11 @@ vi.mock('@genoffice/electron-utils/fetch-image-bytes', () => ({
   fetchImageBytes: vi.fn(),
 }))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAiRunGuard } from '@genoffice/electron-utils/ai-run-guard'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { registerHwpImageIpc } from '../src/main/ai-image'
@@ -98,6 +102,7 @@ describe('a running picture call', () => {
     generateImageTool.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     const call = generate()
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(sender.id)).toBe(true)
 
     await stopAllAiJobs()
     expect(abortMediaCalls).toHaveBeenCalledWith(sender.id)

@@ -23,6 +23,8 @@ export const SKILL_EDITORS = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
+  'voice',
 ] as const
 
 export type SkillEditorId = (typeof SKILL_EDITORS)[number]

@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
 import { resumeDiscardedCopies } from '@genoffice/electron-utils'
 
@@ -31,12 +31,23 @@ import {
   requestWhiteboardClose,
   whiteboardIsDirty,
 } from '../../../whiteboard/src/main/whiteboard-main'
+import { imageIsDirty, requestImageClose } from '../../../image/src/main/image-main'
+import {
+  requestVoiceClose,
+  voiceIsDirty,
+  voiceIsRecordingIn,
+} from '../../../voice/src/main/voice-main'
 import { canonicalPath } from './tab-manager'
+import {
+  mayCloseDespiteWork,
+  workClosingCalledOff,
+  workWindowClosed,
+} from './projects/work/ask-before-closing'
 import { releaseClosedRenderer } from './renderer-disposal'
 import { cancelUpdateRestart } from './update-restart'
 import type { DetachedTab } from './tab-manager'
 import type { SessionDetachedTab } from './session-record'
-import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
+import { isDocumentTabKind, type OpenDocumentTab, type TabKind } from '../shared/tabs-api'
 import {
   DOCK_BAND_SLACK,
   DOCK_DWELL_MS,
@@ -135,10 +146,16 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
   epub: { width: 1200, height: 900 },
   diagram: { width: 1280, height: 880 },
   whiteboard: { width: 1280, height: 880 },
+  image: { width: 1200, height: 850 },
+  voice: { width: 1200, height: 850 },
 }
 
 /** where the pointer sits inside a freshly torn-off window's title bar */
 const TEAR_GRAB = { dx: 120, dy: 14 }
+
+export function detachedWindows(): BrowserWindow[] {
+  return [...detached.values()].map((rec) => rec.window)
+}
 
 export function isDetachedEditorWindow(win: BrowserWindow): boolean {
   for (const rec of detached.values()) if (rec.window === win) return true
@@ -244,6 +261,8 @@ export function closeDetachedWithoutPrompt(id: string): boolean {
   // (an agent's close) must not drop it
   const wc = rec.view.webContents
   if (rec.kind === 'hwp' && !wc.isDestroyed() && hwpMemoModalOpen(wc.id)) return false
+  // only a person ends a recording, or leaves it alone
+  if (rec.kind === 'voice' && voiceIsRecordingIn(wc.id)) return false
   rec.closeWithoutPrompt()
   return true
 }
@@ -275,6 +294,10 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
       return diagramIsDirty(wc.id)
     case 'whiteboard':
       return whiteboardIsDirty(wc.id)
+    case 'image':
+      return imageIsDirty(wc.id)
+    case 'voice':
+      return voiceIsDirty(wc.id)
     default:
       return false
   }
@@ -311,6 +334,10 @@ async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
       return requestDiagramClose(wc, win)
     case 'whiteboard':
       return requestWhiteboardClose(wc, win)
+    case 'image':
+      return requestImageClose(wc)
+    case 'voice':
+      return requestVoiceClose(wc)
     default:
       return true
   }
@@ -374,7 +401,8 @@ export function detachedRenameFile(
 export function detachedSessionTabs(): SessionDetachedTab[] {
   const out: SessionDetachedTab[] = []
   for (const [wcId, rec] of detached) {
-    if (rec.window.isDestroyed() || rec.kind === 'home' || rec.kind === 'help') continue
+    if (rec.window.isDestroyed()) continue
+    if (!isDocumentTabKind(rec.kind)) continue
     out.push({
       id: ID_PREFIX + wcId,
       kind: rec.kind,
@@ -432,13 +460,25 @@ function dockDetachedWindow(rec: DetachedRecord): void {
 }
 
 /**
+ * Native Wayland tells a client neither where its windows are on screen nor
+ * where the pointer is: the cursor reads (0, 0) and a window the compositor
+ * tiles or maximizes reports its origin as (0, 0), inside the dock band. The
+ * switch holds the backend in use, also when Chromium picked it by itself.
+ */
+function hasScreenPositions(): boolean {
+  return (
+    process.platform !== 'linux' || app.commandLine.getSwitchValue('ozone-platform') !== 'wayland'
+  )
+}
+
+/**
  * Native title-bar drag: sample the cursor against the shell strip's dock
  * band. Inside → indicator + dwell timer (the OS gives no release event on
  * every platform, so resting over the strip is the commit, Chrome-style);
  * outside → clear both.
  */
 function trackDockHover(rec: DetachedRecord): void {
-  if (rec.released || !dockHost) return
+  if (rec.released || !dockHost || !hasScreenPositions()) return
   const band = dockHost.band()
   const cursor = screen.getCursorScreenPoint()
   if (!band || !pointInRect(cursor.x, cursor.y, band)) {
@@ -619,8 +659,16 @@ export function createDetachedEditorWindow(options: {
       try {
         // a denied close vetoes any quit that was in flight: the sheets close
         // guard must prompt again on later closes instead of silently proceeding
-        if (await confirmDetachedClose(rec)) tearDown()
-        else {
+        // the work handed to the AI is asked about first when this is the last
+        // window, and at the end when it became the last one meanwhile
+        if (
+          (await mayCloseDespiteWork(win)) &&
+          (await confirmDetachedClose(rec)) &&
+          (await mayCloseDespiteWork(win))
+        ) {
+          tearDown()
+        } else {
+          workClosingCalledOff()
           resetSheetsShuttingDown()
           // so is a "Restart & Install" waiting on that quit
           cancelUpdateRestart()
@@ -631,6 +679,7 @@ export function createDetachedEditorWindow(options: {
         }
       } catch (err) {
         console.error('[shell] detached window close prompt failed:', err)
+        workClosingCalledOff()
         resetSheetsShuttingDown()
         cancelUpdateRestart()
         resumeDiscardedCopies()
@@ -644,6 +693,7 @@ export function createDetachedEditorWindow(options: {
     if (torn?.rec === rec) torn = null
     detached.delete(wcId)
     onChanged()
+    workWindowClosed()
   })
   return win
 }

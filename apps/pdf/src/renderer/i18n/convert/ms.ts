@@ -41,6 +41,7 @@ export const ms = {
   cvClose: 'Tutup',
   cvWarnPageAsImage:
     'Halaman yang dimasukkan sebagai gambar kerana teksnya tidak dapat dibaca: {pages}',
+  cvWarnPageLost: 'Halaman yang tidak disertakan kerana tiada dalam fail PDF: {pages}',
   cvWarnScannedHint:
     'Halaman imbasan boleh menjadi teks jika anda membacanya dengan AI terlebih dahulu.',
   cvWarnAllPagesAsImages:

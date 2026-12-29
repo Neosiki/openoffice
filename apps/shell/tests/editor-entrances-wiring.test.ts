@@ -186,6 +186,8 @@ describe("the PDF annotation list's Markdown / Word document", () => {
     expect(body).toMatch(
       /const make = answer === 'file-only' \? runtime\.writeDocumentFile : runtime\.createDocument/,
     )
-    expect(main).toMatch(/writeDocumentFile: \(request, owner\) =>\n {4}writeDocumentFileOnly\(/)
+    expect(main).toMatch(
+      /writeDocumentFile: async \(request, owner\) => \{\n {4}const made = await writeDocumentFileOnly\(/,
+    )
   })
 })

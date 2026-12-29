@@ -46,13 +46,13 @@ De verbinding wordt gecontroleerd wanneer de app start, wanneer je Instellingen 
 
 Meldt de Claude- of Codex-kaart dat een aanmelding niet is afgerond, kies dan **Aanmeldvenster openen**. Een code die de browser toont, moet in dat venster worden geplakt; een eerder getoonde code werkt niet meer.
 
-## Zonder abonnement: gratis AI
+## Verbinden met een API-sleutel
 
-Geen abonnement op Claude of ChatGPT? Onder Instellingen ▸ AI verbind je met **Gratis gebruiken** in plaats daarvan een gratis AI. Kies je **Nog geen van beide** in de stap AI verbinden van de welkomstschermen, dan zie je dezelfde kaarten, en kies je het in het AI-paneel wanneer er niets is verbonden, dan biedt het **Gratis AI koppelen** aan.
+Open AI-model in Instellingen ▸ AI ▸ Geavanceerd. De link **Verbinden met een API-sleutel** op het welkomstscherm en in het AI-paneel opent dezelfde tab.
 
-- **OpenRouter**: druk op **Verbinden in browser**. Je browser opent OpenRouter; maak een account of meld je aan, en geef toegang. Zegt de browser dat de verbinding er is, sluit dan het tabblad en kom terug. Er is geen sleutel om te kopiëren, en de kaart toont hoeveel gratis verzoeken er vandaag nog over zijn.
-- **Google Gemini**: druk op **Sleutel aanmaken**, maak een sleutel in Google AI Studio, plak die in de kaart en druk op **Verbinden**. Alleen voor wie 18 jaar of ouder is. Een sleutel uit een Google-project waarin facturering aanstaat, kan kosten opleveren.
-- Na het verbinden wordt die AI de **AI die wordt gebruikt**. Zijn ze allebei verbonden, dan wissel je met **Deze AI gebruiken** op een kaart tussen de twee. **Verbinding verbreken** verwijdert de sleutel uit GenOffice.
+- **OpenRouter**: Plak een sleutel of geef toestemming in de browser. Verbinden via de browser slaat een gratis model op. Modellen met :free zijn gratis. Je ziet het resterende quotum als OpenRouter dit doorgeeft.
+- **Google Gemini**: Maak een sleutel in Google AI Studio, plak die en kies een model. Vanaf 18 jaar. Projecten met actieve facturering kunnen kosten opleveren.
+- Sla de sleutel en het model op en kies vervolgens om deze AI te gebruiken.
 - Gratis modellen zijn zwakker dan die van een abonnement, en het aantal verzoeken per dag is beperkt. Eén bewerking van een document kan er meerdere kosten. Is het tegoed van vandaag op, dan meldt het AI-paneel dat, en ook wanneer je de AI weer kunt gebruiken.
 - Zolang je het gratis gebruikt, kan wat je verstuurt worden gebruikt om de AI van dat bedrijf te verbeteren. Wees voorzichtig met documenten die persoonsgegevens bevatten.
 
@@ -124,7 +124,7 @@ Wat je met **Selectie voor AI verbergen** hebt verborgen, wordt niet verzonden, 
 
 - **Snelheid.** Een antwoord via Claude Code of Codex begint een paar seconden later dan een antwoord via een API-sleutel, omdat het programma eerst moet opstarten. Rechtstreeks verbonden ChatGPT start geen programma.
 - **De gratis versie van ChatGPT.** Die wordt als Verbonden getoond, maar de limieten zijn klein, dus verzoeken stoppen eerder. De verbruiksregel verschijnt er niet bij.
-- **Afbeeldingen genereren.** Met welke AI je ook chat, afbeeldingen worden gemaakt met je ChatGPT-abonnement (Plus of hoger) via het Codex-programma, ten laste van dat abonnement. Het gratis abonnement heeft geen afbeeldingstool en kan het dus niet. Rechtstreeks verbonden ChatGPT kan geen afbeeldingen maken, omdat OpenAI dat niet toestaat; wil je je ChatGPT-abonnement voor afbeeldingen gebruiken, verbind dan het Codex-programma met hetzelfde ChatGPT-account. Een aanmelding die per gebruik betaalt, wordt niet voor afbeeldingen gebruikt; zie [AI-modellen en instellingen](help://ai-models).
+- **Afbeeldingen genereren.** Met welke AI je ook chat, afbeeldingen worden gemaakt met je ChatGPT-abonnement (Plus of hoger) via het Codex-programma, ten laste van dat abonnement. Het gratis abonnement heeft geen afbeeldingstool en kan het dus niet. Rechtstreeks verbonden ChatGPT kan geen afbeeldingen maken, omdat OpenAI dat niet toestaat; wil je je ChatGPT-abonnement voor afbeeldingen gebruiken, verbind dan het Codex-programma met hetzelfde ChatGPT-account. Als Google Antigravity is verbonden, kunnen afbeeldingen ook met je Google AI-abonnement worden gegenereerd. Een aanmelding die per gebruik betaalt, wordt niet voor afbeeldingen gebruikt; zie [AI-modellen en instellingen](help://ai-models).
 - **Proxy's.** Claude Code en Codex nemen geen proxy-instellingen over van GenOffice. Ze gebruiken de proxy die voor deze pc is ingesteld, bijvoorbeeld de omgevingsvariabele `HTTPS_PROXY`, net als wanneer je ze in een terminal uitvoert. Krijgen ze in een terminal geen verbinding, dan lukt het vanuit hier ook niet.
 - **Opdrachten en andere programma's.** Een verzoek dat binnenkomt via de opdracht `ieumoffice` of via een verbonden coding agent gebruikt je abonnement niet, tenzij je dat toestaat. Ook dan gebruikt het Claude Code of Codex, nooit rechtstreeks verbonden ChatGPT. Zie [Verbinden met een coding agent](help://mcp).
 - **Agentmodus.** [Agentmodus](help://agent-mode) draait Claude Code of Codex op deze pc. Rechtstreeks verbonden ChatGPT kan de agent niet uitvoeren.

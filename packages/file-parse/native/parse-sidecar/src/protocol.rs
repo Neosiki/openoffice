@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL_VERSION: u8 = 1;
+pub const PROTOCOL_VERSION: u8 = 2;
 pub const DEFAULT_MAX_BODY_CHARS: usize = 1_000_000;
 pub const DEFAULT_MAX_THUMBNAIL_BYTES: usize = 5 * 1024 * 1024;
 

@@ -4,7 +4,7 @@
  * records. Extracted from App.tsx so ribbon actions can run the same ops the
  * AI proposes; every function receives its App-scope context explicitly.
  */
-import { IUndoRedoService } from '@univerjs/core'
+import { CellValueType, IUndoRedoService, type ICellData } from '@univerjs/core'
 import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   columnIndex,
@@ -38,11 +38,11 @@ import {
   recordSheetProtection,
   recordSparklineAdd,
   removeBulkConstantFill,
-  removeTableAdd,
   restoreJournalCells,
   type HeaderFooterParts,
   type PageSetupJournalState,
 } from './edit-journal'
+import { cachedFallbackValue } from './formula-cached-fallback'
 import { indexedFormulaText } from './formula-view'
 import { buildLazyChangePlan } from './lazy-plan'
 import { t } from './i18n/locale'
@@ -54,9 +54,17 @@ import {
   lazyGateFailure,
   streamedRefSheetList,
   structuralDeleteFormulaError,
+  structuralDeleteFormulaErrorSync,
   type StreamedRefSheet,
 } from './plan-operations'
-import { aiBulkUndoGate, journalSuppression } from './univer-state'
+import {
+  aiBulkUndoGate,
+  gridHasFormulas,
+  gridHasWorkbook,
+  installReversedUndoBatches,
+  inTurn,
+  journalSuppression,
+} from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -108,6 +116,13 @@ import {
 } from './workbook-ops'
 import type { ChartEditData, ShapeEditChanges } from './WorkbookVisuals'
 import { nextSheetName } from './new-sheet-name'
+import { removeSessionTable } from './table-design-actions'
+import { watchTables } from './table-undo'
+import { SORT_RANGE_COMMAND } from './app-constants'
+import { createCellTiler, linesOf, type TileSource } from './cell-tiles'
+import type { CellSpan } from './formula-runs'
+import { cellsIn, WIDE_CELLS, type WideEdits } from './wide-edits'
+import { writeCells } from './wide-grid'
 
 export type PlannedOp = StructuralChange['op']
 
@@ -133,6 +148,8 @@ export interface OpExecutorContext {
   visualContext: () => VisualActionContext
   pivotContext: () => PivotActionContext
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
+  /** Changes of many cells as one, once the grid has all of them (wide-edits.ts). */
+  wideEdits?: WideEdits | null
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -233,8 +250,10 @@ export async function prefetchOpImages(
  * ⌘S). Only the FIRST shifting op is checked: pre-batch formula texts are
  * exact for it, while any later delete sees coordinates an earlier shift
  * already moved (a stale check would false-reject); those keep the save-time
- * guard as the backstop. Table row/column deletes are whole-sheet deletes
- * underneath, so they translate to the same span check.
+ * guard as the backstop. Not so a delete before the lines of the one checked
+ * last (several selected areas): nothing has moved there. Table row/column
+ * deletes are whole-sheet deletes underneath, so they translate to the same
+ * span check.
  */
 export async function precheckStructuralDeletes(
   state: LazyWorkbookState,
@@ -280,14 +299,27 @@ export async function precheckStructuralDeletes(
     }
     return null
   }
+  const linesOf = (op: Exclude<ReturnType<typeof deleteSpanOf>, 'shifts' | null>) => {
+    const start = op.op === 'delete_rows' ? op.row - 1 : columnIndex(op.column)
+    return { op: op.op, sheetId: op.sheetId, start, end: start + op.count - 1 }
+  }
+  let checked: ReturnType<typeof linesOf> | null = null
   for (const op of ops) {
     const translated = deleteSpanOf(op)
     if (translated === null) continue
-    if (translated !== 'shifts') {
-      const spanError = await structuralDeleteFormulaError(state, workbook, translated)
-      if (spanError) return spanError
+    if (translated === 'shifts') break
+    const lines = linesOf(translated)
+    if (
+      checked &&
+      (lines.op !== checked.op || lines.sheetId !== checked.sheetId || lines.end >= checked.start)
+    ) {
+      break
     }
-    break
+    const spanError = state.live?.ready
+      ? structuralDeleteFormulaErrorSync(state, workbook, translated)
+      : await structuralDeleteFormulaError(state, workbook, translated)
+    if (spanError) return spanError
+    checked = lines
   }
   return null
 }
@@ -299,6 +331,7 @@ export async function precheckStructuralDeletes(
  * `aiBulkUndoGate.dropped`.
  */
 export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
+  installReversedUndoBatches()
   const batchUnitId = runtime.univerAPI.getActiveWorkbook()?.getId()
   const undoBatching = batchUnitId
     ? runtime.univer.__getInjector().get(IUndoRedoService).__tempBatchingUndoRedo(batchUnitId)
@@ -326,6 +359,7 @@ export function planFromOps(
   ops: readonly WorkbookOperation[],
   workbook: ActiveWorkbook,
   summary: string,
+  maxRangeCells?: number,
 ): ChangePlan {
   return buildLazyChangePlan(
     {
@@ -341,6 +375,7 @@ export function planFromOps(
       if (!sheet) throw new Error(`Unknown sheet: ${id}`)
       return sheet.getSheetName()
     },
+    maxRangeCells,
   )
 }
 
@@ -361,8 +396,6 @@ function planTargetSheets(plan: ChangePlan): Set<string> {
  * range/structural ops first (so inserts establish the final coordinate
  * space), then cell, format and rename changes.
  */
-let applyQueue: Promise<void> = Promise.resolve()
-
 export function applyChangePlan(
   plan: ChangePlan,
   ctx: OpExecutorContext,
@@ -371,12 +404,7 @@ export function applyChangePlan(
   // One apply at a time: the undo batch and aiBulkUndoGate are not reentrant,
   // and the async prechecks yield — a ribbon click landing during an AI apply
   // (or a second click during a delete precheck) must wait its turn.
-  const run = applyQueue.then(() => applyChangePlanNow(plan, ctx, options))
-  applyQueue = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  return run
+  return inTurn(() => applyChangePlanNow(plan, ctx, options))
 }
 
 async function applyChangePlanNow(
@@ -405,6 +433,9 @@ async function applyChangePlanNow(
   const stale = options.verifyBeforeApply?.()
   if (stale) return stale
   const undoBatch = beginUndoBatch(runtime)
+  const endOfTables = watchTables(runtime, state, () =>
+    setPendingEdits(journalSize(state.editJournal)),
+  )
   let anyApplied = false
   try {
     // Structural and layout changes go through the same facade commands as
@@ -456,7 +487,7 @@ async function applyChangePlanNow(
     // Streaming mode: formulas in this batch may reference file cells the
     // engine does not hold — load & pin them first so the formulas compute
     // correctly and survive eviction (propose checked the session budget).
-    if (!state.formulaMode) {
+    if (!gridHasWorkbook(state)) {
       const streamedNeeds = new Map<string, Set<number>>()
       let refSheets: StreamedRefSheet[] | undefined
       for (const change of plan.cellChanges) {
@@ -490,10 +521,17 @@ async function applyChangePlanNow(
         // A rich-text target also needs p cleared, or setValues merges and
         // the old document keeps rendering over the new value.
         const wasRich = range.getCellDatas()[0]?.[0]?.p != null
+        const { value } = change.after
+        // A text stays one: "0301" would turn into a number and lose its zero.
+        const isText = typeof value === 'string'
         range.setValues([
-          wasRich
-            ? [{ v: change.after.value, f: null, si: null, p: null }]
-            : [{ v: change.after.value, f: null, si: null }],
+          [
+            {
+              ...{ v: value, f: null, si: null },
+              ...(isText ? { t: CellValueType.STRING } : {}),
+              ...(wasRich ? { p: null } : {}),
+            },
+          ],
         ])
       }
       run.markApplied()
@@ -514,6 +552,7 @@ async function applyChangePlanNow(
     if (options.successMessage !== null) {
       setMessage(options.successMessage ?? t('appAppliedJournaled'))
     }
+    endOfTables()
     undoBatch.settle()
     if (aiBulkUndoGate.dropped) {
       notices.push(
@@ -524,6 +563,7 @@ async function applyChangePlanNow(
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : t('appApplyTxFailed')
     setMessage(reason)
+    endOfTables()
     // Settle here, not just in finally: the return value is computed first,
     // and a budget-dropped batch must not advertise the ⌘Z rollback.
     undoBatch.settle()
@@ -533,6 +573,58 @@ async function applyChangePlanNow(
   } finally {
     undoBatch.settle()
   }
+}
+
+/** Wide edits do not ask whether a cell is protected, which setValues does. */
+const isOpenToEdits = (state: LazyWorkbookState, sheetId: string): boolean =>
+  effectiveSheetProtection(state, sheetId)?.protected === false
+
+/**
+ * Copies cells over a great many others, as often as they fit, as one change;
+ * false when it is not one for that. `given` stands in for what the grid has.
+ */
+function copyWide(
+  run: OpRun,
+  sourceId: string,
+  source: CellSpan,
+  sheetId: string,
+  target: CellSpan,
+  given: Partial<TileSource> = {},
+): boolean {
+  const { ctx, workbook } = run
+  const { runtime, state, lazyWorkbookRef, wideEdits } = ctx
+  if (!wideEdits || cellsIn(target) < WIDE_CELLS || !isOpenToEdits(state, sheetId)) return false
+  const tiler = createCellTiler({ runtime, lazyWorkbookRef, edits: wideEdits })
+  const place = { unitId: workbook.getId(), subUnitId: sheetId }
+  if (!tiler.takes(place)) return false
+  const cells = tiler.cellsOf({ ...place, subUnitId: sourceId }, linesOf(source))
+  if (!cells) return false
+  const { run: _run, ...plain } = cells
+  const copied = tiler.tile({
+    source: given.formula ? { ...plain, ...given } : cells,
+    ...{ place, target: linesOf(target) },
+    ...{ content: true, formulas: true, look: true, validation: false },
+  })
+  if (copied) run.markApplied()
+  return copied ?? false
+}
+
+/** Writes a great many cells of a range (null: it stays) as one change; false when it is not one for that. */
+function writeWide(
+  { ctx, workbook, markApplied }: OpRun,
+  sheetId: string,
+  bounds: CellSpan,
+  cellAt: (row: number, column: number) => ICellData | null,
+): boolean {
+  const { runtime, state, wideEdits: edits } = ctx
+  if (!state.live?.ready) return false
+  const place = { unitId: workbook.getId(), subUnitId: sheetId }
+  const { startRow, startColumn } = bounds
+  const written = writeCells({ runtime, state, edits }, place, linesOf(bounds), (down, right) =>
+    cellAt(startRow + down, startColumn + right),
+  )
+  if (written) markApplied()
+  return written ?? false
 }
 
 /** One structural / layout / range-level op against the live workbook. */
@@ -569,8 +661,14 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
         : undefined,
     )
   } else if (op.op === 'delete_sheet') workbook.deleteSheet(op.sheetId)
-  else if (op.op === 'merge_cells') sheetById(op.sheetId).getRange(op.range).merge()
-  else if (op.op === 'unmerge_cells') sheetById(op.sheetId).getRange(op.range).breakApart()
+  else if (op.op === 'merge_cells') {
+    const bounds = parseRange(op.range)
+    if (bounds.startRow !== bounds.endRow || bounds.startColumn !== bounds.endColumn) {
+      sheetById(op.sheetId)
+        .getRange(op.range)
+        .merge(run.userFacing ? { isForceMerge: true } : undefined)
+    }
+  } else if (op.op === 'unmerge_cells') sheetById(op.sheetId).getRange(op.range).breakApart()
   else if (op.op === 'set_row_height') {
     sheetById(op.sheetId).setRowHeights(
       op.row - 1,
@@ -640,7 +738,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     if (!visual) throw new Error(`Unknown visual: ${op.visualId}`)
     ctx.shapeEditRef.current(visual.id, { remove: true })
   } else if (op.op === 'delete_table') {
-    if (!removeTableAdd(state.editJournal, op.sheetId, op.tableName)) {
+    if (!(await removeSessionTable(runtime, state, op.sheetId, op.tableName))) {
       throw new Error(t('appTableNotDeletable', { name: op.tableName }))
     }
     setPendingEdits(journalSize(state.editJournal))
@@ -655,7 +753,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     if (!image) throw new Error(t('appImageNotLoaded', { path: op.path }))
     insertAiImageVisual(ctx.visualContext(), runtime, state, op, image)
   } else if (op.op === 'add_table') {
-    applyAiTableAdd(runtime, state, op)
+    await applyAiTableAdd(runtime, state, op)
   } else if (op.op === 'add_table_row') {
     applyAiTableRowAdd(runtime, state, op)
   } else if (op.op === 'add_table_column') {
@@ -788,6 +886,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // is loaded first so the clear lands on real cells and the edit
     // journal records it; preloaded workbooks clear in one command.
     const targetSheet = sheetById(op.sheetId)
+    if (writeWide(run, op.sheetId, parseRange(op.range), () => ({ v: null }))) return
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -881,17 +980,39 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // waiting for background indexing. Formula fills still need real
     // neighbor values to compute against.
     const fillWritesFormulas = sourceCells.some((row) => row.some((cell) => cell.formula !== null))
+    const sourceAt = (down: number, right: number) => sourceCells[down]?.[right]
+    const filled = copyWide(run, sourceSheetId, src, op.sheetId, dst, {
+      cell: (down, right) => {
+        const cell = sourceAt(down, right)
+        if (!cell) return null
+        const { value, t, s } = cell
+        return { v: value, ...(t === null ? {} : { t }), ...(s ? { s } : {}) } as ICellData
+      },
+      formula: (down, right) => sourceAt(down, right)?.formula ?? null,
+    })
+    if (filled) return
     // The journal fast path records a bare value — a styled source
     // (e.g. a date) would save without its number format, showing raw
     // serials. Those fills take the chunked path, which carries t/s.
     const fillCarriesStyle = sourceCells[0]?.[0]?.s != null
+    const isOneValue =
+      !fillWritesFormulas && !fillCarriesStyle && sourceRows === 1 && sourceColumns === 1
     if (
-      lazyState &&
-      !fillWritesFormulas &&
-      !fillCarriesStyle &&
-      sourceRows === 1 &&
-      sourceColumns === 1
+      isOneValue &&
+      lazyState?.live?.ready &&
+      ctx.wideEdits &&
+      workbook &&
+      isOpenToEdits(lazyState, op.sheetId)
     ) {
+      const value = sourceCells[0]?.[0]?.value ?? null
+      const at = { unitId: workbook.getId(), sheetId: op.sheetId }
+      const change = { areas: [dst], contents: [{ ...dst, value }], formats: [], rich: [] }
+      if (ctx.wideEdits.write(at, change)) run.markApplied()
+      return
+    }
+    // Of a workbook that is not all in the grid, the journal knows the fill, and
+    // the rows around the view are read again. One that is would lose the rest.
+    if (lazyState && isOneValue && !gridHasWorkbook(lazyState)) {
       const { fill, purgedCells } = recordBulkConstantFill(lazyState.editJournal, {
         sheetId: op.sheetId,
         startRow: dst.startRow,
@@ -915,6 +1036,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
       const refresh = (direction: 'apply' | 'undo' = 'apply') => {
         const current = lazyWorkbookRef.current
         if (!current) return
+        current.partial?.rangeWritten(op.sheetId, dst)
         setPendingEdits(journalSize(current.editJournal))
         const active = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
         if (active?.getSheetId() !== op.sheetId) return
@@ -1058,6 +1180,9 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const dst = copyTargetBounds(op)
     const rowDelta = dst.startRow - src.startRow
     const columnDelta = dst.startColumn - src.startColumn
+    if (op.filterColumn === undefined) {
+      if (copyWide(run, op.sourceSheetId ?? op.sheetId, src, op.sheetId, dst)) return
+    }
     // v/t/s come from the raw cell model: getValues() reads the view
     // model, where the numfmt interceptor has already replaced dates
     // and formatted numbers with their display strings — copying that
@@ -1083,7 +1208,7 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const directSource =
       op.filterColumn === undefined &&
       lazyWorkbookRef.current &&
-      !lazyWorkbookRef.current.formulaMode
+      !gridHasFormulas(lazyWorkbookRef.current)
         ? await readCopySourceDirect(
             lazyWorkbookRef,
             op.sourceSheetId ?? op.sheetId,
@@ -1294,6 +1419,19 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // only the formula cells, one command per chunk — non-formula
     // cells, including rich text, are never touched.
     const targetSheet = sheetById(op.sheetId)
+    const sheet = targetSheet.getSheet()
+    const frozen = writeWide(run, op.sheetId, parseRange(op.range), (row, column) => {
+      const cell = sheet.getCellRaw(row, column)
+      const formula = cell?.f ?? cell?.si ?? indexedFormulaText(state, op.sheetId, row, column)
+      if (!cell || !formula) return null
+      const { v = null, t = null } = cell
+      const isError = typeof v === 'string' && v.startsWith('#')
+      const instead = isError
+        ? cachedFallbackValue(state, op.sheetId, row, column, v, cell.f)
+        : undefined
+      return instead === undefined ? { v, t } : { v: instead }
+    })
+    if (frozen) return
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1359,6 +1497,27 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // Spaces trimmed, line breaks kept — same convention as the find
     // dialog (lazy-find.ts) so chunk replaces agree with per-cell ones.
     const trimSpaces = (s: string): string => s.replace(/^ +/g, '').replace(/ +$/g, '')
+    /// The text of a cell with the replacement in it; null: nothing to replace.
+    const replaced = (value: string): string | null => {
+      const haystack = matchCase ? value : value.toLowerCase()
+      let next: string | null = null
+      if (op.wholeCell) {
+        if (trimSpaces(haystack) === needle.trim()) next = op.replace
+      } else if (haystack.includes(needle)) {
+        next = replaceOccurrences(value, op.find, op.replace, matchCase)
+      }
+      return next === value ? null : next
+    }
+    const sheet = targetSheet.getSheet()
+    const done = writeWide(run, op.sheetId, parseRange(op.range), (row, column) => {
+      const cell = sheet.getCellRaw(row, column)
+      const value = cell && (cell.v ?? richCellText(cell))
+      if (!cell || typeof value !== 'string') return null
+      const next = replaced(value)
+      const isFormula = cell.f ?? cell.si ?? indexedFormulaText(state, op.sheetId, row, column)
+      return next === null || isFormula ? null : { v: next, t: CellValueType.STRING }
+    })
+    if (done) return
     await applyRangeInLoadedChunks(
       runtime,
       lazyWorkbookRef,
@@ -1392,14 +1551,8 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
             // their text lives in the p dataStream
             const value = raw?.v ?? (isRich ? richCellText(raw) : null)
             if (typeof value !== 'string') continue
-            const haystack = matchCase ? value : value.toLowerCase()
-            let next: string | null = null
-            if (op.wholeCell) {
-              if (trimSpaces(haystack) === needle.trim()) next = op.replace
-            } else if (haystack.includes(needle)) {
-              next = replaceOccurrences(value, op.find, op.replace, matchCase)
-            }
-            if (next === null || next === value) continue
+            const next = replaced(value)
+            if (next === null) continue
             // rich-text matches must clear the document, or setValues
             // merges and the old rich text keeps rendering
             ;(updates[row] ??= {})[column] = isRich
@@ -1425,6 +1578,19 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     // value-only write keeps the target cell's existing style.
     const targetSheet = sheetById(op.sheetId)
     const bounds = parseRange(op.range)
+    if (lazyWorkbookRef.current?.live?.ready && workbook) {
+      // Formulas and formats go along with their rows, as in Excel.
+      const sorted = await runtime.univerAPI.executeCommand(SORT_RANGE_COMMAND, {
+        unitId: workbook.getId(),
+        subUnitId: op.sheetId,
+        range: bounds,
+        orderRules: [{ type: op.order, colIndex: columnIndex(op.byColumn) }],
+        hasTitle: op.hasHeader ?? false,
+      })
+      if (!sorted) throw new Error(`${op.range} could not be sorted.`)
+      run.markApplied()
+      return
+    }
     const sortWidth = bounds.endColumn - bounds.startColumn + 1
     const sortHeight = bounds.endRow - bounds.startRow + 1
     const headerRows = (op.hasHeader ?? false) ? 1 : 0

@@ -39,6 +39,7 @@ export const he = {
   cvOpenFolder: 'פתיחת התיקייה',
   cvClose: 'סגירה',
   cvWarnPageAsImage: 'עמודים שהוכנסו כתמונה כי לא ניתן היה לקרוא את הטקסט שלהם: {pages}',
+  cvWarnPageLost: 'עמודים שהושמטו כי הם חסרים בקובץ ה-PDF: {pages}',
   cvWarnScannedHint: 'עמודים סרוקים יכולים להפוך לטקסט אם קוראים אותם קודם בעזרת AI.',
   cvWarnAllPagesAsImages:
     'כל העמודים הוכנסו כתמונות. קריאת העמודים קודם בעזרת AI יכולה להפוך אותם לטקסט.',

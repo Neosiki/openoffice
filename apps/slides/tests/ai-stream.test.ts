@@ -149,6 +149,30 @@ describe('provider resolution for a stream request', () => {
 })
 
 describe('runAiStream', () => {
+  it('lets an ACP agent run only for a turn of the conversation (decision 0192)', async () => {
+    const seen: StreamCallbacks[] = []
+    const stream = vi.fn<StreamFn>(async (...args) => {
+      seen.push(args[6])
+    })
+    const settings = settingsWith()
+    // the deck pipeline's requests carry no mark
+    for (const extra of [{}, { interactive: true as const }]) {
+      await runAiStream({
+        request: { ...request(settings), ...extra },
+        settings,
+        statuses: statuses('ready', 'ready'),
+        signal: new AbortController().signal,
+        send: () => undefined,
+        stream,
+        onAcpToolCall: async (call) => ({ id: call.id, name: call.name, output: '' }),
+      })
+    }
+    expect(seen[0]!.onAcpToolCall).toBeUndefined()
+    expect(seen[0]!.onAcpNativeDone).toBeUndefined()
+    expect(seen[1]!.onAcpToolCall).toBeTypeOf('function')
+    expect(seen[1]!.onAcpNativeDone).toBeTypeOf('function')
+  })
+
   it('answers a not-connected request with one error chunk and calls no provider', async () => {
     const stream = vi.fn<StreamFn>(async () => {})
     const chunks = await run(settingsWith(), statuses('signed-out', 'not-installed'), stream)

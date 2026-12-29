@@ -26,7 +26,9 @@ export const he = {
   itemHtml: 'HTML',
   itemMindmap: 'מפת חשיבה',
   itemDiagram: 'תרשים',
-  itemWhiteboard: "לוח לבן",
+  itemWhiteboard: 'לוח לבן',
   itemHwp: 'HWP (האנגול)',
   itemEpub: 'ספר אלקטרוני (EPUB)',
+  itemImage: 'תמונה',
+  itemVoice: 'הערה קולית',
 } satisfies Record<keyof typeof zh, string>

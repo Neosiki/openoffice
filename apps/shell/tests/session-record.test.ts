@@ -143,6 +143,51 @@ describe('judging the previous exit (spec 4)', () => {
   })
 })
 
+describe('project tabs in the record', () => {
+  const strip = {
+    tabs: [
+      { id: 't1', kind: 'docs' as const, title: 'a.docx', filePath: 'C:\\a.docx' },
+      { id: 't2', kind: 'project' as const, title: 'Sports day', projectId: 'p1' },
+    ],
+    activeId: 't2',
+    split: {
+      aTabId: 't1',
+      bTabId: 't2',
+      orientation: 'side' as const,
+      ratio: 0.5,
+      focus: 'b' as const,
+    },
+  }
+
+  it('keeps the project’s id and neither its name nor its folder', () => {
+    const run = recorder()
+    run.startRun({ restoreRun: false })
+    run.update(sessionSnapshotFrom({ strip }))
+    run.flush()
+    expect(stored().tabs).toEqual([
+      { kind: 'docs', title: 'a.docx', filePath: 'C:\\a.docx' },
+      { kind: 'project', title: '', projectId: 'p1' },
+    ])
+    expect(stored()).toMatchObject({ active: 1, split: { a: 0, b: 1 } })
+    expect(recorder().previous).toMatchObject({ status: 'ok', record: { tabs: stored().tabs } })
+  })
+
+  it('drops an entry without a usable id, and one of a kind this app does not know', () => {
+    const parsed = parseSessionRecord({
+      ...record(),
+      tabs: [
+        { kind: 'project', title: '' },
+        { kind: 'project', title: '', projectId: '../x' },
+        { kind: 'from-a-newer-app', title: 'x', projectId: 'p1' },
+        { kind: 'pdf', title: 'c.pdf', filePath: 'C:\\c.pdf' },
+      ],
+      active: 3,
+    })
+    expect(parsed?.tabs).toEqual([{ kind: 'pdf', title: 'c.pdf', filePath: 'C:\\c.pdf' }])
+    expect(parsed?.active).toBe(0)
+  })
+})
+
 describe('the run lifecycle on disk', () => {
   it('a run is not clean until the quit completes; the next launch then judges it normal', () => {
     const run = recorder()

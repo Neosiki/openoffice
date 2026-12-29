@@ -357,6 +357,7 @@ export interface EditOutcome {
 export interface EditContext {
   /** how many preserve-only elements would go with deleting these topics (ids of the source tree) */
   preservedWith(ids: readonly string[]): number
+  hasHiddenLink(id: string): boolean
   /** the sheet is laid out on both sides: new main branches go to the side with fewer */
   bothSides: boolean
   /** what a topic this deep shows without a format of its own (1: the central topic) */
@@ -707,6 +708,9 @@ export function applyEditBatch(
       case 'set_link': {
         const link = linkArg(edit.link)
         if ('error' in link) return refused(link.error, id)
+        if (context.hasHiddenLink(id)) {
+          return refused('Only the user can replace or remove this topic’s hidden link.', id)
+        }
         node.metadata = { ...metaOf(node), link: link.link }
         return result(true, { id })
       }
@@ -1019,6 +1023,7 @@ export async function editMap(
   }
   const { outcomes, names, changed } = applyEditBatch(data.nodeData, edits, {
     preservedWith: (ids) => session.preservedWith(key, ids),
+    hasHiddenLink: (id) => session.hasHiddenLink(key, id),
     bothSides: controller.layout === 'both',
     textBase: (depth) => controller.textBaseAt(depth),
     parts,

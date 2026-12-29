@@ -140,7 +140,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--color-border-default);
   font-weight: 600;
   font-size: 14px;
@@ -150,7 +150,7 @@
 .ai-panel-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -164,8 +164,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border: none;
   background: none;
@@ -204,8 +204,8 @@
 }
 
 .ai-chat-empty {
-  margin-top: 36px;
-  padding: 0 10px;
+  margin-top: 32px;
+  padding: 0 12px;
   text-align: center;
   font-family: var(--gs-font-sans);
 }
@@ -259,7 +259,7 @@
 .ai-msg {
   position: relative;
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -309,7 +309,7 @@
 .ai-md .ai-md-h {
   font-weight: 700;
   line-height: 1.3;
-  margin: 20px 0 8px;
+  margin: 16px 0 8px;
 }
 
 .ai-md .ai-md-h:first-child {
@@ -318,19 +318,19 @@
 
 .ai-md ul,
 .ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
+  margin-bottom: 16px;
+  padding-left: 24px;
 }
 
 .ai-md li {
-  margin-left: 20px;
+  margin-left: 16px;
   line-height: 28px;
 }
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
   border-radius: 4px;
-  padding: 1px 6px;
+  padding: 2px 6px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
   font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
@@ -782,10 +782,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: 30px;
-  min-width: 30px;
-  padding: 5px;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 4px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -900,10 +900,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 190px;
   height: 56px;
-  padding: 0 14px 0 8px;
+  padding: 0 16px 0 8px;
   border: 1px solid var(--color-border-default);
   border-radius: 12px;
   background: var(--bg-content);
@@ -930,7 +930,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -981,7 +981,7 @@
 }
 
 .ai-attach-notice {
-  margin-bottom: 7px;
+  margin-bottom: 6px;
   font-size: 12px;
   color: var(--mmai-error);
 }
@@ -1018,8 +1018,8 @@
   border: none;
   background: none;
   border-radius: var(--radius-16) var(--radius-16) 0 0;
-  padding: 12px 14px 4px;
-  font-size: 16px;
+  padding: 12px 16px 4px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 24px;
   outline: none;
@@ -1037,7 +1037,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 8px 10px;
+  padding: 4px 8px 8px 12px;
 }
 
 .ai-input-hint {
@@ -1053,8 +1053,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   margin-left: auto;
   flex-shrink: 0;
@@ -1106,7 +1106,7 @@
   border: 1px solid var(--mmai-error-border);
   border-radius: 4px;
   background: none;
-  padding: 1px 8px;
+  padding: 2px 8px;
   font-size: 12px;
   color: var(--mmai-error);
   cursor: pointer;
@@ -1145,8 +1145,8 @@ html:not([data-ai-panel-side='right']) .mm-stage > .ai-dock {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -1160,9 +1160,14 @@ html:not([data-ai-panel-side='right']) .mm-stage > .ai-dock {
   background: var(--hover);
 }
 
+/* indigo AI mark; selected = soft indigo plate + indigo label (DESIGN.md) */
+.mm-ai-entry svg {
+  color: var(--accent);
+}
+
 .mm-ai-entry.active {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .mm-ai-entry:disabled {

@@ -140,6 +140,7 @@ describe('html preload', () => {
         'ai:stream',
         'ai:stream-chunk',
         'ai:stream-cancel',
+        'ai:tool-cancel',
         'ai:web-search',
         'ai:read-url',
         'ai:image-search',

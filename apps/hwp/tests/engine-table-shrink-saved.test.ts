@@ -13,7 +13,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
-import { hancomRowDragUpdates } from '../studio-plugin/hancom-keys.mjs'
+import { tableEditor } from './table-editor'
 
 const require = createRequire(import.meta.url)
 
@@ -118,39 +118,16 @@ describe('rows of a saved .hwp table shrink in the open document', () => {
     expect(rows(doc)).toEqual([r1(first - 20), second, third])
   })
 
-  it('drags a row border up with the mouse through the app (hancomRowDragUpdates)', () => {
-    const doc = savedTable()
-    const [first, second, third] = rows(doc)
-    const bridge = {
-      getTableDimensions: (s: number, p: number, c: number) =>
-        JSON.parse(doc.getTableDimensions(s, p, c)),
-      getCellInfo: (s: number, p: number, c: number, i: number) =>
-        JSON.parse(doc.getCellInfo(s, p, c, i)),
-      getCellProperties: (s: number, p: number, c: number, i: number) =>
-        JSON.parse(doc.getCellProperties(s, p, c, i)),
-      getTableCellBboxes: (s: number, p: number, c: number) =>
-        JSON.parse(doc.getTableCellBboxes(s, p, c)),
-      resizeTableCells: (s: number, p: number, c: number, updates: unknown[]) =>
-        JSON.parse(doc.resizeTableCells(s, p, c, JSON.stringify(updates))),
-      setTableCellExtents: (s: number, p: number, c: number, v: boolean, e: unknown[]) =>
-        JSON.parse(doc.setTableCellExtents(s, p, c, v, JSON.stringify(e))),
-    }
-    // the studio's input handler: one snapshot runs the operation on the bridge
-    const ih = {
-      wasm: bridge,
-      executeOperation: ({ operation }: { operation: (b: typeof bridge) => unknown }) =>
-        operation(bridge),
-      getCursorPosition: () => ({}),
-      cursor: { isInCellSelectionMode: () => false },
-    }
-    const state = {
-      edge: { type: 'row' },
-      tableRef: { sec: AT[0], ppi: AT[1], ci: AT[2] },
-      affectedCellIndices: rowCells(0),
-    }
-    // the border under the first row, 1500 HWPUNIT (20 px) up: the first row and the table shrink
-    expect(hancomRowDragUpdates(ih, state, -1500, false)).toEqual([])
-    expect(rows(doc)).toEqual([r1(first - 20), second, third])
+  it('drags a row border up with the mouse through the app (hancomDragLine)', () => {
+    const editor = tableEditor(savedTable(), { ppi: AT[1], ci: AT[2] })
+    const [first, second, third] = rows(editor.doc)
+    // the border under the first row, 1500 HWPUNIT (20 px) up: the row below takes what it gives
+    expect(editor.drag('row', [0, 0], -1500)).toBe(true)
+    expect(rows(editor.doc)).toEqual([r1(first - 20), r1(second + 20), third])
+    editor.undo()
+    // with Ctrl the other rows stay, and the table gets shorter
+    expect(editor.drag('row', [0, 0], -1500, 'ctrl')).toBe(true)
+    expect(rows(editor.doc)).toEqual([r1(first - 20), second, third])
   })
 
   it('still keeps the opened heights when only a cell’s text came and went', () => {

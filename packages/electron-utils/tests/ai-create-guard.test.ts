@@ -117,3 +117,49 @@ describe('withOffDocumentKinds', () => {
     expect(create!.description).toContain("'csv'")
   })
 })
+
+describe('withOffDocumentKinds for several documents at once', () => {
+  const tool = () => ({
+    name: 'project_make_documents',
+    description: 'Hand new documents to the app.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        documents: {
+          type: 'array',
+          maxItems: 12,
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              format: { type: 'string', enum: ['docx', 'hwpx', 'xlsx', 'pptx', 'md', 'hwp'] },
+            },
+            required: ['name', 'format'],
+          },
+        },
+        answer: { type: 'string' },
+      },
+      required: ['documents'],
+    },
+  })
+
+  it('offers only formats whose editor is on, and says why the others are missing', () => {
+    off('hwp', 'slides')
+    const given = tool()
+    const [offered] = withOffDocumentKinds([given])
+    const expected = tool()
+    expected.inputSchema.properties.documents.items.properties.format.enum = ['docx', 'xlsx', 'md']
+    expect(offered!.inputSchema).toEqual(expected.inputSchema)
+    expect(offered!.description).toContain("'hwpx', 'pptx', 'hwp'")
+    expect(offered!.description).toContain('Settings → Editors and AI')
+    expect(given).toEqual(tool())
+  })
+
+  it('is the very same tool while its formats are on, and gone when none is left', () => {
+    const tools = [tool(), OTHER_TOOL]
+    off('pdf', 'mindmap')
+    expect(withOffDocumentKinds(tools)).toBe(tools)
+    off('docs', 'hwp', 'sheets', 'slides', 'markdown')
+    expect(withOffDocumentKinds(tools)).toEqual([OTHER_TOOL])
+  })
+})

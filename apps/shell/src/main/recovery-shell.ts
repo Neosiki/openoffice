@@ -44,7 +44,9 @@ import {
   whiteboardMarkDontSave,
   whiteboardViewIdentity,
 } from '../../../whiteboard/src/main/whiteboard-main'
-import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
+import { imageMarkDontSave, imageRecoveryIdentity } from '../../../image/src/main/image-main'
+import { voiceDiscardOnClose } from '../../../voice/src/main/voice-main'
+import { isDocumentTabKind, type DocumentTabKind, type TabKind } from '../shared/tabs-api'
 import {
   planLaunch,
   resolveLaunchDecisions,
@@ -64,6 +66,7 @@ import {
 } from './session-record'
 import {
   createPlainEditorView,
+  projectTabOpener,
   type TabManager,
   type UnloadedTabOpener,
   type UnloadedTabSpec,
@@ -113,6 +116,8 @@ export function editorRecoveryIdentity(
         return diagramRecoveryIdentity(contents.id)
       case 'whiteboard':
         return whiteboardViewIdentity(contents.id)
+      case 'image':
+        return imageRecoveryIdentity(contents.id)
       default:
         return null
     }
@@ -155,7 +160,7 @@ export function crashedUntitledCopy(
   tab: { id?: string; kind: TabKind; filePath?: string },
   contents: WebContents,
 ): RecoveryUntitledIdentity | null {
-  if (tab.kind === 'home' || tab.kind === 'help') return null
+  if (!isDocumentTabKind(tab.kind)) return null
   // editorRecoveryIdentity never throws: it answers null instead
   let identity: RecoveryIdentity | null = editorRecoveryIdentity(tab.kind, contents)
   if (!identity && !tab.filePath && tab.id) identity = plannedUntitled.get(tab.id) ?? null
@@ -206,6 +211,15 @@ export function restoredTabOpener(
   deps: RestoredTabOpenerDeps,
 ): UnloadedTabOpener {
   const open = planned.open
+  if (open.type === 'project') {
+    const project = projectTabOpener(open.projectId)
+    return {
+      open: (context) => {
+        if (deps.blocked()) throw new Error('the launch recovery list is not answered yet')
+        return project.open(context)
+      },
+    }
+  }
   if (open.type === 'untitledCopy') {
     return {
       open: ({ kind, title }) => {
@@ -241,6 +255,11 @@ export function restoredTabOpener(
 }
 
 function tabSpec(planned: PlannedTab, deps: RestoredTabOpenerDeps): UnloadedTabSpec {
+  if (planned.open.type === 'project') {
+    // the name follows: the record keeps the project's id only
+    const { projectId } = planned.open
+    return { kind: 'project', projectId, opener: restoredTabOpener(planned, deps) }
+  }
   return {
     kind: planned.kind,
     title: planned.title,
@@ -281,6 +300,8 @@ export function discardEditorRecovery(kind: TabKind, contents: WebContents): voi
   else if (kind === 'hwp') hwpDiscardRecoveryCopy(contents)
   else if (kind === 'diagram') discardDiagramRecovery(contents)
   else if (kind === 'whiteboard') whiteboardMarkDontSave(contents)
+  else if (kind === 'image') imageMarkDontSave(contents)
+  else if (kind === 'voice') voiceDiscardOnClose(contents)
 }
 
 /** the untitled documents' copies are listed under their real tab titles */

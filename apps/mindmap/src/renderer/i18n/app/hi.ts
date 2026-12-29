@@ -68,6 +68,9 @@ export const hi = {
   zoomReset: 'वास्तविक आकार',
   tbExport: 'निर्यात',
   exportPng: 'छवि (PNG) के रूप में निर्यात…',
+  copyAsImage: 'चित्र के रूप में कॉपी करें',
+  copyImageDone: 'चित्र कॉपी हो गया',
+  copyImageFailed: 'चित्र कॉपी नहीं हो सका',
   exportSvg: 'छवि (SVG) के रूप में निर्यात…',
   exportPdf: 'PDF के रूप में निर्यात…',
   exportMarkdown: 'Markdown रूपरेखा के रूप में निर्यात…',
@@ -101,6 +104,8 @@ export const hi = {
   noticePreserved:
     'इस फ़ाइल में {count} तत्व हैं जो यहाँ नहीं दिखते। सहेजने से वे नहीं हटते। केवल वे ही साथ में हटते हैं जो आपके स्वयं हटाए गए विषय से जुड़े हों।',
   noticeTheme: 'यह मैप यहाँ डिफ़ॉल्ट रूप में दिखाया गया है। फ़ाइल की थीम नहीं बदली जाती।',
+  noticeThinkWiseImport:
+    'ThinkWise फ़ाइल (.twd) से विषयों के शीर्षक और उनका क्रमबद्ध ढाँचा आयात किया गया है। मैप {ext} में सहेजा जाता है।',
   noticeImported:
     'यह FreeMind या Freeplane फ़ाइल (.mm) से आयात किया गया नया मानचित्र है। सहेजने पर नई फ़ाइल बनती है, और .mm फ़ाइल जैसी है वैसी ही रहती है। चित्र, आइकन, रंग और फ़ॉन्ट आयात नहीं किए जाते।',
   importedPicture: '(चित्र)',
@@ -109,6 +114,8 @@ export const hi = {
   openUnreadable: 'यह फ़ाइल पढ़ी नहीं जा सकती',
   openRejected: 'आकार या संरचना के कारण यह फ़ाइल खोली नहीं जा सकती',
   labelHint: 'कई लेबल अल्पविराम से अलग करें',
+  hiddenLinkChangeBody:
+    'आगे बढ़ने पर किसी अन्य विषय या संलग्नक का छिपा लिंक हट जाएगा। क्या आप आगे बढ़ना चाहते हैं?',
   linkHint: 'वेब पता (http, https) या ईमेल पता (mailto) दर्ज करें',
   linkPreviewOption: 'पूर्वावलोकन चित्र और शीर्षक लाएँ',
   linkPreviewNote:

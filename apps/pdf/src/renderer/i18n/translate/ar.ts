@@ -13,8 +13,10 @@ export const ar = {
   trFormatEpub: 'EPUB مترجم',
   trBilingual:
     'ثنائي اللغة: في Markdown وEPUB تأتي الترجمة بعد كل فقرة أصلية، وفي PDF توضع كل صفحة مترجمة بجانب صفحتها الأصلية',
-  trPdfEncrypted:
-    'هذا المستند مشفّر، لذلك لا يمكن كتابة ترجمة PDF فيه. ما زال Markdown وEPUB متاحين.',
+  trPdfKeepsLock:
+    'يحتفظ ملف PDF المترجم بكلمة مرور المستند الأصلي وقيوده. أما ملفات Markdown وEPUB فلا تحمل كلمة مرور.',
+  trPdfCannotLock:
+    'لا يمكن إعادة تطبيق حماية هذا المستند على الملف الناتج، لذلك لا يتم إنشاء ملف PDF مترجم. ما زال Markdown وEPUB متاحين.',
   trPdfScript:
     'لا يمكن إنشاء PDF مترجم إلى {language}: لا يستطيع مكوّن كتابة PDF تنضيد هذه الكتابة. ما زال Markdown وEPUB متاحين.',
   trFormatRequired: 'اختر تنسيقًا واحدًا على الأقل.',

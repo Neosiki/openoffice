@@ -6,6 +6,8 @@ import { TEAR_OFF_SLACK, insertionIndexForX, isBeyondBand } from '../../shared/t
 import { notifyFilesChanged } from './file-events'
 import { productName } from '@genoffice/i18n'
 import { useI18n } from './locale'
+import { filePanelText } from './i18n/strings-file-panel'
+import { filePanelShortcutLabel } from '../../shared/file-panel-api'
 import iconDocx from './assets/file-docx.svg'
 import iconXlsx from './assets/file-xlsx.svg'
 import iconPptx from './assets/file-pptx.svg'
@@ -17,6 +19,13 @@ import iconHwp from './assets/file-hwp.svg'
 import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
+import iconImage from './assets/file-image.svg'
+import iconVideo from './assets/file-video.svg'
+import iconVoice from './assets/file-voice.svg'
+import type { RecordingNow } from '../../shared/voice-api'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
+import { projectTabText } from './i18n/project-tab'
+import { voiceText } from './i18n/strings-voice'
 
 declare global {
   interface Window {
@@ -36,7 +45,7 @@ function FileKindIcon({ src }: { src: string }) {
 /**
  * Formats hover tooltip for document tab:
  * - Tabs with a saved filePath show the full title on line 1, and the full absolute path on line 2.
- * - Untitled or Home/Help tabs without a filePath show the title alone.
+ * - Untitled, project or Home/Help tabs without a filePath show the title alone.
  */
 export function formatTabTooltip(tab: TabSummary): string {
   return tab.filePath ? `${tab.title}\n${tab.filePath}` : tab.title
@@ -77,6 +86,21 @@ function HomeIcon() {
   )
 }
 
+/** the project icon of the home sidebar */
+function ProjectIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M1.9 4.3c0-.7.6-1.3 1.3-1.3h2.9l1.4 1.5h5.3c.7 0 1.3.6 1.3 1.3v6.3c0 .7-.6 1.3-1.3 1.3H3.2c-.7 0-1.3-.6-1.3-1.3z"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path d="M5 8.4h6M5 10.6h3.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   home: <HomeIcon />,
   docs: <FileKindIcon src={iconDocx} />,
@@ -90,6 +114,10 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   epub: <FileKindIcon src={iconEpub} />,
   diagram: <FileKindIcon src={iconDiagram} />,
   whiteboard: <FileKindIcon src={iconWhiteboard} />,
+  image: <FileKindIcon src={iconImage} />,
+  video: <FileKindIcon src={iconVideo} />,
+  voice: <FileKindIcon src={iconVoice} />,
+  project: <ProjectIcon />,
   help: <HelpIcon />,
 }
 
@@ -120,11 +148,34 @@ export function renamedFileName(currentPath: string, typedName: string): string 
 interface TabBarProps {
   /** the window's two-pane split; its tab ids decide the pane markers */
   split: SplitViewState | null
+  /** the files panel toggle; null while Home is on screen (it has its own sidebar) */
+  filePanel?: { open: boolean; toggle: () => void } | null
 }
 
-export function TabBar({ split }: TabBarProps) {
+/** A window outline with its left column filled while the files panel is open. */
+function FilePanelIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect
+        x="3.5"
+        y="4.5"
+        width="17"
+        height="15"
+        rx="2.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path d="M9.5 4.5v15" stroke="currentColor" strokeWidth="1.5" />
+      {open && <path d="M4.5 6.5h4v11h-4z" fill="currentColor" fillOpacity="0.35" />}
+    </svg>
+  )
+}
+
+export function TabBar({ split, filePanel = null }: TabBarProps) {
   const { t, lang } = useI18n()
   const [tabs, setTabs] = useState<TabSummary[]>([])
+  // the one recording of the app, whichever window has it
+  const [recording, setRecording] = useState<RecordingNow | null>(null)
   // where a tab drag would split the window (main sends it while dragging)
   const [splitHint, setSplitHint] = useState<SplitHint | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -254,6 +305,15 @@ export function TabBar({ split }: TabBarProps) {
     void window.aiOfficeTabs.list().then(setTabs)
     return window.aiOfficeTabs.onChanged(setTabs)
   }, [])
+
+  useEffect(() => {
+    const api = window.aiOfficeVoice
+    if (!api || !voiceNotesOffered()) return
+    void api.recording().then(setRecording, () => {})
+    return api.onRecording(setRecording)
+  }, [])
+  const recordingText = voiceText(lang, recording?.paused ? 'paused' : 'recording')
+  const recordingHasTab = tabs.some((tab) => tab.recording)
 
   // document tabs are sibling WebContentsViews: they see neither this press
   // nor a focus change, so relay it for them to dismiss open popovers
@@ -428,6 +488,20 @@ export function TabBar({ split }: TabBarProps) {
           </svg>
         </button>
       )}
+      {/* kept in the strip on Home too (hidden) so the tabs never shift sideways */}
+      <button
+        className={`tab-file-panel-btn${filePanel?.open ? ' active' : ''}`}
+        style={{ visibility: filePanel ? undefined : 'hidden' }}
+        tabIndex={filePanel ? undefined : -1}
+        aria-hidden={filePanel ? undefined : true}
+        aria-pressed={filePanel ? filePanel.open : undefined}
+        title={`${filePanelText(lang, filePanel?.open ? 'hidePanel' : 'showPanel')} (${filePanelShortcutLabel(IS_MAC)})`}
+        aria-label={filePanelText(lang, filePanel?.open ? 'hidePanel' : 'showPanel')}
+        aria-keyshortcuts={IS_MAC ? 'Meta+Shift+E' : 'Control+Shift+E'}
+        onClick={() => filePanel?.toggle()}
+      >
+        <FilePanelIcon open={!!filePanel?.open} />
+      </button>
       <div
         className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
         ref={stripRef}
@@ -563,6 +637,14 @@ export function TabBar({ split }: TabBarProps) {
                   {tab.kind === 'home' ? productName(lang) : tab.title}
                 </span>
               )}
+              {tab.marked && (
+                <span
+                  className="tab-mark"
+                  role="img"
+                  aria-label={projectTabText(lang, 'workSigns', 'tabMark')}
+                />
+              )}
+              {tab.recording && <span className="tab-recording">{recordingText}</span>}
               {tab.closable && (
                 <button
                   className="tab-close"
@@ -606,6 +688,16 @@ export function TabBar({ split }: TabBarProps) {
         >
           {t(splitHint.orientation === 'side' ? 'splitHintRight' : 'splitHintBottom')}
         </div>
+      )}
+      {recording && !recordingHasTab && (
+        // nothing is recorded without a sign: its tab is closed, or in another window
+        <button
+          className="tab-recording-btn"
+          title={voiceText(lang, 'showRecording')}
+          onClick={() => window.aiOfficeVoice?.showRecording()}
+        >
+          {recordingText}
+        </button>
       )}
       <button
         className="tab-overflow-btn"

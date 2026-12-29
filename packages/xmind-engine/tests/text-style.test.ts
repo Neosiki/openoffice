@@ -298,10 +298,9 @@ describe('reconciling a text format', () => {
     const result = applied(reconcileSheet(document, 0, state))
     const id = result.ids.topics.get('new-one') ?? 'new-one'
     const made = inSource(document.sheets[0]!, id)!
-    // the fill is not a text format: it is not written from a state
     expect(made.style).toEqual({
       id: expect.any(String),
-      properties: { 'fo:color': '#ff0000', 'fo:font-style': 'italic' },
+      properties: { 'fo:color': '#ff0000', 'fo:font-style': 'italic', 'svg:fill': '#000000' },
     })
     expect(made.attributedTitle).toEqual([
       { text: 'Bold', 'fo:font-weight': '700' },

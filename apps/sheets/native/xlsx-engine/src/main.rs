@@ -11,9 +11,11 @@ use xlsx_sidecar::archive::{
     EntryContent, StreamPatchEntry, archive_manifest, read_entries_to_dir, save_archive,
     scan_entries_for_text,
 };
+use xlsx_sidecar::block::BlockRequest;
+use xlsx_sidecar::filter::FilterRequest;
 use xlsx_sidecar::find::FindCellsRequest;
 use xlsx_sidecar::recalc::{RecalcCache, RecalcEdit, RecalcRead, recalc_cells_reporting};
-use xlsx_sidecar::{CellRange, SidecarError, WorkbookSessions};
+use xlsx_sidecar::{CellRange, RangeReadMode, SidecarError, WorkbookSessions};
 
 const PROTOCOL_VERSION: u8 = 1;
 
@@ -37,6 +39,9 @@ enum Command {
         #[serde(rename = "sheetId")]
         sheet_id: String,
         range: CellRange,
+        rows: Option<Vec<usize>>,
+        #[serde(default)]
+        mode: RangeReadMode,
     },
     Close {
         #[serde(rename = "sessionId")]
@@ -54,7 +59,9 @@ enum Command {
         #[serde(rename = "sheetId")]
         sheet_id: String,
     },
+    ReadBlock(BlockRequest),
     FindCells(FindCellsRequest),
+    FilterRows(FilterRequest),
     ReadRowOutline {
         #[serde(rename = "sessionId")]
         session_id: String,
@@ -589,8 +596,10 @@ fn handle_request(
             session_id,
             sheet_id,
             range,
+            rows,
+            mode,
         } => sessions
-            .read_range(&session_id, &sheet_id, &range)
+            .read_range_with_mode(&session_id, &sheet_id, &range, mode, rows.as_deref())
             .and_then(to_json_value),
         Command::Close { session_id } => {
             // A resident recalc model can dwarf the session itself (an
@@ -614,6 +623,12 @@ fn handle_request(
             sheet_id,
         } => sessions
             .read_formula_cells(&session_id, &sheet_id)
+            .and_then(to_json_value),
+        Command::ReadBlock(request) => {
+            return dispatch_block(sessions, request_id, &request, output);
+        }
+        Command::FilterRows(request) => sessions
+            .filter_rows(request, &in_flight.flag())
             .and_then(to_json_value),
         Command::FindCells(request) => sessions
             .find_cells(&request, &in_flight.flag())
@@ -707,6 +722,58 @@ fn handle_request(
         Ok(value) => Response::success(request_id, value),
         Err(error) => Response::from_error(request_id, error),
     })
+}
+
+/// Reads a block on a thread of its own, which also writes the response: the
+/// text goes out as it is, without a `Value` of every cell in between.
+fn dispatch_block(
+    sessions: &mut WorkbookSessions,
+    request_id: String,
+    request: &BlockRequest,
+    output: &SharedOutput,
+) -> Option<Response> {
+    let reader = match sessions.block_reader(request) {
+        Ok(reader) => reader,
+        Err(error) => return Some(Response::from_error(request_id, error)),
+    };
+    let output = Arc::clone(output);
+    let reply_id = request_id.clone();
+    let spawned = thread::Builder::new()
+        .name("xlsx-block".into())
+        .spawn(move || {
+            let text = reader
+                .read()
+                .and_then(|block| serde_json::to_string(&block).map_err(SidecarError::from));
+            let _ = match text {
+                Ok(text) => write_result_text(&output, &request_id, &text),
+                Err(error) => write_response(&output, &Response::from_error(request_id, error)),
+            };
+        });
+    match spawned {
+        Ok(handle) => {
+            sessions.track_block_reader(&request.session_id, handle);
+            None
+        }
+        Err(error) => Some(Response::failure(
+            reply_id,
+            "io_error",
+            format!("Unable to start the block reader: {error}"),
+        )),
+    }
+}
+
+/// `write_response` for a result that is JSON text already.
+fn write_result_text(output: &SharedOutput, request_id: &str, result: &str) -> Result<(), ()> {
+    let id = serde_json::to_string(request_id).map_err(|_| ())?;
+    let mut output = output
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    write!(
+        output,
+        "{{\"version\":{PROTOCOL_VERSION},\"requestId\":{id},\"ok\":true,\"result\":{result}}}\n"
+    )
+    .and_then(|()| output.flush())
+    .map_err(|_| ())
 }
 
 fn to_json_value<T: Serialize>(value: T) -> Result<Value, SidecarError> {

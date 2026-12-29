@@ -51,7 +51,9 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
   },
   {
     "name": "administration-report-draft",
@@ -60,7 +62,9 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
   },
   {
     "name": "docx",
@@ -105,7 +109,8 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
   },
   {
     "name": "hwp-exam-paper",
@@ -117,6 +122,47 @@
     "modified": false
   },
   {
+    "name": "hwp-worksheet",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "school-documents",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hwp-official-prose",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hangeul-gosu",
+    "source": "yoorrard/hangeul-gosu",
+    "path": "",
+    "commit": "658db257d755d8397b2056cc7aaaf3bb23eb418e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "requires": ["bundled-python"],
+    "basicBody": "ieumoffice-basic.md"
+  },
+  {
     "name": "mindmap",
     "source": "ieumoffice",
     "path": "",
@@ -126,13 +172,24 @@
     "modified": false
   },
   {
+    "name": "drawio-design",
+    "source": "MitchStares/drawio-design",
+    "path": "skills/drawio-design",
+    "commit": "980162d60d5d87c0b67308e0fabfcd3ff7f24b1e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "basicBody": "ieumoffice-basic.md"
+  },
+  {
     "name": "diagram",
     "source": "ieumoffice",
     "path": "",
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "drawio-design"
   },
   {
     "name": "whiteboard",
@@ -145,6 +202,51 @@
   },
   {
     "name": "html-document",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "general-report",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "project-proposal",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "public-notice",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "presentation-deck",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false
+  },
+  {
+    "name": "table-summary",
     "source": "ieumoffice",
     "path": "",
     "commit": "",

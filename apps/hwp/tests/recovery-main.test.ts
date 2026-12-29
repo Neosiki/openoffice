@@ -360,6 +360,25 @@ describe('a recovery copy of a file', () => {
     expect(store().copyInfo(fileIdentity(path))).toBeNull()
   })
 
+  it('keeps the HWPX draft until the saved revision is reported clean', async () => {
+    const path = join(dir, 'report.hwpx')
+    const original = edited(fileWithTails('본문'), '', 'hwpx')
+    writeFileSync(path, original)
+    const contents = view(path)
+    await call(HWP_CHANNELS.readFile, contents, path)
+    call(HWP_CHANNELS.dirtyChanged, contents, true)
+    const exported = edited(original, '고친 ', 'hwpx')
+    expect(await writeCopy(contents, exported)).toBe('written')
+
+    await call(HWP_CHANNELS.beginSave, contents, 'save')
+    const done = await call(HWP_CHANNELS.commitSave, contents, exported, [], { memos: [] })
+    expect(done).toMatchObject({ ok: true })
+    expect(store().copyInfo(fileIdentity(path))).not.toBeNull()
+
+    call(HWP_CHANNELS.dirtyChanged, contents, false)
+    expect(store().copyInfo(fileIdentity(path))).toBeNull()
+  })
+
   it('does not come back from a copy turn that began before the save landed', async () => {
     const path = join(dir, 'report.hwp')
     const original = fileWithTails('본문')

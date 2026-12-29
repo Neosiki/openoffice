@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const hi = {
+  pdfPensBrush: 'ब्रश पेन',
+  pdfPensDashed: 'डैश वाला पेन',
+  pdfPensMoreColors: 'और रंग',
+  pdfPensMoreColorsHint: 'चुना हुआ रंग इसी पेन स्लॉट में रहता है',
+  pdfPensRecentColors: 'हाल के रंग',
+  pdfPensColorOrange: 'नारंगी',
+  pdfPensColorPurple: 'बैंगनी',
+  pdfPensColorGray: 'धूसर',
+  pdfPensColorWhite: 'सफ़ेद',
+  pdfPensToneDarkest: 'बहुत गहरा {color}',
+  pdfPensToneDark: 'गहरा {color}',
+  pdfPensToneLight: 'हल्का {color}',
+  pdfPensToneLightest: 'बहुत हल्का {color}',
+  pdfPensPaperDots: 'बिंदु',
+  pdfPensPaperCornell: 'कॉर्नेल नोट्स',
+  pdfPensPaperStaff: 'संगीत की पंक्तियाँ',
+  pdfPensPaperChecklist: 'कार्य सूची',
+  pdfPensPaperWeek: 'साप्ताहिक योजना',
+  pdfPensPaperSpacing: 'पंक्ति की दूरी',
+  pdfPensPaperTone: 'काग़ज़ का रंग',
+  pdfPensPaperCream: 'क्रीम',
+  pdfPensPaperInsert: 'पृष्ठ {n} के बाद डालें',
+} as const satisfies Record<keyof typeof zh, string>

@@ -333,7 +333,7 @@ export const TOOLS: ToolSpec[] = [
     verb: 'translate',
     openWorld: true,
     description:
-      'Translate a PDF with the AI provider configured in GenOffice (the text leaves the machine) into a translated PDF, md or epub. Without yes: only detail.estimate, nothing sent; ask the user, then call with yes=true (and allow_paid when estimate.metered). With yes the job runs in this server and the call returns detail.started: true; pdf_status shows progress, stop reason and job.outputs. Calling again continues a stopped job. ar/he/hi: format md,epub only.',
+      'Translate a PDF with the AI provider configured in GenOffice (the text leaves the machine) into a translated PDF, md or epub. Without yes: only detail.estimate, nothing sent; ask the user, then call with yes=true (and allow_paid when estimate.metered). With yes the job runs in this server and the call returns detail.started: true; pdf_status shows progress, stop reason and job.outputs. Calling again continues a stopped job. ar/he/hi: format md,epub only. The PDF of a protected source keeps its password and restrictions.',
     positionals: [{ key: 'file', description: 'path of the .pdf' }],
     options: [
       { key: 'to', required: true },
@@ -402,7 +402,7 @@ export const TOOLS: ToolSpec[] = [
     command: 'hwp',
     verb: 'apply',
     description:
-      'Edit a Hangul (.hwp / .hwpx) document locally with a batch of ops, the tools the in-app AI uses (op reference: guide hwp, or the ieumoffice://guide/hwp resource). Text is found by what it says; an anchor that occurs more than once is refused with the places listed (pass occurrence). An op that would drop a table, picture, form field or memo is refused. Read ops answer in detail.results; a batch of reads writes nothing. Written back in its own format (out: .hwp or .hwpx picks one); an overwritten file is kept as <name>.bak. Atomic by default. ' +
+      'Apply HWP/HWPX ops locally. See guide hwp or ieumoffice://guide/hwp. Ambiguous anchors list matches; pass occurrence. Refuses unintended loss of tables, pictures, fields or memos. Read-only batches return detail.results without writing. Atomic by default. Keeps input format unless out selects another; overwrites keep <name>.bak. ' +
       GUI_OPEN,
     positionals: [{ key: 'file', description: 'path of the .hwp or .hwpx' }],
     options: [
@@ -414,6 +414,7 @@ export const TOOLS: ToolSpec[] = [
         required: true,
       },
       'dry-run',
+      'bibliography',
       'best-effort',
       'stop-on-error',
       'out',
@@ -439,6 +440,7 @@ export const TOOLS: ToolSpec[] = [
         description: 'JSON array of ops in the hwp_apply shape, every entry with "op"',
         required: true,
       },
+      'bibliography',
       { key: 'out', description: 'output .hwp or .hwpx path (required)', required: true },
       'force',
     ],
@@ -601,9 +603,9 @@ export const TOOLS: ToolSpec[] = [
     verb: 'read',
     readOnly: true,
     description:
-      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind.',
+      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind. notes lists cell notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done).',
     positionals: [{ key: 'file', description: 'path of the .xlsx' }],
-    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats'],
+    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats', 'notes'],
   },
   {
     name: 'sheet_apply',
@@ -894,7 +896,7 @@ export function stripVerbPrefix(description: string): string {
 export type ZodShape = Record<string, z.ZodTypeAny>
 
 /** Parameters that name a document on disk; a remote client passes URLs here instead. */
-export const PATH_KEYS = new Set(['file', 'from', 'outline'])
+export const PATH_KEYS = new Set(['file', 'from', 'outline', 'bibliography'])
 
 const REMOTE_PATH_NOTE = '; or an http(s) URL, such as the one POST /files returned for an upload'
 const REMOTE_OUT_NOTE = '; omit it and the file comes back in the result as a download URL'
@@ -1002,7 +1004,9 @@ export function buildArgv(tool: ResolvedTool, args: Record<string, unknown>): Bu
       })
       continue
     }
-    argv.push(`--${p.option}`, String(v))
+    const value = String(v)
+    if (value.startsWith('--')) argv.push(`--${p.option}=${value}`)
+    else argv.push(`--${p.option}`, value)
   }
   return { argv, inline }
 }

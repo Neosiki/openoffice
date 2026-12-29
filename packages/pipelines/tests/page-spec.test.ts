@@ -476,3 +476,91 @@ describe('buildPagePptx shape flip', () => {
     expect(el?.anchor.originalXml).toContain('flipV="1"')
   })
 })
+
+describe('page-spec bleed, tracking and caps (decision 0199)', () => {
+  it('lets a text-free shape bleed past the edge and clamps text', () => {
+    const r = parsePageSpec(
+      JSON.stringify({
+        elements: [
+          { type: 'shape', shape: 'ellipse', x: -512, y: 144, w: 2304, h: 2304, fill: '#0071E3' },
+          { ...textSpec('edge'), x: 1200, w: 400 },
+        ],
+      }),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.spec.elements[0]).toMatchObject({ x: -512, y: 144, w: 2304, h: 2304 })
+    expect(r.spec.elements[1]!.x + r.spec.elements[1]!.w).toBeLessThanOrEqual(1280)
+  })
+
+  it('still drops a shape wholly off the slide and clamps one wider than four slides', () => {
+    const r = parsePageSpec(
+      JSON.stringify({
+        elements: [
+          { type: 'shape', shape: 'rect', x: 1400, y: 0, w: 100, h: 100, fill: '#123456' },
+          { type: 'shape', shape: 'rect', x: -100, y: 0, w: 6000, h: 100, fill: '#123456' },
+          textSpec('t'),
+        ],
+      }),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.spec.elements).toHaveLength(2)
+    expect(r.spec.elements[0]).toMatchObject({ x: 0, w: 1280 })
+  })
+
+  it('reads tracking within -20 to 40 pt and sizes up to 400 pt, and writes spc', async () => {
+    const r = parsePageSpec(
+      JSON.stringify({
+        elements: [
+          {
+            ...textSpec('x'),
+            paragraphs: [
+              {
+                runs: [
+                  { text: 'Big', sizePt: 360, letterSpacingPt: -2.6 },
+                  { text: 'wide', sizePt: 900, letterSpacingPt: 99 },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const runs = (r.spec.elements[0] as { paragraphs: { runs: object[] }[] }).paragraphs[0]!.runs
+    expect(runs[0]).toMatchObject({ sizePt: 360, letterSpacingPt: -2.6 })
+    expect(runs[1]).toMatchObject({ sizePt: 400, letterSpacingPt: 40 })
+    const { bytes } = await buildPagePptx(r.spec, { fetchImage: async () => null })
+    const opened = await openPptx(bytes)
+    const el = opened.deck.slides[0]!.elements.find((e) => e.type === 'text') as TextElement
+    expect(el.text!.paragraphs[0]!.runs[0]!.letterSpacing).toBeCloseTo(-2.6)
+  })
+
+  it('keeps the 48-element cap for model output and allows more only for a trusted sample', () => {
+    const elements = Array.from({ length: 60 }, (_, i) => ({
+      type: 'shape',
+      shape: 'rect',
+      x: i * 10,
+      y: 0,
+      w: 8,
+      h: 8,
+      fill: '#123456',
+    }))
+    const raw = JSON.stringify({ elements })
+    const model = parsePageSpec(raw)
+    const sample = parsePageSpec(raw, undefined, undefined, { maxElements: 256 })
+    const greedy = parsePageSpec(
+      JSON.stringify({
+        elements: [...elements, ...elements, ...elements, ...elements, ...elements],
+      }),
+      undefined,
+      undefined,
+      { maxElements: 10_000 },
+    )
+    expect(model.ok && model.spec.elements.length).toBe(48)
+    expect(sample.ok && sample.spec.elements.length).toBe(60)
+    expect(greedy.ok && greedy.spec.elements.length).toBe(256)
+  })
+})

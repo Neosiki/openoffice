@@ -5,7 +5,7 @@
  */
 import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
 
-import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
+import type { WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
 import {
   isSheetRemoved,
   journalSize,
@@ -15,6 +15,7 @@ import {
   updateTableAdd,
 } from './edit-journal'
 import { fileTableId, planFileTableRegistrations } from './file-tables'
+import { growGridTo } from './grid-growth'
 import { t } from './i18n/locale'
 import { inferContinuousRegion, type TableRegion } from './table-actions'
 import {
@@ -41,16 +42,19 @@ import {
   builtinTablePalette,
   isBuiltinTableStyle,
 } from './table-styles'
-import { ensureLazyRangeLoaded, loadVisibleRange } from './univer-sync'
+import { relayTables, TableBands, tablesOnScreen, WHOLE_SHEET, type FileTable } from './table-bands'
+import { nameCellsForTable } from './table-formulas'
+import { undoBatch, watchTables } from './table-undo'
+import { ensureLazyRangeLoaded, forceRepaintActiveSheet, loadVisibleRange } from './univer-sync'
 import {
+  gridHasWorkbook,
+  inTurn,
   lazySheetScreenExtent,
   type LazyWorkbookState,
   type UniverRuntime,
   type UniverWorksheet,
 } from './univer-state'
 import { applyAiTableAdd, applySessionTableTheme } from './workbook-ops'
-
-type FileTable = WorkbookFile['sheets'][number]['tables'][number]
 
 export interface TableDesignContext {
   univerRef: { readonly current: UniverRuntime | null }
@@ -61,6 +65,9 @@ export interface TableDesignContext {
   refreshSelection: () => void
   /// Fires after Ctrl+T succeeds so the shell can activate Table Design.
   onTableCreated?: () => void
+  /// Runs an edit that awaits before it records (a file read, a sidecar read):
+  /// as one step a save waits for, refused while a save runs (App.tsx).
+  runEdit?: (edit: () => Promise<void>) => Promise<void>
 }
 
 /// What the ribbon shows for the table under the selection.
@@ -98,6 +105,17 @@ interface TableFacade {
 
 function tableApi(worksheet: UniverWorksheet): TableFacade {
   return worksheet as unknown as TableFacade
+}
+
+/// Univer's own table commands under way. They only bring the screen in line with
+/// the journal, but the undo entry of a change is complete when they are done.
+const underWay = new Set<Promise<unknown>>()
+
+async function onScreen(command: Promise<unknown> | boolean): Promise<void> {
+  const done = Promise.resolve(command).catch(() => undefined)
+  underWay.add(done)
+  await done
+  underWay.delete(done)
 }
 
 function sessionTableId(runtime: UniverRuntime, name: string): string | null {
@@ -283,9 +301,9 @@ function runGuarded(
   ctx: TableDesignContext,
   action: () => string | void | Promise<string | void>,
 ): void {
-  void (async () => {
+  const run = async (): Promise<void> => {
     try {
-      const message = await action()
+      const message = await asOneStep(ctx, action)
       const state = ctx.lazyWorkbookRef.current
       if (state) ctx.setPendingEdits(journalSize(state.editJournal))
       if (message) ctx.setMessage(message)
@@ -293,7 +311,32 @@ function runGuarded(
       ctx.setMessage(error instanceof Error ? error.message : t('appTableCreateFailed'))
     }
     ctx.refreshSelection()
-  })()
+  }
+  const turn = (): Promise<void> => inTurn(run)
+  void (ctx.runEdit ? ctx.runEdit(turn) : turn())
+}
+
+/// One Ctrl+Z takes back all of it: the table, its cells and the formulas.
+async function asOneStep<T>(ctx: TableDesignContext, action: () => T | Promise<T>): Promise<T> {
+  const target = activeTarget(ctx)
+  if (!target) return action()
+  const { runtime, state } = target
+  const batch = undoBatch(runtime)
+  const end = watchTables(runtime, state, (before) => {
+    for (const [sheetId, tables] of before) {
+      const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)
+      if (worksheet) repaintSheet(ctx, { runtime, state, worksheet, sheetId }, tables)
+    }
+    ctx.setPendingEdits(journalSize(state.editJournal))
+    ctx.refreshSelection()
+  })
+  try {
+    return await action()
+  } finally {
+    await Promise.all(underWay)
+    end()
+    batch?.dispose()
+  }
 }
 
 /// Streamed sheets may not have the rows around the table resident yet; an
@@ -338,6 +381,13 @@ function parseA1(ref: string): TableRegion {
   }
 }
 
+/// The grid ends with the data, a sheet does not.
+function reachGrid({ runtime, sheetId }: ActiveTarget, area: TableRegion): void {
+  if (!growGridTo(runtime, sheetId, area.endRow + 1, area.endColumn + 1)) {
+    throw new Error(t('appTableInvalidRange'))
+  }
+}
+
 function rowIsFree(worksheet: UniverWorksheet, row: number, area: TableRegion): boolean {
   if (row < 0) return false
   const width = area.endColumn - area.startColumn + 1
@@ -354,6 +404,7 @@ async function createTable(
   if (!target) return t('appTablesNeedFile')
   const { runtime, state, worksheet, sheetId } = target
   const requested = parseA1(ref)
+  reachGrid(target, hasHeaders ? requested : { ...requested, endRow: requested.endRow + 1 })
   await ensureRowsLoaded(ctx, target, requested)
   const room = hasHeaders
     ? { area: requested, shiftDown: false }
@@ -365,13 +416,15 @@ async function createTable(
   }
   if (room.shiftDown) shiftDataDown(worksheet, requested)
   const area = room.area
-  applyAiTableAdd(runtime, state, {
-    op: 'add_table',
-    sheetId,
-    range: areaToA1(area),
-    style: DEFAULT_TABLE_STYLE,
-    bandedRows: true,
-  })
+  void onScreen(
+    applyAiTableAdd(runtime, state, {
+      op: 'add_table',
+      sheetId,
+      range: areaToA1(area),
+      style: DEFAULT_TABLE_STYLE,
+      bandedRows: true,
+    }),
+  )
   worksheet.getRange(area.startRow, area.startColumn, 1, 1).activate()
   // Echo first so the shell sees the table in the same render as the signal.
   ctx.refreshSelection()
@@ -442,14 +495,14 @@ function renameTable(ctx: TableDesignContext, rawName: string): string | void {
   if (ref.kind === 'session') {
     const id = sessionTableId(runtime, ref.add.name)
     updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { name })
-    if (id) void tableApi(worksheet).setTableName(id, name)
+    if (id) void onScreen(tableApi(worksheet).setTableName(id, name))
     return
   }
   replaceFileTable(ref, { name })
   commitFileTable(state, ref)
   recordTableEdit(state.editJournal, { sheetId: ref.sheetId, tableName: ref.originalName, name })
   if (ref.table.headerRowCount > 0) {
-    void tableApi(worksheet).setTableName(fileTableId(ref.sheetId, ref.index), name)
+    void onScreen(tableApi(worksheet).setTableName(fileTableId(ref.sheetId, ref.index), name))
   }
 }
 
@@ -471,8 +524,23 @@ function commitFileTable(state: LazyWorkbookState, ref: Extract<TableRef, { kind
   if (sheet) (sheet.tables as FileTable[])[ref.index] = ref.table
 }
 
-function repaintSheet(ctx: TableDesignContext, target: ActiveTarget): void {
+/// Shows the tables as they are now. A grid that has the whole workbook is ahead
+/// of the file, with results and cells in other places, and is not read again:
+/// only what the tables gave the cells (`before`) changes.
+function repaintSheet(
+  ctx: TableDesignContext,
+  target: ActiveTarget,
+  before: readonly FileTable[],
+): void {
   const { state, runtime, worksheet, sheetId } = target
+  const styles = runtime.univerAPI.getActiveWorkbook()?.getWorkbook().getStyles()
+  if (gridHasWorkbook(state) && styles) {
+    const matrix = worksheet.getSheet().getCellMatrix()
+    new TableBands(styles, before).strip(matrix)
+    relayTables(runtime, state, sheetId, WHOLE_SHEET, { isBare: true })
+    forceRepaintActiveSheet(runtime)
+    return
+  }
   state.loadedRanges.delete(sheetId)
   state.frozenStripKeys.delete(sheetId)
   void loadVisibleRange(runtime, ctx.lazyWorkbookRef, worksheet, ctx.setMessage)
@@ -493,13 +561,16 @@ function restyleTable(ctx: TableDesignContext, style: string): string | void {
     updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { style })
     const updated = state.editJournal.tableAdds.find((add) => add.name === ref.add.name)
     const id = sessionTableId(runtime, ref.add.name)
-    if (updated && id) applySessionTableTheme(worksheet, id, updated, state.file.themeColors)
+    if (updated && id) {
+      void onScreen(applySessionTableTheme(worksheet, id, updated, state.file.themeColors))
+    }
     return
   }
+  const before = tablesOnScreen(state, ref.sheetId)
   replaceFileTable(ref, paletteFor(state, style))
   commitFileTable(state, ref)
   recordTableEdit(state.editJournal, { sheetId: ref.sheetId, tableName: ref.originalName, style })
-  repaintSheet(ctx, selected)
+  repaintSheet(ctx, selected, before)
 }
 
 async function toggleOption(
@@ -534,7 +605,9 @@ function toggleStyleFlag(
     updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { [key]: on })
     const updated = state.editJournal.tableAdds.find((add) => add.name === ref.add.name)
     const id = sessionTableId(runtime, ref.add.name)
-    if (updated && id) applySessionTableTheme(worksheet, id, updated, state.file.themeColors)
+    if (updated && id) {
+      void onScreen(applySessionTableTheme(worksheet, id, updated, state.file.themeColors))
+    }
     return
   }
   recordTableEdit(state.editJournal, {
@@ -548,9 +621,10 @@ function toggleStyleFlag(
     if (key === 'bandedColumns' && on && !ref.table.columnStripeFill && ref.table.stripeFill) {
       patch.columnStripeFill = ref.table.stripeFill
     }
+    const before = tablesOnScreen(state, ref.sheetId)
     replaceFileTable(ref, patch)
     commitFileTable(state, ref)
-    repaintSheet(ctx, selected)
+    repaintSheet(ctx, selected, before)
   }
 }
 
@@ -564,6 +638,7 @@ function toggleTotalsRow(
   const width = area.endColumn - area.startColumn + 1
   if (on) {
     const row = area.endRow + 1
+    reachGrid(selected, { ...area, endRow: row })
     if (!rowIsFree(worksheet, row, area)) throw new Error(t('appTableTotalsRowBlocked'))
     const options = refOptions(ref)
     const dataStart = area.startRow + (options.headerRow ? 1 : 0)
@@ -600,11 +675,11 @@ function toggleTotalsRow(
   applyAreaChange(ctx, selected, { ...area, endRow: area.endRow - 1 }, { totalsRow: false })
 }
 
-function toggleHeaderRow(
+async function toggleHeaderRow(
   ctx: TableDesignContext,
   selected: ActiveTarget & { ref: TableRef },
   on: boolean,
-): string | void {
+): Promise<string | void> {
   const { ref, state, worksheet, runtime } = selected
   const area = refArea(ref)
   const width = area.endColumn - area.startColumn + 1
@@ -627,36 +702,39 @@ function toggleHeaderRow(
     if (ref.kind === 'session') {
       const id = `ai-table-${Date.now().toString(36)}`
       const updated = state.editJournal.tableAdds.find((add) => add.name === ref.add.name)
-      void Promise.resolve(
-        tableApi(worksheet).addTable(ref.add.name, dataRange(next, hasTotals), id),
+      const added = tableApi(worksheet).addTable(ref.add.name, dataRange(next, hasTotals), id)
+      void onScreen(
+        Promise.resolve(added).then(() =>
+          updated
+            ? applySessionTableTheme(worksheet, id, updated, state.file.themeColors)
+            : undefined,
+        ),
       )
-        .then(() => {
-          if (updated) applySessionTableTheme(worksheet, id, updated, state.file.themeColors)
-        })
-        .catch(() => undefined)
     } else {
       const id = fileTableId(ref.sheetId, ref.index)
-      void Promise.resolve(
-        tableApi(worksheet).addTable(refName(ref), dataRange(next, hasTotals), id, {
-          columns: names.map((displayName, index) => ({ id: `${id}-col-${index}`, displayName })),
-        }),
+      const added = tableApi(worksheet).addTable(refName(ref), dataRange(next, hasTotals), id, {
+        columns: names.map((displayName, index) => ({ id: `${id}-col-${index}`, displayName })),
+      })
+      void onScreen(
+        Promise.resolve(added).then(() =>
+          tableApi(worksheet).addTableTheme(id, { name: `plain-${id}` }),
+        ),
       )
-        .then(() => tableApi(worksheet).addTableTheme(id, { name: `plain-${id}` }))
-        .catch(() => undefined)
     }
     return
   }
+  // Univer has no table without a header, so no formula can name one.
+  await nameCellsForTable(runtime, state, refName(ref))
   const headerCells = worksheet.getRange(area.startRow, area.startColumn, 1, width)
   const liveNames = uniqueColumnNames(headerCells.getValues()[0] ?? [])
-  headerCells.clearContent()
   const id =
     ref.kind === 'session'
       ? sessionTableId(runtime, ref.add.name)
       : fileTableId(ref.sheetId, ref.index)
-  if (id)
-    void tableApi(worksheet)
-      .removeTable(id)
-      .catch(() => undefined)
+  // The table goes before its header does: when that is undone, Univer names the
+  // columns of the table by the cells it finds there.
+  if (id) await onScreen(tableApi(worksheet).removeTable(id))
+  headerCells.clearContent()
   applyAreaChange(
     ctx,
     selected,
@@ -683,9 +761,8 @@ function applyAreaChange(
     const updated = state.editJournal.tableAdds.find((add) => add.name === ref.add.name)
     const id = sessionTableId(runtime, ref.add.name)
     if (id && updated && patch.headerRow === undefined) {
-      void tableApi(worksheet)
-        .setTableRange(id, dataRange(area, optionsOfTableAdd(updated).totalsRow))
-        .catch(() => undefined)
+      const range = dataRange(area, optionsOfTableAdd(updated).totalsRow)
+      void onScreen(tableApi(worksheet).setTableRange(id, range))
     }
     return
   }
@@ -693,6 +770,7 @@ function applyAreaChange(
   if (patch.totalsRow !== undefined) fileTablePatch.totalsRowCount = patch.totalsRow ? 1 : 0
   if (patch.headerRow !== undefined) fileTablePatch.headerRowCount = patch.headerRow ? 1 : 0
   if (patch.columnNames) fileTablePatch.columns = patch.columnNames
+  const before = tablesOnScreen(state, ref.sheetId)
   replaceFileTable(ref, fileTablePatch)
   commitFileTable(state, ref)
   recordTableEdit(state.editJournal, {
@@ -704,14 +782,10 @@ function applyAreaChange(
     ...(patch.columnNames === undefined ? {} : { columnNames: patch.columnNames }),
   })
   if (patch.headerRow === undefined && ref.table.headerRowCount > 0) {
-    void tableApi(worksheet)
-      .setTableRange(
-        fileTableId(ref.sheetId, ref.index),
-        dataRange(area, (ref.table.totalsRowCount ?? 0) > 0),
-      )
-      .catch(() => undefined)
+    const range = dataRange(area, (ref.table.totalsRowCount ?? 0) > 0)
+    void onScreen(tableApi(worksheet).setTableRange(fileTableId(ref.sheetId, ref.index), range))
   }
-  repaintSheet(ctx, selected)
+  repaintSheet(ctx, selected, before)
 }
 
 async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<string | void> {
@@ -721,6 +795,7 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
   const current = refArea(ref)
   const next = parseA1(rawRef)
   if (next.endColumn - next.startColumn + 1 > 1_000) throw new Error(t('appTableTooWide'))
+  reachGrid(selected, next)
   const options = refOptions(ref)
   await ensureRowsLoaded(ctx, selected, {
     startRow: Math.min(current.startRow, next.startRow),
@@ -782,11 +857,7 @@ async function resizeTable(ctx: TableDesignContext, rawRef: string): Promise<str
     const totalsRow = optionsOfTableAdd(ref.add).totalsRow
     updateTableAdd(state.editJournal, ref.sheetId, ref.add.name, { area: next, columnNames })
     const id = sessionTableId(selected.runtime, ref.add.name)
-    if (id) {
-      void tableApi(worksheet)
-        .setTableRange(id, dataRange(next, totalsRow))
-        .catch(() => undefined)
-    }
+    if (id) void onScreen(tableApi(worksheet).setTableRange(id, dataRange(next, totalsRow)))
     return t('appTableResized')
   }
   applyAreaChange(ctx, selected, next, { columnNames })
@@ -854,20 +925,36 @@ function refreshTotalsFormulas(
   }
 }
 
-function convertToRange(ctx: TableDesignContext): string | void {
+/// A table made since the open becomes cells like any others. False: there is
+/// none of that name.
+export async function removeSessionTable(
+  runtime: UniverRuntime,
+  state: LazyWorkbookState,
+  sheetId: string,
+  name: string,
+): Promise<boolean> {
+  const isKnown = state.editJournal.tableAdds.some(
+    (add) => add.sheetId === sheetId && add.name.toLowerCase() === name.toLowerCase(),
+  )
+  if (!isKnown) return false
+  await nameCellsForTable(runtime, state, name)
+  const id = sessionTableId(runtime, name)
+  const worksheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)
+  removeTableAdd(state.editJournal, sheetId, name)
+  if (id && worksheet) await onScreen(tableApi(worksheet).removeTable(id))
+  return true
+}
+
+async function convertToRange(ctx: TableDesignContext): Promise<string | void> {
   const selected = selectedRef(ctx)
   if (!selected) return
   const { ref, state, worksheet, runtime } = selected
   if (ref.kind === 'session') {
-    const id = sessionTableId(runtime, ref.add.name)
-    removeTableAdd(state.editJournal, ref.sheetId, ref.add.name)
-    if (id)
-      void tableApi(worksheet)
-        .removeTable(id)
-        .catch(() => undefined)
+    await removeSessionTable(runtime, state, ref.sheetId, ref.add.name)
     return t('appTableConverted')
   }
   if (ref.originalName.length === 0) throw new Error(t('appTableFileUnnamed'))
+  await nameCellsForTable(runtime, state, refName(ref))
   recordTableEdit(state.editJournal, {
     sheetId: ref.sheetId,
     tableName: ref.originalName,
@@ -879,6 +966,7 @@ function convertToRange(ctx: TableDesignContext): string | void {
   const hadHeader = ref.table.headerRowCount > 0
   const cleared: Record<string, undefined> = {}
   for (const key of TABLE_PALETTE_KEYS) cleared[key] = undefined
+  const before = tablesOnScreen(state, ref.sheetId)
   replaceFileTable(ref, {
     ...cleared,
     styleName: undefined,
@@ -887,11 +975,7 @@ function convertToRange(ctx: TableDesignContext): string | void {
     showColumnStripes: false,
   })
   commitFileTable(state, ref)
-  if (hadHeader) {
-    void tableApi(worksheet)
-      .removeTable(fileTableId(ref.sheetId, ref.index))
-      .catch(() => undefined)
-  }
-  repaintSheet(ctx, selected)
+  if (hadHeader) void onScreen(tableApi(worksheet).removeTable(fileTableId(ref.sheetId, ref.index)))
+  repaintSheet(ctx, selected, before)
   return t('appTableConverted')
 }

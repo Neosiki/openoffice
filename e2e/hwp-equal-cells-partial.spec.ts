@@ -1,8 +1,8 @@
 /**
  * Hancom's "셀 너비를 같게"(W) and "셀 높이를 같게"(H) on part of a table (issue #299) in the
  * built app: only the block's cells come out equal, every other cell keeps the size it stores,
- * one undo step puts it back, and the sizes come back the same from HWP and HWPX. A block whose
- * rows draw taller than they store is left alone with the reason.
+ * one undo step puts it back, and the sizes come back the same from HWP and HWPX. In rows that
+ * draw taller than they store it is the drawn heights that come out equal.
  *
  * Cells are told apart by their text, so a grid the block splits is still read cell by cell.
  * The whole-table case is in hwp-table.spec.ts ('H/W equalizes …').
@@ -186,13 +186,12 @@ async function resizeCells(
   }, updates)
 }
 
-/** A 3×3 table through the editor's Table menu, its cells written a1 … c3 with Tab. */
+/** A 3×3 table with the grid under the toolbar's button, its cells written a1 … c3 with Tab. */
 async function tableWithLabels(hwp: Page, frame: Frame): Promise<void> {
   const canvas = hwp.frameLocator(STUDIO_IFRAME).locator('#scroll-content canvas').first()
   await canvas.waitFor({ timeout: 60_000 })
   await frame.evaluate(() => (document.querySelector('textarea') as HTMLTextAreaElement)?.focus())
-  await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-  await frame.locator('.md-item[data-cmd="table:create"]').click()
+  await frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
   const grid = frame.locator('div[data-row="2"][data-col="2"]')
   await grid.hover()
   await grid.click()
@@ -208,10 +207,9 @@ async function tableWithLabels(hwp: Page, frame: Frame): Promise<void> {
 }
 
 /**
- * Every cell stores at least the height it draws at. A table made with the editor's Table menu
- * stores rows far lower than their text draws them (282 HWPUNIT against about 1,283), and H on
- * part of such a table is refused, as a row held up by its text is; a table read from a file
- * often stores what it draws. 1,500 more makes every row draw at what it stores.
+ * Every cell stores at least the height it draws at. A new table stores rows far lower than their
+ * text draws them (282 HWPUNIT against about 1,283); a table read from a file often stores what it
+ * draws. 1,500 more makes every row draw at what it stores, so that stored heights can be compared.
  */
 async function rowsAsTallAsDrawn(frame: Frame): Promise<void> {
   await resizeCells(
@@ -440,7 +438,7 @@ test.describe('HWP H/W on part of a table', () => {
     })
     const { app, page } = launched
     try {
-      await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+      await page.locator('.quick-card', { hasText: 'HWP' }).click()
       const hwp = await hwpPage(app)
       const frame = await studioFrame(hwp)
       await tableWithLabels(hwp, frame)
@@ -508,13 +506,16 @@ test.describe('HWP H/W on part of a table', () => {
     })
     const { app, page } = launched
     try {
-      await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+      await page.locator('.quick-card', { hasText: 'HWP' }).click()
       const hwp = await hwpPage(app)
       const frame = await studioFrame(hwp)
       await tableWithLabels(hwp, frame)
       await rowsAsTallAsDrawn(frame)
-      // A1 stores two thousand more: B1 and C1 draw at its height but store their own
-      await resizeCells(frame, [{ cellIdx: 0, heightDelta: 2000 }])
+      // the first row two thousand taller than the others
+      await resizeCells(
+        frame,
+        [0, 1, 2].map((cellIdx) => ({ cellIdx, heightDelta: 2000 })),
+      )
       await expect
         .poll(async () => sizesOf(await readTable(frame)).a1.height)
         .toBeGreaterThan(sizesOf(await readTable(frame)).a2.height + 1500)
@@ -559,15 +560,15 @@ test.describe('HWP H/W on part of a table', () => {
     }
   })
 
-  test('H on part of a table whose row draws taller than it stores says why and changes nothing', async () => {
+  test('H on part of a table whose row draws taller than it stores evens what is drawn', async () => {
     const launched = await launchShell({
       onboardingSeen: true,
-      videoDir: 'hwp-equal-cells-refused',
+      videoDir: 'hwp-equal-cells-drawn',
       recordVideo: false,
     })
     const { app, page } = launched
     try {
-      await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+      await page.locator('.quick-card', { hasText: 'HWP' }).click()
       const hwp = await hwpPage(app)
       const frame = await studioFrame(hwp)
       await tableWithLabels(hwp, frame)
@@ -585,9 +586,12 @@ test.describe('HWP H/W on part of a table', () => {
           return box.h - table.cells[index].height / 75
         })
         .toBeGreaterThan(10)
-      const table = await readTable(frame)
-      const before = table.cells.map((cell) => `${cell.width}x${cell.height}`)
-      const editsBefore = await edits(frame)
+      const drawn = async (text: string) => {
+        const table = await readTable(frame)
+        const index = table.cells.findIndex((cell) => cell.text.startsWith(text))
+        return table.bboxes.find((b) => b.cellIdx === index)!.h
+      }
+      const [tall, low] = [await drawn('b2'), await drawn('b3')]
 
       // A2:A3, beside the tall row
       await clickCell(hwp, frame, 'a2')
@@ -604,15 +608,16 @@ test.describe('HWP H/W on part of a table', () => {
         })
       await hwp.keyboard.press('h')
       await expect
-        .poll(() => toast(frame))
-        .toContain('rows at or above the block draw taller than they store')
-      await screenshot(hwp, '03-height-refused')
-      expect((await readTable(frame)).cells.map((cell) => `${cell.width}x${cell.height}`)).toEqual(
-        before,
-      )
-      expect(await edits(frame)).toBe(editsBefore)
+        .poll(async () => Math.abs((await drawn('a2')) - (await drawn('a3'))))
+        .toBeLessThan(1)
+      // the two share the height they had together, and the cells beside them keep theirs
+      expect(await drawn('a2')).toBeCloseTo((tall + low) / 2, 0)
+      expect(await drawn('b2')).toBeCloseTo(tall, 0)
+      expect(await drawn('b3')).toBeCloseTo(low, 0)
+      expect(await toast(frame)).not.toContain('Not changed')
+      await screenshot(hwp, '03-height-drawn')
     } finally {
-      await closeAndSaveVideo(launched, 'hwp-equal-cells-refused')
+      await closeAndSaveVideo(launched, 'hwp-equal-cells-drawn')
     }
   })
 })

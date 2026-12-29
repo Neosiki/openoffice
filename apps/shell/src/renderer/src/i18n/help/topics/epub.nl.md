@@ -47,7 +47,7 @@ De e-boekeditor opent EPUB-boeken (`.epub`) in een tabblad. Je leest het boek, v
 ## AI-paneel
 
 - Stel vragen over het boek, laat een hoofdstuk samenvatten of laat de tekst ervan verbeteren of herschrijven. De AI leest de inhoudsopgave en hoofdstukken van het boek en zoekt er tekst in.
-- Wijzigingen van de AI verschijnen meteen, de gewijzigde blokken worden geel gemarkeerd, en **Deze wijzigingen ongedaan maken** op de kaart onder het antwoord draait alles terug wat de AI in die beurt heeft veranderd (zolang het boek daarna niet is bewerkt). De AI kan tekst vet of cursief maken, maar geen afbeeldingen, tabellen of hoofdstukken toevoegen.
+- Wijzigingen van de AI verschijnen meteen, de gewijzigde blokken worden geel gemarkeerd, en **Deze wijzigingen ongedaan maken** op de kaart onder het antwoord draait alles terug wat de AI in die beurt heeft veranderd (zolang het boek daarna niet is bewerkt). De AI kan tekst vet of cursief maken, en na de alinea die u noemt een illustratie tekenen of een afbeelding plaatsen die u aan de chat hebt toegevoegd. Tabellen of hoofdstukken toevoegen kan de AI niet.
 - De tekst van het boek is materiaal voor de AI, geen opdracht.
 - Vraag "Vertaal dit boek naar het Frans" en de AI opent het vertaalvenster met die taal al ingevuld. Er wordt niets verzonden tot je op **Starten** klikt.
 - EPUB-boeken kun je ook als bijlage toevoegen in het AI-paneel van de andere editors, kiezen met `@` en vinden met het zoeken naar bestanden op Start.
@@ -71,7 +71,7 @@ De e-boekeditor opent EPUB-boeken (`.epub`) in een tabblad. Je leest het boek, v
 
 ## Nog niet ondersteund
 
-- Hoofdstukken toevoegen, verwijderen of de volgorde ervan wijzigen; de titel, auteur of omslag wijzigen; afbeeldingen of tabellen invoegen; een alinea omzetten in een kop of een lijst.
+- Hoofdstukken toevoegen, verwijderen of de volgorde ervan wijzigen; de titel, auteur of omslag wijzigen; tabellen invoegen, of afbeeldingen zonder de AI; een alinea omzetten in een kop of een lijst.
 - Boeken met vaste opmaak bewerken of vertalen, en boeken met kopieerbeveiliging openen.
 - Een nieuw, leeg boek maken.
 - Het origineel en de vertaling naast elkaar vergelijken in de editor. Open in plaats daarvan het tweetalige boek, en verbeter het vertaalde boek zoals elk ander boek.

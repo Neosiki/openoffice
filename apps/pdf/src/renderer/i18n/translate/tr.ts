@@ -13,8 +13,10 @@ export const tr = {
   trFormatEpub: 'Çevrilmiş EPUB',
   trBilingual:
     'İki dilli: Markdown ve EPUB her çeviriyi kendi kaynak paragrafının ardına koyar, PDF her çevrilmiş sayfayı kaynak sayfasının yanına koyar',
-  trPdfEncrypted:
-    'Bu belge şifreli, bu yüzden içine çevrilmiş PDF yazılamıyor. Markdown ve EPUB yine çalışır.',
+  trPdfKeepsLock:
+    'Çevrilmiş PDF, özgün belgenin parolasını ve kısıtlamalarını korur. Markdown ve EPUB dosyalarında parola olmaz.',
+  trPdfCannotLock:
+    'Bu belgenin koruması sonuca yeniden uygulanamadığı için çevrilmiş PDF oluşturulmaz. Markdown ve EPUB yine çalışır.',
   trPdfScript:
     '{language} dilinde çevrilmiş PDF yazılamıyor: PDF yazıcısı bu yazı sistemini dizemiyor. Markdown ve EPUB yine çalışır.',
   trFormatRequired: 'En az bir biçim seçin.',

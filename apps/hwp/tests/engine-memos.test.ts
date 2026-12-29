@@ -309,7 +309,7 @@ function textBoxDocument(): { doc: HwpDocument; path: string } {
   return { doc, path }
 }
 
-/** An instant as the engine writes a memo time: this PC's wall time followed by Z. */
+/** An instant as a saved HWPX carries a memo time: this PC's wall time followed by Z. */
 function wallTimeZ(utc: string): string {
   const at = new Date(utc)
   const two = (n: number) => String(n).padStart(2, '0')
@@ -327,9 +327,9 @@ describe('reading memos', () => {
     expect(list[0]).toMatchObject({
       index: 1,
       author: 'CDC',
-      // the file stores 2022-09-15 04:44:46 UTC; the engine writes it as this PC's wall
-      // time followed by Z, as Hancom does (13:44:46 in Korea)
-      date: wallTimeZ('2022-09-15T04:44:46Z'),
+      // the stored instant, in UTC with its fraction (rhwp v0.9.3 #9404). A saved HWPX
+      // still carries the wall time followed by Z, as Hancom writes it.
+      date: '2022-09-15T04:44:46.032Z',
       text: '수정',
       place: 'body',
       sectionIndex: 0,
@@ -343,6 +343,9 @@ describe('reading memos', () => {
     expect(list[0]!.endCharIdx).toBe(0)
     expect(list[0]!.path).toBeNull()
     expect(list[0]!.page).toBeGreaterThan(0)
+    expect(zipEntry(doc.exportHwpx(), 'Contents/section0.xml')).toContain(
+      `CreateDateTime">${wallTimeZ('2022-09-15T04:44:46Z')}<`,
+    )
   })
 
   it('keeps the memo through a generated HWPX round-trip', () => {
@@ -420,7 +423,7 @@ describe('editing memos', () => {
     list = memos(doc)
     expect(list[0]).toMatchObject({
       author: 'tester',
-      date: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/),
+      date: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/),
       text: '바뀐 글\n\n끝\n',
       editable: true,
     })
@@ -1015,21 +1018,21 @@ describe('the engine writes Hancom memo identity', () => {
     expect(Buffer.compare(Buffer.from(doc.exportHwp()), Buffer.from(original))).toBe(0)
   })
 
-  // What this engine (rhwp v0.9.0, whose memo support is upstream's #8269, with the
+  // What this engine (rhwp v0.9.3, whose memo support is upstream's #8269, with the
   // patches) writes for these memo-free documents, unedited and after typing, as HWP and
   // HWPX. A later engine that changes how these documents save updates them on purpose.
   const before: Record<string, Record<string, string>> = {
     'format-copy-table.hwp': {
       hwp: 'd90a4045fa4a1cb72fdb287580721a681ad73753519ff4eaa6b0816485b7a6df',
-      hwpx: 'e54b6b604b2610b41ed581bbd0dfd662954f8f61b5971165b717deb79726a0a1',
-      editedHwp: '78e031ac0f9c84936a696deb75b8dbf9e00d2e3c8b3052356d31a99b8ae666ab',
-      editedHwpx: 'a617c26bbe31e6534d9a50b04db49a876be4bbdc51c9d0659c0ea684b66b866c',
+      hwpx: 'da534d1acfd35b7a04b0d94f30d22bb0ba38f4fa00b9813570e05cf5fa0b6999',
+      editedHwp: 'ca2557b9caa16ddae3c37c78c9ad6fcfb8d41b5b74bbb7c59cc61d9a15240aa2',
+      editedHwpx: '2dd14ce8ea702bec3a7764a80f356d2e0d1c33fe01c7a5394304eb6619c95cfc',
     },
     'hancom-page-number-no-dash.hwpx': {
-      hwp: 'c3e3c463c70d787ddf5e2a568bbb83da12df18d0284e373eb1799a6449578b96',
-      hwpx: 'bc3fb577f4836ad12c7d9878c0bcc3eff1a5042be0a98cf668ddbb058a728c90',
-      editedHwp: '63a6d970a15095b535a882f4e87219f386716b0beb7c04a120cead28da4def5d',
-      editedHwpx: 'a27eadf418310de4d9685dc073207c6ee0ed0a75f70cfb3b7513601d79e58eb3',
+      hwp: '75a32077184f5a3aa0935d79af107cd20b3e77037f209a83642db0ab39e90757',
+      hwpx: '862f926b8e34c242e0653368aee9fcfb7785d49c30be5e86259334eecc4954be',
+      editedHwp: 'f681d231ec930968ab52015d4977006a59957cde8a4f7f36fe2349b199b001c0',
+      editedHwpx: '3253983042f2a45fb46ef70d0052c846eb44ffd53901d326a2f85a19f3aa1c87',
     },
   }
 

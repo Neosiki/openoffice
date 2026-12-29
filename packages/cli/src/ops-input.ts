@@ -1,6 +1,6 @@
 import { readSync, statSync } from 'node:fs'
 import { flagString, type ParsedArgs } from './args'
-import { readTextFile, resolveInput, stripBom, type PathContext } from './fs'
+import { decodeText, readTextFile, resolveInput, stripBom, type PathContext } from './fs'
 import { MAX_TRANSFER_BYTES } from './mcp/files'
 import { CliError, EXIT } from './result'
 
@@ -23,7 +23,8 @@ function throwIfOpsOverBudget(bytes: number, source: string, cap: number): void 
 }
 
 /**
- * Reads a stream fd to its end, throwing as soon as the running total passes the cap.
+ * Reads a stream fd to its end, throwing as soon as the running total passes the byte cap.
+ * Uses the same BOM-aware text decoding as file inputs after all chunks are collected.
  * `cap` exists so tests can exercise the limit without writing 256 MB; callers keep the default.
  */
 export function readOpsStream(fd: number, source: string, cap = MAX_OPS_BYTES): string {
@@ -37,7 +38,7 @@ export function readOpsStream(fd: number, source: string, cap = MAX_OPS_BYTES): 
     throwIfOpsOverBudget(total, source, cap)
     chunks.push(Buffer.from(buf.subarray(0, n)))
   }
-  return Buffer.concat(chunks, total).toString('utf-8')
+  return decodeText(Buffer.concat(chunks, total))
 }
 
 /** `--ops <file>` or `--ops -` (stdin); returns the raw text and a label for error messages. */

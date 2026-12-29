@@ -17,6 +17,7 @@ import {
 } from '@genoffice/xlsx-gateway/domain/cell-address'
 import {
   CHART_EDIT_TYPES,
+  chartCellLimitError,
   chartDataFromColumns,
   chartDataFromValues,
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -41,11 +42,15 @@ import {
   StructuralShiftError,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
+import { settleBatchReads } from './batch-reads'
+import { chartedArea, chartGridOf } from './chart-source'
+import { reconcileAdapterFromUniver } from './demo-sync'
 import { isSheetRemoved } from './edit-journal'
 import { cellKey, parseFormulaReferences } from './formula-closure'
 import { fillFormulaCostError, quadraticFormulaError, type FormulaCostSheet } from './formula-cost'
 import { t, type StringKey } from './i18n/locale'
 import { buildLazyChangePlan } from './lazy-plan'
+import { rangeOpLimit } from './load-budget'
 import {
   lazyCellEditable,
   lazyRangeEditable,
@@ -54,8 +59,17 @@ import {
   protectSheetGuard,
 } from './univer-sync'
 import { SharedFormulaLookup, indexedFormulas, sharedFormulaText } from './shared-formula-index'
-import { CLOSURE_MAX_CELLS, type LazyWorkbookState, type UniverRuntime } from './univer-state'
+import {
+  CLOSURE_MAX_CELLS,
+  gridHasFormulas,
+  gridHasWorkbook,
+  type LazyWorkbookState,
+  type UniverRuntime,
+} from './univer-state'
 import { convertibleType } from './WorkbookVisuals'
+
+/** The most operations the command schema takes in one batch. */
+const MAX_BATCH_OPERATIONS = 1000
 
 /** App-scope state the plan builders need, threaded explicitly. */
 export interface PlanContext {
@@ -83,7 +97,7 @@ export function proposeOperations(
     if (!worksheet) return { ok: false, error: 'No workbook is open.' }
     const sheetId = worksheet.getSheetId()
     try {
-      const batch = workbookCommandBatchSchema.parse({
+      const proposed = workbookCommandBatchSchema.parse({
         dslVersion: 1,
         transactionId: `agent-${crypto.randomUUID()}`,
         baseRevision: 0,
@@ -95,13 +109,13 @@ export function proposeOperations(
       // blanks — fail early instead. Ranges above the per-cell expansion cap
       // are exempt: they stay range-level and the apply executor loads each
       // chunk before scanning it.
-      for (const operation of batch.operations) {
+      for (const operation of proposed.operations) {
         if (operation.op !== 'find_replace' && operation.op !== 'sort_range') continue
         const bounds = parseRange(operation.range)
         if (rangeCellCount(bounds) > MAX_EXPANDED_CELL_OPS) continue
         const loaded = state.loadedRanges.get(operation.sheetId)
         const rangeLoaded =
-          state.formulaMode ||
+          gridHasWorkbook(state) ||
           (loaded !== undefined &&
             bounds.startRow >= loaded.startRow &&
             bounds.endRow <= loaded.endRow &&
@@ -117,13 +131,16 @@ export function proposeOperations(
       const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
       if (!workbook) return { ok: false, error: 'No workbook is open.' }
       const reader = lazyWorkbookCellReader(workbook)
+      const limit = rangeOpLimit(state)
+      const settled = settleBatchReads(proposed.operations, reader, limit)
+      const batch = { ...proposed, operations: [...settled] }
       // Built on first formula write of a streamed workbook (memoized):
       // current sheet names with file extents for the streaming-mode
       // precedent collector; the apply path pins the collected cells.
       const streamedNeeds = new Map<string, Set<number>>()
       let streamedRefSheetsCache: StreamedRefSheet[] | undefined
       const streamedRefSheets = (): StreamedRefSheet[] | null => {
-        if (state.formulaMode) return null
+        if (gridHasWorkbook(state)) return null
         streamedRefSheetsCache ??= streamedRefSheetList(state, workbook)
         return streamedRefSheetsCache
       }
@@ -139,7 +156,7 @@ export function proposeOperations(
         ranges.push(range)
         pendingBulkWrites.set(sheetId, ranges)
       }
-      for (const operation of expandToPrimitiveOps(batch.operations, reader)) {
+      for (const operation of expandToPrimitiveOps(batch.operations, reader, limit)) {
         if (operation.op === 'fill_range') {
           recordPendingWrite(operation.sheetId, parseRange(operation.target))
         } else if (operation.op === 'copy_range') {
@@ -219,9 +236,6 @@ export function proposeOperations(
                   error: `${vector} must be a single row or a single column of cells.`,
                 }
               }
-              if (rangeCellCount(bounds) > 1000) {
-                return { ok: false, error: `${vector} covers more than 1000 cells.` }
-              }
             }
           }
           continue
@@ -284,9 +298,8 @@ export function proposeOperations(
           }
           if (operation.op === 'add_chart') {
             const bounds = parseRange(operation.dataRange)
-            if (rangeCellCount(bounds) > 2000) {
-              return { ok: false, error: 'add_chart dataRange covers more than 2000 cells.' }
-            }
+            const limit = chartCellLimitError(bounds, operation.columns)
+            if (limit) return { ok: false, error: limit }
             // Named columns are geometry the plan can fully settle without
             // values: each letter must land inside the range (the schema
             // already guarantees ≥2 distinct letter shapes).
@@ -306,7 +319,7 @@ export function proposeOperations(
             // reads the real values through the sidecar either way.
             const loaded = state.loadedRanges.get(operation.sheetId)
             const rangeLoaded =
-              state.formulaMode ||
+              gridHasWorkbook(state) ||
               (loaded !== undefined &&
                 bounds.startRow >= loaded.startRow &&
                 bounds.endRow <= loaded.endRow &&
@@ -322,10 +335,8 @@ export function proposeOperations(
                 write.startColumn <= bounds.endColumn &&
                 write.endColumn >= bounds.startColumn,
             )
-            const values = targetSheet.getRange(operation.dataRange).getRawValues() as (
-              string | number | boolean | null | undefined
-            )[][]
             if (rangeLoaded && !writtenThisBatch) {
+              const { values } = chartGridOf(targetSheet, chartedArea(state, targetSheet, bounds))
               if (operation.columns) {
                 // The named-columns probe refuses a named column with no
                 // numbers outright. Geometry errors cannot fire here — the
@@ -354,7 +365,7 @@ export function proposeOperations(
         if (operation.op === 'add_pivot') {
           // Aggregation reads the on-screen grid; a partially streamed source
           // would silently produce wrong totals — fail closed like refresh_pivot.
-          if (!state.formulaMode || !state.flags.preloadComplete) {
+          if (!state.flags.preloadComplete) {
             return {
               ok: false,
               error:
@@ -371,7 +382,7 @@ export function proposeOperations(
           if (sheetMeta.pivotTables.length === 0) {
             return { ok: false, error: 'This sheet has no pivot tables.' }
           }
-          if (!state.formulaMode || !state.flags.preloadComplete) {
+          if (!state.flags.preloadComplete) {
             return {
               ok: false,
               error:
@@ -411,7 +422,7 @@ export function proposeOperations(
         }
         if (operation.op === 'duplicate_sheet') {
           const isAdded = state.editJournal.sheets.added.has(operation.sheetId)
-          if (!isAdded && (!state.formulaMode || !state.flags.preloadComplete)) {
+          if (!isAdded && !state.flags.preloadComplete) {
             return {
               ok: false,
               error:
@@ -557,7 +568,8 @@ export function proposeOperations(
               }
             }
             // Each source formula evaluates once per filled copy; reject
-            // fills whose total cost would freeze the formula engine.
+            // fills whose total cost would freeze the formula engine. The app's
+            // own calculation (live-formulas.ts) does not re-scan per copy.
             const copies = rangeCellCount(bounds) / rangeCellCount(sourceBounds)
             const hostName =
               state.file.sheets.find((sheet) => sheet.id === operation.sheetId)?.name ??
@@ -570,7 +582,9 @@ export function proposeOperations(
                 column += 1
               ) {
                 const formula = sourceSheet.getRange(formatAddress(row, column)).getFormula()
-                if (!formula) continue
+                const first = Math.min(row, bounds.startRow)
+                const filled = { row: first, count: bounds.endRow - first + 1 }
+                if (!formula || state.live?.calculates(operation.sheetId, formula, filled)) continue
                 const costError = fillFormulaCostError(
                   formula,
                   copies,
@@ -743,7 +757,10 @@ export function proposeOperations(
             hostName,
             lazyFormulaCostSheets(state),
           )
-          if (costError) return { ok: false, error: costError }
+          const cell = { row: parseRange(operation.address).startRow, count: 1 }
+          if (costError && !state.live?.calculates(operation.sheetId, operation.formula, cell)) {
+            return { ok: false, error: costError }
+          }
           const refSheets = streamedRefSheets()
           if (refSheets) {
             collectStreamedFormulaPrecedents(
@@ -781,11 +798,12 @@ export function proposeOperations(
           return { ok: false, error: 'That cell is still streaming in — try again in a moment.' }
         }
       }
-      const plan = buildLazyChangePlan(batch, reader, (id) => {
+      const nameOf = (id: string): string => {
         const sheet = workbook.getSheetBySheetId(id)
         if (!sheet) throw new Error(`Unknown sheet: ${id}`)
         return sheet.getSheetName()
-      })
+      }
+      const plan = buildLazyChangePlan(batch, reader, nameOf, limit)
       ctx.lazyPreviewRef.current = { sessionId: state.file.sessionId, sheetId, plan }
       ctx.setPreview(plan)
       // All plans auto-apply (undo covers them); the caller awaits `applied`
@@ -799,6 +817,9 @@ export function proposeOperations(
     }
   }
   try {
+    // Reconcile any live user edits (typed/pasted values, sheet additions/renames)
+    // from Univer into the emergency in-memory adapter before planning.
+    reconcileAdapterFromUniver(ctx.univerRef.current, ctx.adapterRef.current)
     const snapshot = ctx.adapterRef.current.getSnapshot()
     const demoSheets = demoFormulaCostSheets(snapshot.sheets)
     // convert_to_values freezes each formula cell to its COMPUTED value,
@@ -810,8 +831,21 @@ export function proposeOperations(
     const convertBatchError = convertToValuesBatchError(operations)
     if (convertBatchError) return { ok: false, error: convertBatchError }
     const demoWorkbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+    const settled = settleBatchReads(operations, (address, sheetId) => {
+      const sheet = snapshot.sheets.find((candidate) => candidate.id === sheetId)
+      if (!sheet) throw new Error(`Unknown sheet: ${sheetId}`)
+      return sheet.cells[address] ?? { value: null }
+    })
+    if (settled.length > operations.length && settled.length > MAX_BATCH_OPERATIONS) {
+      return {
+        ok: false,
+        error:
+          'This batch writes cells and then sorts or replaces over a large part of them — nothing was applied. ' +
+          'Propose the writes first, then the sort_range or find_replace in a separate batch.',
+      }
+    }
     const prepared: WorkbookOperation[] = []
-    for (const operation of operations) {
+    for (const operation of settled) {
       if (operation.op !== 'convert_to_values') {
         prepared.push(operation)
         continue
@@ -962,6 +996,9 @@ export function runDeterministicPlan(
     }
   }
   try {
+    // Reconcile any live user edits (typed/pasted values, sheet additions/renames)
+    // from Univer into the emergency in-memory adapter before planning.
+    reconcileAdapterFromUniver(ctx.univerRef.current, ctx.adapterRef.current)
     const snapshot = ctx.adapterRef.current.getSnapshot()
     const activeId = ctx.univerRef.current?.univerAPI
       .getActiveWorkbook()
@@ -1077,7 +1114,7 @@ export function lazyGateFailure(
     return null
   }
   if (FILTER_GATED_OPS.has(operation.op)) {
-    if (!isAddedSheet && (!state.formulaMode || !state.flags.preloadComplete)) {
+    if (!isAddedSheet && !state.flags.preloadComplete) {
       return state.formulaMode
         ? {
             reason:
@@ -1348,6 +1385,15 @@ function removedWithSpan(
   return index >= spec.shift.deleted.start && index <= spec.shift.deleted.end
 }
 
+function lostCellsError(text: string, spec: ReturnType<typeof deleteSpanSpec>): string {
+  const span = spec.axis === 'column' ? 'columns' : 'rows'
+  return (
+    `A formula (${text.length > 80 ? `${text.slice(0, 80)}…` : text}) references only the ` +
+    `deleted ${span} — the save cannot rewrite it to #REF! yet, so the deletion would ` +
+    'fail there. Update or remove such formulas first (find_cells locates them), then retry.'
+  )
+}
+
 function deletedSpanTextError(
   texts: readonly string[],
   spec: ReturnType<typeof deleteSpanSpec>,
@@ -1357,14 +1403,7 @@ function deletedSpanTextError(
     try {
       shiftFormulaText(text, spec.deletedSheetName, spec.shift, spec.axis, qualifiedOnly)
     } catch (error) {
-      if (error instanceof StructuralShiftError) {
-        const span = spec.axis === 'column' ? 'columns' : 'rows'
-        return (
-          `A formula (${text.length > 80 ? `${text.slice(0, 80)}…` : text}) references only the ` +
-          `deleted ${span} — the save cannot rewrite it to #REF! yet, so the deletion would ` +
-          'fail there. Update or remove such formulas first (find_cells locates them), then retry.'
-        )
-      }
+      if (error instanceof StructuralShiftError) return lostCellsError(text, spec)
       throw error
     }
   }
@@ -1454,12 +1493,12 @@ export function structuralDeleteFormulaErrorSync(
   operation: DeleteSpanOp,
 ): string | null {
   // Session structural ops only invalidate the STREAMED path's texts (the
-  // harvested index is in file coordinates); the full-load model already
-  // reflects them, so formulaMode keeps checking.
+  // harvested index is in file coordinates); where the grid tells the formulas
+  // they are reflected already, and the check goes on.
   const structuralShifted = [...state.editJournal.structuralOps.values()].some(
     (ops) => ops.length > 0,
   )
-  if (!state.formulaMode && structuralShifted) return null
+  if (!gridHasFormulas(state) && structuralShifted) return null
   const sheets = workbook.getSheets()
   const spec = deleteSpanSpec(
     state,
@@ -1472,6 +1511,15 @@ export function structuralDeleteFormulaErrorSync(
     const targetSheet = sheetId === operation.sheetId
     const removed = (row: number, column: number) =>
       targetSheet && removedWithSpan(spec, row, column)
+    if (state.live?.ready) {
+      const lost = state.live.losingCells(sheetId, operation.sheetId, {
+        kind: spec.axis === 'column' ? 'remove-cols' : 'remove-rows',
+        index: spec.shift.boundary,
+        count: operation.count,
+      })
+      if (lost !== undefined) return lostCellsError(lost, spec)
+      continue
+    }
     const texts: string[] = []
     if (state.formulaMode) {
       // the live model already reflects every session edit
@@ -1515,6 +1563,7 @@ export function streamedPinBudgetError(
   state: LazyWorkbookState,
   needs: ReadonlyMap<string, ReadonlySet<number>>,
 ): string | null {
+  if (gridHasWorkbook(state)) return null
   let needed = 0
   for (const cells of needs.values()) needed += cells.size
   if (needed === 0) return null

@@ -44,7 +44,7 @@ test.describe('a new diagram from Home', () => {
         has: shell.locator('.quick-title', { hasText: /^Diagram$/ }),
       })
       await expect(card).toHaveCount(1)
-      await expect(card.locator('.quick-sub')).toHaveText('.drawio')
+      await expect(card).toHaveAttribute('data-tip', '.drawio')
       await expect(card.locator('img')).toBeVisible()
       const page = await openDiagramPage(app, () => card.click())
 

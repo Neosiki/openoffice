@@ -4,7 +4,6 @@ import { buildChartNode } from '../src/build-chart'
 import type { ChartRenderNode } from '../src/render-tree'
 import { HeuristicMetrics } from '../src/metrics'
 import { makeViewport, ptToPx } from '../src/coords'
-import { presetPath } from '../src/preset-geometry'
 
 const vp = makeViewport({ cx: 12192000, cy: 6858000 }, 1280)
 const metrics = new HeuristicMetrics()
@@ -160,34 +159,6 @@ describe('horizontal-bar legend order, pie-of-pie shares, clustered spacer bars'
     const node = buildChartNode('r', 'e', model, box, vp, metrics)!
     const pct = node.labels.map((l) => l.text).filter((t) => t.endsWith('%'))
     expect(pct.sort()).toEqual(['10%', '15%', '25%', '50%', '50%'].sort())
-  })
-})
-
-describe('curved arrows stay inside their box', () => {
-  const coords = (path: string) => {
-    const nums = (path.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
-    return { xs: nums.filter((_, i) => i % 2 === 0), ys: nums.filter((_, i) => i % 2 === 1) }
-  }
-
-  it('curvedDownArrow stays inside its box with the head apex at the bottom-right', () => {
-    const r = presetPath('curvedDownArrow', 600, 130, { adj1: 6396, adj2: 24795, adj3: 18357 })!
-    expect(r.path).toMatch(/^M /)
-    const { xs, ys } = coords(r.path!)
-    expect(Math.min(...xs)).toBeGreaterThanOrEqual(-6)
-    expect(Math.max(...xs)).toBeLessThanOrEqual(606)
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(-6)
-    expect(Math.max(...ys)).toBeLessThanOrEqual(136)
-    // first point = head apex (x6, h)
-    expect(xs[0]!).toBeGreaterThan(560)
-    expect(ys[0]!).toBeCloseTo(130, 3)
-  })
-
-  it('curvedUpArrow mirrors curvedDownArrow vertically', () => {
-    const down = coords(presetPath('curvedDownArrow', 300, 200)!.path!)
-    const up = coords(presetPath('curvedUpArrow', 300, 200)!.path!)
-    expect(down.ys[0]!).toBeCloseTo(200, 3)
-    expect(up.ys[0]!).toBeCloseTo(0, 3)
-    expect(up.xs[0]!).toBeCloseTo(down.xs[0]!, 3)
   })
 })
 

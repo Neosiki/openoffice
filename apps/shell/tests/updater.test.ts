@@ -26,7 +26,7 @@ import type { UpdateUiState } from '../src/shared/update-api'
  */
 
 const appState = { isPackaged: true, dataDir: '', version: '0.1.0' }
-const appListeners = new Map<string, () => void>()
+const appListeners = new Map<string, (event?: unknown) => void>()
 const appQuit = vi.hoisted(() => vi.fn())
 // whether this user may write into the install folder (an "all users" install
 // under Program Files may not)
@@ -426,7 +426,7 @@ afterEach(() => {
 
 /** the app reaches will-quit: every window closed, no prompt cancelled */
 function quitCompletes(): void {
-  appListeners.get('will-quit')?.()
+  appListeners.get('will-quit')?.({ defaultPrevented: false })
 }
 
 describe('initAutoUpdater', () => {
@@ -450,13 +450,14 @@ describe('initAutoUpdater', () => {
     expect(checkForUpdates).not.toHaveBeenCalled()
   })
 
-  it('configures manual full-package download and checks after the initial delay', async () => {
+  it('configures manual download and checks after the initial delay', async () => {
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     expect(updaterState.autoDownload).toBe(false)
     // the installer is started at will-quit by the updater itself
     expect(updaterState.autoInstallOnAppQuit).toBe(false)
-    expect(updaterState.disableDifferentialDownload).toBe(true)
+    // Windows downloads only the changed blocks of the installer (decision 0166)
+    expect(updaterState.disableDifferentialDownload).toBe(false)
     // full changelog: the window shows the bodies of every skipped release
     expect(updaterState.fullChangelog).toBe(true)
     expect(checkForUpdates).not.toHaveBeenCalled()
@@ -568,6 +569,23 @@ describe('initAutoUpdater', () => {
     initAutoUpdater(() => null)
     updaterState.listeners.get('update-available')!({ version: '0.2.0' })
     expect(lastShownState().strings.restartDesc.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the full download on Linux AppImage and macOS (decision 0166)', async () => {
+    for (const platform of ['linux', 'darwin']) {
+      platformSpy?.restore()
+      setPlatform(platform)
+      if (platform === 'linux') process.env.APPIMAGE = '/tmp/IeumOffice.AppImage'
+      try {
+        updaterState.disableDifferentialDownload = false
+        vi.resetModules()
+        const { initAutoUpdater } = await loadUpdater()
+        initAutoUpdater(() => null)
+        expect(updaterState.disableDifferentialDownload).toBe(true)
+      } finally {
+        delete process.env.APPIMAGE
+      }
+    }
   })
 
   it('keeps the installer silent where no installer window exists (Linux AppImage)', async () => {
@@ -1532,6 +1550,48 @@ describe('initAutoUpdater (fake update preview)', () => {
 })
 
 describe('checkForUpdatesNow (r148 manual check)', () => {
+  it('lets Microsoft Store manage MSIX updates', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+      initAutoUpdater(() => null)
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+      await checkForUpdatesNow()
+
+      expect(checkForUpdates).not.toHaveBeenCalled()
+      expect(downloadUpdate).not.toHaveBeenCalled()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
+  it('opens the Microsoft Store only when a recording is over', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { checkForUpdatesNow } = await loadUpdater()
+      const { setUpdateRestartGate } = await import('../src/main/update-restart')
+      let recording = true
+      const held: (() => void)[] = []
+      setUpdateRestartGate((goOn) => recording && held.push(goOn) > 0)
+
+      await checkForUpdatesNow()
+      expect(held).toHaveLength(1)
+      expect(openExternal).not.toHaveBeenCalled()
+
+      recording = false
+      held[0]!()
+      await flushAsync()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
   function lastDialogOpts(): { type: string; message: string; buttons: string[] } {
     return showMessageBox.mock.calls.at(-1)![0] as never
   }

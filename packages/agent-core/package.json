@@ -15,7 +15,12 @@
     "./user-mcp/result": "./src/user-mcp/result.ts",
     "./skill-mcp-refs": "./src/skill-mcp-refs.ts",
     "./mind-map": "./src/mind-map.ts",
-    "./doubled-escapes": "./src/doubled-escapes.ts"
+    "./doubled-escapes": "./src/doubled-escapes.ts",
+    "./hiding-memo": "./src/hiding-memo.ts",
+    "./hiding-name": "./src/hiding-name.ts",
+    "./hiding-values": "./src/hiding-values.ts",
+    "./pii-rules": "./src/pseudonym/pii-rules.ts",
+    "./pseudonym-vault": "./src/pseudonym/pseudonym-vault.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -23,6 +28,8 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
   }

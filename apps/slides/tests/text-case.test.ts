@@ -64,6 +64,7 @@ describe('caseChangedParagraphs', () => {
         {
           paraStart: true,
           trailingSpace: true,
+          trailingRuns: [run(' ', 1)],
           runs: [run('•', 0, { isBullet: true }), run('hello', 0), run('big', 1)],
         },
         { paraStart: false, runs: [run('world', 1)] },

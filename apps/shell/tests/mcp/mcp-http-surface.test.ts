@@ -282,6 +282,8 @@ describe('MCP surface over Streamable HTTP (/mcp)', () => {
         'epub',
         'drawio',
         'whiteboard',
+        'image',
+        'voice',
       ])
       // the diagram entry: editor formats only, no session, generator or file reader
       expect(infoJson.families.find((f) => f.family === 'drawio')).toEqual({

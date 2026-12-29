@@ -7,11 +7,14 @@ import {
   Dropdown,
   type DropdownOption,
   isSymbolFontFamily,
+  QuickPrintButton,
   RibbonCollapseButton,
   RibbonExpandButton,
   aiSubscriptionText,
   useDismissablePopover,
   useRibbonCollapse,
+  type PrintPrinterInfo,
+  type QuickPrintPrefStore,
 } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { SOURCE_VIEW_SHORTCUT } from '../source-view-key'
@@ -43,6 +46,7 @@ import {
   IconSearch,
   IconEyeOff,
   IconSourceCode,
+  IconSplit,
   IconBacklinks,
   IconBlockLink,
   IconTag,
@@ -73,6 +77,9 @@ interface Props {
   /** the markdown source view, distinct from the .txt/.json `sourceMode` */
   sourceViewOpen: boolean
   onToggleSource: () => void
+  /** 창 나누기 (decision 0228): one document in two panes */
+  splitOpen: boolean
+  onToggleSplit: () => void
   outlineOpen: boolean
   onToggleOutline: () => void
   backlinksOpen: boolean
@@ -103,6 +110,12 @@ interface Props {
   /** withheld spans: right-click a selection to hide it from the model */
   redactEnabled: boolean
   onToggleRedact: (on: boolean) => void
+  onOpenPrintDialog: (initialDestination?: string) => void
+  onQuickPrint: (printerLabel: string) => void | Promise<void>
+  listPrinters?: () => Promise<readonly PrintPrinterInfo[]>
+  quickPrintPrefStore?: QuickPrintPrefStore
+  getPrintPageCount?: () => number | null | Promise<number | null>
+  onQuickPrintNotice?: (message: string) => void
 }
 
 /** doc + sparkle / pen + sparkle / lines + sparkle, same glyphs as the docs ribbon */
@@ -355,6 +368,8 @@ export function Ribbon({
   onToggleFrontmatter,
   sourceViewOpen,
   onToggleSource,
+  splitOpen,
+  onToggleSplit,
   outlineOpen,
   onToggleOutline,
   backlinksOpen,
@@ -376,6 +391,12 @@ export function Ribbon({
   sourceHistory,
   redactEnabled,
   onToggleRedact,
+  onOpenPrintDialog,
+  onQuickPrint,
+  listPrinters,
+  quickPrintPrefStore,
+  getPrintPageCount,
+  onQuickPrintNotice,
 }: Props) {
   const { t, lang } = useI18n()
   // Settings › Editors and AI: while AI is off the band has no AI entry at all
@@ -485,6 +506,19 @@ export function Ribbon({
             onClick={onToggleSource}
           >
             <IconSourceCode size={ICON} />
+          </IconBtn>
+        ),
+      },
+      {
+        key: 'split',
+        node: (
+          <IconBtn
+            title={t('splitWindow')}
+            active={splitOpen}
+            disabled={disabled || sourceViewOpen}
+            onClick={onToggleSplit}
+          >
+            <IconSplit size={ICON} />
           </IconBtn>
         ),
       },
@@ -691,6 +725,16 @@ export function Ribbon({
         >
           <IconSearch size={16} />
         </button>
+        <QuickPrintButton
+          lang={lang}
+          disabled={disabled}
+          listPrinters={listPrinters}
+          prefStore={quickPrintPrefStore}
+          getPageCount={getPrintPageCount}
+          onOpenDialog={onOpenPrintDialog}
+          onQuickPrint={onQuickPrint}
+          onNoPrinter={onQuickPrintNotice}
+        />
         <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
           <span className="autosave-knob" />
           <span className="autosave-text">{t('autoSave')}</span>

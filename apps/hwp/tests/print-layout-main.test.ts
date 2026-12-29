@@ -5,9 +5,9 @@
  * option-on print or save hands that PDF to the shared arranged print. Electron is
  * faked: no window opens and nothing is printed.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultOptions, type PrintLayoutOptions } from '@genoffice/print-layout/plan'
 import type {
@@ -65,7 +65,7 @@ vi.mock('@genoffice/file-parse', () => ({
 }))
 
 import { createHwpView } from '../src/main/hwp-main'
-import { printableHtml } from '../src/main/print-document'
+import { printableHtml, printJobToPdf, printJobToPrinter } from '../src/main/print-document'
 import type { PrintWindow } from '../src/main/print-document'
 import { hwpJobPdf, registerHwpPrintLayout } from '../src/main/print-layout'
 import type { PrintJob } from '../src/shared/ipc'
@@ -110,7 +110,12 @@ class JobWindow {
 
 class FacesWindow implements PrintLayoutWindow {
   printOptions: PrintLayoutPrintOptions | null = null
-  async loadFile() {}
+  html = ''
+  files: string[] = []
+  async loadFile(path: string) {
+    this.html = readFileSync(path, 'utf8')
+    this.files = readdirSync(dirname(path)).sort()
+  }
   webContents = {
     executeJavaScript: async () => true,
     print: (options: PrintLayoutPrintOptions, done: (ok: boolean, reason: string) => void) => {
@@ -155,7 +160,7 @@ function fakeRunner(): PrintLayoutRunner & { requests: { kind: string; jobPdf: U
   return {
     requests,
     run: async (request) => {
-      requests.push({ kind: request.kind, jobPdf: request.jobPdf })
+      if ('jobPdf' in request) requests.push({ kind: request.kind, jobPdf: request.jobPdf })
       if (request.kind === 'print-images') {
         return {
           kind: 'print-images',
@@ -235,6 +240,66 @@ describe('the Hangul print layout channels', () => {
     expect(facesWin.printOptions).toMatchObject({ silent: false, collate: true })
   })
 
+  it('print the pages themselves, not images of them, when no option rearranges them', async () => {
+    const ipc = new FakeIpcMain()
+    const makeJobWindow = vi.fn(() => new JobWindow() as unknown as PrintWindow)
+    const win = new FacesWindow()
+    const runner = fakeRunner()
+    registerHwpPrintLayout({
+      ipcMain: ipc,
+      createJobWindow: makeJobWindow,
+      createPrintWindow: () => win,
+      pickSavePath: async () => null,
+      runner,
+      platform: 'win32',
+    })
+    const answer = await ipc.invoke('hwp:print-layout-print', event, {
+      options: createDefaultOptions(),
+      editor: JOB,
+      job: { deviceName: '', copies: 2, collate: false, duplex: 'longEdge' },
+    })
+    expect(answer).toEqual({ ok: true })
+    expect(runner.requests).toEqual([])
+    expect(makeJobWindow).not.toHaveBeenCalled()
+    expect(win.html).toBe(printableHtml(JOB.pages, (index) => `image-${index}.png`, true))
+    expect(win.files).toEqual(['image-0.png', 'print.html'])
+    expect(win.printOptions).toEqual({
+      silent: true,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      collate: false,
+      copies: 2,
+      duplexMode: 'longEdge',
+      pageSize: { width: 210_000, height: 297_000 },
+    })
+  })
+
+  it('keep the images when a resolution or an overlay is asked for', async () => {
+    const ipc = new FakeIpcMain()
+    const runner = fakeRunner()
+    registerHwpPrintLayout({
+      ipcMain: ipc,
+      createJobWindow: () => new JobWindow() as unknown as PrintWindow,
+      createPrintWindow: () => new FacesWindow(),
+      pickSavePath: async () => null,
+      runner,
+      platform: 'win32',
+    })
+    const job = { deviceName: '' }
+    await ipc.invoke('hwp:print-layout-print', event, {
+      options: options((o) => (o.dpi = 600)),
+      editor: JOB,
+      job,
+    })
+    await ipc.invoke('hwp:print-layout-print', event, {
+      options: createDefaultOptions(),
+      editor: JOB,
+      job,
+      overlays: { stamps: [new Uint8Array([1])], perFace: [[{ stampIndex: 0 }]] },
+    })
+    expect(runner.requests.map((r) => r.kind)).toEqual(['print-images', 'print-images'])
+  })
+
   it('save the arranged PDF where the PDF dialog points, and make nothing when it is canceled', async () => {
     const ipc = new FakeIpcMain()
     const target = join(dir, 'arranged.pdf')
@@ -265,6 +330,52 @@ describe('the Hangul print layout channels', () => {
     expect([...readFileSync(target)]).toEqual([1, 2, 3])
   })
 
+  it('draw table borders as filled bars for a printer only, never in a saved PDF', async () => {
+    const border = '<line x1="10" y1="20" x2="110" y2="20" stroke="#000000" stroke-width="0.48"/>'
+    const job: PrintJob = {
+      mode: 'pdf',
+      pages: [{ svg: `<svg>${border}</svg>`, width: 793.7, height: 1122.5 }],
+      images: [],
+    }
+    const ipc = new FakeIpcMain()
+    const wins: JobWindow[] = []
+    const plain = new FacesWindow()
+    registerHwpPrintLayout({
+      ipcMain: ipc,
+      createJobWindow: () => {
+        wins.push(new JobWindow())
+        return wins.at(-1) as unknown as PrintWindow
+      },
+      createPrintWindow: () => plain,
+      pickSavePath: async () => join(dir, 'out.pdf'),
+      runner: fakeRunner(),
+      platform: 'win32',
+    })
+    const reversed = { options: options((o) => (o.reverse = true)), editor: job }
+    await ipc.invoke('hwp:print-layout-print', event, reversed)
+    await ipc.invoke('hwp:print-layout-save', event, reversed)
+    await ipc.invoke('hwp:print-layout-preview', event, reversed)
+    expect(wins.map((w) => w.html!.includes(border))).toEqual([false, true, true])
+    expect(wins[0]!.html).toContain('<rect x="10" y="19.76" width="100" height="0.48"')
+
+    await ipc.invoke('hwp:print-layout-print', event, {
+      options: createDefaultOptions(),
+      editor: job,
+      job: { deviceName: '' },
+    })
+    expect(plain.html).not.toContain('<line ')
+
+    const saved = new JobWindow()
+    await printJobToPdf(job, () => saved as unknown as PrintWindow)
+    expect(saved.html).toContain(border)
+    const sent = Object.assign(new JobWindow(), {})
+    Object.assign(sent.webContents, {
+      print: (_options: unknown, done: (ok: boolean, reason: string) => void) => done(true, ''),
+    })
+    await printJobToPrinter(job, () => sent as unknown as PrintWindow)
+    expect(sent.html).not.toContain('<line ')
+  })
+
   it('refuse a request whose pages are not a print job', async () => {
     const ipc = new FakeIpcMain()
     const runner = fakeRunner()
@@ -280,6 +391,13 @@ describe('the Hangul print layout channels', () => {
       editor: { mode: 'pdf', pages: 'all', images: [] },
     })
     expect(answer).toMatchObject({ ok: false, error: expect.stringMatching(/no pages/) })
+    // the pages sent as they are go through the same check
+    const plain = await ipc.invoke('hwp:print-layout-print', event, {
+      options: createDefaultOptions(),
+      editor: { mode: 'pdf', pages: 'all', images: [] },
+      job: { deviceName: '' },
+    })
+    expect(plain).toMatchObject({ ok: false, error: expect.stringMatching(/no pages/) })
     expect(runner.requests).toEqual([])
   })
 })

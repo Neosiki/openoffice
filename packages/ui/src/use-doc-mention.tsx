@@ -70,10 +70,17 @@ interface Anchor {
   /** the list still has to be read */
   wanted: boolean
   /** bumped whenever the `@` is replaced, so a late answer is dropped */
+  checked: string[]
   seq: number
 }
 
-const NO_ANCHOR = { start: null, dismissed: false, items: null, wanted: false } as const
+const NO_ANCHOR = {
+  checked: [] as string[],
+  start: null,
+  dismissed: false,
+  items: null,
+  wanted: false,
+} as const
 
 export type DocMentionInput = Omit<SkillPickerInput, 'chipRow'>
 
@@ -168,16 +175,30 @@ export function useDocMentionInput({
   const fetchedRef = useRef<DocMentionItem[] | null>(null)
   if (items) fetchedRef.current = items
   const matches = trigger && items ? filterDocMentions(items, trigger.query) : []
-  const ready = !!trigger && !suppressed && matches.length > 0 && !anchor.dismissed
+  const checked = anchor.checked
+  const atLimit = checked.length >= 20
+  const isChecked = (path: string | null) => checked.some((p) => sameDocPath(p, path))
+  const toggle = (index: number) => {
+    const item = matches[index]
+    if (!item || !item.path || !isDocMentionPickable(item) || pickingRef.current) return
+    if (isChecked(item.path)) anchor.checked = checked.filter((p) => !sameDocPath(p, item.path))
+    else if (!atLimit) anchor.checked = [...checked, item.path]
+    setTick((t) => t + 1)
+  }
+  const ready =
+    !!trigger && !suppressed && (matches.length > 0 || checked.length > 0) && !anchor.dismissed
   // a composition never opens the list: only one already open stays open
   const wasOpenRef = useRef(false)
   const open = composing ? wasOpenRef.current && ready : ready
   if (!composing) wasOpenRef.current = open
   const key = trigger ? `${trigger.start}:${trigger.query}` : ''
-  const first = docMentionFirstRow(matches)
+  const navigable = atLimit
+    ? matches.map((item) => (isChecked(item.path) ? item : { ...item, path: null }))
+    : matches
+  const first = docMentionFirstRow(navigable)
   const chosen = selection.key === key ? selection.index : first
   const active =
-    chosen === matches.length || (matches[chosen] && isDocMentionPickable(matches[chosen]))
+    chosen === matches.length || (navigable[chosen] && isDocMentionPickable(navigable[chosen]))
       ? chosen
       : first
 
@@ -243,12 +264,12 @@ export function useDocMentionInput({
     onChange(next.value)
   }
 
-  const pick = (index: number) => {
+  const pick = (index: number | null) => {
     const d = docsRef.current
     if (!d || !trigger || pickingRef.current) return
     const more = index === matches.length
-    const item = more ? undefined : matches[index]
-    if (!more && (!item || !isDocMentionPickable(item))) return
+    const item = index === null || more ? undefined : matches[index]
+    if (index !== null && !more && (!item || !isDocMentionPickable(item))) return
     const at = {
       start: trigger.start,
       end: trigger.end,
@@ -257,20 +278,17 @@ export function useDocMentionInput({
     pickingRef.current = true
     void (async () => {
       try {
-        let picked: DocMentionDoc[] = []
-        if (item && item.path !== null) {
-          const path = item.path
-          const accepted = await d.attach([path]).catch(() => [] as readonly string[])
-          if (accepted.some((p) => sameDocPath(p, path))) picked = [{ path, name: item.name }]
-        } else {
-          const accepted = await d.pickMore().catch(() => null)
-          const seen: string[] = []
-          for (const p of accepted ?? []) {
-            if (typeof p !== 'string' || seen.some((s) => sameDocPath(s, p))) continue
-            seen.push(p)
-            const listed = fetchedRef.current?.find((i) => sameDocPath(i.path, p))
-            picked.push({ path: p, name: listed?.name ?? docFileName(p) })
-          }
+        const paths = item?.path ? [item.path] : checked
+        const accepted = more
+          ? await d.pickMore().catch(() => null)
+          : await d.attach(paths).catch(() => [])
+        const picked: DocMentionDoc[] = []
+        for (const path of more ? (accepted ?? []) : paths) {
+          if (typeof path !== 'string' || picked.some((doc) => sameDocPath(doc.path, path)))
+            continue
+          if (!more && !accepted?.some((p) => sameDocPath(p, path))) continue
+          const listed = fetchedRef.current?.find((i) => sameDocPath(i.path, path))
+          picked.push({ path, name: listed?.name ?? docFileName(path) })
         }
         if (liveRef.current && picked.length > 0) insert(at, picked)
       } finally {
@@ -290,12 +308,15 @@ export function useDocMentionInput({
     e.preventDefault()
     // an Esc that closes the list must not reach a handler that stops the run
     e.stopPropagation()
-    if (action === 'next') setSelection({ key, index: docMentionStepRow(matches, active, 1) })
-    else if (action === 'prev') setSelection({ key, index: docMentionStepRow(matches, active, -1) })
+    if (action === 'next') setSelection({ key, index: docMentionStepRow(navigable, active, 1) })
+    else if (action === 'prev')
+      setSelection({ key, index: docMentionStepRow(navigable, active, -1) })
     else if (action === 'close') {
+      anchorRef.current.checked = []
       anchorRef.current.dismissed = true
       setTick((t) => t + 1)
-    } else pick(active)
+    } else if (e.key === 'Tab' && (active < matches.length || checked.length > 0)) toggle(active)
+    else pick(checked.length ? null : active)
     return true
   }
 
@@ -321,7 +342,11 @@ export function useDocMentionInput({
           listId={listId}
           items={matches}
           active={active}
-          onPick={pick}
+          checkedCount={checked.length}
+          atLimit={atLimit}
+          isChecked={isChecked}
+          onToggle={toggle}
+          onPick={(index) => (checked.length && index !== null ? toggle(index) : pick(index))}
           onHover={(index) => setSelection({ key, index })}
         />
       </div>

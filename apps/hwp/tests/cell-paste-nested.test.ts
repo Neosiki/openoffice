@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * 셀 붙이기 → 셀 안에 표로 넣기 (hancom-keys.mjs pasteCellsAsTable): copied cells go into the
- * caret's cell as a table of their own. The expectations are Hancom Hangul 2024's, measured
+ * 셀 붙이기 → 셀 안에 표로 넣기 (table-paste.mjs nestCopied): copied cells go into the caret's cell as
+ * a table of their own, here from their HTML alone, as another window of the editor or a
+ * spreadsheet leaves it. The expectations are Hancom Hangul 2024's, measured
  * through its automation (2026-11-17, F:/ieum-scratch/nested-table-edit/T5): a 2×2 block copied
  * from a table whose first column is wider, with a bold cell, a cell of two paragraphs, a red
  * filled cell and blue text, pasted with the caret in the middle cell of another 3×3 table.
@@ -23,11 +24,12 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
   cellBlockCopy,
-  cellTableFromHtml,
-  pasteCellsAsTable,
-  pasteCellsAt,
   cellGridFromHtml,
+  cellTableFromHtml,
+  copiedCells,
+  tableCommands,
 } from '../studio-plugin/hancom-keys.mjs'
+import { bridgeOf } from './table-editor'
 
 const require = createRequire(import.meta.url)
 
@@ -38,57 +40,6 @@ beforeAll(async () => {
 
 const J = JSON.stringify
 const parse = (value: string) => JSON.parse(value)
-
-/** The studio's WasmBridge for the calls used here: it parses these answers. */
-function bridgeOf(doc: HwpDocument) {
-  return {
-    getTableDimensions: (s: number, p: number, c: number) => parse(doc.getTableDimensions(s, p, c)),
-    getCellInfo: (s: number, p: number, c: number, i: number) => parse(doc.getCellInfo(s, p, c, i)),
-    getCellParagraphCount: (...a: [number, number, number, number]) =>
-      doc.getCellParagraphCount(...a),
-    getCellParagraphLength: (...a: [number, number, number, number, number]) =>
-      doc.getCellParagraphLength(...a),
-    getTextInCell: (...a: [number, number, number, number, number, number, number]) =>
-      doc.getTextInCell(...a),
-    getCellProperties: (s: number, p: number, c: number, i: number) =>
-      parse(doc.getCellProperties(s, p, c, i)),
-    exportControlHtml: (s: number, p: number, c: number, path = '') =>
-      doc.exportControlHtml(s, p, path, c),
-    deleteRangeInCell: (...a: [number, number, number, number, number, number, number, number]) =>
-      parse(doc.deleteRangeInCell(...a)),
-    splitParagraphInCell: (s: number, p: number, c: number, i: number, cp: number, o: number) =>
-      doc.splitParagraphInCell(s, p, c, i, cp, o),
-    insertTextInCell: (...a: [number, number, number, number, number, number, string]) =>
-      doc.insertTextInCell(...a),
-    insertTableRow: (s: number, p: number, c: number, row: number, below: boolean) =>
-      parse(doc.insertTableRow(s, p, c, row, below)),
-    insertTableColumn: (s: number, p: number, c: number, col: number, right: boolean) =>
-      parse(doc.insertTableColumn(s, p, c, col, right)),
-    mergeTableCells: (...a: [number, number, number, number, number, number, number]) =>
-      parse(doc.mergeTableCells(...a)),
-    createTableInCellByPath: (
-      s: number,
-      p: number,
-      path: unknown[],
-      offset: number,
-      options: Record<string, unknown>,
-    ) => parse(doc.createTableInCellByPath(s, p, J(path), offset, J(options))),
-    getTableDimensionsByPath: (s: number, p: number, path: string) =>
-      parse(doc.getTableDimensionsByPath(s, p, path)),
-    getCellInfoByPath: (s: number, p: number, path: string) =>
-      parse(doc.getCellInfoByPath(s, p, path)),
-    mergeTableCellsByPath: (...a: [number, number, string, number, number, number, number]) =>
-      parse(doc.mergeTableCellsByPath(...a)),
-    setCellPropertiesByPath: (s: number, p: number, path: string, i: number, props: object) =>
-      parse(doc.setCellPropertiesByPath(s, p, path, i, J(props))),
-    setTablePropertiesByPath: (s: number, p: number, path: string, props: object) =>
-      parse(doc.setTablePropertiesByPath(s, p, path, J(props))),
-    pasteHtmlInCellByPath: (s: number, p: number, path: string, offset: number, html: string) =>
-      doc.pasteHtmlInCellByPath(s, p, path, offset, html),
-    mergeParagraphInCellByPath: (s: number, p: number, path: string) =>
-      doc.mergeParagraphInCellByPath(s, p, path),
-  }
-}
 
 /** A blank document whose second paragraph holds a table made from `html`. */
 function tableDoc(html: string): HwpDocument {
@@ -170,20 +121,15 @@ function caretAt(cellParaIndex: number, charOffset: number) {
   }
 }
 
-function handler(doc: HwpDocument) {
-  const bridge = bridgeOf(doc)
+function paste(doc: HwpDocument, html: string, caret = caretAt(0, 0), as = 'nested') {
+  const wasm = bridgeOf(doc)
   const executeOperation = vi.fn((desc: { operation: (b: unknown) => unknown }) =>
-    desc.operation(bridge),
+    desc.operation(wasm),
   )
-  return { wasm: bridge, executeOperation, updateCaret: vi.fn(), cursor: {} }
-}
-
-function paste(doc: HwpDocument, html: string, caret = caretAt(0, 0)) {
-  const ih = handler(doc)
-  const table = cellTableFromHtml(html)
-  if (!table) throw new Error('not a table')
-  const cell = parse(doc.getCellInfo(0, 1, 0, 4))
-  expect(pasteCellsAsTable(ih, { sec: 0, ppi: 1, ci: 0 }, cell, table, caret)).toBe(true)
+  const ih = { wasm, executeOperation, getCursorPosition: () => caret, cursor: {} }
+  const services = { wasm, getInputHandler: () => ih }
+  const cells = { copied: copiedCells(ih, html), values: cellGridFromHtml(html), foreign: false }
+  expect(tableCommands.pasteCells(services, cells, as)).toBe(true)
   return ih
 }
 
@@ -236,12 +182,13 @@ async function hostParagraphs(doc: HwpDocument): Promise<string[]> {
 describe('reading copied cells as a table', () => {
   it('keeps their spans, widths, contents and looks', () => {
     const table = cellTableFromHtml(copiedHtml())
-    expect(table).toMatchObject({ rows: 2, cols: 2, colWidths: [7820, 4424] })
-    expect(table!.cells.map((c: { row: number; col: number }) => [c.row, c.col])).toEqual([
-      [0, 0],
-      [0, 1],
-      [1, 0],
-      [1, 1],
+    expect(
+      table!.cells.map((c: { row: number; col: number; width: number }) => [c.row, c.col, c.width]),
+    ).toEqual([
+      [0, 0, 7820],
+      [0, 1, 4424],
+      [1, 0, 7820],
+      [1, 1, 4424],
     ])
     // this editor's copy carries each cell's own lines and fill exactly
     expect(table!.cells[2].look).toMatchObject({ fillType: 'solid', fillColor: '#ff0000' })
@@ -256,9 +203,14 @@ describe('reading copied cells as a table', () => {
         '<td colspan="2" style="border:1.0px dashed rgb(0, 0, 255)">y</td>' +
         '</tr><tr><td>1</td><td>2</td><td style="border:none">3</td></tr></table>',
     )
-    expect(table).toMatchObject({ rows: 2, cols: 3 })
-    expect(table!.colWidths).toEqual([7820, 0, 0])
-    expect(table!.rowHeights).toEqual([282, 0])
+    const sizes = table!.cells.map((c: { width: number; height: number }) => [c.width, c.height])
+    expect(sizes).toEqual([
+      [7820, 282],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ])
     expect(table!.cells[0].look).toMatchObject({
       fillType: 'solid',
       fillColor: '#ff0000',
@@ -268,6 +220,20 @@ describe('reading copied cells as a table', () => {
     expect(table!.cells[1]).toMatchObject({ row: 0, col: 1, colSpan: 2 })
     expect(table!.cells[1].look.borderLeft).toEqual({ type: 2, width: 4, color: '#0000ff' })
     expect(table!.cells[4].look.borderTop).toEqual({ type: 0, width: 0, color: '#000000' })
+  })
+
+  it('leaves the rows and columns out that no cell starts or ends on', () => {
+    // the engine reads a table with an empty row into one the merged cell sticks out of
+    const table = cellTableFromHtml(
+      '<table><tr><td colspan="3" rowspan="2">a</td><td rowspan="2">b</td></tr><tr></tr></table>',
+    )
+    expect(table!.cells.map(({ rowSpan, colSpan }: any) => [rowSpan, colSpan])).toEqual([
+      [2, 3],
+      [2, 1],
+    ])
+    expect(table!.html).toBe(
+      '<table><tbody><tr><td colspan="1" rowspan="1">a</td><td rowspan="1" colspan="1">b</td></tr></tbody></table>',
+    )
   })
 
   it('reads only what the 셀 붙이기 dialog takes: a lone table', () => {
@@ -297,11 +263,10 @@ describe('a cell look attribute from elsewhere', () => {
 
 describe('the engine refusal the plugins recognise', () => {
   it('names drawn borders in words both plugins look for', () => {
-    const patch = readFileSync(
-      join(dirname(require.resolve('@rhwp/core')), 'patches', '0055-nested-table-path-calls.patch'),
-      'utf8',
-    )
-    const message = /const DRAWN_BORDERS: &str = "([^"]+)"/.exec(patch)?.[1] ?? ''
+    // the words are the engine's own since rhwp v0.9.3 (#9146): read them from its build
+    const wasm = readFileSync(join(dirname(require.resolve('@rhwp/core')), 'rhwp_bg.wasm'))
+    const at = wasm.indexOf('칸 테두리를 개체로 그린')
+    const message = at < 0 ? '' : wasm.subarray(at, at + 60).toString('utf8')
     expect(message).toContain('칸 테두리를 개체로 그린') // agent-plugin's DRAWN_BORDERS_REFUSAL
     expect(/경로\[|개체로 그린|캡션/.test(message)).toBe(true) // hancom-keys' INNER_TABLE_REFUSAL
   })
@@ -411,18 +376,20 @@ describe('셀 안에 표로 넣기', () => {
     }
   })
 
+  it('makes the table no wider than the cell where nothing tells its widths', () => {
+    const doc = hostDoc()
+    paste(doc, '<table><tr><td>a</td><td>b</td><td>c</td></tr></table>')
+    const cell = parse(doc.getCellProperties(0, 1, 0, 4))
+    const host = parse(doc.getTableProperties(0, 1, 0))
+    const { paddingLeft, paddingRight } = cell.applyInnerMargin ? cell : host
+    const { tableWidth } = parse(doc.getTablePropertiesByPath(0, 1, inner()))
+    const room = cell.width - paddingLeft - paddingRight - 2 * 141
+    expect(Math.abs(tableWidth - room)).toBeLessThan(4)
+  })
+
   it('leaves the other choices as they were', () => {
     const doc = tableDoc(EMPTY_3X3)
-    const ih = handler(doc)
-    const grid = cellGridFromHtml(copiedHtml())!
-    pasteCellsAt(
-      ih,
-      { sec: 0, ppi: 1, ci: 0 },
-      parse(doc.getCellInfo(0, 1, 0, 4)),
-      grid,
-      'overwrite',
-      caretAt(0, 0),
-    )
+    paste(doc, copiedHtml(), caretAt(0, 0), 'overwrite')
     expect(cellText(doc, J([{ controlIndex: 0, cellIndex: 4, cellParaIndex: 0 }]))).toBe('a00')
     expect(() => doc.getTableDimensionsByPath(0, 1, inner())).toThrow()
   })

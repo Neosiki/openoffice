@@ -40,6 +40,7 @@ export const fr = {
   cvOpenFolder: 'Ouvrir le dossier',
   cvClose: 'Fermer',
   cvWarnPageAsImage: "Pages insérées comme images faute d'avoir pu lire leur texte : {pages}",
+  cvWarnPageLost: 'Pages omises car absentes du fichier PDF : {pages}',
   cvWarnScannedHint:
     "Les pages numérisées peuvent devenir du texte si vous les lisez d'abord avec l'IA.",
   cvWarnAllPagesAsImages:

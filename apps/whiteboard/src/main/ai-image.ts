@@ -36,7 +36,11 @@ async function asAiJob<T>(
   sender: MediaCallSender,
   run: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
-  const done = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(sender.id) })
+  const done = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(sender.id),
+    owner: sender.id,
+  })
   try {
     return await withMediaCallSignal(sender, run)
   } finally {
@@ -68,6 +72,7 @@ export function registerWhiteboardImageIpc(options: WhiteboardImageIpcOptions): 
           {
             mediaRoots: documentMediaRoots(options.filePathOf(e.sender.id), options.pastedImageDir),
             context: { path: 'screen', statuses: sharedSubscriptionStatuses() },
+            owner: { senderId: e.sender.id },
             signal,
           },
         ),

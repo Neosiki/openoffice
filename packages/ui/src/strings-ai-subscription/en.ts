@@ -44,12 +44,14 @@ export const en = {
     'This login is an API key or a pay-as-you-go account, or its type could not be confirmed. "Use anyway" lets AI run on this connection, and every request is billed to that account.',
   connectTitle: 'Connect an AI to get started',
   connectBody:
-    'AI runs on the Claude or ChatGPT subscription you already have. No API key is needed.',
+    'AI runs on the Claude, ChatGPT, or Google Antigravity subscription you already have. No API key is needed.',
   connectProviderTitle: 'The {provider} connection cannot be used right now',
+  connectRequestHeld:
+    'Your request will be sent once the connection works. If you change the text, it will not be sent automatically.',
   connectKeyBody:
     'The {provider} setup is not finished. Complete it in Settings, or choose another AI.',
   errNotConnected:
-    'No AI is connected. Connect a Claude or Codex subscription, or a free AI, first.',
+    'No AI is connected. Connect a Claude, ChatGPT, Codex, or Antigravity subscription, or a free AI, first.',
   errNotInstalled: 'The {provider} program was not found on this PC.',
   errSignedOut: 'The {provider} sign-in has expired. Sign in again to continue.',
   errRateLimit: 'The {provider} subscription limit has been used up.',
@@ -66,7 +68,7 @@ export const en = {
     'The hourly limit for automatic requests has been reached. Requests are possible again at {time}.',
   connectFreeHint:
     'Without a subscription, you can connect a free AI in Settings in about a minute.',
-  actionConnectFree: 'Connect a free AI',
+  actionConnectFree: 'Connect with an API key',
   errFreeLimit:
     "Today's free allowance is used up. Try again tomorrow, or choose another AI in Settings.",
   errFreeLimitReset: "Today's free allowance is used up. You can use it again at {time}.",
@@ -80,7 +82,7 @@ export const en = {
   usageWindowSevenDay: '7-day limit',
   noticeTitle: 'Before you use AI with your subscription',
   noticeSend:
-    'Document content and your conversation are sent to Anthropic or OpenAI under your own account. Each request also carries the name, title and description of every skill set to “AI decides”; skills in use, and skill files the AI reads, go along with them.',
+    'Document content and your conversation are sent to Anthropic, OpenAI, or Google under your own account. Each request also carries the name, title and description of every skill set to “AI decides”; skills in use, and skill files the AI reads, go along with them.',
   noticeTraining:
     'Whether that content is used to train AI is decided by your own account settings at that company.',
   noticeCodexHistory:
@@ -106,7 +108,7 @@ export const en = {
   guidePathCodexTitle: 'I use ChatGPT',
   guidePathCodexBody:
     "Sign in to OpenAI's Codex program with your ChatGPT account. The free plan allows only a little use.",
-  guidePathFreeTitle: 'Neither yet',
+  guidePathFreeTitle: 'None of these yet',
   guidePathFreeBody:
     "Connect a free AI in about a minute. While you use it for free, what you send may be used to improve that company's AI.",
   guideBack: 'Choose another way',
@@ -172,7 +174,9 @@ export const en = {
     'AI in this app runs on your ChatGPT plan. Disconnecting ends it for this app only; other programs on this PC stay signed in.',
   actionContinueWithChatGpt: 'Continue with ChatGPT',
   actionManageUsage: 'Manage usage',
-  browserPageDoneBody: 'You can close this tab and go back to the app.',
+  browserPageDoneTitle: 'Finishing in the app',
+  browserPageDoneBody:
+    'Close this tab and go back to the app. The app finishes the connection and shows you the result.',
   browserPageFailedTitle: 'The connection was not made',
   browserPageFailedBody: 'Go back to the app and try again.',
   cardOff: 'Off in this app',
@@ -189,4 +193,113 @@ export const en = {
   errOffInApp:
     '{provider} is turned off in this app, so nothing was run. You can turn it back on in Settings → AI.',
   guideBadgeOff: 'Off',
+  guidePathAntigravityTitle: 'I use Google Antigravity',
+  guidePathAntigravityBody:
+    "Sign in to Google's Antigravity program with your Google account to use your Google AI plan.",
+  antigravityCardNote:
+    'Runs in the AI panel and Agent mode through the official Antigravity CLI ACP protocol. Under Google’s terms, Google employees and contractors may view what you exchange, and it may be used to improve Google products, so do not send confidential material. Whether it is used for improvement is set in Antigravity settings. For ages 18 and over. Runs from this app do not spend AI credits after your plan limit is reached.',
+  copilotCardNote:
+    'This connection is a trial. “Automatic” does not choose it, so select it yourself to use it. It works in the AI panel only. Each request spends the AI credits of your Copilot plan, and a free plan can reach its limit quickly. On individual plans, what you exchange may be used to train models unless you turn that off in GitHub settings, so do not send confidential material. If you are signed in to the GitHub CLI, that sign-in is used. Google Drive documents are not sent over this connection.',
+  errChatOnly:
+    'The {provider} connection works only in the AI chat. For this task, choose another AI in Settings → AI.',
+  freeSolarDesc:
+    'Up to 100 free conversations a day, with no sign-in and no API key. A long task can count as several conversations. It is used only while it is on, and no other AI switches to it on its own.',
+  freeSolarTurnOn: 'Turn on',
+  freeSolarTurnOff: 'Turn off',
+  freeSolarOn: 'On',
+  freeSolarOff: 'Off',
+  freeSolarStarting: 'Starting…',
+  freeSolarQuota:
+    'Free conversations left today: {remaining}/{limit} (resets at midnight Korea time)',
+  freeSolarPrivacy:
+    "While it is on, your conversation and this installation's free-use token are sent to the Solar Free service. The service judges the country and network from the connecting address. Without the optional consent, your conversations are not stored.",
+  errSolarDaily: "Today's free conversations are used up. They reset at midnight Korea time.",
+  errSolarDailyReset: "Today's free conversations are used up. You can use it again at {time}.",
+  errSolarNetworkDaily:
+    "This network's free use for today is used up. Use another network, or try again after midnight Korea time.",
+  errSolarMonth: "This month's Solar Free allowance is used up. You can use it again next month.",
+  errSolarShared:
+    'Free use is limited on this network because it was used from several networks today. It still works on the networks you used earlier today.',
+  errSolarTooNew: 'Free use is limited for a while. Try again in a few hours.',
+  errSolarRevoked: 'Free use was withdrawn. Try turning Solar Free on again in Settings → AI.',
+  errSolarRegion: 'Solar Free cannot be started from outside Korea right now. Try again later.',
+  errSolarNetwork: 'Solar Free cannot be used on this network (cloud or hosting).',
+  errSolarInstallLimit:
+    'Too many installations on this network started free use. Try again tomorrow.',
+  errSolarPaused: 'Solar Free is paused. It is checked again when the app starts next.',
+  errSolarInstallsPaused: 'Solar Free cannot be started right now. Try again later.',
+  errSolarTooLarge: 'The content is too long. Shorten the conversation and try again.',
+  errSolarRejected:
+    'The request could not be processed. Shorten the content or leave out images, then try again.',
+  errSolarFailed: 'The request could not be processed.',
+  errSolarUnavailable: 'A temporary error occurred. Try again shortly.',
+  errSolarUnreachable: 'Solar Free could not be reached. Check your internet connection.',
+  errSolarOffTopic:
+    'Solar Free works only for document work in this app. If your request was about the document, say “in this document” and send it again.',
+  connectFreeSolarTitle: 'Solar Free is turned off',
+  connectFreeSolarBody:
+    'Turn on Solar Free in Settings → AI to use it right away, with no sign-in. You can also choose another AI.',
+  freeSolarQuotaLine: '{remaining} of {limit} free conversations left today',
+  freeSolarQuotaTip: '{remaining} free conversations left today',
+  freeSolarStatusOn: 'Connected',
+  freeSolarStatusInUse: 'Connected · in use',
+  freeSolarStatusOff: 'Not connected',
+  freeSolarBadgeFree: 'Free',
+  freeSolarBadgeKey: 'Own key',
+  freeSolarKeyOpen: 'Use my own Upstage key',
+  freeSolarKeyTitle: 'Upstage API key',
+  freeSolarKeyMake: 'Make a key',
+  freeSolarKeyConnect: 'Connect',
+  freeSolarKeyCost: 'With your own Upstage key, your Upstage account is charged.',
+  freeSolarKeyInUse: 'Your Upstage key · no daily limit, charged to your Upstage account',
+  freeSolarKeyDisconnect: 'Disconnect key',
+  freeSolarKeyInvalid: 'This key cannot be used. Check that you copied the whole key.',
+  freeSolarKeyNetwork:
+    'The key could not be checked. Check your internet connection and press again.',
+  freeSolarOtherAi: 'Other AI settings',
+  freeSolarExhausted:
+    "Today's {limit} Solar Free conversations are used up. You can use it free again from {time}.",
+  freeSolarStartTitle: 'Start with Solar Free',
+  freeSolarStartBody:
+    'No key and no sign-up, free up to 100 conversations a day. A long task can count as several conversations. What you send to the AI goes to Upstage; without the optional consent, your conversations are not stored.',
+  guideOtherFreeTitle: 'Connect another free AI',
+  guideOtherFreeBody: 'Connect OpenRouter or Google Gemini.',
+  freeSolarSectionTitle: 'Use for free',
+  freeSolarSectionBody:
+    'Without a subscription you can connect a free AI and use it right away. There is a daily limit.',
+  freeSolarProvidedBy: 'Free AI provided by Upstage',
+  freeSolarOfferTitle: 'Send it with Solar Free now?',
+  freeSolarOfferBody:
+    'Free up to 100 conversations a day, with no sign-in. A long task can count as several conversations. What you send goes to Upstage; without the optional consent, your conversations are not stored.',
+  freeSolarOfferSend: 'Send with Solar Free',
+  freeSolarOfferOther: 'Connect another AI',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Collected by: Upstage',
+  freeSolarNoticeLead:
+    'To provide Solar Free, the following information is collected automatically, whether or not you consent.',
+  freeSolarNoticeItems:
+    'Items: connection information (IP), app install token, service usage records\nPurpose: Solar Free authentication, usage limit management, prevention of misuse\nRetention period: 1 year',
+  freeSolarPrivacyPolicy: 'Privacy Policy',
+  freeSolarDataLead:
+    'Your conversations are stored only if you agree to both items below. If you do not, your conversations are used only to produce answers and are not stored.',
+  freeSolarDataAll: 'Agree to all optional items',
+  freeSolarDataUse: '[Optional] 1. Consent to the use of conversations',
+  freeSolarDataUseDetail:
+    'Your conversations (requests and responses) are stored and used for service diagnosis, model evaluation and model training.\nRetention period: 1 year\nModels the conversations were used to train are not deleted.\nYou may refuse to consent; refusing does not limit your use of Solar Free.',
+  freeSolarDataUseTerms: 'Terms of Service, Article 22',
+  freeSolarDataPersonal: '[Optional] 2. Consent to the collection and use of personal information',
+  freeSolarDataPersonalDetail:
+    'Items: personal information contained in your conversations\nPurpose: service diagnosis, model evaluation, model training\nPersonal information such as phone numbers and email addresses is masked before it is stored.\nRetention period: 1 year\nYou may refuse to consent; refusing does not limit your use of Solar Free.',
+  freeSolarDataDetails: 'Details',
+  freeSolarDataWithdraw:
+    'You can turn these off in Settings at any time. Once off, nothing more is stored, and the stored original data is deleted after 5 days.',
+  freeSolarDataNoDrive: 'While you consent, Google Drive files are not sent to Solar Free.',
+  freeSolarDataAgreedOn: 'Agreed on {date}',
+  freeSolarDataWithdrawn:
+    'From now on nothing is stored. The stored original data will be deleted in 5 days.',
+  freeSolarMinAge:
+    'Solar Free is only for people aged 14 or over. Use under 14 needs the consent of a legal guardian.',
+  freeSolarTermsName: "Upstage's Terms of Service",
+  freeSolarTermsPress: 'By pressing [{button}], you agree to {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

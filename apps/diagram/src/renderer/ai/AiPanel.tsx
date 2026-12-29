@@ -27,7 +27,13 @@ import {
   AiModelPicker,
   AiPanelHeader,
   AiPanelSideButton,
+  AiAssistantBody,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
   AiReplyFooter,
+  openGenerateForCurrentDocument,
+  useAiInlineQuestions,
   AiScrollToBottom,
   AiToolsUnsupportedNotice,
   type AiModelPickerBridge,
@@ -35,6 +41,9 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
+  formatStalledRunSummary,
+  useAiEscapeStop,
   IconArrowUp,
   IconStop,
   AiEmptyHints,
@@ -44,7 +53,6 @@ import {
   addTokenUsage,
   type AiTokenUsageView,
   createFileNav,
-  Markdown,
   useAiSendGate,
   useChatRunQueue,
   useScrollToBottom,
@@ -75,11 +83,8 @@ import {
   toolStepLabel,
 } from '@genoffice/agent-core'
 import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { Lang } from '@genoffice/i18n'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, DiagramAiApi } from '../../shared/ipc'
@@ -202,7 +207,96 @@ interface ToolActivity {
   /** still executing: rendered as a running row, replaced in place when the tool finishes */
   running?: boolean
   isError?: boolean
+  /** the call's input as JSON: kept for a question card call only, so a reopened chat can draw it */
+  input?: string
   output?: string
+  /** Hide intermediate self-correcting retry failures from the normal step timeline */
+  hiddenFromSteps?: boolean | undefined
+}
+
+/** a question card call keeps its input and output up to the store's own cut (spec 5.1) */
+const QUESTION_TOOL_FIELD_MAX_CHARS = 16_000
+
+/** a tool call's input as the transcript keeps it (undefined when it cannot be written out) */
+function toolInputText(input: unknown): string | undefined {
+  if (input === undefined || input === null) return undefined
+  try {
+    const text = typeof input === 'string' ? input : JSON.stringify(input)
+    return text ? text.slice(0, QUESTION_TOOL_FIELD_MAX_CHARS) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * A tool's activity as the transcript keeps and shows it: a question card call
+ * keeps its input and whole output (a reopened chat draws it as a read-only
+ * card); any other tool keeps a short output only, as before.
+ */
+function keptToolActivity(tool: {
+  name: string
+  summary: string
+  isError?: boolean
+  hiddenFromSteps?: boolean
+  input?: unknown
+  output?: string
+}): ToolActivity {
+  const question = isQuestionToolActivity(tool)
+  const input = question ? toolInputText(tool.input) : undefined
+  const max = question ? QUESTION_TOOL_FIELD_MAX_CHARS : TOOL_OUTPUT_MAX_CHARS
+  return {
+    name: tool.name,
+    summary: tool.summary,
+    isError: tool.isError,
+    ...(tool.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
+    ...(input !== undefined ? { input } : {}),
+    output: tool.output ? tool.output.slice(0, max) : undefined,
+  }
+}
+
+/**
+ * A reply's tool steps. In a reopened chat each question card call is drawn in
+ * its place as the read-only card (spec 5.1); live, the card shows below the chat.
+ */
+function ReplyToolSteps({
+  lang,
+  tools,
+  restored,
+  isError,
+  active,
+}: {
+  lang: Lang
+  tools: ToolActivity[]
+  restored: boolean
+  active?: boolean | undefined
+  isError?: boolean | undefined
+}): ReactNode {
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
+  const parts: ReactNode[] = []
+  let steps: ToolActivity[] = []
+  const flush = () => {
+    if (steps.length === 0) return
+    parts.push(
+      <AiWorkSteps
+        key={`s-${parts.length}`}
+        lang={lang}
+        steps={steps}
+        isError={isError}
+        active={active}
+      />,
+    )
+    steps = []
+  }
+  for (const tool of tools) {
+    if (!isQuestionToolActivity(tool)) {
+      steps.push(tool)
+      continue
+    }
+    flush()
+    parts.push(<AiQuestionReceipt key={`q-${parts.length}`} lang={lang} activity={tool} />)
+  }
+  flush()
+  return parts
 }
 
 interface ChatEntry {
@@ -227,6 +321,8 @@ interface ChatEntry {
   usage?: AiTokenUsageView
   /** the last reply of a run that changed the diagram: the id of its card's run */
   changes?: number
+  /** read back from a saved chat: its question cards are read-only */
+  restored?: boolean
 }
 
 /** One AI turn that changed the diagram, kept as its undo point: the undo tokens of its calls and the cells they changed. */
@@ -329,6 +425,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
   const [busy, setBusy] = useState(false)
   /** Claude / Codex connection: live statuses and the connect-card actions */
   const subscription = useSubscriptionConnection()
@@ -367,6 +464,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     settings: aiSettings,
     statuses: subscription.statuses,
     store: MODEL_BRIDGE,
+    holdOnCheckFailure: true,
     start: (held) => {
       send(held.text, held.attachments, held.skillUse)
     },
@@ -707,6 +805,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<TurnPoint>({
       transport: transportRef.current,
+      sentWithDocument: true,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
@@ -720,6 +819,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           },
         }),
         createSearchSkill(),
+        inlineQuestions.askQuestionsSkill,
         createFilesSkill(availableAttachments),
         // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
         ...panelUserSkills({
@@ -767,12 +867,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             )
             showMarksRef.current(runId, cells)
           }
-          const activity: ToolActivity = {
+          const activity = keptToolActivity({
             name: call.name,
             summary: execution.summary,
             isError: execution.isError,
-            output: execution.output?.slice(0, TOOL_OUTPUT_MAX_CHARS),
-          }
+            hiddenFromSteps: execution.hiddenFromSteps,
+            input: call.input,
+            output: execution.output,
+          })
           runToolsRef.current.push(activity)
           patchLast((last) => {
             // the running row pushed by onToolStart is swapped out (a call that never ran has none)
@@ -790,10 +892,12 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           setSessionUsage((prev) => addTokenUsage(prev, usage))
           patchLast({ usage: runUsageRef.current })
         },
-        onDone: ({ text, cancelled, turnLimit, truncated }) => {
-          const base = turnLimit
-            ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
-            : text || (cancelled ? tGlobal('aiStopped') : '')
+        onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
+          const base = stalled
+            ? formatStalledRunSummary(langRef.current, runToolsRef.current)
+            : turnLimit
+              ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : text || (cancelled ? tGlobal('aiStopped') : '')
           const final = truncated
             ? [base, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : base
@@ -897,12 +1001,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           return msgs.map((m) => ({
             role: m.role,
             text: m.text,
-            tools: m.tools?.map((tool) => ({
-              name: tool.name,
-              summary: tool.summary,
-              isError: tool.isError,
-              output: tool.output ? tool.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-            })),
+            restored: true,
+            tools: m.tools?.map(keptToolActivity),
             attachments: restoredAtts(m),
             ...(m.role === 'user' && skillChipRefsOf(m.skills).length > 0
               ? { skills: skillChipRefsOf(m.skills) }
@@ -982,6 +1082,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     if (!sendGate.admit({ text: instruction, attachments: attachmentsOverride, skillUse })) {
       return false
     }
+    // a new message closes a card still waiting (its call answers "skip") and allows a new one
+    inlineQuestions.supersedeOpen()
     lastStreamErrorRef.current = null
     setInputTruncated(false)
     // a new run: the last one's marks come off the diagram
@@ -1090,6 +1192,9 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     }
     msgQueue.enqueue(text, { atts, skillUse })
     setPrompt('')
+    // a message sent while a card waits closes it: the run goes on without the answer
+    // (and cannot ask again in this run)
+    inlineQuestions.closeOpenCard()
   }
 
   /** the composer's send: the typed text goes out with the chosen skills */
@@ -1112,12 +1217,19 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     else cancelPendingSend()
   }
 
+  useAiEscapeStop({
+    busy,
+    onStop: stop,
+    isBlocked: () =>
+      document.fullscreenElement !== null || document.activeElement?.tagName === 'IFRAME',
+  })
+
   const retry = (): void => {
     send(runInstructionRef.current, [], lastSkillUseRef.current)
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1142,6 +1254,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     setTurns([])
     skills.resetConversation()
     skillCards.reset()
+    // question cards belong to the chat: an open one answers skip, all states go
+    inlineQuestions.resetConversation()
     attachmentsRef.current = []
     setAttachments([])
     setAttachNotice(null)
@@ -1257,6 +1371,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     resizer.setPointerCapture(e.pointerId)
   }
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1340,7 +1456,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1382,12 +1498,21 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               key={i}
               className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              {hasTools && <AiWorkSteps lang={lang} steps={entry.tools!} />}
+              {hasTools && (
+                <ReplyToolSteps
+                  lang={lang}
+                  tools={work}
+                  restored={!!entry.restored}
+                  active={workBusy}
+                  isError={workError}
+                />
+              )}
               {entry.blocked ? (
                 <AiBlockedNotice
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -1398,14 +1523,36 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               ) : (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={[fileNav]} />
+                    <AiAssistantBody
+                      lang={lang}
+                      text={entry.text}
+                      navs={[fileNav]}
+                      streaming={entry.streaming}
+                      restored={entry.restored}
+                      questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                      questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                      onQuestionSubmit={(view, answer) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                        send(inlineQuestions.formatFollowUp(lang, view, answer))
+                      }}
+                      onQuestionSkip={(view) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                        send(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                      }}
+                    />
                   </div>
                 )
               )}
               <SkillUsedNotes tools={entry.tools} />
               {entry.skillProposals?.map((key) => skillCards.render(key))}
               {entry.changes !== undefined && changesCard(entry.changes)}
-              <AiReplyProgress reply={entry} thinking={t('aiThinking')} working={t('aiWorking')} />
+              <AiReplyProgress
+                lang={lang}
+                reply={entry}
+                thinking={t('aiThinking')}
+                working={t('aiWorking')}
+                paused={inlineQuestions.waitingForPerson}
+              />
               {(showToolbar || entry.usage) && (
                 <AiReplyFooter
                   lang={lang}
@@ -1415,11 +1562,40 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                     showToolbar && isLast && !busy && runInstructionRef.current ? retry : undefined
                   }
                   usage={entry.usage}
+                  nextSteps={
+                    isLast
+                      ? {
+                          context: {
+                            aiVisible: true,
+                            streaming: Boolean(entry.streaming),
+                            completedNormally: !entry.isError && !entry.blocked,
+                            editorKind: 'diagram',
+                            editedDocument: entry.changes !== undefined,
+                            qualityIssueCount: 0,
+                            usedSkillName: entry.skills?.[0]?.title,
+                            canGenerateOtherDoc: true,
+                            hasSavedPath: Boolean(filePath),
+                          },
+                          onGenerateOtherDoc: openGenerateForCurrentDocument,
+                        }
+                      : undefined
+                  }
                 />
               )}
             </div>
           )
         })}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
         {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
         <McpPermissionCard lang={lang} />
       </div>

@@ -40,6 +40,7 @@ export const tr = {
   cvOpenFolder: 'Klasörü aç',
   cvClose: 'Kapat',
   cvWarnPageAsImage: 'Yazısı okunamadığı için resim olarak yerleştirilen sayfalar: {pages}',
+  cvWarnPageLost: 'PDF dosyasında bulunmadığı için eklenmeyen sayfalar: {pages}',
   cvWarnScannedHint: 'Taranmış sayfalar önce AI ile okutulursa metne dönüşebilir.',
   cvWarnAllPagesAsImages:
     'Bütün sayfalar resim olarak yerleştirildi. Sayfaları önce AI ile okutmak onları metne dönüştürebilir.',

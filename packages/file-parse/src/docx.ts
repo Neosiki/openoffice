@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 import { XMLParser } from 'fast-xml-parser'
 import { assertZipInflatesWithinLimits, assertZipWithinLimits } from '@genoffice/docx-engine'
+import { redactDocxPartXml } from './docx-redaction'
 import { resolveTarget } from './opc'
 
 export interface DocxTextOptions {
@@ -48,9 +49,10 @@ export async function docxToText(bytes: Uint8Array, opts: DocxTextOptions = {}):
       if (path) parts.set(kind, path)
     }
   }
-  const styleFacts = paragraphStyleFacts(await zip.file(parts.get('styles')!)?.async('string'))
+  const stylesXml = await zip.file(parts.get('styles')!)?.async('string')
+  const styleFacts = paragraphStyleFacts(stylesXml && redactDocxPartXml(stylesXml))
   const out = new TextSink(opts.maxChars ?? Infinity)
-  scanBody(documentXml, styleFacts, out)
+  scanBody(redactDocxPartXml(documentXml), styleFacts, out)
   if (!out.lines.some((line) => line.trim()) && out.pictures > 0) {
     const n = out.pictures
     out.lines.length = 0
@@ -80,7 +82,7 @@ function appendStory(
   notes = false,
 ): void {
   const sink = new TextSink(Infinity)
-  scanBody(xml, styleFacts, sink, { notes })
+  scanBody(redactDocxPartXml(xml), styleFacts, sink, { notes })
   if (sink.lines.length === 0) return
   out.push(`## ${title}`)
   for (const line of sink.lines) out.push(line)
@@ -121,9 +123,9 @@ async function relatedStories(
 }
 
 async function mainDocumentPath(zip: JSZip): Promise<string | null> {
-  if (zip.file('word/document.xml')) return 'word/document.xml'
+  const conventional = zip.file('word/document.xml') ? 'word/document.xml' : null
   const rels = await zip.file('_rels/.rels')?.async('string')
-  if (!rels) return null
+  if (!rels) return conventional
   const parser = new XMLParser({ ignoreAttributes: false, removeNSPrefix: true })
   const relationships = parser.parse(rels).Relationships?.Relationship ?? []
   for (const rel of Array.isArray(relationships) ? relationships : [relationships]) {
@@ -141,7 +143,7 @@ async function mainDocumentPath(zip: JSZip): Promise<string | null> {
     const path = target.replace(/^\//, '')
     if (zip.file(path)) return path
   }
-  return null
+  return conventional
 }
 
 interface StyleFacts {
@@ -460,7 +462,9 @@ function decodeEntities(text: string): string {
     if (e[0] === '#') {
       const code =
         e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-      return Number.isFinite(code) ? String.fromCodePoint(code) : ''
+      // a reference beyond the Unicode range makes fromCodePoint throw, which would
+      // fail the whole extraction — skip it, like every other malformed fragment here
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : ''
     }
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e] ?? ''
   })

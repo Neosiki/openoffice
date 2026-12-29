@@ -44,12 +44,15 @@ export const vi = {
   meteredMeaning:
     'Lần đăng nhập này dùng khóa API hoặc tài khoản trả phí theo mức sử dụng, hoặc không xác định được loại đăng nhập. Chọn "Vẫn sử dụng" để AI chạy qua kết nối này, và mỗi yêu cầu sẽ được tính vào tài khoản đó.',
   connectTitle: 'Kết nối AI để bắt đầu',
-  connectBody: 'AI chạy bằng gói đăng ký Claude hoặc ChatGPT mà bạn đã có. Không cần khóa API.',
+  connectBody:
+    'AI chạy bằng gói đăng ký Claude, ChatGPT hoặc Google Antigravity mà bạn đã có. Không cần khóa API.',
   connectProviderTitle: 'Kết nối {provider} hiện chưa dùng được',
+  connectRequestHeld:
+    'Yêu cầu của bạn sẽ được gửi khi kết nối hoạt động. Nếu bạn sửa nội dung, yêu cầu sẽ không được gửi tự động.',
   connectKeyBody:
     'Thiết lập {provider} chưa hoàn tất. Hãy hoàn tất trong Cài đặt hoặc chọn AI khác.',
   errNotConnected:
-    'Chưa có AI nào được kết nối. Hãy kết nối gói đăng ký Claude hoặc Codex, hoặc một AI miễn phí trước.',
+    'Chưa có AI nào được kết nối. Hãy kết nối gói Claude, ChatGPT, Codex hoặc Antigravity, hoặc một AI miễn phí trước.',
   errNotInstalled: 'Không tìm thấy chương trình {provider} trên máy tính này.',
   errSignedOut: 'Phiên đăng nhập {provider} đã hết hạn. Hãy đăng nhập lại để tiếp tục.',
   errRateLimit: 'Đã dùng hết giới hạn của gói đăng ký {provider}.',
@@ -68,7 +71,7 @@ export const vi = {
     'Đã đạt giới hạn mỗi giờ cho các yêu cầu tự động. Có thể gửi lại yêu cầu lúc {time}.',
   connectFreeHint:
     'Chưa có gói đăng ký? Bạn có thể kết nối AI miễn phí trong Cài đặt chỉ trong khoảng một phút.',
-  actionConnectFree: 'Kết nối AI miễn phí',
+  actionConnectFree: 'Kết nối bằng khóa API',
   errFreeLimit:
     'Đã dùng hết lượt miễn phí hôm nay. Hãy thử lại vào ngày mai hoặc chọn AI khác trong Cài đặt.',
   errFreeLimitReset: 'Đã dùng hết lượt miễn phí hôm nay. Bạn có thể dùng lại lúc {time}.',
@@ -82,7 +85,7 @@ export const vi = {
   usageWindowSevenDay: 'Giới hạn 7 ngày',
   noticeTitle: 'Trước khi dùng AI bằng gói đăng ký của bạn',
   noticeSend:
-    'Nội dung tài liệu và cuộc trò chuyện được gửi đến Anthropic hoặc OpenAI bằng chính tài khoản của bạn. Mỗi yêu cầu còn kèm tên, tiêu đề và mô tả của mọi kỹ năng đặt ở "AI tự quyết định"; kỹ năng đang dùng và các tệp kỹ năng mà AI đọc cũng được gửi kèm.',
+    'Nội dung tài liệu và cuộc trò chuyện được gửi đến Anthropic, OpenAI hoặc Google bằng chính tài khoản của bạn. Mỗi yêu cầu còn kèm tên, tiêu đề và mô tả của mọi kỹ năng đặt ở "AI tự quyết định"; kỹ năng đang dùng và các tệp kỹ năng mà AI đọc cũng được gửi kèm.',
   noticeTraining:
     'Nội dung đó có được dùng để huấn luyện AI hay không tùy thuộc vào cài đặt tài khoản của bạn tại công ty đó.',
   noticeCodexHistory:
@@ -174,7 +177,9 @@ export const vi = {
     'AI trong ứng dụng này chạy bằng gói ChatGPT của bạn. Ngắt kết nối chỉ có tác dụng với ứng dụng này; các chương trình khác trên máy tính này vẫn giữ trạng thái đăng nhập.',
   actionContinueWithChatGpt: 'Tiếp tục với ChatGPT',
   actionManageUsage: 'Quản lý mức sử dụng',
-  browserPageDoneBody: 'Bạn có thể đóng thẻ này và quay lại ứng dụng.',
+  browserPageDoneTitle: 'Đang hoàn tất trong ứng dụng',
+  browserPageDoneBody:
+    'Hãy đóng thẻ này và quay lại ứng dụng. Ứng dụng sẽ hoàn tất kết nối và cho bạn biết kết quả.',
   browserPageFailedTitle: 'Không kết nối được',
   browserPageFailedBody: 'Hãy quay lại ứng dụng và thử lại.',
   cardOff: 'Đã tắt trong ứng dụng này',
@@ -190,4 +195,113 @@ export const vi = {
   errOffInApp:
     '{provider} đang tắt trong ứng dụng này nên không có gì được chạy. Bạn có thể dùng lại trong Cài đặt → AI.',
   guideBadgeOff: 'Đã tắt',
+  guidePathAntigravityTitle: 'Tôi dùng Google Antigravity',
+  guidePathAntigravityBody:
+    'Đăng nhập vào chương trình Antigravity của Google bằng tài khoản Google để dùng gói Google AI của bạn.',
+  antigravityCardNote:
+    'Chạy trong bảng AI và chế độ Tác tử qua giao thức ACP chính thức của Antigravity CLI. Theo điều khoản của Google, nhân viên và nhà thầu của Google có thể xem nội dung trao đổi, và nội dung có thể được dùng để cải thiện sản phẩm Google, vì vậy đừng gửi tài liệu mật. Việc dùng để cải thiện được đặt trong cài đặt Antigravity. Chỉ dành cho người từ 18 tuổi trở lên. Khi chạy từ ứng dụng này, tín dụng AI không bị dùng sau khi hết hạn mức gói.',
+  copilotCardNote:
+    'Kết nối này đang được thử nghiệm. Chế độ “Tự động” không chọn kết nối này, nên hãy tự chọn nếu muốn dùng. Chỉ hoạt động trong bảng AI. Mỗi yêu cầu sẽ tiêu tốn tín dụng AI của gói Copilot, và gói miễn phí có thể nhanh chóng chạm giới hạn. Với gói cá nhân, nội dung bạn trao đổi có thể được dùng để huấn luyện mô hình trừ khi bạn tắt trong cài đặt GitHub, vì vậy đừng gửi tài liệu mật. Nếu bạn đã đăng nhập GitHub CLI, thông tin đăng nhập đó sẽ được dùng. Tài liệu trên Google Drive không được gửi qua kết nối này.',
+  errChatOnly:
+    'Kết nối {provider} chỉ dùng được trong trò chuyện AI. Với việc này, hãy chọn AI khác trong Cài đặt → AI.',
+  freeSolarDesc:
+    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
+  freeSolarTurnOn: 'Bật',
+  freeSolarTurnOff: 'Tắt',
+  freeSolarOn: 'Đang bật',
+  freeSolarOff: 'Đang tắt',
+  freeSolarStarting: 'Đang khởi động…',
+  freeSolarQuota:
+    'Số cuộc trò chuyện miễn phí còn lại hôm nay: {remaining}/{limit} (đặt lại lúc nửa đêm giờ Hàn Quốc)',
+  freeSolarPrivacy:
+    'Khi bật, nội dung trò chuyện và mã sử dụng miễn phí của bản cài đặt này được gửi tới dịch vụ Solar Free. Dịch vụ xác định quốc gia và mạng từ địa chỉ kết nối. Nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+  errSolarDaily:
+    'Đã dùng hết lượt trò chuyện miễn phí hôm nay. Sẽ đặt lại lúc nửa đêm giờ Hàn Quốc.',
+  errSolarDailyReset:
+    'Đã dùng hết lượt trò chuyện miễn phí hôm nay. Bạn có thể dùng lại từ {time}.',
+  errSolarNetworkDaily:
+    'Mức dùng miễn phí hôm nay của mạng này đã hết. Hãy dùng mạng khác hoặc thử lại sau nửa đêm giờ Hàn Quốc.',
+  errSolarMonth: 'Hạn mức Solar Free của tháng này đã hết. Bạn có thể dùng lại vào tháng sau.',
+  errSolarShared:
+    'Việc dùng miễn phí bị giới hạn trên mạng này vì hôm nay đã dùng từ nhiều mạng. Bạn vẫn dùng được trên các mạng đã dùng hôm nay.',
+  errSolarTooNew: 'Việc dùng miễn phí tạm thời bị giới hạn. Hãy thử lại sau vài giờ.',
+  errSolarRevoked: 'Quyền dùng miễn phí đã bị thu hồi. Hãy bật lại Solar Free trong Cài đặt → AI.',
+  errSolarRegion: 'Hiện không thể bắt đầu dùng Solar Free từ nước ngoài. Hãy thử lại sau.',
+  errSolarNetwork: 'Không thể dùng Solar Free trên mạng này (đám mây hoặc lưu trữ).',
+  errSolarInstallLimit:
+    'Quá nhiều bản cài đặt trên mạng này đã bắt đầu dùng miễn phí. Hãy thử lại vào ngày mai.',
+  errSolarPaused: 'Solar Free đang tạm dừng. Sẽ kiểm tra lại khi ứng dụng khởi động lần sau.',
+  errSolarInstallsPaused: 'Hiện không thể bắt đầu dùng Solar Free. Hãy thử lại sau.',
+  errSolarTooLarge: 'Nội dung quá dài. Hãy rút ngắn cuộc trò chuyện rồi thử lại.',
+  errSolarRejected: 'Không thể xử lý yêu cầu. Hãy rút ngắn nội dung hoặc bỏ hình ảnh rồi thử lại.',
+  errSolarFailed: 'Không thể xử lý yêu cầu.',
+  errSolarUnavailable: 'Đã xảy ra lỗi tạm thời. Hãy thử lại sau giây lát.',
+  errSolarUnreachable: 'Không kết nối được tới Solar Free. Hãy kiểm tra kết nối Internet.',
+  errSolarOffTopic:
+    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Nếu yêu cầu của bạn là về tài liệu, hãy thêm “trong tài liệu này” rồi gửi lại.',
+  connectFreeSolarTitle: 'Solar Free đang tắt',
+  connectFreeSolarBody:
+    'Bật Solar Free trong Cài đặt → AI để dùng ngay mà không cần đăng nhập. Bạn cũng có thể chọn AI khác.',
+  freeSolarQuotaLine: 'Hôm nay còn {remaining}/{limit} cuộc trò chuyện miễn phí',
+  freeSolarQuotaTip: 'Hôm nay còn {remaining} cuộc trò chuyện miễn phí',
+  freeSolarStatusOn: 'Đã kết nối',
+  freeSolarStatusInUse: 'Đã kết nối · đang dùng',
+  freeSolarStatusOff: 'Chưa kết nối',
+  freeSolarBadgeFree: 'Miễn phí',
+  freeSolarBadgeKey: 'Khóa riêng',
+  freeSolarKeyOpen: 'Dùng khóa Upstage của tôi',
+  freeSolarKeyTitle: 'Khóa API Upstage',
+  freeSolarKeyMake: 'Tạo khóa',
+  freeSolarKeyConnect: 'Kết nối',
+  freeSolarKeyCost: 'Dùng khóa Upstage của bạn thì tài khoản Upstage của bạn bị tính phí.',
+  freeSolarKeyInUse:
+    'Khóa Upstage của bạn · không giới hạn mỗi ngày, tính phí vào tài khoản Upstage',
+  freeSolarKeyDisconnect: 'Ngắt kết nối khóa',
+  freeSolarKeyInvalid: 'Không thể dùng khóa này. Hãy kiểm tra bạn đã sao chép đủ khóa.',
+  freeSolarKeyNetwork: 'Không kiểm tra được khóa. Hãy kiểm tra kết nối Internet rồi bấm lại.',
+  freeSolarOtherAi: 'Cài đặt AI khác',
+  freeSolarExhausted:
+    'Đã dùng hết {limit} cuộc trò chuyện Solar Free hôm nay. Bạn có thể dùng miễn phí lại từ {time}.',
+  freeSolarStartTitle: 'Bắt đầu với Solar Free',
+  freeSolarStartBody:
+    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+  guideOtherFreeTitle: 'Kết nối AI miễn phí khác',
+  guideOtherFreeBody: 'Kết nối OpenRouter hoặc Google Gemini.',
+  freeSolarSectionTitle: 'Dùng miễn phí',
+  freeSolarSectionBody:
+    'Không cần gói đăng ký, bạn vẫn có thể kết nối AI miễn phí và dùng ngay. Có giới hạn mỗi ngày.',
+  freeSolarProvidedBy: 'AI miễn phí do Upstage cung cấp',
+  freeSolarOfferTitle: 'Gửi ngay bằng Solar Free?',
+  freeSolarOfferBody:
+    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+  freeSolarOfferSend: 'Gửi bằng Solar Free',
+  freeSolarOfferOther: 'Kết nối AI khác',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Bên thu thập: Upstage',
+  freeSolarNoticeLead:
+    'Để cung cấp Solar Free, các thông tin sau được tự động thu thập, dù bạn có đồng ý hay không.',
+  freeSolarNoticeItems:
+    'Mục: thông tin kết nối (IP), mã cài đặt ứng dụng, lịch sử sử dụng dịch vụ\nMục đích: xác thực Solar Free, quản lý giới hạn sử dụng, ngăn chặn sử dụng gian lận\nThời gian lưu giữ: 1 năm',
+  freeSolarPrivacyPolicy: 'Chính sách quyền riêng tư',
+  freeSolarDataLead:
+    'Nội dung trò chuyện chỉ được lưu khi bạn đồng ý cả hai mục dưới đây. Nếu không đồng ý, nội dung trò chuyện chỉ được dùng để tạo câu trả lời và không được lưu.',
+  freeSolarDataAll: 'Đồng ý tất cả các mục tùy chọn',
+  freeSolarDataUse: '[Tùy chọn] 1. Đồng ý sử dụng nội dung trò chuyện',
+  freeSolarDataUseDetail:
+    'Nội dung trò chuyện (yêu cầu và phản hồi) được lưu và dùng để chẩn đoán dịch vụ, đánh giá mô hình và huấn luyện mô hình.\nThời gian lưu giữ: 1 năm\nMô hình đã được huấn luyện bằng dữ liệu này sẽ không bị xóa.\nBạn có thể từ chối đồng ý; việc từ chối không hạn chế việc sử dụng Solar Free.',
+  freeSolarDataUseTerms: 'Điều khoản dịch vụ, Điều 22',
+  freeSolarDataPersonal: '[Tùy chọn] 2. Đồng ý thu thập và sử dụng thông tin cá nhân',
+  freeSolarDataPersonalDetail:
+    'Mục: thông tin cá nhân có trong nội dung trò chuyện\nMục đích: chẩn đoán dịch vụ, đánh giá mô hình, huấn luyện mô hình\nThông tin cá nhân như số điện thoại, email được che đi trước khi lưu.\nThời gian lưu giữ: 1 năm\nBạn có thể từ chối đồng ý; việc từ chối không hạn chế việc sử dụng Solar Free.',
+  freeSolarDataDetails: 'Chi tiết',
+  freeSolarDataWithdraw:
+    'Bạn có thể tắt trong Cài đặt bất cứ lúc nào. Khi tắt, sẽ không lưu thêm nữa, và dữ liệu gốc đã lưu sẽ bị xóa sau 5 ngày.',
+  freeSolarDataNoDrive: 'Trong khi bạn đồng ý, tệp Google Drive sẽ không được gửi tới Solar Free.',
+  freeSolarDataAgreedOn: 'Đã đồng ý ngày {date}',
+  freeSolarDataWithdrawn: 'Từ giờ sẽ không lưu nữa. Dữ liệu gốc đã lưu sẽ bị xóa sau 5 ngày.',
+  freeSolarMinAge:
+    'Solar Free chỉ dành cho người từ đủ 14 tuổi trở lên. Người dưới 14 tuổi cần có sự đồng ý của người đại diện theo pháp luật.',
+  freeSolarTermsName: 'Điều khoản dịch vụ của Upstage',
+  freeSolarTermsPress: 'Khi nhấn [{button}], bạn được xem là đã đồng ý với {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

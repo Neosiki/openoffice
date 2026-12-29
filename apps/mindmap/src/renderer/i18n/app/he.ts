@@ -68,6 +68,9 @@ export const he = {
   zoomReset: 'גודל ממשי',
   tbExport: 'ייצוא',
   exportPng: 'ייצוא כתמונה (PNG)…',
+  copyAsImage: 'העתקה כתמונה',
+  copyImageDone: 'התמונה הועתקה',
+  copyImageFailed: 'לא ניתן להעתיק את התמונה',
   exportSvg: 'ייצוא כתמונה (SVG)…',
   exportPdf: 'ייצוא כ-PDF…',
   exportMarkdown: 'ייצוא כמתאר Markdown…',
@@ -101,6 +104,8 @@ export const he = {
   noticePreserved:
     'בקובץ הזה יש {count} רכיבים שאינם מוצגים כאן. השמירה אינה מוחקת אותם. נמחקים רק אלה ששייכים לנושא שמחקתם בעצמכם.',
   noticeTheme: 'המפה מוצגת כאן במראה ברירת המחדל. ערכת הנושא של הקובץ אינה משתנה.',
+  noticeThinkWiseImport:
+    'כותרות הנושאים והמבנה שלהן יובאו מקובץ ThinkWise‏ (.twd). המפה נשמרת בתור קובץ {ext}.',
   noticeImported:
     'זוהי מפה חדשה שיובאה מקובץ FreeMind או Freeplane ‏(.mm). השמירה יוצרת קובץ חדש, וקובץ ה-.mm נשאר כפי שהוא. תמונות, סמלים, צבעים וגופנים אינם מיובאים.',
   importedPicture: '(תמונה)',
@@ -109,6 +114,7 @@ export const he = {
   openUnreadable: 'לא ניתן לקרוא את הקובץ',
   openRejected: 'לא ניתן לפתוח את הקובץ בגלל גודלו או המבנה שלו',
   labelHint: 'הפרידו בין כמה תוויות בפסיקים',
+  hiddenLinkChangeBody: 'אם תמשיכו, הקישור המוסתר לנושא אחר או לקובץ מצורף יאבד. להמשיך?',
   linkHint: 'הזינו כתובת אינטרנט (http, https) או כתובת דואר אלקטרוני (mailto)',
   linkPreviewOption: 'הבאת תמונת התצוגה המקדימה והכותרת',
   linkPreviewNote: 'לחיצה על "אישור" נכנסת לאתר הזה פעם אחת. התמונה נשמרת בתוך קובץ המפה',

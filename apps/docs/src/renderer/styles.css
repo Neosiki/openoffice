@@ -2,12 +2,12 @@
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
  * @genoffice/ui/tokens.css; nothing here may shadow those names. */
 :root {
-  --word-blue: #185abd;
-  --word-blue-dark: #124a9e;
+  --word-blue: var(--brand-accent);
+  --word-blue-dark: var(--brand-accent-hover);
   --word-heading: #2f5496;
-  --accent: var(--word-blue);
-  --accent-dark: var(--word-blue-dark);
-  --accent-soft: #e8f1fb;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
 
   --docs-heading-3: #1f3864;
   --docs-accent-ghost: rgb(24 90 189 / 10%);
@@ -73,10 +73,12 @@
   --docs-shadow-toast: 0 4px 16px rgb(0 0 0 / 18%);
 
   /* brand-fixed chrome: identical in both themes */
-  --docs-on-accent: #fff;
+  --docs-on-accent: var(--brand-on-accent);
   --docs-on-accent-dim: rgb(255 255 255 / 75%);
   --docs-comment-accent: #e8a33d;
   --docs-badge-gradient: linear-gradient(135deg, #6a5cff 0%, #2b88f8 55%, #29c3a6 120%);
+  /* the badge gradient is the same in both themes, so its ink is too */
+  --docs-on-gradient: #fff;
   --docs-shadow-badge: 0 2px 6px rgb(74 92 255 / 25%);
   --docs-shadow-badge-strong: 0 2px 6px rgb(74 92 255 / 35%);
   --docs-chip-remove-bg: #000;
@@ -171,10 +173,12 @@
 }
 
 [data-theme='dark'] {
-  --word-blue: #4a9eff;
-  --word-blue-dark: #3a8eef;
+  --word-blue: var(--brand-accent);
+  --word-blue-dark: var(--brand-accent-hover);
+  /* the dark accent is light: white on it fell to 2.8:1 */
+  --docs-on-accent: var(--brand-on-accent);
   --word-heading: #6cabf0;
-  --accent-soft: #1e3a5f;
+  --accent-soft: var(--brand-accent-soft);
 
   --docs-heading-3: #7fa8e0;
   --docs-accent-ghost: rgb(74 158 255 / 18%);
@@ -242,10 +246,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --word-blue: #4a9eff;
-    --word-blue-dark: #3a8eef;
+    --word-blue: var(--brand-accent);
+    --word-blue-dark: var(--brand-accent-hover);
+    --docs-on-accent: var(--brand-on-accent);
     --word-heading: #6cabf0;
-    --accent-soft: #1e3a5f;
+    --accent-soft: var(--brand-accent-soft);
 
     --docs-heading-3: #7fa8e0;
     --docs-accent-ghost: rgb(74 158 255 / 18%);
@@ -327,7 +332,7 @@
 }
 
 :root:lang(ko) {
-  --ui-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic';
+  --ui-cjk: 'UI Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic';
 }
 
 :root:lang(zh-TW) {
@@ -411,7 +416,7 @@ button {
   align-items: center;
   /* same tab-row metrics as PowerPoint's ribbon (slides app): 5px top inset,
      no bottom padding — the active tab's underline sits on the row's edge */
-  padding: 5px 10px 0;
+  padding: 4px 12px 0;
   gap: 2px;
   /* the title-bar row was removed; the tab row doubles as the frameless-window drag area */
   -webkit-app-region: drag;
@@ -453,7 +458,7 @@ html.genoffice-popover-open .ribbon-tabs {
   position: relative;
   border: none;
   background: none;
-  padding: 7px 9px 6px;
+  padding: 8px 8px 6px;
   font-size: 13px;
   /* every tab label is semibold, not just the active one */
   font-weight: 600;
@@ -461,7 +466,7 @@ html.genoffice-popover-open .ribbon-tabs {
   cursor: pointer;
   /* transparent border keeps the row height; the visible underline is the
    * ::after, sized to the label text rather than the padded button */
-  border-bottom: 2.5px solid transparent;
+  border-bottom: 2px solid transparent;
   border-radius: 4px 4px 0 0;
 }
 
@@ -471,7 +476,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .ribbon-tab.active {
-  color: var(--word-blue);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -480,25 +485,32 @@ html.genoffice-popover-open .ribbon-tabs {
 .ribbon-tab.active::after {
   content: '';
   position: absolute;
-  left: 13px;
-  right: 13px;
-  bottom: -2.5px;
-  height: 2.5px;
+  left: 9px;
+  right: 9px;
+  bottom: -2px;
+  height: 2px;
   border-radius: 1px;
-  background: var(--word-blue);
+  background: var(--accent);
 }
 
 .ribbon-tab-file {
-  color: var(--docs-on-accent);
-  background: var(--word-blue);
+  /* bordered neutral button, not a filled one: the only filled button in a
+     window is the dark primary (DESIGN.md); 28px like the quick-access row */
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 6px 16px;
+  padding: 0 12px;
   margin-right: 6px;
 }
 
 .ribbon-tab-file:hover,
 .ribbon-tab-file.open {
-  background: var(--word-blue-dark);
+  color: var(--text-primary);
+  background: var(--hover);
 }
 
 .file-tab-wrap {
@@ -515,7 +527,7 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--docs-shadow-menu);
-  padding: 5px;
+  padding: 4px;
 }
 
 .file-menu button {
@@ -565,8 +577,8 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--border);
   background: linear-gradient(135deg, var(--docs-copilot-bg-a), var(--docs-copilot-bg-b));
   border-radius: 14px;
-  padding: 4px 14px;
-  font-size: 12.5px;
+  padding: 4px 16px;
+  font-size: 13px;
   cursor: pointer;
   color: var(--text);
 }
@@ -663,8 +675,8 @@ html.genoffice-popover-open .ribbon-tabs {
 .ribbon-placeholder {
   align-self: center;
   color: var(--text-dim);
-  font-size: 12.5px;
-  padding: 0 14px;
+  font-size: 13px;
+  padding: 0 16px;
 }
 
 /* big paste button */
@@ -677,7 +689,7 @@ html.genoffice-popover-open .ribbon-tabs {
   background: none;
   border-radius: 4px;
   /* PowerPoint-density: minimal side padding (slides ribbon parity) */
-  padding: 4px 7px 6px;
+  padding: 4px 8px 6px;
   font-size: 12px;
   /* no tab wrapping: wrapping in narrow windows makes the ribbon taller, causing height jumps when switching tabs */
   white-space: nowrap;
@@ -701,7 +713,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .rb-big .rb-big-icon {
   align-self: stretch;
   border-radius: 4px;
-  padding: 3px 4px;
+  padding: 4px 4px;
   margin: 0 -4px;
 }
 
@@ -722,7 +734,7 @@ html.genoffice-popover-open .ribbon-tabs {
      has been measured since; 45px is the smallest that holds all eight with
      nothing clipped. */
   height: 45px;
-  padding-top: 5px;
+  padding-top: 4px;
   padding-bottom: 1px;
 }
 
@@ -734,7 +746,7 @@ html.genoffice-popover-open .ribbon-tabs {
      `.ribbon-body` sliced the bottom off it — the font and size pickers were
      cut in half and every icon row lost its lower edge. */
   gap: 0;
-  padding: 2px 5px;
+  padding: 2px 6px;
 }
 
 .ribbon-compact .rb-big-icon {
@@ -765,14 +777,16 @@ html.genoffice-popover-open .ribbon-tabs {
   align-self: stretch;
   /* This padding, not the icon, is what put every button at 38px inside a
      33px band: the glyph is ~26px and 3px of padding on each side took it to
-     32, which plus the button's own padding is a slice off every icon row. */
-  padding: 1px 3px;
+     32, which plus the button's own padding is a slice off every icon row.
+     1px top and bottom fills the 40px compact band exactly; 2px overflows it
+     (e2e/docs-ribbon-compact-clipping.spec.ts). */
+  padding: 1px 4px;
   margin: 0 -2px;
 }
 
 /* Groups and separators centre on the shorter band. */
 .ribbon-compact .ribbon-group {
-  padding: 0 3px;
+  padding: 0 4px;
 }
 
 /* The table ribbon groups its tools in .table-tool-group (min-width 66px), not
@@ -868,7 +882,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .ribbon-compact .rb-font-group {
   flex-direction: row;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .ribbon-compact .style-gallery {
@@ -901,7 +915,7 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-big-icon .rb-caret-svg {
   display: block;
-  margin-left: 3px;
+  margin-left: 2px;
   color: var(--text-dim);
 }
 
@@ -926,7 +940,7 @@ html.genoffice-popover-open .ribbon-tabs {
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  color: var(--docs-on-accent);
+  color: var(--docs-on-gradient);
   background: var(--docs-badge-gradient);
   box-shadow: var(--docs-shadow-badge-strong);
 }
@@ -963,12 +977,12 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
   border: none;
   background: none;
   border-radius: 4px;
-  margin: 2px 3px 0;
-  padding: 1px 4px 2px;
+  margin: 2px 2px 0;
+  padding: 2px 4px 2px;
   font-size: 12px;
   white-space: nowrap;
   color: var(--text);
@@ -1005,9 +1019,14 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--active-bg);
 }
 
-/* The AI entry keeps a black label even while the panel is open. */
+/* The AI group is the one coloured group on the ribbon: indigo glyphs, and
+   the open assistant reads as selected (soft indigo plate, indigo label). */
+.rb-big.ai-entry .rb-big-icon {
+  color: var(--accent);
+}
+
 .rb-big.ai-entry.active {
-  color: var(--text);
+  color: var(--accent);
 }
 
 /* The AI entry buttons read as one piece: hover/press tint the whole button
@@ -1022,7 +1041,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .rb-big.ai-entry.active {
-  background: var(--active-bg);
+  background: var(--accent-soft);
 }
 
 .rb-big.ai-entry:hover:not(:disabled) .rb-big-icon,
@@ -1039,11 +1058,11 @@ html.genoffice-popover-open .ribbon-tabs {
 .rb-small {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   border: none;
   background: none;
   border-radius: 3px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   font-size: 12px;
   text-align: left;
   white-space: nowrap;
@@ -1085,7 +1104,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .rb-row {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .rb-select {
@@ -1141,7 +1160,7 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-icon {
   min-width: 28px;
-  height: 30px;
+  height: 28px;
   border: none;
   background: none;
   border-radius: 3px;
@@ -1185,7 +1204,7 @@ html.genoffice-popover-open .ribbon-tabs {
   width: 1px;
   height: 20px;
   background: var(--border);
-  margin: 0 5px;
+  margin: 0 4px;
 }
 
 .rb-icon svg {
@@ -1214,7 +1233,7 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-caret {
   width: 13px;
-  height: 26px;
+  height: 28px;
   border: none;
   background: none;
   border-radius: 0 3px 3px 0;
@@ -1243,7 +1262,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .rb-split-wrap:has(> .rb-icon + .rb-caret) > .rb-caret {
-  height: 30px;
+  height: 28px;
 }
 
 .rb-split-wrap:has(> .rb-icon + .rb-caret):hover > .rb-icon:not(:disabled),
@@ -1261,7 +1280,7 @@ html.genoffice-popover-open .ribbon-tabs {
    between the icon and the chevron */
 .rb-color-caret {
   width: 14px;
-  height: 30px;
+  height: 28px;
 }
 
 .rb-caret-inline {
@@ -1278,7 +1297,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .rb-color-btn {
   /* just the glyph + a whisker: a wider box pushes the caret visually away */
   min-width: 26px;
-  height: 30px;
+  height: 28px;
   line-height: 1;
 }
 
@@ -1355,7 +1374,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .color-palette-highlight-word {
   display: block;
   width: auto;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 8px;
 }
 
@@ -1387,9 +1406,9 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .color-highlight-none {
   width: 100%;
-  margin-top: 10px;
-  padding: 5px 0;
-  font-size: 12.5px;
+  margin-top: 8px;
+  padding: 4px 0;
+  font-size: 13px;
 }
 
 /* Selected (no highlight applied) is a quiet filled state, matching the
@@ -1413,7 +1432,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .color-section-title {
   margin: 12px 0 6px;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -1435,13 +1454,13 @@ html.genoffice-popover-open .ribbon-tabs {
 /* line spacing dropdown */
 /* Home-tab AI entry: black circular "+" badge with a dropdown caret,
    brand label below (mirrors the sheets Home ribbon). */
-/* AI feature buttons next to the entry: purple glyphs, label below */
+/* AI feature buttons next to the entry: indigo glyphs, label below */
 .ai-feature-icon {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
-  color: var(--color-brand-secondary);
+  color: var(--accent);
 }
 
 .ai-feature-icon svg {
@@ -1500,8 +1519,8 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .rb-font-size-menu button {
   position: relative;
-  padding: 3px 16px 3px 28px;
-  font-size: 12.5px;
+  padding: 4px 16px 4px 32px;
+  font-size: 13px;
 }
 
 .rb-font-size-menu button.active {
@@ -1528,7 +1547,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .rb-font-family-menu button {
-  padding: 5px 16px 5px 28px;
+  padding: 4px 16px 4px 32px;
   font-size: 14px;
   position: relative;
   white-space: nowrap;
@@ -1563,7 +1582,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .rb-menu-group-label {
-  padding: 8px 16px 3px;
+  padding: 8px 16px 4px;
   font-size: 11px;
   color: var(--text-secondary);
   border-top: 1px solid var(--border);
@@ -1591,7 +1610,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: grid;
   grid-template-columns: repeat(4, 104px);
   gap: 8px;
-  padding: 10px;
+  padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -1645,7 +1664,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .cover-gallery-remove {
   grid-column: 1 / -1;
   margin-top: 4px;
-  padding: 7px 12px;
+  padding: 6px 12px;
   border: none;
   border-top: 1px solid var(--border);
   border-radius: 0 0 4px 4px;
@@ -1691,7 +1710,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .table-picker-grid {
   display: grid;
   grid-template-columns: repeat(10, 18px);
-  gap: 3px;
+  gap: 4px;
 }
 
 /* "Insert Table…" entry under the hover grid (opens the rows/cols dialog) */
@@ -1699,7 +1718,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: block;
   width: 100%;
   margin-top: 8px;
-  padding: 5px 6px;
+  padding: 4px 6px;
   border: none;
   border-top: 1px solid var(--border);
   border-radius: 0 0 4px 4px;
@@ -1822,7 +1841,7 @@ html.genoffice-popover-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 0;
+  padding: 4px 0;
   border: none;
   background: none;
   border-radius: 4px;
@@ -1847,7 +1866,7 @@ html.genoffice-popover-open .ribbon-tabs {
   z-index: 60;
   display: grid;
   grid-template-columns: repeat(4, 44px);
-  gap: 5px;
+  gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -1996,6 +2015,17 @@ html.genoffice-popover-open .ribbon-tabs {
   min-width: 460px;
 }
 
+.equation-mathtype-note {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .equation-preview {
   min-height: 64px;
   display: flex;
@@ -2003,8 +2033,8 @@ html.genoffice-popover-open .ribbon-tabs {
   justify-content: center;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
-  margin: 10px 0 2px;
-  padding: 10px;
+  margin: 8px 0 2px;
+  padding: 8px;
   font-family: 'Cambria Math', 'STIX Two Math', serif;
   font-size: 18px;
   overflow-x: auto;
@@ -2047,18 +2077,18 @@ html.genoffice-popover-open .ribbon-tabs {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--docs-shadow-menu);
-  padding: 5px;
+  padding: 4px;
 }
 
 .layout-menu button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 2px;
   width: 100%;
   border: none;
   background: none;
-  padding: 7px 12px;
+  padding: 6px 12px;
   border-radius: 4px;
   cursor: pointer;
   color: var(--text);
@@ -2084,7 +2114,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .layout-menu-head {
-  padding: 6px 12px 3px;
+  padding: 6px 12px 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-dim);
@@ -2242,13 +2272,13 @@ th.cell-rev-del {
 }
 
 .layout-para {
-  gap: 14px;
+  gap: 12px;
 }
 
 .layout-col {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   justify-content: center;
 }
 
@@ -2293,7 +2323,7 @@ th.cell-rev-del {
 }
 
 .stats-table td {
-  padding: 7px 4px;
+  padding: 6px 4px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -2334,6 +2364,7 @@ th.cell-rev-del {
   /* one card row tall: wrapped cards land on the hidden second row */
   height: 62px;
   overflow: hidden;
+  contain: layout style;
 }
 
 .style-gallery-more {
@@ -2411,7 +2442,7 @@ th.cell-rev-del {
 .style-card-label {
   max-width: 100%;
   padding: 0 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -2440,13 +2471,13 @@ th.cell-rev-del {
 }
 
 .styles-pane-search {
-  margin: 8px 10px 4px;
-  padding: 5px 8px;
+  margin: 8px 8px 4px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .styles-pane-search:focus {
@@ -2457,10 +2488,10 @@ th.cell-rev-del {
 .styles-pane-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 10px 8px;
+  padding: 4px 12px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .style-pane-card {
@@ -2491,7 +2522,7 @@ th.cell-rev-del {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px 8px;
+  padding: 6px 12px 8px;
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-dim);
@@ -2522,7 +2553,7 @@ th.cell-rev-del {
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
-  padding: 3px 8px;
+  padding: 4px 8px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -2547,7 +2578,7 @@ th.cell-rev-del {
 }
 
 .style-dialog .font-dialog-row + .font-dialog-row {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .style-dialog-num {
@@ -2565,7 +2596,7 @@ th.cell-rev-del {
 }
 
 .style-dialog-preview {
-  margin-top: 14px;
+  margin-top: 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2590,6 +2621,9 @@ th.cell-rev-del {
   direction: ltr;
   flex: 1;
   overflow-y: auto;
+  /* pagination passes collapse/rebuild inline page-gap widgets during measurement;
+     disable browser scroll anchoring so layout measurement never pulls the viewport */
+  overflow-anchor: none;
   /* classic (non-overlay) scrollbars change clientWidth as they come and go,
      which would make the zoom auto-refit oscillate — reserve the gutter */
   scrollbar-gutter: stable;
@@ -2735,6 +2769,27 @@ th.cell-rev-del {
   opacity: 0.55;
   font-size: 0.85em;
   margin-left: 2px;
+  user-select: none;
+}
+
+/* tab mark (genoffice#2809): Word's arrow at the start of each tab's
+   gap. Drawn over the gap, out of flow, so the tab keeps its advance and the
+   line its height; ::before belongs to the tab's leader and wrap break. */
+.show-marks .doc-page .doc-tab {
+  position: relative;
+}
+
+.show-marks .doc-page .doc-tab::after {
+  content: '\2192';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+  text-indent: 0;
+  white-space: pre;
+  pointer-events: none;
   user-select: none;
 }
 
@@ -3353,9 +3408,9 @@ th.cell-rev-del {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 8px 10px 0;
+  margin: 8px 8px 0;
   padding: 0 8px;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   background: var(--surface);
@@ -3388,7 +3443,7 @@ th.cell-rev-del {
 
 .nav-tabs {
   display: flex;
-  margin: 6px 10px 0;
+  margin: 6px 8px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -3396,7 +3451,7 @@ th.cell-rev-del {
   flex: 1;
   border: none;
   background: none;
-  padding: 5px 0 6px;
+  padding: 4px 0 6px;
   font-size: 12px;
   color: var(--text-dim);
   cursor: pointer;
@@ -3436,8 +3491,8 @@ th.cell-rev-del {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 10px 4px 6px;
-  font-size: 12.5px;
+  padding: 4px 12px 4px 6px;
+  font-size: 13px;
   color: var(--text);
   cursor: pointer;
   user-select: none;
@@ -3518,9 +3573,9 @@ th.cell-rev-del {
 .nav-badge {
   flex: none;
   min-width: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 9px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 16px;
   text-align: center;
   background: var(--search-hit-bg);
@@ -3537,7 +3592,7 @@ th.cell-rev-del {
   border: none;
   background: none;
   text-align: left;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.4;
@@ -3580,7 +3635,7 @@ th.cell-rev-del {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 6px 12px 12px;
 }
 
@@ -3629,9 +3684,9 @@ th.cell-rev-del {
   right: 4px;
   bottom: 4px;
   min-width: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 9px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 16px;
   text-align: center;
   background: var(--surface);
@@ -3647,7 +3702,7 @@ th.cell-rev-del {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 8px 6px 14px;
+  padding: 8px 8px 6px 16px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -3661,7 +3716,7 @@ th.cell-rev-del {
   display: flex;
   border: none;
   background: none;
-  padding: 3px;
+  padding: 4px;
   border-radius: 4px;
   color: var(--text-dim);
   cursor: pointer;
@@ -3673,7 +3728,7 @@ th.cell-rev-del {
 }
 
 .nav-empty {
-  padding: 12px 14px;
+  padding: 12px 16px;
   font-size: 12px;
   color: var(--text-dim);
 }
@@ -3713,6 +3768,49 @@ th.cell-rev-del {
 .rev-display-simple .has-move-from,
 .rev-display-simple .doc-para-del-collapse {
   display: none;
+}
+
+/* All Markup: a deleted picture is struck through and faded as deleted text
+   is, an inserted one underlined as inserted text is, in the author's ink */
+.doc-protected[data-block-rev] .doc-img-wrap::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.doc-protected[data-block-rev='del'] .doc-img-wrap {
+  opacity: 0.72;
+}
+
+.doc-protected[data-block-rev='del'] .doc-img-wrap::after {
+  top: 50%;
+  border-top: 2px solid var(--rev-del-ink, var(--docs-paper-rev-ink));
+}
+
+.doc-protected[data-block-rev='ins'] .doc-img-wrap::after {
+  bottom: -3px;
+  border-top: 2px solid var(--rev-ins-ink, var(--docs-paper-rev-ink));
+}
+
+/* a block deleted or inserted as a whole (a replaced figure): out of the
+   flow where the view shows the document as accepted, or as rejected */
+.rev-display-none .doc-protected[data-block-rev='del'],
+.rev-display-simple .doc-protected[data-block-rev='del'],
+.rev-display-original .doc-protected[data-block-rev='ins'] {
+  display: none;
+}
+
+/* the views that show the result plain draw a kept figure without its cue */
+.rev-display-none .doc-protected[data-block-rev] .doc-img-wrap::after,
+.rev-display-simple .doc-protected[data-block-rev] .doc-img-wrap::after,
+.rev-display-original .doc-protected[data-block-rev] .doc-img-wrap::after {
+  content: none;
+}
+
+.rev-display-original .doc-protected[data-block-rev='del'] .doc-img-wrap {
+  opacity: 1;
 }
 
 .rev-display-none .has-move-to,
@@ -3839,7 +3937,7 @@ th.cell-rev-del {
 .compare-card {
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 7px 9px;
+  padding: 6px 8px;
   margin: 4px 8px;
   font-size: 12px;
   display: flex;
@@ -3920,7 +4018,7 @@ th.cell-rev-del {
   align-items: center;
   justify-content: center;
   flex: none;
-  padding: 3px;
+  padding: 4px;
   border-radius: 4px;
 }
 
@@ -3989,7 +4087,7 @@ th.cell-rev-del {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px 8px;
+  padding: 8px 16px 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -4031,9 +4129,9 @@ th.cell-rev-del {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
-  padding: 8px 10px;
+  padding: 8px 12px;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text);
 }
 
@@ -4060,7 +4158,7 @@ th.cell-rev-del {
   border-radius: 50%;
   background: var(--docs-comment-accent);
   color: var(--docs-on-accent);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -4078,7 +4176,7 @@ th.cell-rev-del {
 .comment-date {
   margin-left: auto;
   flex: none;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 
@@ -4099,7 +4197,7 @@ th.cell-rev-del {
 }
 
 .comments-empty {
-  padding: 12px 14px;
+  padding: 12px 16px;
   font-size: 12px;
   color: var(--text-dim);
 }
@@ -4112,7 +4210,7 @@ th.cell-rev-del {
   background: var(--docs-ruler-bg);
   border: 1px solid var(--docs-ruler-border);
   border-radius: 2px;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--docs-ruler-ink);
   user-select: none;
   overflow: hidden;
@@ -4269,6 +4367,116 @@ th.cell-rev-del {
   z-index: 1000;
 }
 
+/* Rulers (View ▸ Ruler) are chrome around the document view, as in Word:
+   the horizontal bar sits above the scrolling pages and the vertical strip at
+   their left; only their scales follow the page (components/RulerBar.tsx,
+   VerticalRuler.tsx) */
+.ruler-bar {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.ruler-bar-host {
+  position: absolute;
+  top: 3px;
+}
+
+.ruler-bar .ruler {
+  margin: 0;
+}
+
+.editor-area.with-rulers {
+  position: relative;
+}
+
+.editor-area.with-rulers .editor-scroll {
+  padding-left: 40px;
+}
+
+.vruler-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  overflow: hidden;
+  z-index: 5;
+  background: var(--canvas);
+}
+
+.vruler-zoom {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 20px;
+  height: 0;
+}
+
+.vruler {
+  position: absolute;
+  width: 20px;
+  box-sizing: border-box;
+  background: var(--docs-ruler-bg);
+  border: 1px solid var(--docs-ruler-border);
+  border-radius: 2px;
+  font-size: 11px;
+  color: var(--docs-ruler-ink);
+  user-select: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.vruler-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--docs-ruler-zone);
+}
+
+.vruler-num {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  transform: translateY(-50%);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.vruler-tick {
+  position: absolute;
+  right: 0;
+  width: 3px;
+  height: 1px;
+  background: var(--docs-ruler-tick);
+  pointer-events: none;
+}
+
+.vruler-tick-mid {
+  width: 6px;
+}
+
+.vruler-margin-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 7px;
+  transform: translateY(-50%);
+  cursor: row-resize;
+  z-index: 2;
+}
+
+.vruler-margin-handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ruler-drag-guide-h {
+  height: 0;
+  border-left: none;
+  border-top: 1px dotted var(--docs-ruler-ink);
+}
+
 /* contextual Header & Footer tab */
 .hf-ribbon-body {
   display: flex;
@@ -4299,7 +4507,7 @@ th.cell-rev-del {
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: var(--docs-shadow-menu);
-  padding: 10px;
+  padding: 8px;
   width: 260px;
 }
 
@@ -4312,10 +4520,10 @@ th.cell-rev-del {
 .hf-menu input {
   width: 100%;
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
   background: var(--surface);
   color: var(--text);
 }
@@ -4380,11 +4588,8 @@ th.cell-rev-del {
   margin-inline-start: calc(var(--doc-autospace-pad, 0.125em) * 2);
 }
 
-/* a space with a hangul neighbour advances 0.5em in Word whatever the run font
-   (line-metrics hangulSpaceOffsets); the half-width space face supplies that
-   advance. Keep it a plain baseline inline: line-height:0 or vertical-align:top
-   on this span made the table-row cut measuring split a two-line row across
-   pages. */
+/* Balanced spaces keep a half-em advance. A baseline inline preserves the
+   text range geometry that table-row pagination uses. */
 .doc-hangul-space {
   font-family: 'GenOffice Hangul Space';
 }
@@ -4924,7 +5129,7 @@ th.cell-rev-del {
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 4px;
-  padding: 4px 14px;
+  padding: 4px 16px;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
@@ -5169,6 +5374,13 @@ th.cell-rev-del {
 .doc-ltr-runs {
   direction: ltr;
   unicode-bidi: isolate;
+}
+
+/* the wrapper is only decided when the paragraph is drawn: an rtl run typed into it since
+   gives the line its RTL base back */
+.doc-ltr-runs:has([data-rtl]) {
+  direction: inherit;
+  unicode-bidi: normal;
 }
 
 .doc-link {
@@ -5569,6 +5781,18 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   --doc-grid-pitch: 0.0001px;
 }
 
+/* a row split over pages and filled to its declared height (setRowFills): Word
+   aligns a cell within each fragment, and the fill is the last fragment's own
+   minimum. Centered or bottom-aligned across the whole tr, the fill's extra
+   would push every fragment's content down (a center-aligned form cell
+   spanning four pages started 29px low on each, and a page lost two
+   references). The fill goes below the content instead. Inline vAlign styles,
+   hence the override. */
+.doc-table tr[data-row-fill] > td,
+.doc-table tr[data-row-fill] > th {
+  vertical-align: top !important;
+}
+
 /* empty paragraph in a cell: LO sizes it near the Latin single line, so it must
    not out-grow the row's content cells via the inherited CJK factor */
 .doc-table td .doc-p-empty,
@@ -5742,7 +5966,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 .table-tool-grid {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex: 1;
 }
 
@@ -5755,8 +5979,8 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 }
 
 .table-tool-group button {
-  min-height: 26px;
-  padding: 3px 8px;
+  min-height: 28px;
+  padding: 4px 8px;
   border: 1px solid transparent;
   border-radius: 3px;
   background: transparent;
@@ -5772,7 +5996,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 6px;
 }
 
 .table-tool-row > button svg,
@@ -5811,7 +6035,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 
 .table-style-options button {
   min-height: 22px;
-  padding: 1px 5px;
+  padding: 2px 6px;
   text-align: left;
 }
 
@@ -5819,7 +6043,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 6px;
 }
 
 .table-option-toggle > span:last-child {
@@ -5866,7 +6090,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   align-items: center;
   width: 100%;
   min-height: 52px;
-  padding: 5px 7px;
+  padding: 4px 8px;
   gap: 6px;
   border-color: var(--border);
   background: var(--surface);
@@ -5883,7 +6107,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: 2px;
   text-align: left;
 }
 
@@ -5898,7 +6122,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 
 .table-command-copy > small {
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .table-autofit-menu {
@@ -5912,7 +6136,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   min-height: 36px;
   padding: 6px 8px;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border-radius: 6px;
   text-align: left;
 }
@@ -5955,7 +6179,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 
 .table-tool-col-three > .table-tool-grid {
   flex: none;
-  gap: 2px 3px;
+  gap: 2px 4px;
 }
 
 .table-tool-group .table-tool-stack-three .table-command-row,
@@ -5977,7 +6201,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   align-items: center;
   gap: 6px;
   min-height: 52px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   border-color: var(--border);
   border-radius: 3px 0 0 3px;
   background: var(--surface);
@@ -6004,7 +6228,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   min-height: 25px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   align-items: center;
   gap: 6px;
   text-align: left;
@@ -6603,6 +6827,29 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   line-height: min(calc(var(--doc-line-factor, 1.2) * 1em), var(--doc-lh-cap, 9999px));
 }
 
+/* an exact line is the rule's height whatever sits on it (Word): a capped run
+   box still sits on the run's own baseline-relative centre, so a larger run's
+   box rose above the strut and grew the line (genoffice issue 2798). A zero box
+   keeps the run's glyphs where they were and leaves the line to the strut.
+   Text runs only (doc-style-css EXACT_RUN): a run laid out as a box of its own
+   (horizontal in vertical, two lines in one, fitted text) and the stacked rows
+   of combined or enclosed characters keep their line boxes */
+.doc-lh-exact span[data-doc-style]:not([data-ea-vert], [style*='inline-block']) {
+  line-height: 0;
+}
+
+/* the font decoration around East Asian text is a span of its own: it follows
+   its run, and text with no run formatting has only the decoration */
+.doc-lh-exact
+  span[data-doc-style]:not([data-ea-vert], [style*='inline-block'])
+  .doc-east-asian-font {
+  line-height: inherit;
+}
+
+.doc-lh-exact > .doc-east-asian-font {
+  line-height: 0;
+}
+
 /* exact / atLeast paragraphs fix every line, the rule line included; typed-grid
    documents already snap the rule through the generic span rule (doc-style-css) */
 .doc-lh-fixed > .doc-inline-rule {
@@ -6633,10 +6880,11 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   clear: both;
 }
 
-/* a column break ending a paragraph is one line in Word (the mark opens the
-   next column); the trailing-break phantom after it would add a second */
+/* Keep the trailing break as the browser's caret anchor: hiding it sends
+   native typing before the column break. It must not add another line. */
 .doc-page br.doc-col-br + br.ProseMirror-trailingBreak {
-  display: none;
+  font-size: 0;
+  line-height: 0;
 }
 
 /* a column break leading a paragraph with text (.doc-lead-col-br) has no
@@ -7340,7 +7588,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
 }
 
 .bookmark-empty {
-  padding: 14px;
+  padding: 12px;
   color: var(--text-dim);
   font-size: 13px;
 }
@@ -7349,7 +7597,7 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -7406,6 +7654,22 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
   text-align: center;
 }
 
+/* Paragraphs are positioned (lead shift) and so paint over floats: lift the
+   side-wrapped picture above the text beside it or clicks on it (select,
+   resize, move) land in the next paragraph, as with floating tables below */
+.doc-page
+  .doc-protected:is(
+    .img-wrap-square-left,
+    .img-wrap-tight-left,
+    .img-wrap-through-left,
+    .img-wrap-square-right,
+    .img-wrap-tight-right,
+    .img-wrap-through-right
+  ) {
+  position: relative;
+  z-index: 1;
+}
+
 /* floating tables (w:tblpPr): text flows around the free side. Paragraphs are
    positioned (lead shift) and so paint over floats; lift the table above the
    following paragraph's full-width box or clicks on its cells land there */
@@ -7454,6 +7718,28 @@ body.docs-crop-active .doc-protected[data-doc-protected='image'] .doc-img-wrap {
    content (negative z-index stays above the paper: no intermediate background) */
 .img-wrap-behind > .doc-img-wrap {
   z-index: -1;
+}
+
+/* the text over a selected behind-text picture's handle shows the handle's
+   cursor (imageResizePlugin finds the covered handle by geometry) */
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']),
+.ProseMirror:is([data-covered-handle='nw'], [data-covered-handle='se']) * {
+  cursor: nwse-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']),
+.ProseMirror:is([data-covered-handle='ne'], [data-covered-handle='sw']) * {
+  cursor: nesw-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']),
+.ProseMirror:is([data-covered-handle='n'], [data-covered-handle='s']) * {
+  cursor: ns-resize !important;
+}
+
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']),
+.ProseMirror:is([data-covered-handle='e'], [data-covered-handle='w']) * {
+  cursor: ew-resize !important;
 }
 
 .ProseMirror-focused
@@ -7610,7 +7896,7 @@ body.docs-crop-active
 }
 
 .btn-primary {
-  height: 34px;
+  height: 32px;
   padding: 0 16px;
   border: none;
   border-radius: 12px;
@@ -7645,12 +7931,12 @@ body.docs-crop-active
 
 .btn-sm {
   font-size: 12px;
-  padding: 2px 10px;
-  height: 26px;
+  padding: 2px 12px;
+  height: 28px;
 }
 
 .recent {
-  margin-top: 44px;
+  margin-top: 40px;
   text-align: left;
 }
 
@@ -7664,11 +7950,11 @@ body.docs-crop-active
 .recent-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 9px 12px;
-  margin-bottom: 3px;
+  padding: 8px 12px;
+  margin-bottom: 2px;
   border: none;
   border-radius: 4px;
   background: var(--surface);
@@ -7726,7 +8012,7 @@ body.docs-crop-active
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px 8px 16px;
   border-bottom: 1px solid var(--color-border-default);
   font-weight: 600;
   font-size: 14px;
@@ -7736,7 +8022,7 @@ body.docs-crop-active
 .ai-panel-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   white-space: nowrap;
 }
 
@@ -7751,8 +8037,8 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border: none;
   background: none;
@@ -7818,8 +8104,8 @@ body.docs-crop-active
 }
 
 .ai-chat-empty {
-  margin-top: 36px;
-  padding: 0 10px;
+  margin-top: 32px;
+  padding: 0 12px;
   text-align: center;
 }
 
@@ -7833,13 +8119,6 @@ body.docs-crop-active
 .ai-chat-empty-body {
   color: var(--color-text-secondary);
   font-size: var(--text-small);
-  line-height: 1.5;
-}
-
-.ai-chat-empty-note {
-  margin-top: 10px;
-  color: var(--color-text-tertiary);
-  font-size: var(--text-caption);
   line-height: 1.5;
 }
 
@@ -7880,7 +8159,7 @@ body.docs-crop-active
 .ai-msg {
   position: relative;
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
@@ -7908,19 +8187,19 @@ body.docs-crop-active
 
 .ai-md ul,
 .ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
+  margin-bottom: 16px;
+  padding-left: 24px;
 }
 
 .ai-md li {
-  margin-left: 20px;
+  margin-left: 16px;
   line-height: 28px;
 }
 
 .ai-md .ai-md-h {
   font-weight: 700;
   line-height: 1.3;
-  margin: 20px 0 8px;
+  margin: 16px 0 8px;
 }
 
 .ai-md .ai-md-h:first-child {
@@ -7929,7 +8208,7 @@ body.docs-crop-active
 
 /* inline code: neutral gray chip (deliberately not red), 2px below body size */
 .ai-md code {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 4px;
   background: var(--color-bg-subtle);
   color: var(--color-text-secondary);
@@ -8188,8 +8467,8 @@ body.docs-crop-active
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -8441,7 +8720,7 @@ body.docs-crop-active
   display: inline-flex;
   align-items: center;
   padding: 4px 0;
-  font-size: 15px;
+  font-size: 14px;
 } /* Thinking indicator: shimmer label above two grow/shrink dots */
 .ai-typing {
   display: flex;
@@ -8584,10 +8863,10 @@ body.docs-crop-active
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: 30px;
-  min-width: 30px;
-  padding: 5px;
+  gap: 4px;
+  height: 28px;
+  min-width: 28px;
+  padding: 4px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -8629,7 +8908,7 @@ body.docs-crop-active
 
 .ai-continue-btn {
   margin-top: 8px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--word-blue);
   border-radius: 6px;
   background: var(--word-blue);
@@ -8645,8 +8924,14 @@ body.docs-crop-active
 
 .ai-msg-error {
   margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-8);
+  background: var(--danger-bg);
   color: var(--docs-ai-error);
   font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .ai-msg-actions {
@@ -8664,7 +8949,7 @@ body.docs-crop-active
   cursor: pointer;
   color: var(--text-dim);
   border-radius: 4px;
-  padding: 1px 4px;
+  padding: 2px 4px;
   margin: 0 -4px;
   user-select: none;
 }
@@ -8684,7 +8969,7 @@ body.docs-crop-active
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-dim);
 }
 
@@ -8696,7 +8981,7 @@ body.docs-crop-active
   color: var(--docs-ok-ink);
   background: var(--docs-ok-bg);
   border-radius: 999px;
-  padding: 2px 9px;
+  padding: 2px 8px;
 }
 
 .ai-applied-tag::before {
@@ -8715,16 +9000,16 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 7px;
+  gap: 6px;
+  margin-bottom: 6px;
 }
 
 /* scope chip — guidance accent (blue is reserved for guidance/onboarding) */
 .ai-scope-hint {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border-radius: var(--radius-30);
   background: var(--docs-brand-ghost);
   font-size: var(--text-caption);
@@ -8741,7 +9026,7 @@ body.docs-crop-active
 }
 
 .ai-scope-row {
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 
 .ai-scope-hint .ai-scope-label,
@@ -8766,7 +9051,7 @@ body.docs-crop-active
 
 .ai-scope-preview {
   margin-top: 6px;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
@@ -8804,8 +9089,8 @@ body.docs-crop-active
   z-index: 59;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 6px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
@@ -8863,14 +9148,14 @@ body.docs-crop-active
 
 .ai-ask-pop-title {
   padding-right: 24px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 
 .ai-ask-pop-sub {
   margin-top: -4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8880,7 +9165,7 @@ body.docs-crop-active
 .ai-ask-pop-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-8);
   background: var(--color-bg-page);
@@ -8901,12 +9186,12 @@ body.docs-crop-active
 }
 
 .ai-ask-chip {
-  padding: 3px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -8923,7 +9208,7 @@ body.docs-crop-active
 
 .ai-ask-cancel,
 .ai-ask-confirm {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: var(--radius-6);
   font-size: 12px;
   cursor: pointer;
@@ -8972,7 +9257,7 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
 }
 
 .ai-queue-title {
@@ -9002,7 +9287,7 @@ body.docs-crop-active
 }
 
 .ai-queue-hint {
-  padding: 0 10px 6px;
+  padding: 0 12px 6px;
   font-size: 11px;
   color: var(--text-dim);
 }
@@ -9052,7 +9337,7 @@ body.docs-crop-active
 }
 
 .ai-queue-target {
-  margin-right: 5px;
+  margin-right: 4px;
   color: var(--text-dim);
 }
 
@@ -9103,23 +9388,23 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px 8px;
+  padding: 6px 12px 8px;
 }
 
 .ai-queue-confirm {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
 .ai-queue-discard {
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-6);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -9134,7 +9419,7 @@ body.docs-crop-active
   border-radius: var(--radius-6);
   background: var(--accent);
   color: var(--docs-on-accent);
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -9166,9 +9451,9 @@ body.docs-crop-active
   border-radius: var(--radius-16) var(--radius-16) 0 0;
   /* vertical gaps live on margin, not padding: textarea padding scrolls away
    * with the content, so clipped lines would sit flush against chips/footer */
-  padding: 0 14px;
+  padding: 0 16px;
   margin: 12px 0 4px;
-  font-size: 16px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 24px;
   outline: none;
@@ -9186,7 +9471,7 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 8px 10px;
+  padding: 4px 8px 8px 12px;
 }
 
 .ai-input-footer .ai-send-btn {
@@ -9222,9 +9507,9 @@ body.docs-crop-active
 .ai-track-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 24px;
-  padding: 0 10px;
+  padding: 0 12px;
   flex-shrink: 0;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-30);
@@ -9271,7 +9556,7 @@ body.docs-crop-active
   /* side insets are transparent borders, not padding: overflow clips at the
      padding edge, so side padding would let scrolled items slide flush against
      the box edges — borders keep the 14px gaps while scrolling */
-  padding: 13px 0 0;
+  padding: 12px 0 0;
   border-inline: 14px solid transparent;
   margin-bottom: -6px;
 }
@@ -9361,10 +9646,10 @@ body.docs-crop-active
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 190px;
   height: 56px;
-  padding: 0 14px 0 8px;
+  padding: 0 16px 0 8px;
   border: 1px solid var(--color-border-default);
   border-radius: 12px;
   background: var(--bg-content);
@@ -9392,7 +9677,7 @@ body.docs-crop-active
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -9446,12 +9731,12 @@ body.docs-crop-active
 .ai-attachment-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 4px 2px 9px;
+  gap: 6px;
+  padding: 2px 4px 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--docs-chip-bg);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text);
   max-width: 100%;
 }
@@ -9483,8 +9768,8 @@ body.docs-crop-active
 }
 
 .ai-attach-notice {
-  margin-bottom: 7px;
-  font-size: 11.5px;
+  margin-bottom: 6px;
+  font-size: 12px;
   color: var(--docs-ai-error);
 }
 
@@ -9510,8 +9795,8 @@ body.docs-crop-active
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   flex-shrink: 0;
   border: none;
@@ -9558,7 +9843,7 @@ body.docs-crop-active
   align-items: center;
   padding: 0 12px;
   height: 24px;
-  font-size: 11.5px;
+  font-size: 12px;
   /* neutral chrome, unified with slides/sheets — no app-brand tint */
   color: var(--text-dim);
   background: var(--docs-statusbar-bg);
@@ -9574,7 +9859,7 @@ body.docs-crop-active
 }
 
 .status-item {
-  margin-right: 14px;
+  margin-right: 12px;
   flex-shrink: 0;
 }
 
@@ -9603,7 +9888,6 @@ body.docs-crop-active
 }
 
 .status-msg {
-  opacity: 0.85;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -9693,7 +9977,6 @@ body.docs-crop-active
   position: fixed;
   inset: 0;
   background: var(--docs-overlay);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9704,7 +9987,7 @@ body.docs-crop-active
   width: 440px;
   background: var(--surface);
   border-radius: 16px;
-  padding: 22px 24px;
+  padding: 24px 24px;
   box-shadow: var(--docs-shadow-modal);
 }
 
@@ -9724,10 +10007,10 @@ body.docs-crop-active
   display: block;
   width: 100%;
   margin-top: 4px;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 13px;
   outline: none;
 }
@@ -9740,7 +10023,7 @@ body.docs-crop-active
   display: block;
   width: 100%;
   margin-top: 4px;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   padding: 0 6px;
@@ -9755,7 +10038,7 @@ body.docs-crop-active
   align-items: center;
   justify-content: center;
   height: 32px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--color-border-default);
   border-radius: 12px;
   background: var(--color-bg-page);
@@ -9812,10 +10095,10 @@ body.docs-crop-active
 .modal-shortcuts .sc-filter {
   display: block;
   width: 100%;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: 13px;
   outline: none;
 }
@@ -9827,12 +10110,12 @@ body.docs-crop-active
 .modal-shortcuts .sc-list {
   flex: 1;
   overflow-y: auto;
-  margin-top: 14px;
+  margin-top: 12px;
   padding-right: 4px;
 }
 
 .modal-shortcuts .sc-group + .sc-group {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .modal-shortcuts .sc-group h3 {
@@ -9849,7 +10132,7 @@ body.docs-crop-active
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding: 5px 0;
+  padding: 4px 0;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
@@ -9880,7 +10163,7 @@ body.docs-crop-active
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 /* ---- Form dialogs (password prompts + Protect Document) ---- */
@@ -9892,7 +10175,7 @@ body.docs-crop-active
 
 .modal.gs-form h2 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -9901,7 +10184,7 @@ body.docs-crop-active
   font-size: 13px;
   line-height: 1.6;
   color: var(--color-text-secondary);
-  margin: 0 0 20px;
+  margin: 0 0 16px;
 }
 
 .gs-form label.fld {
@@ -9998,15 +10281,15 @@ body.docs-crop-active
 }
 
 .gs-form .modal-actions button {
-  height: 36px;
-  padding: 0 18px;
+  height: 32px;
+  padding: 0 16px;
 }
 
 .modal select {
   display: block;
   width: 100%;
   margin-top: 4px;
-  height: 34px;
+  height: 32px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   padding: 0 6px;
@@ -10029,7 +10312,7 @@ body.docs-crop-active
 }
 
 .modal .gs-dd-btn {
-  height: 34px;
+  height: 32px;
   border-radius: 4px;
   padding: 0 6px 0 8px;
   font-size: 13px;
@@ -10078,7 +10361,7 @@ body.docs-crop-active
 }
 
 .protect-dialog .protect-section-title {
-  margin: 24px 0 14px;
+  margin: 24px 0 12px;
   padding-top: 16px;
   border-top: 1px solid var(--color-border-default);
   font-size: 13px;
@@ -10123,7 +10406,7 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 13px;
   color: var(--color-text-primary);
   cursor: pointer;
@@ -10206,7 +10489,7 @@ body.docs-crop-active
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2px 16px;
-  margin: 0 0 14px 26px;
+  margin: 0 0 12px 24px;
 }
 
 .protect-dialog .protect-modes .protect-check {
@@ -10285,13 +10568,13 @@ body.docs-crop-active
 /* ---- print dialog (Word-style: page preview + range options) ---- */
 
 .modal.print-dialog {
-  width: min(940px, calc(100vw - 64px));
+  width: min(1020px, calc(100vw - 48px));
 }
 
 .print-dialog-body {
   display: flex;
-  gap: 18px;
-  height: min(600px, calc(100vh - 220px));
+  gap: 16px;
+  height: min(640px, calc(100vh - 200px));
 }
 
 /* while the dialog is open the pagination preview is only its (hidden) print source */
@@ -10331,7 +10614,7 @@ body.docs-crop-active
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-dim);
@@ -10358,12 +10641,14 @@ body.docs-crop-active
   cursor: default;
 }
 
-/* the shared layout diagram in place of the page clone (page layout options, printed selection) */
+/* the shared layout diagram or live preview in place of the page clone */
 .print-preview-schematic {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: auto;
-  padding: 12px;
+  padding: 8px;
 }
 
 .print-preview-empty {
@@ -10376,7 +10661,7 @@ body.docs-crop-active
 }
 
 .print-options {
-  width: 280px;
+  width: 330px;
   flex-shrink: 0;
   overflow-y: auto;
   display: flex;
@@ -10387,7 +10672,7 @@ body.docs-crop-active
 .print-options fieldset {
   min-width: 0;
   margin: 0;
-  padding: 8px 10px 6px;
+  padding: 8px 12px 6px;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -10401,8 +10686,8 @@ body.docs-crop-active
 .print-options .print-radio {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 0 0 7px;
+  gap: 6px;
+  margin: 0 0 6px;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -10513,12 +10798,12 @@ body.docs-crop-active
 .provider-tab {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   border-radius: 999px;
-  padding: 5px 13px;
-  font-size: 12.5px;
+  padding: 4px 12px;
+  font-size: 13px;
   cursor: pointer;
   color: inherit;
 }
@@ -10592,7 +10877,7 @@ body.docs-crop-active
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--docs-shadow-menu);
-  padding: 8px 10px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -10655,8 +10940,8 @@ body.docs-crop-active
 }
 
 .find-action {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: var(--surface);
@@ -10742,7 +11027,7 @@ body.docs-crop-active
   border: none;
   background: none;
   text-align: left;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border-radius: 3px;
   font-size: 12px;
   line-height: 1.4;
@@ -10813,7 +11098,7 @@ body.docs-crop-active
 .autosave-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   cursor: pointer;
   margin-left: 4px;
   margin-right: 4px;
@@ -10876,12 +11161,22 @@ body.docs-crop-active
 /* ---- print / export PDF: only the document itself ---- */
 
 @media print {
+  /* paper-white behind the page boxes, and the light scheme: an A4 sheet is
+   * 841.92pt tall, so its last device row is only partly covered by the page
+   * box, and `none` let the canvas behind it show through — Chromium's
+   * dark-scheme color when the app theme was dark (#2837) */
+  html {
+    /* !important: the theme rules ([data-theme='dark'] and the system-mode
+     * :root fallback) are more specific than this @media print selector and
+     * would keep the scheme dark in print; the pin must beat them (#2837) */
+    color-scheme: light !important;
+  }
   html,
   body,
   #root {
     height: auto !important;
     overflow: visible !important;
-    background: none !important;
+    background: var(--docs-paper) !important;
   }
 
   .ribbon,
@@ -10891,6 +11186,8 @@ body.docs-crop-active
   .paste-chip,
   .ai-ask-pop,
   .ruler,
+  .ruler-bar,
+  .vruler-bar,
   .find-panel {
     display: none !important;
   }
@@ -10915,6 +11212,11 @@ body.docs-crop-active
      the canvas with these boxes in the flow. */
   .doc-sectbreak-label {
     visibility: hidden !important;
+  }
+
+  /* the tab mark is out of flow, so it can go entirely */
+  .doc-tab::after {
+    display: none !important;
   }
 
   /* content-control chrome: Word prints the content only, no box or alias tag */
@@ -11035,6 +11337,21 @@ body.docs-crop-active
     display: none !important;
   }
 
+  /* chunked export: display:none here would tear down and rebuild the covered
+     editor's layout on every print job, and its memory piled up (300 text pages:
+     3.9 GB against 2.7 GB). Parked out of the sheets it prints nothing either. */
+  .app.pv-exporting.pv-exporting > *:not(.pagination-preview) {
+    display: block !important;
+    content-visibility: hidden !important;
+    position: absolute !important;
+    width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+  }
+
   /* print fragmentation supports flex containers poorly; preview shells all degrade to plain blocks.
      The zoom mirrors the screen's device scale (print-zoom.ts): the job prints at
      the inverse scale, so font metrics round like the measured canvas did */
@@ -11099,7 +11416,8 @@ body.docs-crop-active
     height: auto !important;
   }
 
-  .split-pane,
+  .live-split-mirror,
+  .live-split-divider,
   .read-exit {
     display: none !important;
   }
@@ -11123,7 +11441,7 @@ body.docs-crop-active
 .read-mode .nav-pane,
 .read-mode .find-panel,
 .read-mode .comments-pane,
-.read-mode .split-pane {
+.read-mode .live-split-divider {
   display: none !important;
 }
 
@@ -11142,8 +11460,8 @@ body.docs-crop-active
   top: 52px;
   right: 24px;
   z-index: 60;
-  height: 30px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 16px;
   border: 1px solid var(--border-strong);
   border-radius: 15px;
   background: var(--surface);
@@ -11438,52 +11756,26 @@ body.docs-crop-active
   background-clip: content-box;
 }
 
-/* ---- Split: read-only second pane with independent scrolling ---- */
+/* ---- 창 나누기 (decision 0228): the editor's box and a live copy beside or below it ---- */
 
-.split-pane {
-  height: 42%;
-  min-height: 160px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  border-top: 3px solid var(--border-strong);
-  background: var(--canvas);
+.live-split-mirror {
+  cursor: default;
+  user-select: none;
 }
 
-.split-pane-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 3px 12px;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+/* the copy only takes presses as a whole; nothing in it reacts on its own */
+.live-split-mirror * {
+  pointer-events: none !important;
 }
 
-.split-pane-close {
-  border: none;
-  background: none;
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--text);
-  padding: 0 4px;
+.live-split-divider {
+  background: var(--border-strong);
+  touch-action: none;
 }
 
-.split-pane-close:hover {
-  color: var(--word-blue);
-}
-
-.split-pane-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: 18px 24px 60px;
-}
-
-/* preview copy: not interactive (clicks/links disabled) */
-.split-doc {
-  pointer-events: none;
+.live-split-divider:hover,
+.live-split-divider.dragging {
+  background: var(--word-blue);
 }
 
 /* ---- Design → Watermark: diagonal ghost text across the page ---- */
@@ -11735,7 +12027,7 @@ ruby.doc-ruby rt {
 .ctx-menu {
   position: fixed;
   z-index: 200;
-  padding: 5px 0;
+  padding: 4px 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -11749,7 +12041,7 @@ ruby.doc-ruby rt {
   width: 100%;
   border: none;
   background: none;
-  padding: 6px 14px;
+  padding: 6px 16px;
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
@@ -11774,7 +12066,7 @@ ruby.doc-ruby rt {
 
 .ctx-label {
   flex: 1;
-  margin-right: 28px;
+  margin-right: 32px;
 }
 
 .ctx-key {
@@ -11789,7 +12081,7 @@ ruby.doc-ruby rt {
 
 .ctx-sep {
   height: 1px;
-  margin: 4px 10px;
+  margin: 4px 8px;
   background: var(--border);
 }
 
@@ -11802,7 +12094,7 @@ ruby.doc-ruby rt {
   top: -5px;
   left: calc(100% - 4px);
   min-width: 150px;
-  padding: 5px 0;
+  padding: 4px 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -11834,7 +12126,7 @@ ruby.doc-ruby rt {
 .font-check {
   display: flex !important;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   white-space: nowrap;
   flex: none !important;
   padding-bottom: 8px;
@@ -11859,7 +12151,7 @@ ruby.doc-ruby rt {
 .dlg-tabs {
   display: flex;
   gap: 2px;
-  margin: -4px 0 14px;
+  margin: -4px 0 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -11910,7 +12202,7 @@ ruby.doc-ruby rt {
 }
 
 .font-preview {
-  margin: 4px 0 14px;
+  margin: 4px 0 12px;
   padding: 14px 10px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -11994,7 +12286,7 @@ ruby.doc-ruby rt {
   margin-top: 4px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   font-size: 13px;
   font-family: inherit;
   outline: none;
@@ -12063,7 +12355,7 @@ ruby.doc-ruby rt {
 
 .ink-widths {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
 
 .ink-width {
@@ -12099,7 +12391,7 @@ ruby.doc-ruby rt {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 10px 0;
+  margin: 8px 0;
   font-size: 13px;
 }
 
@@ -12301,7 +12593,7 @@ tr > .page-gap-cut {
   position: absolute;
   width: 18px;
   height: 18px;
-  padding: 1px;
+  padding: 2px;
   border: 0;
   border-radius: 3px;
   background: transparent;
@@ -12339,11 +12631,12 @@ tr > .page-gap-cut {
   pointer-events: auto;
   cursor: pointer;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-left: 3px solid var(--docs-paper-comment-line);
+  /* the whole edge in the leader line's colour ties the bubble to its anchor
+     without a thick stripe down one side */
+  border: 1px solid var(--docs-paper-comment-line);
   border-radius: 4px;
-  padding: 5px 8px;
-  font-size: 10px;
+  padding: 4px 12px;
+  font-size: 11px;
   line-height: 1.35;
   color: var(--text);
 }
@@ -12359,7 +12652,7 @@ tr > .page-gap-cut {
 
 .comment-bubble-reply {
   margin-top: 4px;
-  padding-top: 3px;
+  padding-top: 4px;
   border-top: 1px solid var(--border);
 }
 
@@ -12594,9 +12887,9 @@ tr > .page-gap-cut {
 .list-dialog .fld {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 13px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .list-dialog .fld > span:first-child {
@@ -12633,7 +12926,7 @@ tr > .page-gap-cut {
 }
 
 .list-dialog .list-dialog-indent {
-  padding-left: 22px;
+  padding-left: 24px;
 }
 
 .list-dialog-color {
@@ -12718,8 +13011,8 @@ tr > .page-gap-cut {
 .list-dialog-symbols {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 3px;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 8px;
   max-height: 150px;
   overflow-y: auto;
 }
@@ -12747,7 +13040,7 @@ tr > .page-gap-cut {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .list-dialog-file input[type='file'] {
@@ -12756,7 +13049,7 @@ tr > .page-gap-cut {
 
 .list-dialog-file-button {
   display: inline-block;
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
@@ -12846,7 +13139,7 @@ tr > .page-gap-cut {
 .table-style-gallery {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-wrap: nowrap;
   max-width: 500px;
   overflow-x: auto;
@@ -12918,7 +13211,7 @@ tr > .page-gap-cut {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .table-properties-header-icon {
@@ -12938,8 +13231,8 @@ tr > .page-gap-cut {
 }
 
 .table-properties-card {
-  margin-top: 10px;
-  padding: 14px;
+  margin-top: 8px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -12955,8 +13248,8 @@ tr > .page-gap-cut {
 .table-properties-segments {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
+  gap: 4px;
+  padding: 4px;
   border-radius: 9px;
   background: var(--hover);
 }
@@ -13004,7 +13297,7 @@ tr > .page-gap-cut {
 .table-properties-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
+  gap: 8px 16px;
   margin-top: 12px;
 }
 
@@ -13012,7 +13305,7 @@ tr > .page-gap-cut {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   color: var(--text-dim);
   font-size: 12px;
 }
@@ -13026,7 +13319,7 @@ tr > .page-gap-cut {
 .table-properties-grid input {
   box-sizing: border-box;
   width: 70px;
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -13048,7 +13341,7 @@ tr > .page-gap-cut {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 148px;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
 }
 
 .table-properties-margin-layout .table-properties-grid {
@@ -13076,7 +13369,7 @@ tr > .page-gap-cut {
 .table-margin-value {
   position: absolute;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
 }
 
@@ -13140,7 +13433,7 @@ tr > .page-gap-cut {
 .comments-resolved-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
   padding: 6px 8px;
   border: none;
@@ -13165,7 +13458,7 @@ tr > .page-gap-cut {
 }
 
 .comment-resolved-badge {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--docs-ok-ink);
   border: 1px solid var(--docs-ok-border);
   border-radius: 3px;
@@ -13173,10 +13466,9 @@ tr > .page-gap-cut {
 }
 
 .comment-reply {
-  margin: 4px 8px 4px 26px;
+  margin: 4px 8px 4px 24px;
   padding: 6px 8px;
-  border-left: 2px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-subtle);
   border-radius: 4px;
   font-size: 12px;
 }
@@ -13184,7 +13476,7 @@ tr > .page-gap-cut {
 .comment-thread-actions {
   display: flex;
   gap: 8px;
-  margin: 2px 8px 0 26px;
+  margin: 2px 8px 0 24px;
 }
 
 .comment-thread-actions > button {
@@ -13320,7 +13612,7 @@ tr > .page-gap-cut {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-dim);
-  padding: 4px 2px 3px;
+  padding: 4px 2px 4px;
 }
 
 .rb-shape-gallery {
@@ -13332,7 +13624,7 @@ tr > .page-gap-cut {
 .rb-shape-grid {
   display: grid;
   grid-template-columns: repeat(8, 28px);
-  gap: 3px;
+  gap: 4px;
   margin-bottom: 4px;
 }
 
@@ -13381,7 +13673,7 @@ tr > .page-gap-cut {
 }
 
 .ai-partial-card .ai-queue-hint {
-  padding: 0 10px 4px;
+  padding: 0 12px 4px;
   font-size: 12px;
   color: var(--color-text-secondary);
 }
@@ -13396,7 +13688,7 @@ tr > .page-gap-cut {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px 6px;
+  padding: 4px 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-6, 6px);
   background: var(--surface);
@@ -13476,7 +13768,7 @@ tr > .page-gap-cut {
 .cell-align-grid {
   display: grid;
   grid-template-columns: repeat(3, 22px);
-  gap: 1px;
+  gap: 2px;
 }
 
 .table-tool-group .cell-align-grid > button {
@@ -13510,8 +13802,8 @@ tr > .page-gap-cut {
 .zoom-dialog-group {
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 8px 14px 12px;
-  margin: 0 0 14px;
+  padding: 8px 16px 12px;
+  margin: 0 0 12px;
 }
 
 .zoom-dialog-group legend {
@@ -13523,7 +13815,7 @@ tr > .page-gap-cut {
 .zoom-dialog-radios {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px 14px;
+  gap: 6px 12px;
 }
 
 /* scoped above the generic .modal label rule */
@@ -13547,13 +13839,13 @@ tr > .page-gap-cut {
 
 .zoom-dialog-percent input {
   width: 84px;
-  height: 30px;
+  height: 28px;
 }
 
 .table-dialog-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 14px;
+  gap: 8px 12px;
 }
 
 .table-dialog-radios {
@@ -13613,8 +13905,8 @@ tr > .page-gap-cut {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 10px 16px;
-  margin-bottom: 10px;
+  gap: 8px 16px;
+  margin-bottom: 8px;
 }
 
 .table-properties-inline > label {
@@ -13643,11 +13935,11 @@ tr > .page-gap-cut {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .table-properties-nav button {
-  padding: 5px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
@@ -13669,7 +13961,7 @@ tr > .page-gap-cut {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   font-size: 12px;
   color: var(--text-dim);
 }
@@ -13723,7 +14015,7 @@ tr > .page-gap-cut {
 }
 
 .redact-desc {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-dim);
@@ -13738,7 +14030,7 @@ tr > .page-gap-cut {
   border-bottom: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   border-radius: 2px;
   padding: 4px 6px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   word-break: break-all;
 }
 
@@ -13751,7 +14043,7 @@ tr > .page-gap-cut {
 }
 
 .mailmerge-section {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .mailmerge-label {
@@ -13782,7 +14074,7 @@ tr > .page-gap-cut {
   background: var(--color-bg-page);
   color: var(--color-text-primary);
   font-size: 12px;
-  padding: 3px 10px;
+  padding: 4px 12px;
   cursor: pointer;
 }
 
@@ -13876,7 +14168,7 @@ tr > .page-gap-cut {
   border: none;
   background: none;
   text-align: left;
-  padding: 5px 8px;
+  padding: 4px 8px;
   font-size: 13px;
   color: var(--color-text-primary);
   cursor: pointer;

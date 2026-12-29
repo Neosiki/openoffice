@@ -3,12 +3,14 @@ import type { ReactElement } from 'react'
 import {
   AiMark,
   aiPanelInitiallyOpen,
+  aiSubscriptionText,
   effectiveAiPanelOpen,
   onAiRailClick,
   rememberAiPanelOpen,
   useSplitPaneRole,
 } from '@genoffice/ui'
 import '@genoffice/ui/ai-model-picker.css'
+import '@genoffice/ui/ai-queue-strip.css'
 import '@genoffice/ui/ai-usage.css'
 import '@genoffice/ui/ai-panel-prefs.css'
 import './ai-panel.css'
@@ -27,6 +29,8 @@ export interface WhiteboardAiDockProps {
   setOpen(open: boolean): void
   handoff?: WhiteboardHandoff | null
   onHandoffConsumed?(): void
+  onOpenTweaks?(): void
+  onAiDoneRecord?(promptSummary: string): void
 }
 
 export function useWhiteboardAiOpen(): [boolean, (open: boolean) => void] {
@@ -42,8 +46,10 @@ export function WhiteboardAiDock({
   setOpen,
   handoff,
   onHandoffConsumed,
+  onOpenTweaks,
+  onAiDoneRecord,
 }: WhiteboardAiDockProps): ReactElement {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const { role, requestFocus } = useSplitPaneRole()
   const open = effectiveAiPanelOpen(prefOpen, role)
 
@@ -52,9 +58,9 @@ export function WhiteboardAiDock({
       {!open && (
         <button
           type="button"
-          className="ai-rail"
+          className="ai-rail ai-entry"
           data-tip={t('aiOpenAssistant')}
-          aria-label={t('aiOpenAssistant')}
+          aria-label={aiSubscriptionText(lang, 'aiAssistant')}
           onClick={() => onAiRailClick(role, prefOpen, setOpen, requestFocus)}
         >
           <AiMark size={18} />
@@ -66,6 +72,8 @@ export function WhiteboardAiDock({
         handoff={handoff}
         onCollapse={() => setOpen(false)}
         onHandoffConsumed={onHandoffConsumed}
+        onOpenTweaks={onOpenTweaks}
+        onAiDoneRecord={onAiDoneRecord}
       />
     </div>
   )

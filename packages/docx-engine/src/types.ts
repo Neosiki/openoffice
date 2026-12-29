@@ -148,7 +148,16 @@ export interface Run {
   em?: 'dot' | 'comma' | 'circle' | 'underDot'
   /** hyperlink info; rId references an existing relationship in the original docx.
    *  plain: unstyled run of a bookmark link (Word shows it in the paragraph's ink) */
-  link?: { href: string; rId?: string; tooltip?: string; plain?: boolean }
+  link?: {
+    href: string
+    rId?: string
+    anchor?: string
+    history?: string
+    targetFrame?: string
+    docLocation?: string
+    tooltip?: string
+    plain?: boolean
+  }
   /**
    * ids of comments whose range covers this run. Only set when the whole
    * commentRangeStart..End pair lives inside the same paragraph, so an edited
@@ -226,13 +235,22 @@ export interface Run {
   /**
    * The run is an atomic inline formula. `text` holds the flat OMML token
    * strip (previews / word count); `omml` is the exact <m:oMath> fragment,
-   * emitted verbatim when the paragraph regenerates.
+   * emitted verbatim when the paragraph regenerates. When decoded from a
+   * MathType OLE embed, `oleXml` / `oleRawRPr` carry the original <w:object>
+   * and <w:rPr> so untouched saves round-trip the OLE embed verbatim until the
+   * user explicitly converts/edits it into native OMML.
    */
   math?: {
     omml: string
     display?: boolean
     /** the fragment ends in a <w:br/> run: Word starts the next m:oMath on a new line */
     breakAfter?: boolean
+    /** original <w:object> fragment for a MathType OLE equation decoded to OMML */
+    oleXml?: string
+    /** original <w:rPr> XML of the OLE run, re-emitted verbatim with oleXml */
+    oleRawRPr?: string
+    /** original o:OLEObject ProgID (e.g. "Equation.DSMT4") */
+    oleProgId?: string
   }
   /**
    * The run is a single symbol-font glyph (w:sym). `text` holds the display
@@ -492,6 +510,8 @@ export interface ImageEffects {
   grayscale?: boolean
   /** a:biLevel thresh: luminance at or above it paints white, below it black */
   biLevelThresh?: number
+  /** a:alphaModFix amt (or VML fill opacity) as 0..1 opacity (e.g. 25000 -> 0.25) */
+  alpha?: number
 }
 
 /**
@@ -1096,7 +1116,9 @@ export interface HfImage {
   wrap?: 'none' | 'square' | 'tight' | 'through' | 'topBottom'
   /** v:imagedata gain / blacklevel as fractions (Word's washout preset: 0.3 / 0.35) */
   washout?: { gain: number; blackLevel: number }
-  /** VML style rotation, degrees clockwise about the box center */
+  /** DrawingML blip color/opacity adjustments (a:lum, a:grayscl, a:biLevel, a:alphaModFix), display-only */
+  effects?: ImageEffects
+  /** VML style / DrawingML a:xfrm rotation, degrees clockwise about the box center */
   rotationDeg?: number
   /**
    * v:textpath WordArt (text watermark): the renderer stretches the string's
@@ -1299,6 +1321,8 @@ export interface FormulaDisplay {
   indentRightTwips?: number
   indentFirstLineTwips?: number
   additiveSpacing?: boolean
+  /** true when decoded from a MathType OLE embed (originalXml is <w:object>, not <m:oMath>) */
+  oleMathType?: boolean
 }
 
 /** One axis of an embedded chart (c:catAx / c:valAx / c:dateAx) */
@@ -1445,6 +1469,10 @@ export interface TableParagraph extends ParaFormat {
   runs: Run[]
   /** w:pStyle of the cell paragraph (style CSS: fonts/spacing reach cell content) */
   styleId?: string
+  /** bookmark names whose w:bookmarkStart/End sit in the cell paragraph (REF/TOC anchors) */
+  bookmarks?: string[]
+  /** _-prefixed Word-internal bookmark names (_Ref/_Toc/_Hlk), re-emitted for the same reason */
+  hiddenBookmarks?: string[]
   /** list paragraph inside the cell (w:numPr) */
   list?: { kind: 'bullet' | 'ordered'; numId: string; ilvl: number }
 }
@@ -2679,6 +2707,8 @@ export interface ParsedDoc {
   writeProtection: WriteProtection | null
   /** settings.xml w:removePersonalInformation — remove author/organization metadata on save */
   removePersonalInfo: boolean
+  /** settings.xml w:removeDateAndTime: comments and tracked changes are saved without dates */
+  removeDateAndTime?: boolean
   /** plain text of the default page header, null when the document has none */
   headerText?: string | null
   /** rich paragraphs of the default header (PAGE fields appear as PAGE_MARK runs) */

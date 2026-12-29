@@ -34,6 +34,10 @@ export const vi = {
   appPageBreakPreviewOn: 'Đã bật xem trước ngắt trang.',
   appPageBreakPreviewOff: 'Đã tắt xem trước ngắt trang.',
   appPageWatermark: 'Trang {page}',
+  appPageBreakDragRow: 'Hàng {row}',
+  appPageBreakDragCol: 'Cột {col}',
+  appPageBreakMoved: 'đã di chuyển ngắt trang đến {target}',
+  appPageBreakFitScale: 'đã điều chỉnh tỷ lệ thành {scale}% để vừa trang',
   appUnprotectWorkbook: 'Bỏ bảo vệ sổ làm việc',
   appProtectWorkbookTitle: 'Khóa cấu trúc sổ làm việc (không có mật khẩu)',
   appWorkbookProtectionWillWrite:
@@ -128,7 +132,6 @@ export const vi = {
   appDeleteChart: 'Xóa biểu đồ',
   appMoreSeries: '+{count} chuỗi khác…',
   appMoreItems: '+{count} mục khác…',
-  appTruncationNote: '{shown} mục đầu trên tổng số {total}',
   appGoToButtonTitle: 'Đi tới (⌘G)',
   appPivotChartHintIn: 'Tạo PivotChart từ PivotTable hiện tại',
   appPivotChartHintOut:
@@ -283,6 +286,10 @@ export const vi = {
   appSaveSecondCanceled:
     'Giai đoạn lưu thứ hai đã bị hủy — cấu trúc đã được lưu; PivotTable/bảng/tên đã xác định vẫn chưa được ghi.',
   appSavedTwoPhase: 'Đã lưu.',
+  appFormulaKeptOldResult:
+    'Một số công thức không thể tính lại và vẫn hiển thị kết quả trước đó ({cells}). Hãy kiểm tra trước khi in hoặc gửi tệp này.',
+  appSavedFormulasStale:
+    'Đã lưu. Một số công thức không tính lại được và vẫn giữ kết quả trước đó; Excel sẽ tính lại khi mở tệp.',
   appSaveSecondFailed:
     'Cấu trúc đã được lưu, nhưng giai đoạn thứ hai (PivotTable/bảng/tên đã xác định) thất bại: {reason}',
   appReadyInitial: 'Sẵn sàng cho lệnh AI cục bộ, xác định.',
@@ -321,6 +328,7 @@ export const vi = {
   appSortRangeTooLarge:
     'Vùng này quá lớn để sắp xếp hoặc di chuyển trong một lần — hãy chọn ít ô hơn.',
   appDialogCancel: 'Hủy',
+  appArrayFormulaStays: 'Không thể di chuyển hoặc sắp xếp các ô thuộc về một công thức mảng.',
   appPivotSheetNoMove: 'Trang tính này chứa PivotTable — chưa hỗ trợ di chuyển vùng.',
   appMergeOverTable:
     'Vùng chọn chồng chéo với một bảng Excel — chưa hỗ trợ hợp nhất các ô bên trong bảng.',
@@ -382,16 +390,18 @@ export const vi = {
   appPivotOnAddedSheet:
     'Chưa hỗ trợ tạo PivotTable trên trang tính mới thêm trong phiên này — hãy lưu trước.',
   appPivotSourceNeedsRows: 'Nguồn PivotTable cần một hàng tiêu đề cùng các hàng dữ liệu.',
-  appPivotSourceRowLimit: 'Nguồn PivotTable được giới hạn tối đa 10.000 hàng dữ liệu.',
+  appPivotSourceRowLimit: 'Nguồn PivotTable được giới hạn tối đa 1.048.575 hàng dữ liệu.',
+  appPivotNoRoom:
+    'PivotTable không vừa ở vị trí đó trên trang tính. Hãy chọn ô cao hơn hoặc trang tính khác.',
   appPivotSourceColLimit: 'Nguồn PivotTable được giới hạn tối đa 200 cột.',
   appPivotHeaderBlank: 'Tất cả các ô tiêu đề nguồn không được để trống.',
   appPivotHeaderDuplicate: 'Tên tiêu đề nguồn phải là duy nhất.',
   appPivotFieldNotHeader: 'Trường "{label}" không phải là tiêu đề nguồn.',
-  appPivotTooManyRowItems: 'PivotTable có hơn 10.000 mục hàng.',
+  appPivotTooManyRowItems: 'PivotTable có hơn 1.048.575 mục hàng.',
   appPivotTooManyColItems: 'PivotTable có hơn 1.000 mục cột.',
   appPivotTooManyColLines: 'PivotTable có hơn 1.000 dòng cột.',
   appPivotNeedsValues: 'PivotTable cần một mục giá trị.',
-  appPivotTooManyRowLines: 'PivotTable có hơn 20.000 dòng hàng.',
+  appPivotTooManyRowLines: 'PivotTable có hơn 1.048.575 dòng hàng.',
   appPivotOverlapSource:
     'Đầu ra PivotTable sẽ chồng chéo với vùng nguồn — hãy chọn một ô đích khác.',
   appPivotOverlapExisting:
@@ -484,6 +494,7 @@ export const vi = {
   appAutofnSelectCells: 'Chọn các ô để tổng hợp — {fn} sẽ nằm ở hàng bên dưới.',
   appRowBelowStreaming: 'Hàng bên dưới vẫn đang tải theo luồng — vui lòng thử lại sau giây lát.',
   appAutofnInserted: 'Đã chèn {fn} bên dưới vùng chọn.',
+  appAutofnNoRoom: 'Không có hàng trống bên dưới dữ liệu để đặt kết quả.',
   appSortedCustom: 'Đã sắp xếp theo các mức tùy chỉnh của bạn.',
   appDedupeNeedsFullLoad:
     'Xóa các giá trị trùng lặp cần chế độ tải đầy đủ — sổ làm việc này quá lớn và được tải từng phần theo luồng.',
@@ -534,6 +545,7 @@ export const vi = {
   appHfUpdated: 'Đã cập nhật đầu trang & chân trang — lưu bằng ⌘S.',
   appPdfNeedsFullLoad: 'Xuất PDF cần sổ làm việc được tải đầy đủ — vui lòng đợi tải xong.',
   appPdfRendering: 'Đang kết xuất PDF…',
+  appPdfPages: 'Đang tạo PDF… {done} trên {total} trang',
   appPdfCanceled: 'Đã hủy xuất PDF.',
   appPdfExported: 'Đã xuất {path}.',
   appPdfExportFailed: 'Không thể xuất PDF.',
@@ -564,6 +576,12 @@ export const vi = {
   appSavingEdits: 'Đang lưu {count} chỉnh sửa…',
   appSaveCanceled: 'Đã hủy lưu.',
   appSaved: 'Đã lưu.',
+  appEditWhileSaving: 'Đang lưu. Hãy thử lại khi xong.',
+  appTypedWhileSaving: 'Các ô nhập trong khi lưu vẫn chưa được lưu.',
+  appChangeWhileSavingLost:
+    'Một thay đổi trong khi lưu không được giữ lại. Vui lòng thực hiện lại.',
+  appSaveOtherWorkbook: 'Lần lưu này dành cho một sổ làm việc không còn mở nên đã bị hủy.',
+  appPictureSheetGone: 'Trang tính nơi thả ảnh không còn tồn tại.',
   appSaveFailed: 'Không thể lưu sổ làm việc.',
   appCfRuleUnsaveable:
     'Quy tắc định dạng có điều kiện này không thể lưu vào xlsx — hãy chuyển sang loại quy tắc khác.',
@@ -582,6 +600,10 @@ export const vi = {
     'Tệp đã bị thay đổi trên đĩa bởi chương trình khác — việc lưu đã bị hủy; hãy mở lại tệp và thử lại.',
   appSaveErrTargetLocked:
     'Không thể thay thế tệp — tệp có vẻ đang bị khóa bởi chương trình khác (đang mở trong Excel hoặc đang quét/đồng bộ). Hãy đóng tệp ở đó rồi lưu lại.',
+  appSaveErrProcessEnded:
+    'Chương trình ghi sổ làm việc đã dừng giữa chừng, có thể do thiếu bộ nhớ. Tệp không thay đổi: hãy đóng các chương trình khác rồi lưu lại.',
+  appSheetTooLargeToSave:
+    'Sổ làm việc này có một trang tính lớn hơn {limit} MB khi giải nén. Không thể lưu các thay đổi trên trang tính đó.',
   appSaveErrStylesheetLimited:
     'Bảng kiểu (stylesheet) của sổ làm việc này thiếu cấu trúc cơ bản, nên các thay đổi kiểu dáng không thể lưu được.',
   appSaveErrPackageGuard:
@@ -594,10 +616,13 @@ export const vi = {
     'Loại biểu đồ này không hỗ trợ chỉnh sửa đó; đã hủy lưu — hãy hoàn tác thay đổi biểu đồ.',
   appSaveErrMoveOverlap:
     'Một công thức, vùng định dạng, hình vẽ hoặc bảng nằm trải dài qua các hàng đã di chuyển; đã hủy lưu — hãy hoàn tác việc di chuyển.',
+  appSaveErrPushedOff:
+    'Các hàng hoặc cột đã chèn đẩy những ô đang dùng ra ngoài cuối trang tính; đã hủy lưu — hãy hoàn tác việc chèn.',
   appFromTextCsvTitle: 'Nhập tệp CSV/văn bản vào vùng chọn hiện tại',
   appCsvImported: 'Đã nhập {rows} hàng × {columns} cột từ tệp vào {cell}.',
   appCsvEmpty: 'Tệp CSV không có dữ liệu.',
-  appCsvTooLarge: 'CSV quá lớn — hơn 50.000 ô; hãy dùng Mở để tải nó dưới dạng sổ làm việc mới.',
+  appCsvTooLarge:
+    'CSV không vừa trong trang tính này. Hãy dùng Mở để tải nó dưới dạng sổ làm việc mới.',
   appCsvImportFailed: 'Nhập CSV thất bại.',
   appNoNotesOnSheet: 'Không có nhận xét nào trên trang tính này.',
   appNotePrevTitle: 'Nhảy tới nhận xét trước',
@@ -653,9 +678,12 @@ export const vi = {
   appCopyLoadingRange: 'Đang tải {range} để sao chép…',
   appCopyValuesOnly:
     '{range} được sao chép dưới dạng giá trị thuần túy ({cells} ô): định dạng chỉ được giữ lại tối đa {max} ô.',
+  appCopyPlainElsewhere:
+    'Đã sao chép {cells} ô: các chương trình khác chỉ nhận giá trị, không có định dạng. Trong sổ làm việc này, định dạng và công thức cũng được dán.',
   appSheetStillIndexing: 'Trang tính vẫn đang được lập chỉ mục — vui lòng thử lại sau giây lát.',
   appPrintNothing: 'Trang tính không có nội dung để in.',
-  appPrintTooLarge: 'Vùng in quá lớn — hãy đặt vùng in nhỏ hơn trên tab Bố trí Trang.',
+  appPrintTooLarge:
+    'Có quá nhiều trang để in một lần. Hãy in từng khoảng trang hoặc xuất sang PDF.',
   appPrintBadArea: 'Vùng in không hợp lệ "{area}".',
   appPrintBadTitles: 'Tiêu đề in không hợp lệ "{titles}".',
   appPrintTitlesLimit: 'Tiêu đề in lặp lại tối đa 21 hàng.',
@@ -1156,6 +1184,11 @@ export const vi = {
   appCalcManualOn: 'Đã bật tính toán thủ công — sử dụng Tính toán ngay để cập nhật.',
   appCalcAutoOn: 'Đã bật tính toán tự động.',
   appRecalculated: 'Đã tính toán lại.',
+  appCalculating: 'Đang tính… còn {count} công thức.',
+  appWaitsForLoad: 'Thao tác này sẽ chạy khi tải xong toàn bộ sổ làm việc.',
+  appWaitsForResults: 'Thao tác này sẽ chạy khi tính toán xong.',
+  appFormulaNotHere:
+    'Sổ làm việc này quá lớn để nằm trọn trong bộ nhớ nên không thể tính công thức này tại đây. Excel sẽ tính khi mở tệp.',
   appCalculateNowTitle: 'Tính toán lại toàn bộ sổ làm việc',
   appCalculateSheetTitle: 'Chỉ tính toán lại trang tính hiện hoạt',
   appCalculateNow: 'Tính toán ngay',
@@ -1316,6 +1349,8 @@ export const vi = {
   appBorderBottom: 'Viền dưới',
   appBorderLeft: 'Viền trái',
   appBorderRight: 'Viền phải',
+  appBorderDiagonalDown: '＼ Đường chéo xuống',
+  appBorderDiagonalUp: '／ Đường chéo lên',
   appBorderNone: 'Không viền',
   appBorderColor: 'Màu viền',
   appGroupAlignment: 'Căn chỉnh',
@@ -1566,4 +1601,11 @@ export const vi = {
   // ── ODS import ──
   appOdsImportNotice: 'Đã mở ODS dưới dạng bản sao xlsx. Khi lưu sẽ ghi tệp xlsx.',
   appOdsFormulasDropped: 'Chỉ giữ lại giá trị của {count} công thức.',
+  appWorkbookLoadFailedTitle: 'Không thể mở sổ làm việc mới',
+  appWorkbookLoadFailedBody:
+    'Không thể tạo hoặc tải tệp sổ làm việc. Đã tạm dừng chỉnh sửa để tránh mất dữ liệu.',
+  appWorkbookLoadRetry: 'Thử lại',
+  appChartFilterApplied: 'Đã áp dụng bộ lọc: {value}',
+  appChartFilterCleared: 'Đã xóa bộ lọc: {value}',
+  appChartFilterBroken: 'Không tìm thấy ô bộ lọc được liên kết; đã xóa bộ lọc khi nhấp.',
 } satisfies Record<keyof typeof zh, string>

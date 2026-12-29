@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Dropdown } from '@genoffice/ui'
 
@@ -10,7 +10,15 @@ import {
 import { ColorDropdown } from './ColorDropdown'
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
 import {
+  DEFAULT_ALL_VALUE,
+  parseTargetCellRef,
+  type ChartFilterBinding,
+} from './interactive-bindings'
+import type { DropdownCellCandidate } from './SlicerPanel'
+export type { DropdownCellCandidate } from './SlicerPanel'
+import {
   comboLineIndices,
+  isClickFilterableChart,
   type ChartEditData,
   type ChartElementRef,
   type ChartVectorRead,
@@ -144,21 +152,160 @@ function BoundRange({
   )
 }
 
+export interface ChartClickFilterBindRequest {
+  readonly target: string
+  readonly allValue: string
+}
+
+function ChartClickFilterSection({
+  binding,
+  dropdownCells,
+  onBind,
+  onUnbind,
+}: {
+  readonly binding: ChartFilterBinding | null
+  readonly dropdownCells: readonly DropdownCellCandidate[]
+  readonly onBind?: ((request: ChartClickFilterBindRequest) => string | null | void) | undefined
+  readonly onUnbind?: ((binding: ChartFilterBinding) => string | null | void) | undefined
+}): React.JSX.Element {
+  const { t } = useI18n()
+  const initialTarget = binding?.target ?? dropdownCells[0]?.target ?? ''
+  const initialAll = binding?.allValue ?? DEFAULT_ALL_VALUE
+  const [target, setTarget] = useState(initialTarget)
+  const [allValue, setAllValue] = useState(initialAll)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTarget(binding?.target ?? dropdownCells[0]?.target ?? '')
+    setAllValue(binding?.allValue ?? DEFAULT_ALL_VALUE)
+    setError(null)
+  }, [binding?.name, binding?.target, binding?.allValue, dropdownCells])
+
+  const trimmedTarget = target.trim()
+  const targetValid = parseTargetCellRef(trimmedTarget) !== null
+  const matchingDropdown = dropdownCells.find(
+    (entry) => entry.target.toLowerCase() === trimmedTarget.toLowerCase(),
+  )
+
+  return (
+    <div className="pane-section chart-click-filter-section">
+      <strong>{t('dlgChartClickFilterTitle')}</strong>
+      {dropdownCells.length > 0 ? (
+        <label>
+          {t('dlgChartClickFilterTarget')}
+          <select
+            className="chart-click-filter-select"
+            aria-label={t('dlgChartClickFilterTarget')}
+            value={matchingDropdown?.target ?? ''}
+            onChange={(event) => {
+              setError(null)
+              setTarget(event.target.value)
+            }}
+          >
+            {dropdownCells.map((candidate) => (
+              <option key={candidate.target} value={candidate.target}>
+                {candidate.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="chart-click-filter-empty">{t('dlgSlicerCellEmpty')}</p>
+      )}
+      <label>
+        {t('dlgChartClickFilterTarget')}
+        <input
+          type="text"
+          className="chart-click-filter-target"
+          aria-label={t('dlgChartClickFilterTarget')}
+          value={target}
+          placeholder="Sheet1!$B$2"
+          onChange={(event) => {
+            setError(null)
+            setTarget(event.target.value)
+          }}
+        />
+      </label>
+      <label>
+        {t('dlgChartClickFilterAllValue')}
+        <input
+          type="text"
+          className="chart-click-filter-all"
+          aria-label={t('dlgChartClickFilterAllValue')}
+          value={allValue}
+          placeholder={DEFAULT_ALL_VALUE}
+          onChange={(event) => {
+            setError(null)
+            setAllValue(event.target.value)
+          }}
+        />
+      </label>
+      {error && <div className="chart-editor-error">{error}</div>}
+      <div className="chart-click-filter-actions">
+        {onBind && (
+          <button
+            type="button"
+            className="chart-click-filter-bind"
+            disabled={!targetValid}
+            onClick={() => {
+              const result = onBind({
+                target: trimmedTarget,
+                allValue: allValue.trim() || DEFAULT_ALL_VALUE,
+              })
+              if (typeof result === 'string' && result.length > 0) setError(result)
+              else setError(null)
+            }}
+          >
+            {t('dlgChartClickFilterBind')}
+          </button>
+        )}
+        {binding && onUnbind && (
+          <button
+            type="button"
+            className="chart-click-filter-unbind"
+            onClick={() => {
+              const result = onUnbind(binding)
+              if (typeof result === 'string' && result.length > 0) setError(result)
+              else setError(null)
+            }}
+          >
+            {t('dlgChartClickFilterUnbind')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /// Chart format task pane, scoped by the selected chart element.
 export function ChartFormatPane({
   chart,
   element,
   onEdit,
   onClose,
+  clickFilterSupported,
+  clickFilterBinding,
+  dropdownCells,
+  onBindClickFilter,
+  onUnbindClickFilter,
 }: {
   readonly chart: ChartVisualState
   readonly element: ChartElementRef | null
   readonly onEdit: (edit: ChartEditData) => void
   readonly onClose: () => void
+  readonly clickFilterSupported?: boolean | undefined
+  readonly clickFilterBinding?: ChartFilterBinding | null | undefined
+  readonly dropdownCells?: readonly DropdownCellCandidate[] | undefined
+  readonly onBindClickFilter?:
+    ((request: ChartClickFilterBindRequest) => string | null | void) | undefined
+  readonly onUnbindClickFilter?: ((binding: ChartFilterBinding) => string | null | void) | undefined
 }): React.JSX.Element {
   const { t } = useI18n()
   const { isPie, isDoughnut, isBar, hasAxes } = chartFamily(chart)
   const primary = chart.series[0]
+  const showClickFilter =
+    (onBindClickFilter !== undefined || onUnbindClickFilter !== undefined) &&
+    (clickFilterSupported ?? isClickFilterableChart(chart))
   return (
     <div className="chart-format-pane">
       <header>
@@ -358,6 +505,14 @@ export function ChartFormatPane({
             />
           )}
         </div>
+      )}
+      {showClickFilter && (
+        <ChartClickFilterSection
+          binding={clickFilterBinding ?? null}
+          dropdownCells={dropdownCells ?? []}
+          onBind={onBindClickFilter}
+          onUnbind={onUnbindClickFilter}
+        />
       )}
     </div>
   )

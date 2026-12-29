@@ -5,6 +5,14 @@ import type { Transaction } from '@tiptap/pm/state'
 import { generateTocFieldXml, type TocEntry } from '@genoffice/docx-engine'
 import { isEastAsianFontName } from '../font-list'
 import { t } from '../i18n/locale'
+import {
+  collectAnchor,
+  emptyAnchors,
+  renumberNotes,
+  settleAnchors,
+  type Anchored,
+  type AnchorCleanupAccess,
+} from './anchor-cleanup'
 import { blockRangePositions, isTrackedDeleted, liveText } from './doc-utils'
 import { styleOpDefs, type AiStyleAccess } from './style-ops'
 import { fieldOpDefs } from './field-ops'
@@ -95,6 +103,7 @@ export interface OpContext {
   dryRun?: boolean
   /** style catalog for applyStyle (ids, heading levels, pending define_style entries) */
   styles?: AiStyleAccess
+  anchorCleanup?: AnchorCleanupAccess
 }
 
 /** the changed-block highlight belongs to AI edits only */
@@ -132,6 +141,7 @@ export interface RunEnv {
   sel: SelRange
   ctx: OpContext
   editor: Editor
+  deletedAnchors?: Anchored
 }
 
 export interface OpDef {
@@ -1083,13 +1093,19 @@ function runSetMatchedFont(op: Op, env: RunEnv): OpResult {
 }
 
 function runDeleteBlocks(op: Op, env: RunEnv): OpResult {
-  const { tr, schema, sel } = env
+  const { tr, schema, sel, deletedAnchors } = env
   const blocks = topLevelBlocks(tr.doc)
   const matchedAll = matchTarget(tr.doc, targetOf(op), sel)
   // a block that is already a pending deletion cannot be deleted again;
   // skip and report so the model does not retry forever
   const matched = matchedAll.filter((b) => !isTrackedDeleted(b.node))
   const skippedDeleted = matchedAll.length - matched.length
+  if (deletedAnchors) {
+    for (const { node } of matched) {
+      collectAnchor(node, deletedAnchors, true)
+      node.descendants((child) => collectAnchor(child, deletedAnchors, true))
+    }
+  }
   if (matched.length === blocks.length && matched.length > 0) {
     // doc requires block+: deleting everything leaves one empty paragraph
     tr.replaceWith(0, tr.doc.content.size, schema.nodes.docParagraph.create())
@@ -1659,6 +1675,7 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
   const schema = editor.schema
   const selection = frozenSelectionRange(editor, ctx.selection) ?? editor.state.selection
   const results: OpResult[] = []
+  const deletedAnchors = ctx.anchorCleanup && !ctx.track ? emptyAnchors() : undefined
   try {
     for (const [op, def] of planned) {
       // selection positions mapped through the steps applied so far
@@ -1666,8 +1683,9 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
         from: tr.mapping.map(selection.from),
         to: tr.mapping.map(selection.to),
       }
-      results.push(def.apply(op, { tr, schema, sel, ctx, editor }))
+      results.push(def.apply(op, { tr, schema, sel, ctx, editor, deletedAnchors }))
     }
+    if (deletedAnchors?.notes.size) renumberNotes(tr)
   } catch (e) {
     return failure(e instanceof Error ? e.message : String(e))
   }
@@ -1691,6 +1709,8 @@ export function executeOps(editor: Editor, ops: unknown, ctx: OpContext = {}): E
     } else {
       editor.view.dispatch(tr)
     }
+    if (deletedAnchors && ctx.anchorCleanup)
+      settleAnchors(editor, deletedAnchors, ctx.anchorCleanup)
   }
   return { ok: true, results, summary: summarize(results), plan }
 }

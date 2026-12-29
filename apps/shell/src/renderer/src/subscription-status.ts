@@ -6,6 +6,7 @@
  * components only lay these results out, so the rules are testable without a DOM.
  */
 import {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   providerSelectionOf,
   selectAiProvider,
@@ -103,11 +104,11 @@ export function homeAiEntry(
       return { state, providers: [choice.provider] }
     }
   }
-  const ready = AI_SUBSCRIPTION_PROVIDERS.filter(
+  const ready = AI_AUTO_SUBSCRIPTION_PROVIDERS.filter(
     (provider) => statuses[provider]?.state === 'ready' && !subscriptionOffIn(settings, provider),
   )
   if (ready.length > 0) return { state: 'connected', providers: ready }
-  const checking = AI_SUBSCRIPTION_PROVIDERS.some(
+  const checking = AI_AUTO_SUBSCRIPTION_PROVIDERS.some(
     (provider) => subscriptionStateOf(statuses, provider) === 'checking',
   )
   return { state: checking ? 'checking' : 'disconnected', providers: [] }

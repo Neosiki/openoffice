@@ -16,6 +16,7 @@ import {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveDiskState,
 } from '../src/save-conflict'
 import { SAVE_CONFLICT_STRINGS, saveConflictLabels } from '../src/save-conflict-labels'
@@ -255,6 +256,31 @@ describe('confirmOverwriteIfConflicted', () => {
     const call = showMessageBox.mock.lastCall as unknown[]
     expect(call).toHaveLength(1)
     expect(call[0]).toMatchObject({ type: 'warning' })
+  })
+})
+
+describe('splitCopyGuard', () => {
+  const guardOf = (recorded: SaveDiskState, auto: boolean) =>
+    splitCopyGuard({ parent: null, path: doc, recorded: () => recorded, auto, lang: 'en' })
+
+  it('finds a conflict only for a copy pair, and a change for any path', async () => {
+    const guard = guardOf(await recordCurrent(), false)
+    expect(await guard.changed()).toBe(false)
+    writeFileSync(doc, 'v2 from elsewhere')
+    expect(await guard.conflicted()).toBe(false)
+    expect(await guard.changed()).toBe(true)
+    setOpenPathProbe(openInBothPanes)
+    expect(await guard.conflicted()).toBe(true)
+  })
+
+  it('asks the split-copy question, and has none for an automatic save', async () => {
+    const recorded = await recordCurrent()
+    expect(guardOf(recorded, true).ask).toBeNull()
+    const { ask } = guardOf(recorded, false)
+    showMessageBox.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 })
+    expect(await ask!()).toBe(true)
+    expect(await ask!()).toBe(false)
+    expect(lastDialogOptions()).toMatchObject({ buttons: ['Overwrite', 'Cancel'] })
   })
 })
 

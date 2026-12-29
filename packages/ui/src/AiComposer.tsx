@@ -7,6 +7,7 @@ import { aiPanelText } from './strings-ai-panel'
 import type { AiComposerSkills } from './use-composer-skills'
 import { useComposerPickers, type AiComposerDocs } from './use-doc-mention'
 import { useImeEnterGuard } from './ime-enter'
+import { markAiEscapeHandled } from './use-ai-escape-stop'
 
 // Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
 const MAX_TEXTAREA_HEIGHT = 168
@@ -166,7 +167,7 @@ export function AiComposer({
   )
 
   const box = (
-    <div className="ai-input-box">
+    <div className="ai-input-box" data-ai-composer="true">
       {queueStrip}
       {header}
       {picker.chipRow}
@@ -196,7 +197,10 @@ export function AiComposer({
         onBlur={picker.onBlur}
         onKeyDown={(e) => {
           // an open skill or document list takes ↑/↓/Enter/Tab/Esc first; its Esc never stops a run
-          if (picker.onKeyDown(e)) return
+          if (picker.onKeyDown(e)) {
+            if (e.key === 'Escape') markAiEscapeHandled(e.nativeEvent)
+            return
+          }
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
             if (ime.isImeConfirm(e.nativeEvent)) return
@@ -204,6 +208,7 @@ export function AiComposer({
             else if (busy && onQueue) onQueue()
           } else if (e.key === 'Escape' && busy) {
             e.preventDefault()
+            markAiEscapeHandled(e.nativeEvent)
             onStop()
           }
         }}

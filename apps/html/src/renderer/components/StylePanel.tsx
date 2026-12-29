@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { useI18n } from '../i18n/locale'
 import type { StringKey } from '../i18n/locale'
@@ -7,6 +7,7 @@ import type { StyleEdit } from './FloatToolbar'
 import { ColorField } from './ColorField'
 import { backgroundPickStyles, backgroundSwatch } from '../document/background-style'
 import { IconLock } from './icons'
+import './slide-panels.css'
 
 interface Props {
   tag: string
@@ -26,6 +27,8 @@ interface Props {
   pending: boolean
   onRevert: () => void
   onClose: () => void
+  /** inside a StyleDock: no float, border, shadow or close button of its own */
+  docked?: boolean
 }
 
 /** what the panel's fields hold but have not written yet; absent fields have no draft */
@@ -178,7 +181,7 @@ function ImageSection(
 }
 
 /** right-hand style inspector for the selected element: every change previews live and lands in the source as one set_style op */
-export function StylePanel(p: Props) {
+export const StylePanel = memo(function StylePanel(p: Props) {
   const { t } = useI18n()
   const isImage = p.tag === 'img'
   const [lockRatio, setLockRatio] = useState(true)
@@ -256,7 +259,7 @@ export function StylePanel(p: Props) {
   )
 
   return (
-    <aside className="hx-panel" aria-label={t('stylePanel')}>
+    <aside className={`hx-panel${p.docked ? ' docked' : ''}`} aria-label={t('stylePanel')}>
       <div className="hx-panel-head">
         <span className="hx-panel-tag">&lt;{p.tag}&gt;</span>
         {p.pending && (
@@ -264,14 +267,16 @@ export function StylePanel(p: Props) {
             {t('revert')}
           </button>
         )}
-        <button
-          type="button"
-          className="hx-panel-close"
-          aria-label={t('stylePanelClose')}
-          onClick={p.onClose}
-        >
-          ×
-        </button>
+        {!p.docked && (
+          <button
+            type="button"
+            className="hx-panel-close"
+            aria-label={t('stylePanelClose')}
+            onClick={p.onClose}
+          >
+            ×
+          </button>
+        )}
       </div>
 
       {isImage ? (
@@ -420,4 +425,4 @@ export function StylePanel(p: Props) {
       </label>
     </aside>
   )
-}
+})

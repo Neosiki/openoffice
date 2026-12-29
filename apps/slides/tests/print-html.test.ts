@@ -82,7 +82,7 @@ describe('buildPrintDocumentHtml', () => {
   it('handouts use A4 and swap dimensions in landscape', () => {
     const portrait = buildPrintDocumentHtml({ srcs: srcs(5), ratio: 16 / 9, layout: 'handout6' })
     expect(portrait).toContain('@page { size: 8.27in 11.69in; margin: 0; }')
-    expect(portrait).toContain('grid-template-columns: 1fr 1fr;')
+    expect(portrait).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
 
     const landscape = buildPrintDocumentHtml({
       srcs: srcs(5),
@@ -91,7 +91,7 @@ describe('buildPrintDocumentHtml', () => {
       orientation: 'landscape',
     })
     expect(landscape).toContain('@page { size: 11.69in 8.27in; margin: 0; }')
-    expect(landscape).toContain('grid-template-columns: 1fr 1fr 1fr;')
+    expect(landscape).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
   })
 
   it('notes layout escapes note text and pairs it with each slide', () => {
@@ -103,6 +103,47 @@ describe('buildPrintDocumentHtml', () => {
     })
     expect(html.match(/class="page notes"/g)).toHaveLength(2)
     expect(html).toContain('a &lt; b<br>next')
+  })
+
+  it('prints nine to a page, and the header and footer of the handout master', () => {
+    const page = { cx: 6858000, cy: 9144000 }
+    const text = (type: 'hdr' | 'sldNum', y: number, value: string) => ({
+      type,
+      box: { x: 0, y, cx: 2971800, cy: 458788 },
+      text: value,
+      align: 'r' as const,
+      anchor: 'b' as const,
+      sizePt: 12,
+    })
+    const texts = [
+      [text('hdr', 0, 'a < b'), text('sldNum', 8685212, '1')],
+      [text('sldNum', 0, '2')],
+    ]
+    const html = buildPrintDocumentHtml({
+      srcs: srcs(10),
+      ratio: 16 / 9,
+      layout: 'handout9',
+      handoutPages: { page, texts },
+    })
+    expect(printPageCount(10, 'handout9')).toBe(2)
+    expect(html.match(/class="page handout h9"/g)).toHaveLength(2)
+    expect(html).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
+    expect(html.match(/class="sheet"/g)).toHaveLength(2)
+    expect(html).toContain('>a &lt; b</div>')
+    expect(html).toContain('justify-content:flex-end;align-items:flex-end;text-align:right')
+  })
+
+  it('lays the notes out as the notes master does', () => {
+    const page = { cx: 6858000, cy: 9144000 }
+    const body = { x: 685800, y: 4400550, cx: 5486400, cy: 3600450 }
+    const notes = { srcs: srcs(1), ratio: 16 / 9, layout: 'notes' as const, notes: ['n'] }
+    const html = buildPrintDocumentHtml({
+      ...notes,
+      notesPages: { frames: { page, body }, texts: [[]] },
+    })
+    // the page of 7.5 x 10 in fills the width of A4; there is no slide where the master has none
+    expect(html).toMatch(/class="placed note" style="left:0\.827\d*in;/)
+    expect(html).not.toContain('<img')
   })
 
   it('escapes image sources for attribute context in every layout', () => {

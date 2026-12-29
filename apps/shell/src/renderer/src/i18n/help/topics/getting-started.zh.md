@@ -2,6 +2,8 @@
 
 GenOffice 是一个运行在本机的办公套件：一个窗口、一排标签页，装着文档（Docs）、表格（Sheets）、幻灯片（Slides）、PDF、Markdown 与纯文本、网页（HTML）、韩文文档（HWP/HWPX）和思维导图（.xmind）八个编辑器。每个编辑器打开并保存各自格式的文件：.docx、.xlsx、.pptx、.pdf、.md、.html、.hwp/.hwpx 和 .xmind。编辑文档不需要联网，AI 功能需要。思维导图编辑器还能把 FreeMind 和 Freeplane 文件（.mm）导入为新导图，保存为 .xmind。
 
+- **复制为图片** (`Ctrl+Shift+C` / `⌘⇧C`) 在思维导图中，将选中内容复制为 PNG 图片到剪贴板。未选中内容时复制当前工作表。
+
 ## 界面总览
 
 窗口分为三块：
@@ -14,7 +16,7 @@ GenOffice 是一个运行在本机的办公套件：一个窗口、一排标签�
 
 三种方式任选：
 
-- 在**主页**的[快速开始](help://getting-started)区点对应的卡片（AI 文档、AI 表格、AI 幻灯片等）。
+- 在[主页](help://home-screen)的 **新建** 下点对应的磁贴（Docs、Sheets、Slides 等）。
 - 菜单 **文件 ▸ 新建**：Docs（⌘N/ctrl+N）、表格、幻灯片、Markdown、网页、PDF 六种。
 - 直接把文件拖进窗口，或双击系统里的文件（若 GenOffice 已设为默认应用）。
 

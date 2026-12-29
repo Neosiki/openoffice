@@ -7,7 +7,9 @@ import { OUTBOUND_CHANNELS, confirmRequestOf } from '@genoffice/electron-utils/o
  * whether "Let AI use internet tools" is on, and the question put to the
  * person before the AI fetches an address that has not appeared in the
  * conversation. Only the person's click allows; a closed dialog, a bad
- * request or a window gone mid-question all answer no.
+ * request or a window gone mid-question all answer no. The one exception is
+ * the person's own "Fetch new addresses without asking" setting (decision
+ * 0190), which answers yes without a dialog.
  */
 
 const zh = {
@@ -201,6 +203,8 @@ export function confirmDialogOptions(
 export interface OutboundIpcDeps {
   /** ai-settings.json's switch: only an explicit false turns the tools off */
   internetToolsOn(): boolean
+  /** ai-settings.json's skipAddressCheck: only an explicit true skips the question (decision 0190) */
+  skipAddressCheck(): boolean
   lang(): Lang
   /** the window to put the question over when the caller's own cannot be found */
   window(): BrowserWindow | null
@@ -211,6 +215,7 @@ export function registerOutboundIpc(deps: OutboundIpcDeps): void {
   ipcMain.handle(OUTBOUND_CHANNELS.confirmAddresses, async (event, raw: unknown) => {
     const request = confirmRequestOf(raw)
     if (!request || !deps.internetToolsOn()) return false
+    if (deps.skipAddressCheck()) return true
     const parent = BrowserWindow.fromWebContents(event.sender) ?? deps.window()
     const options = confirmDialogOptions(deps.lang(), request.tool, request.addresses)
     try {

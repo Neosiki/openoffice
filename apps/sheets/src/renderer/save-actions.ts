@@ -5,15 +5,24 @@
  * Extracted from App.tsx; the App component passes a SaveContext built fresh
  * per call so refs and state never go stale.
  */
-import type { WorkbookFile, WorkbookFilterState, WorkbookSaveRequest } from '../shared/desktop-api'
 import {
+  MAX_PATCH_ENTRY_BYTES,
+  type WorkbookFile,
+  type WorkbookFilterState,
+  type WorkbookSaveRequest,
+} from '../shared/desktop-api'
+import {
+  carryLateChartEdits,
   carryLateJournalCells,
+  hasUncarriedChanges,
   isSheetRemoved,
   journalSize,
   snapshotJournalCells,
+  type EditJournal,
   type JournalCellSnapshot,
   toSaveChartEdits,
   toSaveBulkConstantFills,
+  toSaveRangeStyles,
   toSaveEdits,
   toSaveHyperlinkEdits,
   toSavePageSetupStates,
@@ -26,10 +35,17 @@ import {
   toSaveVisualAdds,
   toSaveVisualEdits,
 } from './edit-journal'
-import { activeCsvSheet, handleExportCsv, serializeActiveSheetCsv } from './csv-export'
+import { calculated } from './await-recalc'
+import { activeCsvSheet, handleExportCsv, serializeSheetCsv } from './csv-export'
 import type { CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 import { verifiedFormulaValues } from './formula-values'
+import { isLoadedWhole } from './full-load'
 import { t } from './i18n/locale'
+import {
+  editsReachFormulas,
+  refreshedFormulaValues,
+  type SaveFormulaValues,
+} from './save-formula-values'
 import { abortStagedEditsTransfer, stageEditsForSave, type StagedEdits } from './save-edits-staging'
 import { showToast } from './toast-bus'
 import { captureUndoCarry, hasPendingUndoCarry, stashUndoCarry } from './undo-carry'
@@ -52,8 +68,15 @@ export interface SaveContext {
       the AI conversation carries on rather than rehydrating from the store. */
   openLazyWorkbook: (
     opened: WorkbookFile,
-    opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
+    opts?: {
+      continueChat?: boolean
+      onInitialRangeLoaded?: () => void
+      /** Copies the edits made during the save into the new session's journal. */
+      carryEdits?: (into: EditJournal) => number
+    },
   ) => void | Promise<boolean>
+  /** A gated Save As, for the CSV export that ends on "save as .xlsx instead" (optional in tests). */
+  requestSaveAs?: () => void
   /** pending-edit badge; the reopen resets it to 0 before late edits are carried over */
   setPendingEdits?: (count: number) => void
   /** live cell readout, for the cached values of formulas an MCP batch wrote (optional in tests) */
@@ -88,6 +111,8 @@ export interface SaveOutcome {
   ok: boolean
   /** absolute path of the written file when ok */
   path?: string
+  /** written, but a change made while it was written could not be kept (the user was told) */
+  lostChanges?: true
   /** mode 'template': the workbook's bytes as edited */
   bytes?: Uint8Array
   /** the main-process refusal, verbatim, when the save request itself failed */
@@ -158,9 +183,32 @@ export async function handleSave(
     }
     return { ok: false }
   }
-  const edits = toSaveEdits(state.editJournal)
+  // Results of formulas the edits reach (save-formula-values.ts). Before the
+  // journal is read: it waits for the last edit's calculation, and nothing may
+  // come between its values and the edits they belong to. The recovery copy
+  // does not wait; the app calculates it again when it is restored.
+  const runtime = ctx.univerRef.current
+  let refreshed: SaveFormulaValues | null = null
+  if (mode !== 'recovery' && runtime && editsReachFormulas(state)) {
+    if ((mode === 'save' || mode === 'save-as') && !quiet) {
+      ctx.setMessage(t('appSavingEdits', { count: journalSize(state.editJournal) }))
+    }
+    refreshed = await refreshedFormulaValues(
+      runtime,
+      state,
+      () => ctx.lazyWorkbookRef.current === state,
+    )
+    if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
+  }
+  // The live formulas have followed the rows and columns that moved since.
+  const live = state.live?.ready ? state.live : undefined
+  const edits = toSaveEdits(state.editJournal, live && ((...cell) => live.textAt(...cell)))
   const cellsAtSave = snapshotJournalCells(state.editJournal)
-  const bulkConstantFills = toSaveBulkConstantFills(state.editJournal)
+  const bulkConstantFills = toSaveBulkConstantFills(
+    state.editJournal,
+    live && ((sheetId, range) => live.formulasIn(sheetId, range)),
+  )
+  const rangeStyles = toSaveRangeStyles(state.editJournal)
   const structuralOps = toSaveStructuralOps(state.editJournal)
   const chartEdits = toSaveChartEdits(state.editJournal)
   const visualEdits = toSaveVisualEdits(state.editJournal)
@@ -251,7 +299,8 @@ export async function handleSave(
   // Journaled formulas an MCP batch saw settle (see formula-values.ts) were left
   // out above because the overlay could be stale; their values are read live here.
   const journaledValues = ctx.readCells ? verifiedFormulaValues(ctx.readCells) : []
-  const formulaValues = [...overlayValues, ...journaledValues]
+  const formulaValues = refreshed?.values ?? [...overlayValues, ...journaledValues]
+  const formulaColumns = refreshed?.columns ?? []
   // The gateway fails closed when these additions ride with structural or
   // sheet changes (their coordinates entangle). Instead of bouncing the
   // user, hold them back and save in two sequential phases: structure
@@ -291,6 +340,7 @@ export async function handleSave(
   const total =
     edits.length +
     bulkConstantFills.length +
+    rangeStyles.length +
     structuralOps.length +
     chartEdits.length +
     sheetOps.length +
@@ -319,13 +369,19 @@ export async function handleSave(
   // An unsaved new workbook's Save is its first Save As, journal or not: a
   // quiet AutoSave may already have moved the work into the backing file.
   const firstSaveAs = mode === 'save' && state.file.unsavedNew === true && !quiet
+  const passwordOnlySave =
+    mode === 'save' &&
+    !quiet &&
+    total === 0 &&
+    (await window.desktopApi.openPasswordStatus?.(state.file.sessionId))?.pending === true
   if (
     total === 0 &&
     mode !== 'save-as' &&
     mode !== 'template' &&
     mode !== 'ods' &&
     !restoreWriteBack &&
-    !firstSaveAs
+    !firstSaveAs &&
+    !passwordOnlySave
   ) {
     if (mode !== 'recovery') ctx.setMessage(t('appNoEditsToSave'))
     return { ok: false }
@@ -352,12 +408,19 @@ export async function handleSave(
       }
       if (state.flags.preloadComplete) confirmedCsvSaves.add(csvPath)
     }
-    if (!state.flags.preloadComplete) {
-      ctx.setMessage(t('appCsvExportNeedsFullLoad'))
+    const runtime = ctx.univerRef.current
+    const isWhole =
+      runtime !== null &&
+      (await isLoadedWhole(runtime, ctx.lazyWorkbookRef, ctx.setMessage, () =>
+        ctx.setMessage(t('appCsvExportNeedsFullLoad')),
+      ))
+    if (!isWhole || ctx.lazyWorkbookRef.current !== state) {
+      ctx.setMessage(t(isWhole ? 'appSaveFailed' : 'appCsvExportTooLarge'))
       return { ok: false }
     }
-    const active = activeCsvSheet(ctx.univerRef.current)
-    const serialized = active === null ? null : serializeActiveSheetCsv(active.sheet, state)
+    if (runtime) await calculated(runtime, state.live)
+    const active = ctx.lazyWorkbookRef.current === state ? activeCsvSheet(runtime) : null
+    const serialized = runtime && active ? serializeSheetCsv(runtime, active.sheet, state) : null
     if (serialized === 'too-large') {
       ctx.setMessage(t('appCsvExportTooLarge'))
       return { ok: false }
@@ -407,6 +470,7 @@ export async function handleSave(
       : {}),
     edits: staged.edits,
     bulkConstantFills,
+    rangeStyles,
     ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
     structuralOps,
     chartEdits,
@@ -428,6 +492,7 @@ export async function handleSave(
     sheetProtections,
     sparklineAdditions,
     formulaValues,
+    formulaColumns,
     definedNamesState,
     themeState,
     workbookProtectionState,
@@ -472,6 +537,7 @@ export async function handleSave(
       sessionId: state.file.sessionId,
       mode,
       ...(restoreWriteBack ? { restoreWriteBack: true } : {}),
+      ...(passwordOnlySave ? { applyOpenPassword: true } : {}),
       ...(quiet ? { quiet: true } : {}),
       ...(csvContent === undefined ? {} : { csvContent }),
       // MCP explicit-path save: main skips the Save-As dialog for these
@@ -480,6 +546,7 @@ export async function handleSave(
         : {}),
       edits: staged.edits,
       bulkConstantFills,
+      rangeStyles,
       ...(staged.editsTransferId === undefined ? {} : { editsTransferId: staged.editsTransferId }),
       structuralOps,
       chartEdits,
@@ -501,6 +568,7 @@ export async function handleSave(
       sheetProtections,
       sparklineAdditions,
       formulaValues,
+      formulaColumns,
       definedNamesState: splitSave ? null : definedNamesState,
       themeState,
       workbookProtectionState,
@@ -517,7 +585,7 @@ export async function handleSave(
             univerRef: ctx.univerRef,
             lazyWorkbookRef: ctx.lazyWorkbookRef,
             setMessage: ctx.setMessage,
-            requestSaveAs: () => void handleSave(ctx, 'save-as', quiet),
+            requestSaveAs: ctx.requestSaveAs ?? (() => void handleSave(ctx, 'save-as', quiet)),
           },
           result.csvSaveAsPath,
         )
@@ -550,19 +618,29 @@ export async function handleSave(
       // mutations could address the wrong sheet after the reopen. A still
       // pending stash means the previous reopen has not finished its undo
       // bookkeeping, so the stack is not capturable yet either.
-      stashUndoCarry(
-        sheetStructureOps.length === 0 && !hasPendingUndoCarry()
-          ? captureUndoCarry(ctx.univerRef.current, result.file.sha256)
-          : null,
-      )
+      const carryUndo = sheetStructureOps.length === 0 && !hasPendingUndoCarry()
+      const captureUndo = (): void =>
+        stashUndoCarry(
+          carryUndo
+            ? captureUndoCarry(ctx.univerRef.current, result.file.sha256, state.formulaMode)
+            : null,
+        )
+      captureUndo()
       ctx.stashViewRestore(viewAtSave)
-      if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, result.file))) {
-        return { ok: false }
+      const reopened = await reopenCarryingLateEdits(
+        ctx,
+        state,
+        cellsAtSave,
+        result.file,
+        captureUndo,
+      )
+      if (!reopened) return { ok: false }
+      reportSaved(ctx, t('appSaved'), reopened, quiet, refreshed?.complete === false)
+      return {
+        ok: true,
+        ...(result.file.path !== undefined ? { path: result.file.path } : {}),
+        ...(reopened === 'lost' ? { lostChanges: true as const } : {}),
       }
-      const saved = t('appSaved')
-      ctx.setMessage(saved)
-      if (!quiet) showToast(saved)
-      return { ok: true, ...(result.file.path !== undefined ? { path: result.file.path } : {}) }
     }
     // Two-phase saves reopen twice with structural entanglement; v1 does not
     // carry undo history across them (and clears any stale stash).
@@ -612,13 +690,14 @@ export async function handleSave(
         return { ok: false }
       }
       ctx.stashViewRestore(viewAtSave)
-      if (!(await reopenCarryingLateEdits(ctx, state, cellsAtSave, second.file))) {
-        return { ok: false }
+      const reopened = await reopenCarryingLateEdits(ctx, state, cellsAtSave, second.file)
+      if (!reopened) return { ok: false }
+      reportSaved(ctx, t('appSavedTwoPhase'), reopened, quiet, refreshed?.complete === false)
+      return {
+        ok: true,
+        ...(second.file.path !== undefined ? { path: second.file.path } : {}),
+        ...(reopened === 'lost' ? { lostChanges: true as const } : {}),
       }
-      const saved = t('appSavedTwoPhase')
-      ctx.setMessage(saved)
-      if (!quiet) showToast(saved)
-      return { ok: true, ...(second.file.path !== undefined ? { path: second.file.path } : {}) }
     } catch (error: unknown) {
       if (ctx.lazyWorkbookRef.current !== state) return { ok: false }
       ctx.stashViewRestore(viewAtSave)
@@ -646,20 +725,62 @@ export async function handleSave(
 
 /// Cells edited while the save IPC was in flight were not in the request;
 /// the swapped-in session must keep them pending (and show them: range
-/// installs overlay the journal) or the reopen silently drops them.
+/// installs overlay the journal) or the reopen silently drops them. Everything
+/// else is refused meanwhile (save-edit-gate.ts); should an edit that was
+/// already under way still get through, the user is told, and the undo history
+/// goes: undoing a row insert the file does not have would remove a real row.
 async function reopenCarryingLateEdits(
   ctx: SaveContext,
   state: LazyWorkbookState,
   cellsAtSave: JournalCellSnapshot,
   file: WorkbookFile,
-): Promise<boolean> {
-  if ((await ctx.openLazyWorkbook(file, { continueChat: true })) === false) return false
-  const next = ctx.lazyWorkbookRef.current
-  if (!next || next === state) return true
-  if (carryLateJournalCells(state.editJournal, cellsAtSave, next.editJournal) > 0) {
-    ctx.setPendingEdits?.(journalSize(next.editJournal))
+  /** Takes the undo history again: the opener commits the open cell first. */
+  captureUndo?: () => void,
+): Promise<false | 'clean' | 'pending' | 'lost'> {
+  const chartPaths = new Set(
+    file.visuals?.flatMap((visual) => (visual.chartPath ? [visual.chartPath] : [])),
+  )
+  let opened = false
+  const carryEdits = (into: EditJournal): number => {
+    // still the edited workbook's history, with the last commit's entry in it
+    if (!opened) captureUndo?.()
+    opened = true
+    if (hasUncarriedChanges(state.editJournal, cellsAtSave)) stashUndoCarry(null)
+    return (
+      carryLateJournalCells(state.editJournal, cellsAtSave, into) +
+      carryLateChartEdits(state.editJournal, cellsAtSave, into, chartPaths)
+    )
   }
-  return true
+  if ((await ctx.openLazyWorkbook(file, { continueChat: true, carryEdits })) === false) return false
+  const next = ctx.lazyWorkbookRef.current
+  if (!next || next === state) return 'clean'
+  if (carryEdits(next.editJournal) > 0) ctx.setPendingEdits?.(journalSize(next.editJournal))
+  if (hasUncarriedChanges(state.editJournal, cellsAtSave)) {
+    const lost = t('appChangeWhileSavingLost')
+    ctx.setMessage(lost)
+    showToast(lost, 'error')
+    return 'lost'
+  }
+  return journalSize(next.editJournal) > 0 ? 'pending' : 'clean'
+}
+
+/// What was typed during the save is not in the file: "saved" waits for the next save.
+function reportSaved(
+  ctx: SaveContext,
+  saved: string,
+  reopened: 'clean' | 'pending' | 'lost',
+  quiet: boolean,
+  staleFormulas = false,
+): void {
+  if (reopened === 'lost') return
+  const text =
+    reopened === 'pending'
+      ? t('appTypedWhileSaving')
+      : staleFormulas
+        ? t('appSavedFormulasStale')
+        : saved
+  ctx.setMessage(text)
+  if (!quiet) showToast(text, reopened === 'pending' || staleFormulas ? 'info' : 'success')
 }
 
 /// Errors thrown by main-process handlers arrive wrapped as
@@ -667,6 +788,15 @@ async function reopenCarryingLateEdits(
 /// only <message> is meant for the user.
 export function stripIpcErrorWrapper(message: string): string {
   return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}
+
+const PATCHABLE_MB = Math.round(MAX_PATCH_ENTRY_BYTES / 1024 / 1024)
+
+/** What to say about a workbook with a sheet whose changes cannot be saved; null for any other. */
+export function unsavableSheetNotice({ sheets }: Pick<WorkbookFile, 'sheets'>): string | null {
+  return sheets.some((sheet) => (sheet.sourceXmlBytes ?? 0) > MAX_PATCH_ENTRY_BYTES)
+    ? t('appSheetTooLargeToSave', { limit: PATCHABLE_MB })
+    : null
 }
 
 /// Gateway save errors users can trigger through normal editing, keyed by a
@@ -685,6 +815,8 @@ const SAVE_ERROR_PATTERNS = [
   // which stays usable), so it must pass through untouched.
   ['The workbook changed on disk while saving', 'appSaveErrChangedOnDisk'],
   ['The save target is locked by another program', 'appSaveErrTargetLocked'],
+  ['The process that writes the workbook ended', 'appSaveErrProcessEnded'],
+  ['too large to edit', 'appSheetTooLargeToSave'],
   ['style edits cannot be saved', 'appSaveErrStylesheetLimited'],
   ['Saving would change the workbook package structure', 'appSaveErrPackageGuard'],
   ['was not found in the workbook', 'appSaveErrSheetNotFound'],
@@ -695,9 +827,10 @@ const SAVE_ERROR_PATTERNS = [
   ['overlaps the moved rows', 'appSaveErrMoveOverlap'],
   ['Moving the header row of table', 'appSaveErrMoveOverlap'],
   ['Moving the totals row of table', 'appSaveErrMoveOverlap'],
+  ['off the end of the sheet', 'appSaveErrPushedOff'],
 ] as const
 
 export function localizeSaveError(message: string): string | null {
   const hit = SAVE_ERROR_PATTERNS.find(([pattern]) => message.includes(pattern))
-  return hit ? t(hit[1]) : null
+  return hit ? t(hit[1], { limit: PATCHABLE_MB }) : null
 }

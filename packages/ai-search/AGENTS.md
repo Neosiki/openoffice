@@ -7,10 +7,12 @@ AI가 쓰는 부가 도구(웹 검색, 이미지 검색, 이미지 생성, 미�
 - 검색: `webSearch`·`imageSearch`와 백엔드별 구현(`src/index.ts`), 설정 파일을 읽어 옵션으로 바꾸는 `webSearchTool`·`imageSearchTool`·`searchOptionsFromSettings`(`src/search-tools.ts`), 키 없는 Parallel 검색(`src/parallel-mcp.ts`).
 - 웹 페이지 읽기: `readUrlTool`·`readUrlModelText`(`src/read-url.ts`)과 HTML→글 변환 `htmlToText`(`src/html-text.ts`). 주소는 `fetchWithSsrfGuard`로 받고 10MB·30초·50,000자 상한과 나눠 읽기(offset)를 두며, 설정의 `readUrl.githubToken`은 비공개 GitHub 파일을 읽을 때만 읽는다.
 - 이미지 생성과 미디어 분석: `generateImageTool`·`analyzeMediaTool`(`src/media-tools.ts`), 채팅 제공자에게 이미지를 보여 주는 분석(`src/chat-analysis.ts`).
-- 이미지 생성·미디어 분석 호출의 취소: 진행 중인 호출을 창(webContents id)별로 기억해 두고, 창이 사라지거나 그 창의 AI 실행이 중단되면 끊는 `withMediaCallSignal`·`abortMediaCalls`(`src/media-call-abort.ts`).
+- 이미지 생성·미디어 분석·웹 검색·웹 읽기 호출의 취소: 진행 중인 호출을 창(webContents id)별로 기억해 두고 창이 사라지거나 그 창의 AI 실행이 중단되면 끊는 `withMediaCallSignal`·`abortMediaCalls`와, 개별 도구 호출의 `callId` 단위로 `AbortController`를 추적·취소하는 `withToolCallSignal`·`abortToolCall`(`src/media-call-abort.ts`). `webSearchTool`과 `readUrlTool`은 모두 `AbortSignal`을 받아 개별 타임아웃 시 전체 AI 스트림을 끊지 않고 해당 네트워크 호출만 취소한다.
 - 경로 결정: `resolveImageRoute`·`resolveImageAnalysisRoute`·`resolveVideoAnalysisRoute`·`headlessSubscriptionBlocked`(`src/tool-routing.ts`)와 같은 함수로 만든 가용성 보고 `aiToolCapabilities`(`src/tool-capabilities.ts`).
 - 자동 호출 경로의 구독 요청 차례와 사용량 기록: `runHeadlessSubscriptionCall`·`headlessSubscriptionUsage`(`src/headless-ledger.ts`). 명령줄의 PDF 작업(`pdf ai-read`, `pdf translate`)도 모델 호출마다 이 차례를 거친다.
 - Codex 이미지 생성기가 스스로 등록하는 자리 `registerCodexImageGenerator`(`src/codex-image-generator.ts`)와, 그 자리에 들어가는 생성기 `createCodexImageGenerator`(`src/codex-image-subscription.ts`, 결정 0145). 생성기는 `{ generate(request), models() }`다. 부를 때마다 `ai-settings.json`을 다시 읽어(Codex 실행 파일, 설정의 Codex 모델, 이 앱에서 끈 Codex) `@genoffice/ai-provider`의 `generateCodexImage`를 부른다. `models()`는 Codex의 모델 목록이고, 끈 Codex면 아무것도 띄우지 않고 `null`이다. 만들기와 등록은 아무것도 띄우지 않는다. 로그인 파일과 `~/.codex` 안은 읽지 않는다.
+- Antigravity 이미지 생성기의 등록 자리 `registerAntigravityImageGenerator`(`src/antigravity-image-generator.ts`)와 생성기 `createAntigravityImageGenerator`(`src/antigravity-image-subscription.ts`, 결정 0248). 앱 메인만 등록한다. `packages/cli`에서 등록하지 않는다. 경로 판정(`antigravityImageRouteOffered`)도 `screen`이 아니면 닫는다.
+- 구독 확인을 기다리는 자리 `registerSubscriptionStatusSettler`(`src/subscription-settler.ts`). 앱 메인만 등록한다. 앞서는 구독이 아직 "확인 중"이면(`imageRouteAwaits`) 보고는 "된다"(`checking: true`)고 하고, `generateImageTool`이 그 프로그램의 답을 기다린 뒤 길을 정한다. 하나씩 차례로, 하나에 60초까지다.
 - 그림 모델 이름 규칙(`src/image-model.ts`): `generate_image`의 `model`을 그 경로가 내주는 모델인지 본다. 경로는 바꾸지 않는다. Codex 경로는 `gpt-image`로 시작하는 이름(그대로 그리고 `CODEX_PICKS_IMAGE_MODEL_NOTE`), Codex 모델 목록, 키 제공자 카탈로그 순으로 보고, 키 경로는 그 제공자의 카탈로그 `imageModels`와 저장한 그림 모델을 본다. 맞지 않으면 쓸 수 있는 모델 이름과 함께 거절한다.
 
 ## 맡지 않는 것 (경계)
@@ -35,6 +37,7 @@ AI가 쓰는 부가 도구(웹 검색, 이미지 검색, 이미지 생성, 미�
 
 ## 이 모듈의 방식
 
+- **화면 경로는 `owner`(요청한 창)를 함께 넘긴다.** 도구는 경로를 정한 뒤, 내용을 받을 제공자와 모델로 껍데기 앱의 검사(`aiRunRefusal`)에 묻는다. 거절이면 그 글을 `error`로 답하고 아무것도 보내지 않는다. `owner`가 없으면 모르는 작업으로 물어, 무료 연결은 거절된다. 자동 호출 경로는 묻지 않는다(그 프로세스에는 껍데기 앱이 없다). `tests/media-run-guard.test.ts`가 편집기마다 넘기는지 본다.
 - 호출자가 자기 신원을 넘긴다. 에디터 메인은 `{ path: 'screen', statuses: sharedSubscriptionStatuses() }`, 명령줄과 MCP는 `{ path: 'headless', statuses, dataDir }`다. `dataDir`는 `ai-settings.json`이 있는 폴더로, 앱과 모든 명령줄 프로세스가 같은 곳을 써야 차례가 하나로 지켜진다. 컨텍스트를 안 넘기면 "구독이 연결되지 않은 화면 경로"로 취급되어 키와 무료 경로만 쓴다.
 - `statuses`는 상태 서비스의 값이어야 한다. 날것의 감지 결과에는 `meteredAccepted`가 반영되지 않아 동의한 종량제 로그인이 연결로 읽히지 않는다.
 - 도구는 호출 때마다 설정 파일을 새로 읽고(`readAiSettingsFile`) 안에서 `normalizeAiSettings`를 거친다. 사라진 제공자 id가 저장돼 있어도 기본값으로 읽힌다.

@@ -20,7 +20,9 @@ export const tMain = createI18n({
     dlgPickExportDir: '选择导出目录',
     btnExport: '导出',
     dlgExportPdf: '导出为 PDF',
+    dlgExportVideo: '导出为视频 (MP4)',
     dlgSavePicture: '另存为图片',
+    dlgSaveMedia: '媒体另存为',
     filterPngSlides: 'PNG 图片（每张幻灯片一张）',
     dlgAddAttachment: '添加附件',
     filterSupported: '支持的文件',
@@ -42,6 +44,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: '无法打开受密码保护的文件',
     encryptedPptxBody:
       '此文件使用的加密方式本应用无法解开。请在 PowerPoint 中取消密码(文件→信息→保护演示文稿),另存后再试。',
+    copyPartsMissingTitle: '部分图片或视频无法恢复。',
+    copyPartsMissingBody:
+      '大型演示文稿的恢复副本会从原文件中读取图片和视频。原文件中已找不到其中 {n} 个，对应位置为空。文字和其他内容已全部恢复。',
     chartSimplifyTitle: '编辑将简化此图表',
     chartSimplifyBody:
       '这个图表来自外部文件。编辑后将按本应用的模型重建,数字格式、趋势线、误差线、逐点样式等精细格式会丢失。',
@@ -91,6 +96,7 @@ export const tMain = createI18n({
     menuSave: '保存',
     menuSaveAs: '另存为…',
     menuExportPdf: '导出为 PDF…',
+    menuExportVideo: '导出为视频 (MP4)…',
     menuExportImages: '导出为 PNG…',
     menuExportImagesJpg: '导出为 JPG…',
     menuPrint: '打印…',
@@ -125,7 +131,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Choose Export Folder',
     btnExport: 'Export',
     dlgExportPdf: 'Export as PDF',
+    dlgExportVideo: 'Export as Video (MP4)',
     dlgSavePicture: 'Save as Picture',
+    dlgSaveMedia: 'Save Media as',
     filterPngSlides: 'PNG images (one per slide)',
     dlgAddAttachment: 'Add Attachments',
     filterSupported: 'Supported Files',
@@ -147,6 +155,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Cannot open password-protected file',
     encryptedPptxBody:
       'This file uses an encryption method this app cannot unlock. Open it in PowerPoint, remove the password (File → Info → Protect Presentation), save, and try again.',
+    copyPartsMissingTitle: 'Some pictures or videos could not be restored.',
+    copyPartsMissingBody:
+      'The recovery copy of a large presentation takes its pictures and videos from the original file. {n} of them are no longer there, so their places are empty. The text and everything else is restored.',
     chartSimplifyTitle: 'Editing will simplify this chart',
     chartSimplifyBody:
       'This chart comes from an external file. Editing rebuilds it with this app’s model; fine-grained formatting such as number formats, trendlines, error bars and per-point styles will be lost.',
@@ -196,6 +207,7 @@ export const tMain = createI18n({
     menuSave: 'Save',
     menuSaveAs: 'Save As…',
     menuExportPdf: 'Export as PDF…',
+    menuExportVideo: 'Export as Video (MP4)…',
     menuExportImages: 'Export as PNG…',
     menuExportImagesJpg: 'Export as JPG…',
     menuPrint: 'Print…',
@@ -230,7 +242,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Chọn thư mục xuất',
     btnExport: 'Xuất',
     dlgExportPdf: 'Xuất dưới dạng PDF',
+    dlgExportVideo: 'Xuất dưới dạng video (MP4)',
     dlgSavePicture: 'Lưu dưới dạng hình ảnh',
+    dlgSaveMedia: 'Lưu phương tiện thành',
     filterPngSlides: 'Ảnh PNG (mỗi trang chiếu một ảnh)',
     dlgAddAttachment: 'Thêm tệp đính kèm',
     filterSupported: 'Các tệp được hỗ trợ',
@@ -252,6 +266,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Không thể mở tệp được bảo vệ bằng mật khẩu',
     encryptedPptxBody:
       'Tệp này dùng phương thức mã hóa mà ứng dụng không thể mở khóa. Hãy mở tệp trong PowerPoint, xóa mật khẩu (Tệp → Thông tin → Bảo vệ bản trình bày), lưu lại và thử lại.',
+    copyPartsMissingTitle: 'Không thể khôi phục một số hình ảnh hoặc video.',
+    copyPartsMissingBody:
+      'Bản khôi phục của bản trình bày lớn lấy hình ảnh và video từ tệp gốc. {n} mục không còn trong tệp gốc nên vị trí của chúng để trống. Văn bản và mọi nội dung khác đã được khôi phục.',
     chartSimplifyTitle: 'Chỉnh sửa sẽ làm đơn giản hóa biểu đồ này',
     chartSimplifyBody:
       'Biểu đồ này đến từ một tệp bên ngoài. Chỉnh sửa sẽ dựng lại biểu đồ theo mô hình của ứng dụng này; các định dạng chi tiết như định dạng số, đường xu hướng, thanh sai số và kiểu theo từng điểm sẽ bị mất.',
@@ -305,6 +322,7 @@ export const tMain = createI18n({
     menuSave: 'Lưu',
     menuSaveAs: 'Lưu dưới dạng…',
     menuExportPdf: 'Xuất dưới dạng PDF…',
+    menuExportVideo: 'Xuất dưới dạng video (MP4)…',
     menuExportImages: 'Xuất dưới dạng PNG…',
     menuExportImagesJpg: 'Xuất dưới dạng JPG…',
     menuPrint: 'In…',
@@ -339,7 +357,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Dışa Aktarma Klasörünü Seç',
     btnExport: 'Dışa Aktar',
     dlgExportPdf: 'PDF Olarak Dışa Aktar',
+    dlgExportVideo: 'Video Olarak Dışa Aktar (MP4)',
     dlgSavePicture: 'Görsel Olarak Kaydet',
+    dlgSaveMedia: 'Medyayı Farklı Kaydet',
     filterPngSlides: 'PNG görüntüleri (slayt başına bir tane)',
     dlgAddAttachment: 'Ek Dosya Ekle',
     filterSupported: 'Desteklenen Dosyalar',
@@ -361,6 +381,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Parola korumalı dosya açılamıyor',
     encryptedPptxBody:
       'Bu dosya, uygulamanın çözemeyeceği bir şifreleme yöntemi kullanıyor. Dosyayı PowerPoint’te açın, parolayı kaldırın (Dosya → Bilgi → Sunumu Koru), kaydedin ve yeniden deneyin.',
+    copyPartsMissingTitle: 'Bazı resimler veya videolar geri getirilemedi.',
+    copyPartsMissingBody:
+      'Büyük bir sununun kurtarma kopyası, resimlerini ve videolarını asıl dosyadan alır. Bunların {n} tanesi artık orada değil, yerleri boş kaldı. Metin ve diğer her şey geri getirildi.',
     chartSimplifyTitle: 'Düzenleme bu grafiği basitleştirecek',
     chartSimplifyBody:
       'Bu grafik harici bir dosyadan geliyor. Düzenleme onu bu uygulamanın modeliyle yeniden kurar; sayı biçimleri, eğilim çizgileri, hata çubukları ve nokta bazlı stiller gibi ayrıntılı biçimlendirmeler kaybolur.',
@@ -410,6 +433,7 @@ export const tMain = createI18n({
     menuSave: 'Kaydet',
     menuSaveAs: 'Farklı Kaydet…',
     menuExportPdf: 'PDF Olarak Dışa Aktar…',
+    menuExportVideo: 'Video Olarak Dışa Aktar (MP4)…',
     menuExportImages: 'Görsel Olarak Dışa Aktar…',
     menuExportImagesJpg: 'JPG Olarak Dışa Aktar…',
     menuPrint: 'Yazdır…',
@@ -444,7 +468,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'エクスポート先フォルダーの選択',
     btnExport: 'エクスポート',
     dlgExportPdf: 'PDF としてエクスポート',
+    dlgExportVideo: 'ビデオとしてエクスポート (MP4)',
     dlgSavePicture: '図として保存',
+    dlgSaveMedia: 'メディアに名前を付けて保存',
     filterPngSlides: 'PNG 画像 (スライドごとに 1 枚)',
     dlgAddAttachment: '添付ファイルの追加',
     filterSupported: 'サポートされているファイル',
@@ -466,6 +492,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'パスワード保護されたファイルは開けません',
     encryptedPptxBody:
       'このファイルの暗号化方式はこのアプリでは解除できません。PowerPoint で開いてパスワードを解除し、保存し直してからお試しください。',
+    copyPartsMissingTitle: '一部の画像や動画を復元できませんでした。',
+    copyPartsMissingBody:
+      '大きなプレゼンテーションの復元用コピーは、画像や動画を元のファイルから読み込みます。元のファイルに {n} 個が見つからないため、その場所は空白になっています。文字とその他の内容はすべて復元されています。',
     chartSimplifyTitle: '編集するとこのグラフは簡略化されます',
     chartSimplifyBody:
       'このグラフは外部ファイル由来です。編集すると本アプリのモデルで再構築され、表示形式・近似曲線・誤差範囲・要素ごとの書式などの詳細な書式は失われます。',
@@ -519,6 +548,7 @@ export const tMain = createI18n({
     menuSave: '保存',
     menuSaveAs: '名前を付けて保存…',
     menuExportPdf: 'PDF としてエクスポート…',
+    menuExportVideo: 'ビデオとしてエクスポート (MP4)…',
     menuExportImages: 'PNG としてエクスポート…',
     menuExportImagesJpg: 'JPG としてエクスポート…',
     menuPrint: '印刷…',
@@ -553,7 +583,9 @@ export const tMain = createI18n({
     dlgPickExportDir: '내보낼 폴더 선택',
     btnExport: '내보내기',
     dlgExportPdf: 'PDF로 내보내기',
+    dlgExportVideo: '비디오로 내보내기 (MP4)',
     dlgSavePicture: '그림으로 저장',
+    dlgSaveMedia: '다른 이름으로 미디어 저장',
     filterPngSlides: 'PNG 그림 (슬라이드마다 한 장)',
     dlgAddAttachment: '첨부 파일 추가',
     filterSupported: '지원되는 파일',
@@ -575,6 +607,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: '암호로 보호된 파일을 열 수 없음',
     encryptedPptxBody:
       '이 파일에 쓰인 암호 방식은 이 앱에서 풀 수 없습니다. PowerPoint에서 암호를 해제하고 저장한 후 다시 시도하세요.',
+    copyPartsMissingTitle: '그림이나 영상 일부를 되살리지 못했습니다.',
+    copyPartsMissingBody:
+      '큰 프레젠테이션의 복구 사본은 그림과 영상을 원본 파일에서 가져옵니다. 원본에서 {n}개를 찾지 못해 그 자리가 비어 있습니다. 글과 나머지 내용은 모두 되살렸습니다.',
     chartSimplifyTitle: '편집하면 이 차트가 단순화됩니다',
     chartSimplifyBody:
       '이 차트는 외부 파일에서 가져왔습니다. 편집하면 이 앱의 모델로 재구성되어 숫자 서식, 추세선, 오차 막대, 요소별 스타일 등 세부 서식이 손실됩니다.',
@@ -625,6 +660,7 @@ export const tMain = createI18n({
     menuSave: '저장',
     menuSaveAs: '다른 이름으로 저장…',
     menuExportPdf: 'PDF로 내보내기…',
+    menuExportVideo: '비디오로 내보내기 (MP4)…',
     menuExportImages: 'PNG로 내보내기…',
     menuExportImagesJpg: 'JPG로 내보내기…',
     menuPrint: '인쇄…',
@@ -659,7 +695,9 @@ export const tMain = createI18n({
     dlgPickExportDir: "Choisir le dossier d'exportation",
     btnExport: 'Exporter',
     dlgExportPdf: 'Exporter au format PDF',
+    dlgExportVideo: 'Exporter en vidéo (MP4)',
     dlgSavePicture: 'Enregistrer en tant qu’image',
+    dlgSaveMedia: 'Enregistrer le média sous',
     filterPngSlides: 'Images PNG (une par diapositive)',
     dlgAddAttachment: 'Ajouter des pièces jointes',
     filterSupported: 'Fichiers pris en charge',
@@ -681,6 +719,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Impossible d’ouvrir le fichier protégé par mot de passe',
     encryptedPptxBody:
       'Ce fichier utilise une méthode de chiffrement que cette application ne peut pas déverrouiller. Ouvrez-le dans PowerPoint, supprimez le mot de passe, enregistrez puis réessayez.',
+    copyPartsMissingTitle: 'Certaines images ou vidéos n’ont pas pu être restaurées.',
+    copyPartsMissingBody:
+      'La copie de récupération d’une présentation volumineuse reprend ses images et vidéos dans le fichier d’origine. {n} d’entre elles n’y sont plus et leur emplacement est vide. Le texte et tout le reste sont restaurés.',
     chartSimplifyTitle: 'La modification simplifiera ce graphique',
     chartSimplifyBody:
       'Ce graphique provient d’un fichier externe. La modification le reconstruit avec le modèle de l’application ; les formats numériques, courbes de tendance, barres d’erreur et styles par point seront perdus.',
@@ -736,6 +777,7 @@ export const tMain = createI18n({
     menuSave: 'Enregistrer',
     menuSaveAs: 'Enregistrer sous…',
     menuExportPdf: 'Exporter au format PDF…',
+    menuExportVideo: 'Exporter en vidéo (MP4)…',
     menuExportImages: 'Exporter en PNG…',
     menuExportImagesJpg: 'Exporter en JPG…',
     menuPrint: 'Imprimer…',
@@ -770,7 +812,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Exportordner auswählen',
     btnExport: 'Exportieren',
     dlgExportPdf: 'Als PDF exportieren',
+    dlgExportVideo: 'Als Video exportieren (MP4)',
     dlgSavePicture: 'Als Grafik speichern',
+    dlgSaveMedia: 'Medien speichern unter',
     filterPngSlides: 'PNG-Bilder (eines pro Folie)',
     dlgAddAttachment: 'Anlagen hinzufügen',
     filterSupported: 'Unterstützte Dateien',
@@ -792,6 +836,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Passwortgeschützte Datei kann nicht geöffnet werden',
     encryptedPptxBody:
       'Diese Datei verwendet ein Verschlüsselungsverfahren, das diese App nicht entsperren kann. Öffnen Sie sie in PowerPoint, entfernen Sie das Passwort, speichern Sie und versuchen Sie es erneut.',
+    copyPartsMissingTitle: 'Einige Bilder oder Videos konnten nicht wiederhergestellt werden.',
+    copyPartsMissingBody:
+      'Die Wiederherstellungskopie einer großen Präsentation nimmt ihre Bilder und Videos aus der Originaldatei. {n} davon sind dort nicht mehr vorhanden, ihre Plätze sind leer. Der Text und alles andere sind wiederhergestellt.',
     chartSimplifyTitle: 'Beim Bearbeiten wird dieses Diagramm vereinfacht',
     chartSimplifyBody:
       'Dieses Diagramm stammt aus einer externen Datei. Beim Bearbeiten wird es mit dem Modell dieser App neu aufgebaut; Zahlenformate, Trendlinien, Fehlerbalken und punktbezogene Stile gehen verloren.',
@@ -846,6 +893,7 @@ export const tMain = createI18n({
     menuSave: 'Speichern',
     menuSaveAs: 'Speichern unter…',
     menuExportPdf: 'Als PDF exportieren…',
+    menuExportVideo: 'Als Video exportieren (MP4)…',
     menuExportImages: 'Als PNG exportieren…',
     menuExportImagesJpg: 'Als JPG exportieren…',
     menuPrint: 'Drucken…',
@@ -880,7 +928,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Elegir carpeta de exportación',
     btnExport: 'Exportar',
     dlgExportPdf: 'Exportar como PDF',
+    dlgExportVideo: 'Exportar como video (MP4)',
     dlgSavePicture: 'Guardar como imagen',
+    dlgSaveMedia: 'Guardar medio como',
     filterPngSlides: 'Imágenes PNG (una por diapositiva)',
     dlgAddAttachment: 'Agregar datos adjuntos',
     filterSupported: 'Archivos compatibles',
@@ -902,6 +952,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'No se puede abrir el archivo protegido con contraseña',
     encryptedPptxBody:
       'Este archivo usa un método de cifrado que esta aplicación no puede desbloquear. Ábrelo en PowerPoint, quita la contraseña, guárdalo y vuelve a intentarlo.',
+    copyPartsMissingTitle: 'No se pudieron recuperar algunas imágenes o vídeos.',
+    copyPartsMissingBody:
+      'La copia de recuperación de una presentación grande toma sus imágenes y vídeos del archivo original. {n} de ellos ya no están allí y su lugar está vacío. El texto y todo lo demás se han recuperado.',
     chartSimplifyTitle: 'Editar simplificará este gráfico',
     chartSimplifyBody:
       'Este gráfico proviene de un archivo externo. Al editarlo se reconstruye con el modelo de esta aplicación; se perderán formatos numéricos, líneas de tendencia, barras de error y estilos por punto.',
@@ -956,6 +1009,7 @@ export const tMain = createI18n({
     menuSave: 'Guardar',
     menuSaveAs: 'Guardar como…',
     menuExportPdf: 'Exportar como PDF…',
+    menuExportVideo: 'Exportar como video (MP4)…',
     menuExportImages: 'Exportar como PNG…',
     menuExportImagesJpg: 'Exportar como JPG…',
     menuPrint: 'Imprimir…',
@@ -990,7 +1044,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'เลือกโฟลเดอร์ส่งออก',
     btnExport: 'ส่งออก',
     dlgExportPdf: 'ส่งออกเป็น PDF',
+    dlgExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)',
     dlgSavePicture: 'บันทึกเป็นรูปภาพ',
+    dlgSaveMedia: 'บันทึกสื่อเป็น',
     filterPngSlides: 'รูปภาพ PNG (สไลด์ละหนึ่งภาพ)',
     dlgAddAttachment: 'เพิ่มสิ่งที่แนบ',
     filterSupported: 'ไฟล์ที่รองรับ',
@@ -1012,6 +1068,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'ไม่สามารถเปิดไฟล์ที่มีรหัสผ่าน',
     encryptedPptxBody:
       'ไฟล์นี้ใช้วิธีเข้ารหัสที่แอปนี้ปลดล็อกไม่ได้ โปรดเปิดใน PowerPoint แล้วยกเลิกรหัสผ่าน บันทึก แล้วลองใหม่อีกครั้ง',
+    copyPartsMissingTitle: 'ไม่สามารถกู้คืนรูปภาพหรือวิดีโอบางรายการได้',
+    copyPartsMissingBody:
+      'สำเนากู้คืนของงานนำเสนอขนาดใหญ่จะดึงรูปภาพและวิดีโอจากไฟล์ต้นฉบับ ไม่พบ {n} รายการในไฟล์ต้นฉบับแล้ว ตำแหน่งนั้นจึงว่างเปล่า ข้อความและเนื้อหาอื่นทั้งหมดได้รับการกู้คืนแล้ว',
     chartSimplifyTitle: 'การแก้ไขจะทำให้แผนภูมินี้ถูกลดรูป',
     chartSimplifyBody:
       'แผนภูมินี้มาจากไฟล์ภายนอก เมื่อแก้ไขจะถูกสร้างใหม่ตามโมเดลของแอปนี้ รูปแบบตัวเลข เส้นแนวโน้ม แถบค่าคลาดเคลื่อน และสไตล์รายจุดจะสูญหาย',
@@ -1062,6 +1121,7 @@ export const tMain = createI18n({
     menuSave: 'บันทึก',
     menuSaveAs: 'บันทึกเป็น…',
     menuExportPdf: 'ส่งออกเป็น PDF…',
+    menuExportVideo: 'ส่งออกเป็นวิดีโอ (MP4)…',
     menuExportImages: 'ส่งออกเป็น PNG…',
     menuExportImagesJpg: 'ส่งออกเป็น JPG…',
     menuPrint: 'พิมพ์…',
@@ -1096,7 +1156,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Pilih Folder Ekspor',
     btnExport: 'Ekspor',
     dlgExportPdf: 'Ekspor sebagai PDF',
+    dlgExportVideo: 'Ekspor sebagai video (MP4)',
     dlgSavePicture: 'Simpan sebagai Gambar',
+    dlgSaveMedia: 'Simpan Media sebagai',
     filterPngSlides: 'Gambar PNG (satu per salindia)',
     dlgAddAttachment: 'Tambahkan Lampiran',
     filterSupported: 'File yang Didukung',
@@ -1118,6 +1180,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Tidak dapat membuka file yang dilindungi kata sandi',
     encryptedPptxBody:
       'File ini memakai metode enkripsi yang tidak dapat dibuka aplikasi ini. Buka di PowerPoint, hapus kata sandi, simpan, lalu coba lagi.',
+    copyPartsMissingTitle: 'Sebagian gambar atau video tidak dapat dipulihkan.',
+    copyPartsMissingBody:
+      'Salinan pemulihan presentasi besar mengambil gambar dan videonya dari file asli. {n} di antaranya sudah tidak ada di sana, sehingga tempatnya kosong. Teks dan semua isi lainnya sudah dipulihkan.',
     chartSimplifyTitle: 'Mengedit akan menyederhanakan bagan ini',
     chartSimplifyBody:
       'Bagan ini berasal dari file eksternal. Mengedit akan membangunnya ulang dengan model aplikasi ini; format angka, garis tren, bilah kesalahan, dan gaya per titik akan hilang.',
@@ -1172,6 +1237,7 @@ export const tMain = createI18n({
     menuSave: 'Simpan',
     menuSaveAs: 'Simpan Sebagai…',
     menuExportPdf: 'Ekspor sebagai PDF…',
+    menuExportVideo: 'Ekspor sebagai video (MP4)…',
     menuExportImages: 'Ekspor sebagai PNG…',
     menuExportImagesJpg: 'Ekspor sebagai JPG…',
     menuPrint: 'Cetak…',
@@ -1206,7 +1272,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Выбор папки для экспорта',
     btnExport: 'Экспорт',
     dlgExportPdf: 'Экспорт в PDF',
+    dlgExportVideo: 'Экспорт в видео (MP4)',
     dlgSavePicture: 'Сохранить как рисунок',
+    dlgSaveMedia: 'Сохранить мультимедиа как',
     filterPngSlides: 'Изображения PNG (по одному на слайд)',
     dlgAddAttachment: 'Добавление вложений',
     filterSupported: 'Поддерживаемые файлы',
@@ -1228,6 +1296,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Не удаётся открыть файл, защищённый паролем',
     encryptedPptxBody:
       'Файл зашифрован способом, который это приложение не может снять. Откройте файл в PowerPoint, снимите пароль, сохраните и попробуйте снова.',
+    copyPartsMissingTitle: 'Некоторые изображения или видео не удалось восстановить.',
+    copyPartsMissingBody:
+      'Копия для восстановления большой презентации берёт изображения и видео из исходного файла. Там больше нет объектов: {n}, их места пусты. Текст и всё остальное восстановлено.',
     chartSimplifyTitle: 'Редактирование упростит эту диаграмму',
     chartSimplifyBody:
       'Эта диаграмма из внешнего файла. При редактировании она будет перестроена по модели приложения; числовые форматы, линии тренда, планки погрешностей и стили отдельных точек будут потеряны.',
@@ -1281,6 +1352,7 @@ export const tMain = createI18n({
     menuSave: 'Сохранить',
     menuSaveAs: 'Сохранить как…',
     menuExportPdf: 'Экспорт в PDF…',
+    menuExportVideo: 'Экспорт в видео (MP4)…',
     menuExportImages: 'Экспорт в PNG…',
     menuExportImagesJpg: 'Экспорт в JPG…',
     menuPrint: 'Печать…',
@@ -1315,7 +1387,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'اختيار مجلد التصدير',
     btnExport: 'تصدير',
     dlgExportPdf: 'تصدير بتنسيق PDF',
+    dlgExportVideo: 'تصدير كفيديو (MP4)',
     dlgSavePicture: 'حفظ كصورة',
+    dlgSaveMedia: 'حفظ الوسائط باسم',
     filterPngSlides: 'صور PNG (صورة لكل شريحة)',
     dlgAddAttachment: 'إضافة مرفقات',
     filterSupported: 'الملفات المدعومة',
@@ -1337,6 +1411,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'تعذّر فتح الملف المحمي بكلمة مرور',
     encryptedPptxBody:
       'يستخدم هذا الملف طريقة تشفير لا يستطيع هذا التطبيق فكّها. افتحه في PowerPoint وأزل كلمة المرور ثم احفظه وحاول مجددًا.',
+    copyPartsMissingTitle: 'تعذّرت استعادة بعض الصور أو مقاطع الفيديو.',
+    copyPartsMissingBody:
+      'تأخذ نسخة الاسترداد من العرض التقديمي الكبير صورها ومقاطعها من الملف الأصلي. لم يعد {n} منها موجودًا هناك، لذلك بقيت أماكنها فارغة. تمت استعادة النص وكل ما عدا ذلك.',
     chartSimplifyTitle: 'سيؤدي التحرير إلى تبسيط هذا المخطط',
     chartSimplifyBody:
       'هذا المخطط من ملف خارجي. عند التحرير سيُعاد بناؤه وفق نموذج هذا التطبيق؛ وستُفقد التنسيقات الدقيقة مثل تنسيقات الأرقام وخطوط الاتجاه وأشرطة الخطأ وأنماط النقاط.',
@@ -1387,6 +1464,7 @@ export const tMain = createI18n({
     menuSave: 'حفظ',
     menuSaveAs: 'حفظ باسم…',
     menuExportPdf: 'تصدير بتنسيق PDF…',
+    menuExportVideo: 'تصدير كفيديو (MP4)…',
     menuExportImages: 'تصدير كصور PNG…',
     menuExportImagesJpg: 'تصدير كصور JPG…',
     menuPrint: 'طباعة…',
@@ -1421,7 +1499,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Escolher Pasta de Exportação',
     btnExport: 'Exportar',
     dlgExportPdf: 'Exportar como PDF',
+    dlgExportVideo: 'Exportar como vídeo (MP4)',
     dlgSavePicture: 'Salvar como imagem',
+    dlgSaveMedia: 'Salvar Mídia como',
     filterPngSlides: 'Imagens PNG (uma por slide)',
     dlgAddAttachment: 'Adicionar Anexos',
     filterSupported: 'Arquivos Compatíveis',
@@ -1443,6 +1523,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Não é possível abrir o arquivo protegido por senha',
     encryptedPptxBody:
       'Este arquivo usa um método de criptografia que este aplicativo não consegue desbloquear. Abra-o no PowerPoint, remova a senha, salve e tente novamente.',
+    copyPartsMissingTitle: 'Algumas imagens ou vídeos não puderam ser recuperados.',
+    copyPartsMissingBody:
+      'A cópia de recuperação de uma apresentação grande busca as imagens e os vídeos no arquivo original. {n} deles não estão mais lá, e o lugar deles ficou vazio. O texto e todo o restante foram recuperados.',
     chartSimplifyTitle: 'Editar simplificará este gráfico',
     chartSimplifyBody:
       'Este gráfico vem de um arquivo externo. Ao editar, ele é reconstruído com o modelo deste aplicativo; formatos numéricos, linhas de tendência, barras de erro e estilos por ponto serão perdidos.',
@@ -1497,6 +1580,7 @@ export const tMain = createI18n({
     menuSave: 'Salvar',
     menuSaveAs: 'Salvar Como…',
     menuExportPdf: 'Exportar como PDF…',
+    menuExportVideo: 'Exportar como vídeo (MP4)…',
     menuExportImages: 'Exportar como PNG…',
     menuExportImagesJpg: 'Exportar como JPG…',
     menuPrint: 'Imprimir…',
@@ -1531,7 +1615,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Scegli la cartella di esportazione',
     btnExport: 'Esporta',
     dlgExportPdf: 'Esporta come PDF',
+    dlgExportVideo: 'Esporta come video (MP4)',
     dlgSavePicture: 'Salva come immagine',
+    dlgSaveMedia: 'Salva contenuto multimediale con nome',
     filterPngSlides: 'Immagini PNG (una per diapositiva)',
     dlgAddAttachment: 'Aggiungi allegati',
     filterSupported: 'File supportati',
@@ -1553,6 +1639,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Impossibile aprire il file protetto da password',
     encryptedPptxBody:
       'Questo file usa un metodo di crittografia che questa app non può sbloccare. Aprilo in PowerPoint, rimuovi la password, salva e riprova.',
+    copyPartsMissingTitle: 'Impossibile recuperare alcune immagini o alcuni video.',
+    copyPartsMissingBody:
+      'La copia di ripristino di una presentazione di grandi dimensioni prende immagini e video dal file originale. {n} di questi non ci sono più e il loro posto è vuoto. Il testo e tutto il resto sono stati recuperati.',
     chartSimplifyTitle: 'La modifica semplificherà questo grafico',
     chartSimplifyBody:
       'Questo grafico proviene da un file esterno. Modificandolo verrà ricostruito con il modello di questa app; formati numerici, linee di tendenza, barre di errore e stili per punto andranno persi.',
@@ -1608,6 +1697,7 @@ export const tMain = createI18n({
     menuSave: 'Salva',
     menuSaveAs: 'Salva con nome…',
     menuExportPdf: 'Esporta come PDF…',
+    menuExportVideo: 'Esporta come video (MP4)…',
     menuExportImages: 'Esporta come PNG…',
     menuExportImagesJpg: 'Esporta come JPG…',
     menuPrint: 'Stampa…',
@@ -1642,7 +1732,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Wybierz folder eksportu',
     btnExport: 'Eksportuj',
     dlgExportPdf: 'Eksportuj jako PDF',
+    dlgExportVideo: 'Eksportuj jako wideo (MP4)',
     dlgSavePicture: 'Zapisz jako obraz',
+    dlgSaveMedia: 'Zapisz multimedia jako',
     filterPngSlides: 'Obrazy PNG (jeden na slajd)',
     dlgAddAttachment: 'Dodaj załączniki',
     filterSupported: 'Obsługiwane pliki',
@@ -1664,6 +1756,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Nie można otworzyć pliku chronionego hasłem',
     encryptedPptxBody:
       'Ten plik używa metody szyfrowania, której ta aplikacja nie potrafi odblokować. Otwórz go w programie PowerPoint, usuń hasło, zapisz i spróbuj ponownie.',
+    copyPartsMissingTitle: 'Nie udało się odzyskać niektórych obrazów lub filmów.',
+    copyPartsMissingBody:
+      'Kopia odzyskiwania dużej prezentacji pobiera obrazy i filmy z oryginalnego pliku. Nie ma już w nim {n} z nich, więc ich miejsca są puste. Tekst i cała reszta zostały odzyskane.',
     chartSimplifyTitle: 'Edycja uprości ten wykres',
     chartSimplifyBody:
       'Ten wykres pochodzi z zewnętrznego pliku. Edycja przebuduje go według modelu tej aplikacji; formaty liczb, linie trendu, słupki błędów i style punktów zostaną utracone.',
@@ -1717,6 +1812,7 @@ export const tMain = createI18n({
     menuSave: 'Zapisz',
     menuSaveAs: 'Zapisz jako…',
     menuExportPdf: 'Eksportuj jako PDF…',
+    menuExportVideo: 'Eksportuj jako wideo (MP4)…',
     menuExportImages: 'Eksportuj jako PNG…',
     menuExportImagesJpg: 'Eksportuj jako JPG…',
     menuPrint: 'Drukuj…',
@@ -1751,7 +1847,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Zvolte složku pro export',
     btnExport: 'Exportovat',
     dlgExportPdf: 'Exportovat jako PDF',
+    dlgExportVideo: 'Exportovat jako video (MP4)',
     dlgSavePicture: 'Uložit jako obrázek',
+    dlgSaveMedia: 'Uložit médium jako',
     filterPngSlides: 'Obrázky PNG (jeden na snímek)',
     dlgAddAttachment: 'Přidat přílohy',
     filterSupported: 'Podporované soubory',
@@ -1773,6 +1871,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Nelze otevřít soubor chráněný heslem',
     encryptedPptxBody:
       'Tento soubor používá způsob šifrování, který tato aplikace neumí odemknout. Otevřete ho v PowerPointu, odstraňte heslo (Soubor → Informace → Zamknout prezentaci), uložte a zkuste to znovu.',
+    copyPartsMissingTitle: 'Některé obrázky nebo videa se nepodařilo obnovit.',
+    copyPartsMissingBody:
+      'Kopie pro obnovení velké prezentace bere obrázky a videa z původního souboru. Chybí v něm {n} z nich, jejich místa jsou prázdná. Text a vše ostatní je obnoveno.',
     chartSimplifyTitle: 'Úprava tento graf zjednoduší',
     chartSimplifyBody:
       'Tento graf pochází z externího souboru. Úprava ho znovu sestaví podle modelu této aplikace; podrobné formátování, jako jsou formáty čísel, spojnice trendu, chybové úsečky a styly jednotlivých bodů, bude ztraceno.',
@@ -1825,6 +1926,7 @@ export const tMain = createI18n({
     menuSave: 'Uložit',
     menuSaveAs: 'Uložit jako…',
     menuExportPdf: 'Exportovat jako PDF…',
+    menuExportVideo: 'Exportovat jako video (MP4)…',
     menuExportImages: 'Exportovat jako PNG…',
     menuExportImagesJpg: 'Exportovat jako JPG…',
     menuPrint: 'Tisk…',
@@ -1859,7 +1961,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Exportmap kiezen',
     btnExport: 'Exporteren',
     dlgExportPdf: 'Exporteren als PDF',
+    dlgExportVideo: 'Exporteren als video (MP4)',
     dlgSavePicture: 'Opslaan als afbeelding',
+    dlgSaveMedia: 'Media opslaan als',
     filterPngSlides: 'PNG-afbeeldingen (één per dia)',
     dlgAddAttachment: 'Bijlagen toevoegen',
     filterSupported: 'Ondersteunde bestanden',
@@ -1881,6 +1985,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Kan met wachtwoord beveiligd bestand niet openen',
     encryptedPptxBody:
       'Dit bestand gebruikt een versleutelingsmethode die deze app niet kan ontgrendelen. Open het in PowerPoint, verwijder het wachtwoord, sla op en probeer opnieuw.',
+    copyPartsMissingTitle: 'Sommige afbeeldingen of video’s konden niet worden hersteld.',
+    copyPartsMissingBody:
+      'De herstelkopie van een grote presentatie haalt de afbeeldingen en video’s uit het oorspronkelijke bestand. {n} daarvan staan er niet meer in en hun plaats is leeg. De tekst en al het andere zijn hersteld.',
     chartSimplifyTitle: 'Bewerken vereenvoudigt deze grafiek',
     chartSimplifyBody:
       'Deze grafiek komt uit een extern bestand. Bij bewerken wordt hij opnieuw opgebouwd met het model van deze app; getalnotaties, trendlijnen, foutbalken en stijlen per punt gaan verloren.',
@@ -1934,6 +2041,7 @@ export const tMain = createI18n({
     menuSave: 'Opslaan',
     menuSaveAs: 'Opslaan als…',
     menuExportPdf: 'Exporteren als PDF…',
+    menuExportVideo: 'Exporteren als video (MP4)…',
     menuExportImages: 'Exporteren als PNG…',
     menuExportImagesJpg: 'Exporteren als JPG…',
     menuPrint: 'Afdrukken…',
@@ -1968,7 +2076,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'Pilih Folder Eksport',
     btnExport: 'Eksport',
     dlgExportPdf: 'Eksport sebagai PDF',
+    dlgExportVideo: 'Eksport sebagai video (MP4)',
     dlgSavePicture: 'Simpan sebagai Gambar',
+    dlgSaveMedia: 'Simpan Media sebagai',
     filterPngSlides: 'Imej PNG (satu bagi setiap slaid)',
     dlgAddAttachment: 'Tambah Lampiran',
     filterSupported: 'Fail yang Disokong',
@@ -1990,6 +2100,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'Tidak dapat membuka fail yang dilindungi kata laluan',
     encryptedPptxBody:
       'Fail ini menggunakan kaedah penyulitan yang tidak dapat dibuka oleh aplikasi ini. Buka dalam PowerPoint, buang kata laluan, simpan dan cuba lagi.',
+    copyPartsMissingTitle: 'Sesetengah gambar atau video tidak dapat dipulihkan.',
+    copyPartsMissingBody:
+      'Salinan pemulihan persembahan yang besar mengambil gambar dan videonya daripada fail asal. {n} daripadanya tiada lagi di sana, jadi tempatnya kosong. Teks dan semua kandungan lain telah dipulihkan.',
     chartSimplifyTitle: 'Pengeditan akan memudahkan carta ini',
     chartSimplifyBody:
       'Carta ini daripada fail luaran. Pengeditan akan membinanya semula dengan model aplikasi ini; format nombor, garis arah aliran, bar ralat dan gaya per titik akan hilang.',
@@ -2042,6 +2155,7 @@ export const tMain = createI18n({
     menuSave: 'Simpan',
     menuSaveAs: 'Simpan Sebagai…',
     menuExportPdf: 'Eksport sebagai PDF…',
+    menuExportVideo: 'Eksport sebagai video (MP4)…',
     menuExportImages: 'Eksport sebagai PNG…',
     menuExportImagesJpg: 'Eksport sebagai JPG…',
     menuPrint: 'Cetak…',
@@ -2076,7 +2190,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'בחירת תיקיית ייצוא',
     btnExport: 'ייצוא',
     dlgExportPdf: 'ייצוא כ-PDF',
+    dlgExportVideo: 'ייצוא כווידאו (MP4)',
     dlgSavePicture: 'שמור כתמונה',
+    dlgSaveMedia: 'שמור מדיה בשם',
     filterPngSlides: 'תמונות PNG (אחת לכל שקופית)',
     dlgAddAttachment: 'הוספת קבצים מצורפים',
     filterSupported: 'קבצים נתמכים',
@@ -2098,6 +2214,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'לא ניתן לפתוח קובץ מוגן בסיסמה',
     encryptedPptxBody:
       'הקובץ משתמש בשיטת הצפנה שהיישום אינו יכול לפתוח. פתחו אותו ב-PowerPoint, הסירו את הסיסמה, שמרו ונסו שוב.',
+    copyPartsMissingTitle: 'לא ניתן היה לשחזר חלק מהתמונות או הסרטונים.',
+    copyPartsMissingBody:
+      'עותק השחזור של מצגת גדולה לוקח את התמונות והסרטונים מהקובץ המקורי. {n} מהם כבר אינם שם, ולכן מקומם ריק. הטקסט וכל השאר שוחזרו.',
     chartSimplifyTitle: 'עריכה תפשט את התרשים הזה',
     chartSimplifyBody:
       'תרשים זה מגיע מקובץ חיצוני. עריכה תבנה אותו מחדש לפי המודל של האפליקציה; עיצובי מספרים, קווי מגמה, פסי שגיאה וסגנונות לפי נקודה יאבדו.',
@@ -2147,6 +2266,7 @@ export const tMain = createI18n({
     menuSave: 'שמירה',
     menuSaveAs: 'שמירה בשם…',
     menuExportPdf: 'ייצוא כ-PDF…',
+    menuExportVideo: 'ייצוא כווידאו (MP4)…',
     menuExportImages: 'ייצוא כ-PNG…',
     menuExportImagesJpg: 'ייצוא כ-JPG…',
     menuPrint: 'הדפסה…',
@@ -2181,7 +2301,9 @@ export const tMain = createI18n({
     dlgPickExportDir: 'निर्यात फ़ोल्डर चुनें',
     btnExport: 'निर्यात करें',
     dlgExportPdf: 'PDF के रूप में निर्यात करें',
+    dlgExportVideo: 'वीडियो के रूप में निर्यात (MP4)',
     dlgSavePicture: 'चित्र के रूप में सहेजें',
+    dlgSaveMedia: 'मीडिया इस रूप में सहेजें',
     filterPngSlides: 'PNG चित्र (प्रति स्लाइड एक)',
     dlgAddAttachment: 'अनुलग्नक जोड़ें',
     filterSupported: 'समर्थित फ़ाइलें',
@@ -2203,6 +2325,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: 'पासवर्ड-संरक्षित फ़ाइल नहीं खोली जा सकती',
     encryptedPptxBody:
       'यह फ़ाइल ऐसी एन्क्रिप्शन विधि का उपयोग करती है जिसे यह ऐप अनलॉक नहीं कर सकता। इसे PowerPoint में खोलकर पासवर्ड हटाएँ, सहेजें और फिर से प्रयास करें।',
+    copyPartsMissingTitle: 'कुछ चित्र या वीडियो वापस नहीं लाए जा सके।',
+    copyPartsMissingBody:
+      'बड़ी प्रस्तुति की रिकवरी कॉपी अपने चित्र और वीडियो मूल फ़ाइल से लेती है। उनमें से {n} अब वहाँ नहीं हैं, इसलिए उनकी जगह खाली है। टेक्स्ट और बाकी सब कुछ वापस आ गया है।',
     chartSimplifyTitle: 'संपादन करने से यह चार्ट सरल हो जाएगा',
     chartSimplifyBody:
       'यह चार्ट बाहरी फ़ाइल से है। संपादन करने पर इसे इस ऐप के मॉडल से फिर बनाया जाएगा; संख्या प्रारूप, ट्रेंडलाइन, त्रुटि बार और प्रति-बिंदु शैलियाँ खो जाएँगी।',
@@ -2255,6 +2380,7 @@ export const tMain = createI18n({
     menuSave: 'सहेजें',
     menuSaveAs: 'इस रूप में सहेजें…',
     menuExportPdf: 'PDF के रूप में निर्यात करें…',
+    menuExportVideo: 'वीडियो के रूप में निर्यात (MP4)…',
     menuExportImages: 'PNG के रूप में निर्यात…',
     menuExportImagesJpg: 'JPG के रूप में निर्यात…',
     menuPrint: 'प्रिंट करें…',
@@ -2289,7 +2415,9 @@ export const tMain = createI18n({
     dlgPickExportDir: '選擇匯出目錄',
     btnExport: '匯出',
     dlgExportPdf: '匯出為 PDF',
+    dlgExportVideo: '匯出為影片 (MP4)',
     dlgSavePicture: '另存為圖片',
+    dlgSaveMedia: '另存媒體',
     filterPngSlides: 'PNG 圖片（每張投影片一張）',
     dlgAddAttachment: '新增附件',
     filterSupported: '支援的檔案',
@@ -2311,6 +2439,9 @@ export const tMain = createI18n({
     encryptedPptxTitle: '無法開啟受密碼保護的檔案',
     encryptedPptxBody:
       '此檔案使用的加密方式本應用程式無法解開。請在 PowerPoint 開啟並解除密碼(檔案→資訊→保護簡報),另存後再試。',
+    copyPartsMissingTitle: '部分圖片或影片無法復原。',
+    copyPartsMissingBody:
+      '大型簡報的復原副本會從原始檔案讀取圖片和影片。原始檔案中已找不到其中 {n} 個，對應位置為空白。文字和其他內容已全部復原。',
     chartSimplifyTitle: '編輯將簡化此圖表',
     chartSimplifyBody:
       '這個圖表來自外部檔案。編輯後將按本應用程式的模型重建,數字格式、趨勢線、誤差線、逐點樣式等精細格式會遺失。',
@@ -2360,6 +2491,7 @@ export const tMain = createI18n({
     menuSave: '儲存',
     menuSaveAs: '另存新檔…',
     menuExportPdf: '匯出為 PDF…',
+    menuExportVideo: '匯出為影片 (MP4)…',
     menuExportImages: '匯出為 PNG…',
     menuExportImagesJpg: '匯出為 JPG…',
     menuPrint: '列印…',
@@ -2381,3 +2513,9 @@ export const tMain = createI18n({
 /** Translate with the current UI language. */
 export const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[2]) =>
   tMain(getUiLang(), key, params)
+
+/** The UI language as the full tag documents carry (ko → ko-KR): what a new deck is made in. */
+export const uiLangTag = (): string => {
+  const { language, region } = new Intl.Locale(getUiLang()).maximize()
+  return region ? `${language}-${region}` : language
+}

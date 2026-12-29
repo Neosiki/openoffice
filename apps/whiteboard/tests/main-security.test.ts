@@ -117,5 +117,16 @@ describe('whiteboard main security, open-check, links, export paths & print HTML
     const html = buildPrintHtml([page], 'Demo')
     expect(html).toContain('color-scheme: light')
     expect(html).toContain('<title>Demo</title>')
+
+    // for a printer a wide board is turned onto upright paper, still stripped
+    const wide = buildPrintHtml(
+      [{ ...page, svg: dirtySvg, pageWidth: 1123, pageHeight: 794 }],
+      'Demo',
+      true,
+    )
+    expect(wide).toContain('@page p1 { size: 8.271in 11.698in; margin: 0; }')
+    expect(wide).toMatch(/\.p1 \{ width: 11\.698in; height: 8\.271in; .*rotate\(90deg\); \}/)
+    expect(wide).toContain('<div class="paper paper-p1"><div class="sheet p1">')
+    expect(wide).not.toContain('https://evil.example')
   })
 })

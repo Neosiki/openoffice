@@ -40,6 +40,7 @@ export const pt = {
   cvOpenFolder: 'Abrir pasta',
   cvClose: 'Fechar',
   cvWarnPageAsImage: 'Páginas inseridas como imagem porque o texto não pôde ser lido: {pages}',
+  cvWarnPageLost: 'Páginas omitidas porque não existem no arquivo PDF: {pages}',
   cvWarnScannedHint: 'Páginas digitalizadas podem virar texto se você as ler com IA antes.',
   cvWarnAllPagesAsImages:
     'Todas as páginas foram inseridas como imagens. Ler as páginas com IA antes pode transformá-las em texto.',

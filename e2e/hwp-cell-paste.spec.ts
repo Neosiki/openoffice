@@ -2,13 +2,13 @@
  * Hangul habits a user asked for (2026-10-30 feedback): a double click selects the word under
  * the mouse (a triple click the paragraph, a double-click drag whole words), cells pasted onto a
  * dragged cell block fill those cells instead of landing in one, and copied cells pasted at a
- * caret in a cell go through the 셀 붙이기 dialog. Real mouse events and a real clipboard
- * against the production build.
+ * caret in a cell go through the 셀 붙이기 dialog, with all they hold. Real mouse events and a real
+ * clipboard against the production build.
  */
 import { test, expect } from '@playwright/test'
 import type { ElectronApplication, Frame, Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -37,7 +37,7 @@ interface CellBox {
 }
 
 async function openHwp(app: ElectronApplication, page: Page): Promise<Page> {
-  await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+  await page.locator('.quick-card', { hasText: 'HWP' }).click()
   const hwp = await waitForPageWithUrl(app, '://hwp/')
   await hwp.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
   return hwp
@@ -164,8 +164,7 @@ async function caret(frame: Frame): Promise<{ paragraphIndex: number; charOffset
 }
 
 async function insertTable(frame: Frame, rows: number, cols: number): Promise<void> {
-  await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-  await frame.locator('.md-item[data-cmd="table:create"]').click()
+  await frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
   const grid = frame.locator(`div[data-row="${rows - 1}"][data-col="${cols - 1}"]`)
   await grid.hover()
   await grid.click()
@@ -342,11 +341,14 @@ test.describe('hwp: Hangul clicks and copied cells', () => {
       await t2Cell()
       await hwp.keyboard.press('Control+v')
       const dialog = frame.locator('.dialog-wrap', {
-        has: frame.locator('[name="ieum-cell-paste"]'),
+        has: frame.locator('.dialog-title', { hasText: /셀 붙이기|Paste Cells/ }),
       })
+      const choice = (value: string) => dialog.locator(`input[type="radio"][value="${value}"]`)
       await expect(dialog).toBeVisible()
-      await expect(dialog.locator('[name="ieum-cell-paste"][value="overwrite"]')).toBeChecked()
-      await expect(dialog.locator('[name="ieum-cell-paste"][value="nested"]')).toBeEnabled()
+      await expect(choice('overwrite')).toBeChecked()
+      for (const value of ['up', 'down', 'left', 'right', 'content', 'nested']) {
+        await expect(choice(value), value).toBeEnabled()
+      }
       await hwp.keyboard.press('Enter')
       await expect(dialog).toHaveCount(0)
       await expect
@@ -368,7 +370,7 @@ test.describe('hwp: Hangul clicks and copied cells', () => {
       // again, inserting below the caret's row: three new rows under the first
       await t2Cell()
       await hwp.keyboard.press('Control+v')
-      await dialog.locator('[name="ieum-cell-paste"][value="down"]').check()
+      await choice('down').check()
       await dialog.locator('.dialog-btn-primary').click()
       await expect
         .poll(() => tableTexts(frame, 2))
@@ -388,7 +390,7 @@ test.describe('hwp: Hangul clicks and copied cells', () => {
       const hostBefore = await hostState(frame, host)
       expect(hostBefore.inner).toBeNull()
       await hwp.keyboard.press('Control+v')
-      await dialog.locator('[name="ieum-cell-paste"][value="nested"]').check()
+      await choice('nested').check()
       await dialog.locator('.dialog-btn-primary').click()
       await expect(dialog).toHaveCount(0)
       const pasted = {
@@ -397,7 +399,8 @@ test.describe('hwp: Hangul clicks and copied cells', () => {
           dims: { rowCount: 3, colCount: 3, cellCount: 9 },
           texts: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
           widths: hostBefore.sourceWidths,
-          treatAsChar: true,
+          // as the table the cells are from is
+          treatAsChar: false,
           outer: [141, 141, 141, 141],
         },
       }
@@ -444,6 +447,273 @@ test.describe('hwp: Hangul clicks and copied cells', () => {
         ])
     } finally {
       await closeAndSaveVideo(launched, 'hwp-cell-paste-2')
+      await rm(scratchDir, { recursive: true, force: true })
+    }
+  })
+})
+
+interface Held {
+  text: string
+  /** Places for the caret: the letters and the objects among them. */
+  places: number
+  ratio: number
+  spacing: number
+  spacingBefore: number
+}
+
+type ContentsCall =
+  | { op: 'block'; table: number; from: [number, number]; to: [number, number] }
+  | { op: 'caret'; table: number; at: [number, number] }
+  | { op: 'row'; table: number; row: number }
+  | { op: 'tops'; table: number; at: [number, number] }
+  | { op: 'pages'; table: number }
+
+/**
+ * Puts the caret or a block on a body table, or reads what a row of its cells holds, how far down
+ * the page each paragraph of a cell is, or how many pages there are.
+ */
+async function contentsProbe<T = unknown>(frame: Frame, call: ContentsCall): Promise<T> {
+  return frame.evaluate((c) => {
+    type Calls = Record<string, (...args: unknown[]) => any>
+    const win = window as unknown as {
+      rhwpStudio: { automation: Calls }
+      __contentsCall: ContentsCall
+      __contentsOut: unknown
+      __contents?: boolean
+    }
+    if (!win.__contents) {
+      win.rhwpStudio.automation.registerCommand({
+        id: 'ext:e2e-cell-contents',
+        label: 'E2E cell contents',
+        execute(raw: unknown) {
+          const { wasm, getInputHandler } = raw as { wasm: Calls; getInputHandler(): any }
+          const call = win.__contentsCall
+          const tables: { ppi: number; ci: number }[] = []
+          for (let ppi = 0; ppi < wasm.getParagraphCount(0); ppi += 1) {
+            for (let ci = 0; ci < 3; ci += 1) {
+              try {
+                wasm.getTableDimensions(0, ppi, ci)
+                tables.push({ ppi, ci })
+              } catch {
+                // no table there
+              }
+            }
+          }
+          if (call.op === 'pages') {
+            win.__contentsOut = wasm.pageCount
+            return
+          }
+          const { ppi, ci } = tables[call.table]!
+          const { cellCount } = wasm.getTableDimensions(0, ppi, ci)
+          const cells = Array.from({ length: cellCount }, (_, i) => ({
+            i,
+            ...wasm.getCellInfo(0, ppi, ci, i),
+          }))
+          const path = (cellIndex: number) => [{ controlIndex: ci, cellIndex, cellParaIndex: 0 }]
+          if (call.op === 'row') {
+            win.__contentsOut = cells
+              .filter((cell) => cell.row === call.row)
+              .map(({ i }) => {
+                const count = wasm.getCellParagraphCount(0, ppi, ci, i)
+                const lines = Array.from({ length: count }, (_, p) =>
+                  wasm.getTextInCell(0, ppi, ci, i, p, 0, 200),
+                )
+                const letters = wasm.getCellCharPropertiesAt(0, ppi, ci, i, 0, 0)
+                return {
+                  text: lines.join('\n'),
+                  places: wasm.getCellParagraphLengthByPath(0, ppi, JSON.stringify(path(i)), true),
+                  ratio: letters.ratios[0],
+                  spacing: letters.spacings[0],
+                  spacingBefore: wasm.getCellParaPropertiesAt(0, ppi, ci, i, 0).spacingBefore,
+                }
+              })
+            return
+          }
+          const [row, col] = call.op === 'block' ? call.from : call.at
+          const { i } = cells.find((cell) => cell.row === row && cell.col === col)!
+          if (call.op === 'tops') {
+            const count = wasm.getCellParagraphCount(0, ppi, ci, i)
+            win.__contentsOut = Array.from({ length: count }, (_, cellParaIndex) => {
+              const at = JSON.stringify([{ controlIndex: ci, cellIndex: i, cellParaIndex }])
+              return wasm.getCursorRectByPath(0, ppi, at, 0).y
+            })
+            return
+          }
+          const ih = getInputHandler()
+          if (ih.cursor.isInCellSelectionMode()) ih.exitCellSelectionMode()
+          ih.cursor.clearSelection()
+          ih.cursor.moveTo({
+            sectionIndex: 0,
+            paragraphIndex: 0,
+            charOffset: 0,
+            parentParaIndex: ppi,
+            controlIndex: ci,
+            cellIndex: i,
+            cellParaIndex: 0,
+            cellPath: path(i),
+          })
+          ih.updateCaret()
+          if (call.op === 'block') {
+            ih.cursor.enterCellSelectionMode()
+            ih.cursor.setCellSelectionFocus(...call.to)
+            ih.updateCellSelection()
+          }
+          ih.focus()
+        },
+      })
+      win.__contents = true
+    }
+    win.__contentsCall = c
+    win.__contentsOut = undefined
+    const done = win.rhwpStudio.automation.execute('ext:e2e-cell-contents')
+    if (!done.ok) throw new Error(`probe ${c.op}: ${JSON.stringify(done)}`)
+    return win.__contentsOut as T
+  }, call)
+}
+
+test.describe('hwp: what copied cells hold', () => {
+  // a table with a narrow bold line, a blank paragraph, a picture, a table, a note and an equation,
+  // and a plain one of five rows
+  const FIXTURE = join(REPO_ROOT, 'apps/hwp/tests/fixtures/table-paste-contents.hwp')
+
+  test('all of it goes along to other cells and to the body, and a cut takes it all', async () => {
+    test.setTimeout(240_000)
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'hwp-cell-paste-3' })
+    const { app, page } = launched
+    const scratchDir = await mkdtemp(join(tmpdir(), 'hwp-cell-contents-'))
+    try {
+      const file = join(scratchDir, 'cells.hwp')
+      await copyFile(FIXTURE, file)
+      await page.evaluate((path) => window.aiOffice.openPath(path), file)
+      const hwp = await waitForPageWithUrl(app, '://hwp/')
+      await hwp.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
+      const frame = await studioFrame(hwp)
+      await canvasBox(hwp)
+      const row = (table: number, at: number) =>
+        contentsProbe<Held[]>(frame, { op: 'row', table, row: at })
+      const source = [await row(0, 0), await row(0, 1)]
+      expect(source[0]![0]).toMatchObject({ text: '좁은 글자 abc', ratio: 85, spacing: -10 })
+      expect(source[0]![1]!.text).toBe('첫 문단\n\n셋째 문단')
+      // the picture, the note and the equation have a place each
+      expect([source[0]![2]!.places, source[1]![1]!.places, source[1]![2]!.places]).toEqual([
+        1, 7, 3,
+      ])
+
+      // two rows of the first table under the second row of the other
+      await contentsProbe(frame, { op: 'block', table: 0, from: [0, 0], to: [1, 2] })
+      await hwp.keyboard.press('Control+c')
+      await contentsProbe(frame, { op: 'caret', table: 1, at: [1, 1] })
+      await hwp.keyboard.press('Control+v')
+      const dialog = frame.locator('.dialog-wrap')
+      await dialog.locator('input[type="radio"][value="down"]').check()
+      await dialog.locator('.dialog-btn-primary').click()
+      await expect(dialog).toHaveCount(0)
+      expect([await row(1, 2), await row(1, 3)]).toEqual(source)
+      await hwp.keyboard.press('Control+z')
+      await expect.poll(async () => (await row(1, 2))[0]!.text).toBe('a3')
+
+      // again as a table in the body, from the same copy
+      const before = await tableCount(frame)
+      await hwp.keyboard.press('Control+End')
+      await hwp.keyboard.press('Control+v')
+      // it and the one in its cell
+      await expect.poll(() => tableCount(frame)).toBe(before + 2)
+      expect([await row(2, 0), await row(2, 1)]).toEqual(source)
+
+      // a cut leaves nothing in the cells
+      await contentsProbe(frame, { op: 'block', table: 0, from: [0, 1], to: [1, 2] })
+      await hwp.keyboard.press('Control+x')
+      await expect
+        .poll(async () =>
+          [...(await row(0, 0)), ...(await row(0, 1))].map(({ text, places }) => [text, places]),
+        )
+        .toEqual([
+          ['좁은 글자 abc', 9],
+          ['', 0],
+          ['', 0],
+          ['표 앞\n\n', 3],
+          ['', 0],
+          ['', 0],
+        ])
+    } finally {
+      await closeAndSaveVideo(launched, 'hwp-cell-paste-3')
+      await rm(scratchDir, { recursive: true, force: true })
+    }
+  })
+})
+
+test.describe('hwp: text pasted into a cell', () => {
+  // a letter of one page with a table treated as a character
+  const FIXTURE = join(REPO_ROOT, 'apps/hwp/tests/fixtures/shape-in-cell-letter.hwp')
+  const LINES = Array.from({ length: 30 }, (_, i) => `${i + 1}째 줄`)
+
+  test('the pages follow the table, and the lines below come up when some are deleted', async () => {
+    test.setTimeout(240_000)
+    const launched = await launchShell({ onboardingSeen: true, videoDir: 'hwp-cell-paste-4' })
+    const { app, page } = launched
+    const scratchDir = await mkdtemp(join(tmpdir(), 'hwp-cell-text-'))
+    try {
+      const file = join(scratchDir, 'letter.hwp')
+      await copyFile(FIXTURE, file)
+      await page.evaluate((path) => window.aiOffice.openPath(path), file)
+      const hwp = await waitForPageWithUrl(app, '://hwp/')
+      await hwp.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
+      const frame = await studioFrame(hwp)
+      await canvasBox(hwp)
+      const pages = () => contentsProbe<number>(frame, { op: 'pages', table: 0 })
+      const text = async (row: number, col: number) =>
+        (await contentsProbe<Held[]>(frame, { op: 'row', table: 0, row }))[col]!.text
+      expect(await pages()).toBe(1)
+
+      await app.evaluate(
+        ({ clipboard }, lines) =>
+          clipboard.write({
+            text: lines.join('\n'),
+            html: lines.map((line) => `<p>${line}</p>`).join(''),
+          }),
+        LINES,
+      )
+      await contentsProbe(frame, { op: 'caret', table: 0, at: [1, 1] })
+      await hwp.keyboard.press('Control+v')
+      await expect.poll(() => text(1, 1)).toBe(LINES.join('\n'))
+      // as many as Hangul 2024 gives the document; it stayed at one
+      expect(await pages()).toBe(3)
+
+      // all but the first and the last line, from the start of one to the end of the other: the
+      // last one comes up, where the room of the others stayed empty
+      await contentsProbe(frame, { op: 'caret', table: 0, at: [1, 1] })
+      await hwp.keyboard.press('ArrowDown')
+      for (let i = 3; i < LINES.length; i += 1) await hwp.keyboard.press('Shift+ArrowDown')
+      await hwp.keyboard.press('Shift+End')
+      await hwp.keyboard.press('Delete')
+      await expect.poll(() => text(1, 1)).toBe(`${LINES[0]}\n\n${LINES.at(-1)}`)
+      const [first, second, third] = await contentsProbe<number[]>(frame, {
+        op: 'tops',
+        table: 0,
+        at: [1, 1],
+      })
+      expect(Math.abs(third! - second! - (second! - first!))).toBeLessThan(2)
+      expect(await pages()).toBe(1)
+      await hwp.keyboard.press('Control+z')
+      await expect.poll(() => text(1, 1)).toBe(LINES.join('\n'))
+      expect(await pages()).toBe(3)
+
+      // the same lines, selected in that cell and copied by the editor, into the cell under it
+      await contentsProbe(frame, { op: 'caret', table: 0, at: [1, 1] })
+      for (let i = 1; i < LINES.length; i += 1) await hwp.keyboard.press('Shift+ArrowDown')
+      await hwp.keyboard.press('Shift+End')
+      await hwp.keyboard.press('Control+c')
+      await contentsProbe(frame, { op: 'caret', table: 0, at: [2, 1] })
+      const below = await text(2, 1)
+      await hwp.keyboard.press('Control+v')
+      await expect.poll(() => text(2, 1)).toBe(LINES.join('\n') + below)
+      await hwp.keyboard.press('Control+z')
+      await expect.poll(() => text(2, 1)).toBe(below)
+      await hwp.keyboard.press('Control+z')
+      await expect.poll(() => text(1, 1)).toBe('')
+      expect(await pages()).toBe(1)
+    } finally {
+      await closeAndSaveVideo(launched, 'hwp-cell-paste-4')
       await rm(scratchDir, { recursive: true, force: true })
     }
   })
@@ -554,10 +824,17 @@ async function pasteProbe<T>(frame: Frame, call: PasteProbe): Promise<T> {
             { controlIndex: ci, cellIndex: cell, cellParaIndex: 0 },
             { controlIndex: 0, cellIndex: i, cellParaIndex: 0 },
           ]
-          let inner: HostState['inner']
+          let innerDims: TableDims | null
           try {
-            const innerDims = w.getTableDimensionsByPath(sec, ppi, J(innerAt(0))) as TableDims
-            const props = w.getTablePropertiesByPath(sec, ppi, J(innerAt(0))) as Record<
+            innerDims = w.getTableDimensionsByPath(sec, ppi, J(innerAt(0))) as TableDims
+          } catch {
+            // no table in the cell
+            innerDims = null
+          }
+          let inner: HostState['inner'] = null
+          if (innerDims) {
+            // the studio's table property calls take the path itself, not its JSON
+            const props = w.getTablePropertiesByPath(sec, ppi, innerAt(0)) as Record<
               string,
               number | boolean
             >
@@ -581,8 +858,6 @@ async function pasteProbe<T>(frame: Frame, call: PasteProbe): Promise<T> {
                 Number,
               ),
             }
-          } catch {
-            inner = null
           }
           // the boxes are page pixels; 75 HWPUNIT to the pixel
           win.__pasteOut = { dims, cells, rowHeight: boxes[cell]!.h * 75, sourceWidths, inner }

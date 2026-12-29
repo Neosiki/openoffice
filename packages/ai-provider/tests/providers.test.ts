@@ -278,6 +278,14 @@ describe('resolveAiSettings', () => {
     expect(resolved.providers.gemini.model).toBe('gemini-3.8-flash')
   })
 
+  it('moves a stored Solar Mini 4.5 preview to the released id', () => {
+    const resolved = resolveAiSettings(
+      { providers: { upstage: { apiKey: 'k', model: 'solar-mini-4-5-preview' } } as never },
+      defaultAiSettings(),
+    )
+    expect(resolved.providers.upstage.model).toBe('solar-mini-4-5')
+  })
+
   it('keeps a stored live model list, cleaned', () => {
     const resolved = resolveAiSettings(
       {

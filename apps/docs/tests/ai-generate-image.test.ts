@@ -186,6 +186,7 @@ describe('generate_image while no image route exists', () => {
     )
     expect(skill.tools.map((t) => t.name)).not.toContain('generate_image')
     expect(skill.systemPrompt).toContain('generate_image is currently unavailable')
+    expect(skill.systemPrompt).toContain('Google Antigravity')
     expect(skill.systemPrompt).toContain(
       'Codex program signed in with the same ChatGPT account (Settings > AI > Codex)',
     )

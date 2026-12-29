@@ -146,6 +146,14 @@ async function dropTabOnEdge(
 
 /** place the caret at the end of the markdown document and type `text` */
 async function appendToMarkdown(page: Page, text: string): Promise<void> {
+  // a .txt opens in the plain source editor
+  const plain = page.locator('.cm-content')
+  if ((await plain.count()) > 0) {
+    await plain.first().click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(text)
+    return
+  }
   const editor = page.locator('.doc-editor')
   await editor.click()
   await expect
@@ -269,7 +277,9 @@ test.describe('split view', () => {
 
   test('splitting the only document makes a same-document copy; the divider closes a side', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-split-'))
-    const aPath = join(dir, 'solo.md')
+    // a plain-text file: a Markdown, Word or Hangul document splits inside its own editor instead
+    // (decision 0228, *-live-split.spec.ts)
+    const aPath = join(dir, 'solo.txt')
     await writeFile(aPath, '# Solo\n\none document.\n')
 
     const launched = await launchShell({
@@ -281,15 +291,15 @@ test.describe('split view', () => {
     try {
       const shell = await waitForPageWithUrl(app, 'shell/out')
       const tabs = await tabsApi(shell)
-      const solo = tabs.find((t) => t.title === 'solo.md')
-      expect(solo, 'solo.md opened').toBeTruthy()
+      const solo = tabs.find((t) => t.title === 'solo.txt')
+      expect(solo, 'solo.txt opened').toBeTruthy()
 
       await dropTabOnEdge(app, shell, solo!.id, 'side')
       const split = await splitState(shell)
       expect(split, 'the lone document split into a copy').not.toBeNull()
       expect(split!.aTabId).not.toBe(split!.bTabId)
       const after = await tabsApi(shell)
-      const copies = after.filter((t) => t.title === 'solo.md')
+      const copies = after.filter((t) => t.title === 'solo.txt')
       expect(copies).toHaveLength(2)
       await expect
         .poll(async () => (await markdownViews(app)).filter((v) => v.visible).length)
@@ -431,7 +441,7 @@ test.describe('split view', () => {
 
   test('the second save across same-document copies asks before overwriting', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-split-'))
-    const soloPath = join(dir, 'guard.md')
+    const soloPath = join(dir, 'guard.txt')
     await writeFile(soloPath, '# Guard\n\nbase.\n')
 
     const launched = await launchShell({
@@ -443,7 +453,7 @@ test.describe('split view', () => {
     try {
       const shell = await waitForPageWithUrl(app, 'shell/out')
       const tabs = await tabsApi(shell)
-      const solo = tabs.find((t) => t.title === 'guard.md')!
+      const solo = tabs.find((t) => t.title === 'guard.txt')!
       await dropTabOnEdge(app, shell, solo.id, 'side')
 
       // the re-attached pane needs a moment to mount queryable roles
@@ -459,6 +469,11 @@ test.describe('split view', () => {
           return focusPane !== undefined && otherPane !== undefined
         })
         .toBe(true)
+
+      // until its file is read a pane shows the editor of a .md, which goes again
+      for (const pane of [focusPane!, otherPane!]) {
+        await expect(pane.locator('.cm-content')).toBeVisible()
+      }
 
       // first copy saves a marker: the disk now differs from the other copy's read
       await appendToMarkdown(focusPane, 'FIRST-COPY-MARKER')

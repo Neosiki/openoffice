@@ -21,7 +21,9 @@ import {
   atomicMoveFile,
   atomicWriteFile,
   atomicWriteVia,
+  withDocumentWriteLock,
   copyFileReplacing,
+  overwriteDocument,
   tempPathBeside,
   writeJsonAtomic,
 } from '../src/atomic-write'
@@ -514,7 +516,222 @@ describe('atomicMoveFile', () => {
 // A streamed deck save (JSZip → createWriteStream) cannot go through the
 // Buffer-taking atomicWriteFile; the writer fills the temp itself and the same
 // sync → rename → in-place fallback contract publishes it (genoffice#2123).
+describe('serialized document replacement', () => {
+  it('starts the next replacement only after a failed one releases the path', async () => {
+    const order: string[] = []
+    let fail!: () => void
+    const step = new Promise<void>((resolve) => {
+      fail = resolve
+    })
+    const first = withDocumentWriteLock('fixture.xlsx', async () => {
+      order.push('first')
+      await step
+      throw new Error('failed write')
+    })
+    const second = withDocumentWriteLock('fixture.xlsx', async () => {
+      order.push('second')
+    })
+    await Promise.resolve()
+    expect(order).toEqual(['first'])
+    fail()
+    await expect(first).rejects.toThrow('failed write')
+    await second
+    expect(order).toEqual(['first', 'second'])
+  })
+})
+
+describe('overwriteDocument', () => {
+  let target = ''
+  const start = () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-od-'))
+    target = join(dir, 'note.md')
+    writeFileSync(target, 'as read')
+  }
+  const mine = async () => {
+    writeFileSync(target, 'mine')
+    return 'written'
+  }
+  const no = async () => false
+  const yes = async () => true
+  /** what is on disk was put there by another writer */
+  const foreign = async () => readFileSync(target, 'utf8') === 'another writer'
+
+  /** another writer that has the lock until `finish` is called, then leaves `text` */
+  const otherWriter = (text: string) => {
+    let finish!: () => void
+    const turn = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const done = withDocumentWriteLock(target, async () => {
+      await turn
+      writeFileSync(target, text)
+    })
+    return { finish, done }
+  }
+
+  it('writes without a question when nothing is in the way', async () => {
+    start()
+    const ask = vi.fn(async () => true)
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine),
+    ).toEqual({
+      value: 'written',
+    })
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('creates a file that is not there', async () => {
+    start()
+    rmSync(target)
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask: null }, mine),
+    ).not.toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('writes nothing over a conflict nobody accepts', async () => {
+    start()
+    expect(
+      await overwriteDocument(
+        target,
+        { conflicted: yes, changed: foreign, ask: async () => false },
+        mine,
+      ),
+    ).toBeNull()
+    // an automatic save has nobody to ask
+    expect(
+      await overwriteDocument(target, { conflicted: yes, changed: foreign, ask: null }, mine),
+    ).toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('as read')
+  })
+
+  it('lets other writers go on while the person decides, then asks about what they left', async () => {
+    start()
+    let answered = 0
+    const ask = vi.fn(async () => {
+      answered++
+      if (answered === 1) {
+        await withDocumentWriteLock(target, async () => writeFileSync(target, 'another writer'))
+      }
+      return true
+    })
+    expect(
+      await overwriteDocument(target, { conflicted: yes, changed: foreign, ask }, mine),
+    ).not.toBeNull()
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('an automatic save that waited for another writer leaves its bytes alone', async () => {
+    start()
+    const other = otherWriter('another writer')
+    const saving = overwriteDocument(target, { conflicted: no, changed: foreign, ask: null }, mine)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    other.finish()
+    await other.done
+    expect(await saving).toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('another writer')
+  })
+
+  it('a save that waited for another writer asks, and goes on when that one wrote nothing', async () => {
+    start()
+    const ask = vi.fn(async () => false)
+    const other = otherWriter('another writer')
+    const saving = overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    other.finish()
+    expect(await saving).toBeNull()
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(readFileSync(target, 'utf8')).toBe('another writer')
+
+    const idle = withDocumentWriteLock(target, () => new Promise((done) => setTimeout(done, 20)))
+    expect(
+      await overwriteDocument(target, { conflicted: no, changed: foreign, ask }, mine),
+    ).not.toBeNull()
+    await idle
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take an earlier save of the same copy for another writer', async () => {
+    start()
+    const guard = { conflicted: no, changed: foreign, ask: null }
+    let begin!: () => void
+    const began = new Promise<void>((resolve) => {
+      begin = resolve
+    })
+    const first = overwriteDocument(target, guard, async () => {
+      begin()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      writeFileSync(target, 'mine, first')
+    })
+    await began
+    const second = overwriteDocument(target, guard, mine)
+    expect(await first).not.toBeNull()
+    expect(await second).not.toBeNull()
+    expect(readFileSync(target, 'utf8')).toBe('mine')
+  })
+
+  it('keeps the next writer out until the write ended, and frees the path when it fails', async () => {
+    start()
+    const order: string[] = []
+    let begin!: () => void
+    const began = new Promise<void>((resolve) => {
+      begin = resolve
+    })
+    const saving = overwriteDocument(
+      target,
+      { conflicted: no, changed: foreign, ask: null },
+      async () => {
+        order.push('begin')
+        begin()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        order.push('end')
+        throw new Error('disk full')
+      },
+    )
+    saving.catch(() => {})
+    await began
+    await withDocumentWriteLock(target, async () => void order.push('next'))
+    await expect(saving).rejects.toThrow('disk full')
+    expect(order).toEqual(['begin', 'end', 'next'])
+  })
+})
+
 describe('atomicWriteVia', () => {
+  it('keeps the target and removes the temp if protection requires a rename', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'protected.pptx')
+    writeFileSync(target, 'previous state')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockRejectedValueOnce(errnoError('EEXIST'))
+
+    await expect(
+      atomicWriteVia(target, (path) => actual.writeFile(path, 'new state'), {
+        requireRename: true,
+      }),
+    ).rejects.toThrow('EEXIST')
+    expect(readFileSync(target, 'utf8')).toBe('previous state')
+    expect(readdirSync(dir)).toEqual(['protected.pptx'])
+  })
+
+  it('leaves the target untouched if the final protection check rejects it', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
+    const target = join(dir, 'protected.xlsx')
+    writeFileSync(target, 'previous state')
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    await expect(
+      atomicWriteVia(target, (path) => actual.writeFile(path, 'new state'), {
+        beforeReplace: async () => {
+          throw new Error('stale session')
+        },
+        requireRename: true,
+      }),
+    ).rejects.toThrow('stale session')
+    expect(readFileSync(target, 'utf8')).toBe('previous state')
+    expect(readdirSync(dir)).toEqual(['protected.xlsx'])
+  })
+
   it('hands the writer a sibling temp, then fsyncs it before the rename publishes it', async () => {
     dir = mkdtempSync(join(tmpdir(), 'eu-av-'))
     const target = join(dir, 'a.pptx')

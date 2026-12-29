@@ -903,6 +903,9 @@ export async function applyDocOps(
         pageSetup,
         extras,
         notes,
+        undefined,
+        // Scripted replacements supply literal HTML without an AI read session.
+        'literal-html',
       )
       // the in-app executor reports a target that matched nothing as a soft result; for a
       // scripted batch that is a wrong index, so the op counts as rejected

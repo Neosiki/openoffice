@@ -46,13 +46,13 @@ La conexión se comprueba al arrancar la aplicación, al abrir Configuración y 
 
 Si la tarjeta de Claude o de Codex indica que un inicio de sesión no terminó, elige **Abrir la ventana de inicio de sesión**. Si el navegador muestra un código, hay que pegarlo en esa ventana; un código mostrado antes ya no sirve.
 
-## Sin suscripción: IA gratuita
+## Conectar con una clave de API
 
-¿No tiene suscripción a Claude ni a ChatGPT? En Configuración ▸ IA, **Usar gratis** conecta en su lugar una IA gratuita. Si elige **Ninguna todavía** en el paso de conexión de IA de las pantallas de bienvenida, aparecen las mismas tarjetas, y si la elige en el panel de IA cuando no hay nada conectado, se ofrece **Conectar una IA gratuita**.
+Abre Modelo de IA en Ajustes ▸ IA ▸ Avanzado. El enlace **Conectar con una clave de API** de la bienvenida y el panel de IA abre la misma pestaña.
 
-- **OpenRouter**: pulse **Conectar en el navegador**. El navegador abre OpenRouter; regístrese o inicie sesión, y permita el acceso. Cuando el navegador indique que ya está conectado, cierre la pestaña y vuelva. No hay que copiar ninguna clave, y la tarjeta muestra cuántas solicitudes gratuitas quedan hoy.
-- **Google Gemini**: pulse **Obtener una clave**, cree una clave en Google AI Studio, péguela en la tarjeta y pulse **Conectar**. Solo para mayores de 18 años. Una clave creada en un proyecto de Google con la facturación activada puede generar cargos.
-- Una vez conectada, esa IA pasa a ser la **IA que se usa**. Si están conectadas las dos, **Usar esta IA** en una tarjeta cambia de una a otra. **Desconectar** quita la clave de GenOffice.
+- **OpenRouter**: Pega una clave o autoriza la conexión en el navegador. Al conectar en el navegador se guarda un modelo gratuito. Los modelos con :free son gratuitos y se muestra el cupo restante si OpenRouter lo comunica.
+- **Google Gemini**: Crea una clave en Google AI Studio, pégala y elige un modelo. Solo para mayores de 18 años. Los proyectos con facturación activa pueden generar cargos.
+- Guarda la clave y el modelo y elige usar esta IA.
 - Los modelos gratuitos son más débiles que los de suscripción, y cada día admite un número limitado de solicitudes. Una sola edición de un documento puede consumir varias. Cuando se agota el cupo de hoy, el panel de IA lo indica, junto con el momento en que se podrá volver a usar.
 - Mientras la use gratis, lo que envíe puede utilizarse para mejorar la IA de esa empresa. Tenga cuidado con los documentos que contengan datos personales.
 
@@ -124,7 +124,7 @@ Lo que haya ocultado con **Ocultar la selección a la IA** no se envía, sea cua
 
 - **Velocidad.** Una respuesta a través de Claude Code o Codex empieza unos segundos más tarde que con una clave de API, porque primero tiene que arrancar el programa. ChatGPT conectado directamente no arranca ningún programa.
 - **Plan gratuito de ChatGPT.** Aparece como Conectado, pero sus límites son pequeños, así que las solicitudes se detienen antes. La línea de uso no aparece con él.
-- **Generación de imágenes.** Converse con la IA que converse, las imágenes se crean con su plan de ChatGPT (Plus o superior) a través del programa Codex, con cargo a ese plan. El plan gratuito no tiene herramienta de imágenes, así que no puede. ChatGPT conectado directamente no puede crear imágenes, porque OpenAI no lo permite; para usar su plan de ChatGPT con imágenes, conecte el programa Codex con la misma cuenta de ChatGPT. Un inicio de sesión que cobra por uso no se usa para imágenes. Vea [Modelos de IA y ajustes](help://ai-models).
+- **Generación de imágenes.** Converse con la IA que converse, las imágenes se crean con su plan de ChatGPT (Plus o superior) a través del programa Codex, con cargo a ese plan. El plan gratuito no tiene herramienta de imágenes, así que no puede. ChatGPT conectado directamente no puede crear imágenes, porque OpenAI no lo permite; para usar su plan de ChatGPT con imágenes, conecte el programa Codex con la misma cuenta de ChatGPT. Un inicio de sesión que cobra por uso no se usa para imágenes. Con Google Antigravity conectado, las imágenes también se pueden generar con tu plan de Google AI. Vea [Modelos de IA y ajustes](help://ai-models).
 - **Proxies.** Claude Code y Codex no toman la configuración de proxy de GenOffice. Usan el proxy definido para este PC, por ejemplo la variable de entorno `HTTPS_PROXY`, igual que cuando se ejecutan en un terminal. Si no pueden conectarse en un terminal, tampoco podrán desde aquí.
 - **Comandos y otros programas.** Una solicitud que llega del comando `ieumoffice` o de un agente de codificación conectado no usa su suscripción a menos que usted lo permita. Aun así, usa Claude Code o Codex, nunca ChatGPT conectado directamente. Vea [Conectar un agente de programación](help://mcp).
 - **Modo agente.** El [Modo agente](help://agent-mode) ejecuta Claude Code o Codex en este PC. ChatGPT conectado directamente no puede ejecutar el agente.

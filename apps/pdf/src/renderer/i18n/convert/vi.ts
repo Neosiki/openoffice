@@ -40,6 +40,7 @@ export const vi = {
   cvOpenFolder: 'Mở thư mục',
   cvClose: 'Đóng',
   cvWarnPageAsImage: 'Các trang được chèn dưới dạng hình vì không đọc được chữ: {pages}',
+  cvWarnPageLost: 'Các trang bị bỏ qua vì không có trong tệp PDF: {pages}',
   cvWarnScannedHint: 'Trang quét có thể thành văn bản nếu bạn đọc chúng bằng AI trước.',
   cvWarnAllPagesAsImages:
     'Tất cả các trang được chèn dưới dạng hình. Đọc các trang bằng AI trước có thể biến chúng thành văn bản.',

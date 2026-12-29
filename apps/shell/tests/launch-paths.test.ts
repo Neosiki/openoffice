@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { LAUNCHABLE_EXTS, collectLaunchPaths } from '../src/main/launch-paths'
@@ -101,7 +103,7 @@ describe('collectLaunchPaths', () => {
     expect(collectLaunchPaths(['GenOffice.exe', '/novel.epub'], undefined, () => false)).toEqual([])
   })
 
-  it('accepts diagrams, draw.io pictures and Visio drawings, not plain pictures', () => {
+  it('accepts diagrams, draw.io pictures, Visio drawings and plain pictures', () => {
     const argv = [
       'GenOffice.exe',
       'C:\\maps\\flow.drawio',
@@ -110,8 +112,9 @@ describe('collectLaunchPaths', () => {
       '/maps/FLOW.DRAWIO.PNG',
       '/maps/plan.vsdx',
       '/maps/photo.png',
+      '/maps/logo.svg',
     ]
-    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 6))
+    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 7))
     expect(
       collectLaunchPaths(['GenOffice.exe'], { launchPaths: ['/maps/flow.drawio'] }, () => true),
     ).toEqual(['/maps/flow.drawio'])
@@ -123,9 +126,31 @@ describe('collectLaunchPaths', () => {
     expect(LAUNCHABLE_EXTS).not.toContain('mm')
   })
 
+  it('reads the file:// URLs a Linux desktop entry passes for %U', () => {
+    const report = resolve('/tmp/my report #1.docx')
+    const legacy = resolve('/tmp/old.rtf')
+    const exists = (path: string) => path === report || path === legacy
+    expect(
+      collectLaunchPaths(['genoffice', pathToFileURL(report).href], undefined, exists),
+    ).toEqual([report])
+    expect(
+      collectLaunchPaths(['genoffice', pathToFileURL(legacy).href], undefined, exists),
+    ).toEqual([legacy])
+  })
+
+  it('skips a malformed file:// URL without losing the other files', () => {
+    expect(
+      collectLaunchPaths(
+        ['genoffice', 'file:///tmp/%zz.docx', 'file:///tmp/a%2Fb.docx', 'first.docx'],
+        undefined,
+        (path) => path === 'first.docx',
+      ),
+    ).toEqual(['first.docx'])
+  })
+
   it('still drops a path nothing opens', () => {
     // a file that exists but is not a document the shell can route
-    expect(collectLaunchPaths(['GenOffice.app', '/photo.png'], undefined, () => true)).toEqual([])
+    expect(collectLaunchPaths(['GenOffice.app', '/song.mp3'], undefined, () => true)).toEqual([])
     expect(collectLaunchPaths(['GenOffice.app', '/notes.txt'], undefined, () => false)).toEqual([])
   })
 

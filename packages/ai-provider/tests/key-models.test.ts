@@ -217,6 +217,30 @@ describe('listKeyProviderModels — OpenAI-compatible', () => {
     ])
     expect(fetchMock.mock.calls[0]![0]).toBe('https://opencode.ai/zen/v1/models')
   })
+
+  it('keeps the Vercel chat models that call tools, without the batch-priced copies', async () => {
+    const entry = (id: string, type: string, tags?: string[]) => ({
+      id,
+      type,
+      ...(tags ? { tags } : {}),
+    })
+    const fetchMock = fetchSequence(
+      json({
+        data: [
+          entry('zai/glm-5.3', 'language', ['tool-use', 'reasoning']),
+          entry('zai/glm-5.3-batch', 'language', ['tool-use', 'reasoning']),
+          entry('lab/writer', 'language', ['reasoning']),
+          entry('lab/untagged', 'language'),
+          entry('lab/film', 'video', ['vision']),
+        ],
+      }),
+    )
+    expect(await listKeyProviderModels('vercel', { apiKey: 'k' }, fetchMock)).toEqual([
+      'zai/glm-5.3',
+      'lab/untagged',
+    ])
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://ai-gateway.vercel.sh/v1/models')
+  })
 })
 
 describe('listKeyProviderModels — no list', () => {

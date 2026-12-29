@@ -1,6 +1,12 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * The current text of an HWPX with tracked changes: the file, empty bytes when its record
+ * cannot be taken out, or nothing when it has none.
+ */
+export function hwpx_without_tracked_changes(bytes: Uint8Array | number[]): Uint8Array | undefined;
+
 export function inspect_hwp5(bytes: Uint8Array | number[]): string;
 
 export function parse_records(stream_bytes: Uint8Array | number[]): string | undefined;
@@ -15,6 +21,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly hwpx_without_tracked_changes: (a: number, b: number) => [number, number];
     readonly inspect_hwp5: (a: number, b: number) => [number, number];
     readonly parse_records: (a: number, b: number) => [number, number];
     readonly read_stream: (a: number, b: number, c: number, d: number, e: number) => [number, number];

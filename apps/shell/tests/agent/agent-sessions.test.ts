@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
+  AgentCommandEnv,
   AgentSession,
   AgentSessionEvent,
   AgentSessionOptions,
@@ -65,7 +66,7 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const ready = (provider: 'claude-code' | 'codex'): AiSubscriptionStatus =>
+const ready = (provider: 'claude-code' | 'codex' | 'antigravity'): AiSubscriptionStatus =>
   ({ provider, state: 'ready', meteredAccepted: false }) as AiSubscriptionStatus
 
 describe('project folders', () => {
@@ -86,12 +87,14 @@ describe('project folders', () => {
     const home = temp()
     const userData = join(home, 'AppData', 'IeumOffice')
     mkdirSync(join(home, '.codex'), { recursive: true })
+    mkdirSync(join(home, '.gemini'), { recursive: true })
     mkdirSync(userData, { recursive: true })
     const guards = agentProtectedPaths(home, userData)
     expect(projectFolderProblem(join(home, '..', '..').slice(0, 3), home, guards)).toBeDefined()
     expect(projectFolderProblem(home, home, guards)).toBe('home-folder')
     expect(projectFolderProblem(join(home, 'AppData'), home, guards)).toBe('protected')
     expect(projectFolderProblem(join(home, '.codex'), home, guards)).toBe('protected')
+    expect(projectFolderProblem(join(home, '.gemini'), home, guards)).toBe('protected')
   })
 
   it('refuses a folder in a protected folder whose name starts with ".."', () => {
@@ -297,6 +300,8 @@ function manager(
     statuses?: Record<string, AiSubscriptionStatus>
     settings?: Partial<AiSettings>
     openDocuments?: () => string[]
+    projectRoots?: () => string[]
+    commandEnv?: () => Promise<AgentCommandEnv | undefined>
   } = {},
 ) {
   const home = temp()
@@ -310,6 +315,12 @@ function manager(
     ...session,
     provider: 'codex' as const,
   }))
+  const antigravity = vi.fn(
+    async (_options: AgentSessionOptions & { meteredAccepted: boolean }) => ({
+      ...session,
+      provider: 'antigravity' as const,
+    }),
+  )
   const emitted: Array<[number, string, AgentSessionEvent]> = []
   const mcpStop = vi.fn(async () => undefined)
   const startAppMcp = vi.fn(
@@ -320,11 +331,16 @@ function manager(
     }),
   )
   const m = createAgentManager({
-    runners: { claude, codex },
+    runners: { claude, codex, antigravity },
     statuses: () =>
-      overrides.statuses ?? { 'claude-code': ready('claude-code'), codex: ready('codex') },
+      overrides.statuses ?? {
+        'claude-code': ready('claude-code'),
+        codex: ready('codex'),
+        antigravity: ready('antigravity'),
+      },
     aiSettings: () => ({ ...normalizeAiSettings({ providers: {} }), ...overrides.settings }),
     openDocuments: overrides.openDocuments ?? (() => [join(project, 'open.docx')]),
+    projectRoots: overrides.projectRoots,
     userData: join(home, 'AppData', 'IeumOffice'),
     homeDir: home,
     language: () => 'ko',
@@ -346,12 +362,60 @@ function manager(
       skipped: [],
     }),
     emit: (owner, id, event) => emitted.push([owner, id, event]),
+    commandEnv: overrides.commandEnv,
   })
   managers.push(m)
-  return { m, project, home, session, claude, codex, emitted, mcpStop, startAppMcp }
+  return { m, project, home, session, claude, codex, antigravity, emitted, mcpStop, startAppMcp }
 }
 
 describe('starting a session', () => {
+  it.each(['claude-code', 'codex', 'antigravity'] as const)(
+    'protects project metadata and supplies live open tabs to %s',
+    async (provider) => {
+      let roots: string[] = []
+      let open: string[] = []
+      const { m, project, home, claude, codex, antigravity } = manager({
+        projectRoots: () => roots,
+        openDocuments: () => open,
+      })
+      const nested = join(project, 'nested', 'registered')
+      const unrelated = project + '-other'
+      roots = [project, nested, unrelated]
+      const result = await m.start(1, { provider, projectRoot: project, mode: 'ask-commands' })
+      expect(result.ok).toBe(true)
+      const runner = { 'claude-code': claude, codex, antigravity }[provider]
+      const options = runner.mock.calls[0]![0]
+      expect(options.protectedPaths).toEqual([
+        ...agentProtectedPaths(home, join(home, 'AppData', 'IeumOffice')),
+        join(project, '.ieumoffice'),
+        join(nested, '.ieumoffice'),
+      ])
+      open = [join(project, 'opened-during-turn.docx')]
+      expect(options.openDocuments).toEqual([])
+      expect(options.getOpenDocuments?.()).toEqual(open)
+    },
+  )
+
+  it('starts Antigravity in the project with isolated ACP runner, skills in instructions, and ~/.gemini protected', async () => {
+    const { m, project, home, antigravity } = manager()
+    const result = await m.start(1, {
+      provider: 'antigravity',
+      projectRoot: project,
+      mode: 'ask-commands',
+    })
+    expect(result.ok).toBe(true)
+    const options = antigravity.mock.calls[0]![0]
+    expect(options).toMatchObject({
+      projectRoot: project,
+      mode: 'ask-commands',
+      meteredAccepted: false,
+      appMcp: { url: 'http://127.0.0.1:5/mcp', token: 't' },
+      openDocuments: [join(project, 'open.docx')],
+    })
+    expect(options.protectedPaths).toContain(join(home, '.gemini'))
+    expect(options.instructions).toContain('SKILL.md')
+  })
+
   it('starts Claude in the project with skills, the app MCP server and the protected folders', async () => {
     const { m, project, home, claude } = manager()
     const result = await m.start(1, {
@@ -495,6 +559,81 @@ describe('starting a session', () => {
   })
 })
 
+describe('the app runtime for the commands a session runs', () => {
+  const additions: AgentCommandEnv = {
+    pathPrepend: ['/app/python/bin'],
+    vars: {
+      PYTHONDONTWRITEBYTECODE: '1',
+      GOSU_RENDER_CMD: '["/app/ieum","--headless-render-pages"]',
+    },
+    readableDirs: ['/app/python', '/app'],
+  }
+
+  it.each(['claude-code', 'codex', 'antigravity'] as const)(
+    'gives %s the additions once they are known',
+    async (provider) => {
+      const { m, project, claude, codex, antigravity } = manager({
+        commandEnv: async () => additions,
+      })
+      const result = await m.start(1, { provider, projectRoot: project, mode: 'ask-commands' })
+      expect(result.ok).toBe(true)
+      const runner = { 'claude-code': claude, codex, antigravity }[provider]
+      expect(runner.mock.calls[0]![0].commandEnv).toEqual(additions)
+    },
+  )
+
+  it('waits for a verdict still coming before the program starts', async () => {
+    let resolve!: (value: AgentCommandEnv | undefined) => void
+    const verdict = new Promise<AgentCommandEnv | undefined>((done) => (resolve = done))
+    const { m, project, claude } = manager({ commandEnv: () => verdict })
+    const started = m.start(1, {
+      provider: 'claude-code',
+      projectRoot: project,
+      mode: 'ask-commands',
+    })
+    await new Promise((done) => setTimeout(done, 20))
+    expect(claude).not.toHaveBeenCalled()
+    resolve(additions)
+    expect((await started).ok).toBe(true)
+    expect(claude.mock.calls[0]![0].commandEnv).toEqual(additions)
+  })
+
+  it('adds nothing when the runtime is unavailable or the question fails', async () => {
+    for (const commandEnv of [
+      async () => undefined,
+      async () => {
+        throw new Error('no verdict')
+      },
+      undefined,
+    ]) {
+      const { m, project, codex } = manager({ commandEnv })
+      const result = await m.start(1, {
+        provider: 'codex',
+        projectRoot: project,
+        mode: 'ask-commands',
+      })
+      expect(result.ok).toBe(true)
+      expect(codex.mock.calls[0]![0].commandEnv).toBeUndefined()
+    }
+  })
+
+  it('does not start the program when the window closes while the verdict is awaited', async () => {
+    let resolve!: (value: AgentCommandEnv | undefined) => void
+    const verdict = new Promise<AgentCommandEnv | undefined>((done) => (resolve = done))
+    const { m, project, claude } = manager({ commandEnv: () => verdict })
+    const started = m.start(1, {
+      provider: 'claude-code',
+      projectRoot: project,
+      mode: 'ask-commands',
+    })
+    await new Promise((done) => setTimeout(done, 20))
+    m.stopOwner(1)
+    resolve(additions)
+    expect((await started).ok).toBe(false)
+    expect(claude).not.toHaveBeenCalled()
+  })
+})
+
 describe('a program turned off in this app (decision 0114)', () => {
   it('starts no session on it, whatever its status says', async () => {
     const { m, project, claude } = manager({
@@ -574,7 +713,6 @@ describe('driving a session', () => {
     expect(session.stopped).toBe(0)
     await m.send(1, result.sessionId, 'hi')
     expect(session.sent).toEqual(['hi'])
-    expect(session.setOpenDocuments).toHaveBeenCalled()
   })
 
   it('warns once about documents opened after the session started', async () => {
@@ -585,7 +723,7 @@ describe('driving a session', () => {
     mkdirSync(project, { recursive: true })
     const later = join(project, 'opened-later.docx')
     open = [atStart]
-    const { m, session, emitted } = manager({ openDocuments: () => open })
+    const { m, claude, emitted } = manager({ openDocuments: () => open })
     const result = await m.start(1, {
       provider: 'claude-code',
       projectRoot: join(home, 'Project'),
@@ -601,7 +739,7 @@ describe('driving a session', () => {
     expect(warnings).toHaveLength(1)
     expect(warnings[0]![2]).toEqual({ type: 'documents-unprotected', paths: [later] })
     // the app-level policy still learns about it for the permission requests
-    expect(session.setOpenDocuments).toHaveBeenLastCalledWith([atStart, later])
+    expect(claude.mock.calls[0]![0].getOpenDocuments?.()).toEqual([atStart, later])
   })
 
   it('keeps the skills the session got, for its window only', async () => {

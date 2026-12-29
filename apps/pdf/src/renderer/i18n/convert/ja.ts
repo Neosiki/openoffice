@@ -39,6 +39,7 @@ export const ja = {
   cvOpenFolder: 'フォルダーを開く',
   cvClose: '閉じる',
   cvWarnPageAsImage: '文字を読み取れず画像として入れたページ: {pages}',
+  cvWarnPageLost: 'PDF ファイル内に存在しないため含まれていないページ: {pages}',
   cvWarnScannedHint: 'スキャンしたページは、先に AI でページを読み取ると文字にできます。',
   cvWarnAllPagesAsImages:
     'すべてのページを画像として入れました。先に AI でページを読み取ると文字にできます。',

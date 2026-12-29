@@ -45,6 +45,12 @@ export const USER_DATA_DIR_NAME = PRODUCT_NAME
 /** userData folder name of an unpacked (development) run, kept apart from the installed app's. */
 export const DEV_USER_DATA_DIR_NAME = `${PRODUCT_NAME}-Dev`
 
+/**
+ * The installer's product id. Windows shows notifications of an installed app only under the
+ * id its shortcut has.
+ */
+export const PRODUCT_APP_ID = 'io.github.pblsketch.ieumoffice'
+
 /** The product's public GitHub repository: issues, releases and update checks all point here. */
 export const PRODUCT_REPO_OWNER = 'pblsketch'
 export const PRODUCT_REPO_NAME = 'ieumoffice'

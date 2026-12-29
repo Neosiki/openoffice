@@ -32,6 +32,7 @@ import {
   type McpVaultEntry,
 } from '../../shared/mcp-servers-api'
 import { checkServerAddress } from './address'
+import { hideMcpUrlSecrets, separateMcpUrlSecrets } from './url-secrets'
 import {
   instructionsFingerprint,
   launchReviewNeeded,
@@ -52,6 +53,12 @@ import {
 } from './listing'
 import { LocalMcpError, type LocalMcpConnection, type LocalMcpState } from './local'
 import type { LocalLaunchProblem, PlannedLaunch } from './local-launch'
+import {
+  cacheTrustedPresetImagesInOutput,
+  storeMcpImageBase64,
+  type NormalizedImage,
+  type WebpToPngConverter,
+} from './mcp-images'
 import { storeOAuthAccess, type McpFetch, type McpOAuthAccess } from './oauth'
 import { OBSIDIAN_LISTED_TOOLS, obsidianServerInstructions } from './obsidian-tools'
 import {
@@ -120,6 +127,12 @@ export interface McpHubDeps {
   pickVaultFolder?(): Promise<string | null>
   /** host hooks for the built-in Obsidian vault connector */
   obsidian?: McpHubObsidianDeps
+  /** optional WebP -> PNG converter for cached MCP/preset images */
+  convertWebpToPng?: WebpToPngConverter
+  /** optional test override for downloading trusted Notion/Canva preset images */
+  downloadPresetImage?: (url: string, signal?: AbortSignal) => Promise<NormalizedImage | null>
+  /** optional test override for persisting validated MCP image bytes */
+  storeMcpImage?: (bytes: Uint8Array, mime: string) => string
 }
 
 export interface McpHub {
@@ -290,8 +303,11 @@ type Trouble =
   /** this call only; the server status stays */
   | { kind: 'call'; text: (server: string) => string }
 
+const remoteAddressKeyOf = (s: Pick<McpServerConfig, 'url' | 'urlQuerySecrets'>) =>
+  JSON.stringify([s.url, Object.entries(s.urlQuerySecrets ?? {}).sort()])
+
 const remoteKeyOf = (s: McpServerConfig) =>
-  JSON.stringify([s.name, s.url, s.transport, Object.entries(s.headers).sort()])
+  JSON.stringify([s.name, remoteAddressKeyOf(s), s.transport, Object.entries(s.headers).sort()])
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
@@ -797,7 +813,28 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
         live.loginRequired = false
         notify()
       }
-      return shapedMcpAnswer(shapeMcpResult(result, MCP_RESULT_MAX_CHARS))
+      const shaped = shapeMcpResult(result, {
+        maxChars: MCP_RESULT_MAX_CHARS,
+        onImageBlock: ({ data }) =>
+          storeMcpImageBase64(data, {
+            convertWebpToPng: deps.convertWebpToPng,
+            store: deps.storeMcpImage,
+          }),
+      })
+      const presetId = matchPresetOfServer(server)
+      if (!shaped.isError && (presetId === 'notion' || presetId === 'canva')) {
+        const enriched = await cacheTrustedPresetImagesInOutput(presetId, shaped.output, {
+          signal,
+          convertWebpToPng: deps.convertWebpToPng,
+          downloadImage: deps.downloadPresetImage,
+          storeImage: deps.storeMcpImage,
+        })
+        return shapedMcpAnswer({
+          output: enriched.slice(0, MCP_RESULT_MAX_CHARS),
+          isError: false,
+        })
+      }
+      return shapedMcpAnswer(shaped)
     } catch (error) {
       const trouble = troubleOf(error, signal)
       note(server, trouble)
@@ -1011,8 +1048,11 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
     const heldHeaders = pasted?.headers ?? {}
     const heldEnv = pasted?.env ?? {}
     if (input.kind === 'remote') {
-      const url = input.url ?? ''
-      const addressProblem = checkRemote(url, input.allowPlainHttp)
+      const address = separateMcpUrlSecrets(
+        input.url ?? '',
+        pasted && pasted.kind === 'remote' ? separateMcpUrlSecrets(pasted.url) : undefined,
+      )
+      const addressProblem = checkRemote(address.url, input.allowPlainHttp)
       if (addressProblem) return addressProblem
       let headers = input.headers ? resolveHeld(input.headers, heldHeaders) : { ...heldHeaders }
       if (!headers) return invalid('invalid', 'headers')
@@ -1023,7 +1063,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
       const server = newMcpServerConfig({
         name: input.name,
         kind: 'remote',
-        url,
+        url: address.url,
         transport: input.transport ?? 'auto',
         headers,
         oauth: client
@@ -1031,7 +1071,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
           : null,
       })
       await store.update((file) => {
-        file.servers.push(server)
+        file.servers.push({ ...server, urlQuerySecrets: address.urlQuerySecrets })
       })
       notify()
       return { ok: true, id: server.id }
@@ -1060,10 +1100,12 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
       next.name = patch.name
     }
     if (current.kind === 'remote') {
-      if (patch.url !== undefined && patch.url !== current.url) {
-        const addressProblem = checkRemote(patch.url, patch.allowPlainHttp)
+      const address = patch.url === undefined ? current : separateMcpUrlSecrets(patch.url, current)
+      if (remoteAddressKeyOf(address) !== remoteAddressKeyOf(current)) {
+        const addressProblem = checkRemote(address.url, patch.allowPlainHttp)
         if (addressProblem) return addressProblem
-        next.url = patch.url
+        next.url = address.url
+        next.urlQuerySecrets = address.urlQuerySecrets ?? {}
         // a sign-in belongs to the address it was made for
         if (next.oauth) next.oauth = { ...next.oauth, tokens: '' }
       }
@@ -1100,7 +1142,10 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
     }
     await replaceServer(id, () => next)
     const live = lives.get(id)
-    if (live && (next.url !== current.url || next.command !== current.command)) {
+    if (
+      live &&
+      (remoteAddressKeyOf(next) !== remoteAddressKeyOf(current) || next.command !== current.command)
+    ) {
       live.listed = false
       live.failure = null
       live.localProblem = null
@@ -1724,7 +1769,7 @@ export function createMcpHub(deps: McpHubDeps): McpHub {
           name: s.name,
           nameChanged: s.nameChanged,
           kind: s.kind,
-          url: s.url,
+          url: hideMcpUrlSecrets(s.url),
           transport: s.transport,
           headers: views(s.headers),
           command: s.command,

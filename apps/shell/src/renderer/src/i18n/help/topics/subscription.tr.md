@@ -46,13 +46,13 @@ Bağlantı uygulama başlarken, Ayarlar’ı açtığınızda ve bir kurulum ya 
 
 Claude veya Codex kartı bir oturum açmanın tamamlanmadığını söylüyorsa **Oturum açma penceresini aç** seçeneğini seçin. Tarayıcının gösterdiği kodun o pencereye yapıştırılması gerekir; daha önce gösterilen kod artık çalışmaz.
 
-## Abonelik olmadan: ücretsiz AI
+## API anahtarıyla bağlan
 
-Claude veya ChatGPT aboneliğiniz yok mu? Ayarlar ▸ AI altında **Ücretsiz kullan** bunun yerine ücretsiz bir AI bağlar. Karşılama ekranlarının AI bağlama adımında **Henüz hiçbiri** seçeneğini seçmek aynı kartları gösterir; hiçbir şey bağlı değilken AI panelinde bunu seçmek **Ücretsiz AI bağla** seçeneğini sunar.
+Ayarlar ▸ AI ▸ Gelişmiş altında AI modelini açın. Karşılama ekranındaki ve AI panelindeki **API anahtarıyla bağlan** bağlantısı aynı sekmeyi açar.
 
-- **OpenRouter**: **Tarayıcıda bağlan** düğmesine basın. Tarayıcınız OpenRouter’ı açar; kaydolun veya oturum açın ve erişime izin verin. Tarayıcı bağlandığını söylediğinde sekmeyi kapatıp geri dönün. Kopyalanacak anahtar yoktur ve kart bugün kaç ücretsiz istek kaldığını gösterir.
-- **Google Gemini**: **Anahtar al** düğmesine basın, Google AI Studio’da bir anahtar oluşturun, karta yapıştırın ve **Bağlan** düğmesine basın. Yalnızca 18 yaş ve üzeri için. Faturalandırması açık bir Google projesinde oluşturulan anahtar ücretlendirilebilir.
-- Bağlandıktan sonra o AI **kullanılacak AI** olur. İkisi de bağlıyken karttaki **Bu AI’ı kullan** aralarında geçiş yapar. **Bağlantıyı kes** anahtarı GenOffice’ten kaldırır.
+- **OpenRouter**: Anahtarı yapıştırın veya tarayıcıda bağlantıya izin verin. Tarayıcıdan bağlanmak ücretsiz bir model kaydeder. :free ile biten modeller ücretsizdir. OpenRouter bildirirse kalan kota görünür.
+- **Google Gemini**: Google AI Studio’da anahtar oluşturun, yapıştırın ve model seçin. 18 yaş ve üzeri kullanıcılar içindir. Faturalandırması etkin projelerde ücret alınabilir.
+- Anahtarı ve modeli kaydedin, sonra bu AI’yı kullanmayı seçin.
 - Ücretsiz modeller abonelik modellerinden daha zayıftır ve her gün sınırlı sayıda isteğe izin verilir. Bir belgenin tek bir düzenlemesi birkaç istek alabilir. Bugünkü hak tükendiğinde AI paneli bunu ve ne zaman yeniden kullanılabileceğini söyler.
 - Ücretsiz kullanırken gönderdikleriniz o şirketin AI’ını geliştirmek için kullanılabilir. Kişisel bilgi içeren belgelerde dikkatli olun.
 
@@ -124,7 +124,7 @@ Doğrudan bağlanan ChatGPT üzerinden yapılan istekler Codex programından ge�
 
 - **Hız.** Claude Code veya Codex üzerinden yanıt, API anahtarı üzerinden yanıttan birkaç saniye sonra başlar, çünkü önce programın başlaması gerekir. Doğrudan bağlanan ChatGPT hiçbir program başlatmaz.
 - **Ücretsiz ChatGPT planı.** Bağlı görünür, ancak sınırları küçüktür, bu yüzden istekler daha çabuk durur. Onun için kullanım satırı görünmez.
-- **Görsel oluşturma.** Hangi AI ile sohbet ederseniz edin, görseller Codex programı üzerinden ChatGPT planınızla (Plus veya üstü) oluşturulur ve o plandan düşer. Ücretsiz planda görsel aracı yoktur, bu yüzden oluşturamaz. Doğrudan bağlanan ChatGPT görsel oluşturamaz, çünkü OpenAI buna izin vermez; ChatGPT planınızı görseller için kullanmak isterseniz Codex programını aynı ChatGPT hesabıyla bağlayın. Kullanıma göre ücretlendirilen bir oturum görseller için kullanılmaz. Bkz. [AI modelleri ve ayarlar](help://ai-models).
+- **Görsel oluşturma.** Hangi AI ile sohbet ederseniz edin, görseller Codex programı üzerinden ChatGPT planınızla (Plus veya üstü) oluşturulur ve o plandan düşer. Ücretsiz planda görsel aracı yoktur, bu yüzden oluşturamaz. Doğrudan bağlanan ChatGPT görsel oluşturamaz, çünkü OpenAI buna izin vermez; ChatGPT planınızı görseller için kullanmak isterseniz Codex programını aynı ChatGPT hesabıyla bağlayın. Kullanıma göre ücretlendirilen bir oturum görseller için kullanılmaz. Bkz. Google Antigravity bağlıysa görüntüler Google AI planınızla da oluşturulabilir. [AI modelleri ve ayarlar](help://ai-models).
 - **Vekil sunucular.** Claude Code ve Codex, vekil ayarlarını GenOffice’ten almaz. Bu bilgisayar için ayarlanmış vekili kullanırlar, örneğin `HTTPS_PROXY` ortam değişkenini; tıpkı onları bir terminalde çalıştırdığınızdaki gibi. Bir terminalde bağlanamıyorlarsa buradan da bağlanamazlar.
 - **Komutlar ve diğer programlar.** `ieumoffice` komutundan veya bağlı bir kodlama ajanından gelen bir istek, siz izin vermedikçe aboneliğinizi kullanmaz. O zaman bile Claude Code veya Codex kullanır, doğrudan bağlanan ChatGPT’yi asla kullanmaz. Bkz. [Bir kodlama ajanı bağlama](help://mcp).
 - **Ajan modu.** [Ajan modu](help://agent-mode) bu bilgisayarda Claude Code veya Codex çalıştırır. Doğrudan bağlanan ChatGPT ajanı çalıştıramaz.

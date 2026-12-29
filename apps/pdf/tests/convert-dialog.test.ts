@@ -494,6 +494,25 @@ describe('conversion dialog: results', () => {
     expect(lines).toEqual([en.cvWarnAllPagesAsImages])
   })
 
+  it('names the pages an EPUB left out or kept as pictures', async () => {
+    const fake = fakeApi(TARGET_EPUB)
+    fake.queue(
+      okResult(TARGET_EPUB, [
+        { kind: 'pageAsImage', page: 4, reason: 'degraded', message: 'x' },
+        { kind: 'pageLost', page: 2, message: 'x' },
+        { kind: 'pageLost', page: 3, message: 'x' },
+        { kind: 'pageLost', page: 6, message: 'x' },
+      ]),
+    )
+    const { el } = await render({ api: fake.api, format: 'epub', docInfo: { title: 'T' } })
+    await click(q(el, '[data-action="convert"]'))
+    const lines = [...el.querySelectorAll('.pdf-convert-warnings li')].map((li) => li.textContent)
+    expect(lines).toEqual([
+      t('cvWarnPageAsImage', { pages: '4' }),
+      t('cvWarnPageLost', { pages: '2-3, 6' }),
+    ])
+  })
+
   it('saves an EPUB and offers its folder instead of opening it', async () => {
     const fake = fakeApi(TARGET_EPUB)
     fake.queue(okResult(TARGET_EPUB))

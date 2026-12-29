@@ -228,6 +228,28 @@ const whiteboardIsDirty = vi.fn(() => false)
 const requestWhiteboardClose = vi.fn(() => Promise.resolve(true))
 const whiteboardTabIdentity = vi.fn((_id: number): Record<string, unknown> | null => null)
 
+const createImageView = vi.fn(() => makeFakeView())
+const imageIsDirty = vi.fn(() => false)
+const requestImageClose = vi.fn(() => Promise.resolve(true))
+
+const createVoiceView = vi.fn((_open?: unknown) => makeFakeView())
+const voiceIsDirty = vi.fn(() => false)
+const voiceIsRecordingIn = vi.fn(() => false)
+const requestVoiceClose = vi.fn(() => Promise.resolve(true))
+vi.mock('../../voice/src/main/voice-main', () => ({
+  createVoiceView: (open?: unknown) => createVoiceView(open),
+  voiceIsDirty: (...args: unknown[]) => voiceIsDirty(...(args as [])),
+  voiceIsRecordingIn: (...args: unknown[]) => voiceIsRecordingIn(...(args as [])),
+  requestVoiceClose: (...args: unknown[]) => requestVoiceClose(...(args as [])),
+}))
+
+vi.mock('../../image/src/main/image-main', () => ({
+  createImageView: (...args: unknown[]) => createImageView(...(args as [])),
+  imageIsDirty: (...args: unknown[]) => imageIsDirty(...(args as [])),
+  requestImageClose: (...args: unknown[]) => requestImageClose(...(args as [])),
+}))
+
+vi.mock('../../video/src/main/video-main', () => ({ createVideoView: () => makeFakeView() }))
 vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   createWhiteboardView: (...args: unknown[]) => createWhiteboardView(...(args as [])),
   whiteboardIsDirty: (...args: unknown[]) => whiteboardIsDirty(...(args as [])),
@@ -272,6 +294,12 @@ let manager: TabManager
 
 function lastCreatedView(factory: ReturnType<typeof vi.fn>): FakeView {
   return factory.mock.results.at(-1)!.value as FakeView
+}
+
+/** fire the view's once('did-finish-load') handlers, as its first page finishing would */
+function finishLoading(view: FakeView): void {
+  for (const [event, handler] of view.webContents.once.mock.calls)
+    if (event === 'did-finish-load') (handler as () => void)()
 }
 
 beforeEach(() => {
@@ -400,7 +428,7 @@ describe('opening tabs', () => {
   it('uses module default titles for pathless tabs', () => {
     manager.openSheetsTab()
     manager.openSlidesTab()
-    expect(manager.list().map((t) => t.title)).toEqual(['IeumOffice', 'AI Sheets', 'AI Slides'])
+    expect(manager.list().map((t) => t.title)).toEqual(['IeumOffice', 'Sheets', 'Slides'])
   })
 
   it('opens a mind map tab for a file and for a new, untitled map', () => {
@@ -528,6 +556,7 @@ describe('spare sheets view', () => {
       vi.advanceTimersByTime(3000)
       expect(createSheetsView).toHaveBeenCalledTimes(2)
       const spare = lastCreatedView(createSheetsView)
+      finishLoading(spare)
       expect(shellWindow.contentView.addChildView).toHaveBeenCalledWith(spare)
       expect(spare.setVisible).toHaveBeenLastCalledWith(false)
       expect(manager.list()).toHaveLength(2)
@@ -547,6 +576,42 @@ describe('spare sheets view', () => {
       expect(createSheetsView).toHaveBeenCalledTimes(3)
       expect(lastCreatedView(createSheetsView)).not.toBe(spare)
       expect(setActiveSheetsWebContents).toHaveBeenLastCalledWith(spare.webContents)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a loading spare off the window so it cannot take keyboard focus', () => {
+    vi.useFakeTimers()
+    try {
+      manager.openSheetsTab()
+      vi.advanceTimersByTime(3000)
+      const spare = lastCreatedView(createSheetsView)
+      const attached = () =>
+        shellWindow.contentView.addChildView.mock.calls.some(([view]) => view === spare)
+      expect(attached()).toBe(false)
+      finishLoading(spare)
+      expect(attached()).toBe(true)
+      expect(spare.setVisible).toHaveBeenLastCalledWith(false)
+      expect(spare.webContents.focus).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('attaches a spare handed out before its page loaded, once', () => {
+    vi.useFakeTimers()
+    try {
+      manager.openSheetsTab()
+      vi.advanceTimersByTime(3000)
+      const spare = lastCreatedView(createSheetsView)
+      manager.openSheetsTab()
+      expect(shellWindow.contentView.addChildView).toHaveBeenCalledWith(spare)
+      finishLoading(spare)
+      const attaches = shellWindow.contentView.addChildView.mock.calls.filter(
+        ([view]) => view === spare,
+      )
+      expect(attaches).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }
@@ -600,6 +665,7 @@ describe('spare sheets view', () => {
       vi.advanceTimersByTime(3000)
       expect(createSheetsView).toHaveBeenCalledTimes(2)
       const spare = lastCreatedView(createSheetsView)
+      finishLoading(spare)
       manager.activateTab('home')
       expect(shellWindow.contentView.removeChildView).toHaveBeenCalledWith(spare)
       expect(spare.webContents.close).toHaveBeenCalledTimes(1)
@@ -728,6 +794,166 @@ describe('activation', () => {
   })
 })
 
+describe('files panel inset', () => {
+  it('moves the document view right of the open panel and back when it closes', () => {
+    manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setFilePanel({ open: true, width: 250 })
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 250,
+      y: TAB_STRIP_HEIGHT,
+      width: WINDOW_WIDTH - 250,
+      height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
+    })
+    manager.setFilePanel({ open: false, width: 250 })
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: TAB_STRIP_HEIGHT,
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
+    })
+  })
+
+  it('leaves a covering view (slideshow) over the whole window', () => {
+    manager.openSlidesTab()
+    const view = lastCreatedView(createSlidesView)
+    manager.setFilePanel({ open: true, width: 250 })
+    view.webContents.listeners.get('enter-html-full-screen')!()
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: 0,
+      width: WINDOW_WIDTH,
+      height: WINDOW_HEIGHT,
+    })
+  })
+
+  it('keeps room for the document in a narrow window', () => {
+    manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setFilePanel({ open: true, width: 560 })
+    const bounds = view.setBounds.mock.calls.at(-1)![0] as { x: number; width: number }
+    expect(bounds.x).toBe(WINDOW_WIDTH - 360)
+    expect(bounds.width).toBe(360)
+  })
+})
+
+describe('a line above a document', () => {
+  const boundsOf = (view: FakeView) => view.setBounds.mock.calls.at(-1)![0]
+  const whole = {
+    x: 0,
+    y: TAB_STRIP_HEIGHT,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
+  }
+  let told: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    told = vi.fn()
+    manager.setLinesListener(told)
+  })
+
+  it('has its place first, moves the document down by its height, and gives it back', () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    expect(told).not.toHaveBeenCalled()
+    manager.setLineAbove(id, 0)
+    expect(boundsOf(view)).toEqual(whole)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect([...manager.linePlaces()]).toEqual([
+      [id, { left: 0, top: TAB_STRIP_HEIGHT, width: WINDOW_WIDTH, maxHeight: 280 }],
+    ])
+    manager.setLineAbove(id, 41)
+    expect(boundsOf(view)).toEqual({ ...whole, y: whole.y + 41, height: whole.height - 41 })
+    // a document keeps half of its place whatever the line says
+    manager.setLineAbove(id, 5_000)
+    expect(boundsOf(view)).toEqual({ ...whole, y: whole.y + 280, height: 280 })
+    manager.setLineAbove(id, null)
+    expect(boundsOf(view)).toEqual(whole)
+    expect(manager.linePlaces().size).toBe(0)
+    told.mockClear()
+    manager.layout()
+    expect(told).not.toHaveBeenCalled()
+  })
+
+  it('belongs to its tab, and waits while another one is in front', () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setLineAbove(id, 41)
+    manager.openMarkdownTab()
+    expect(boundsOf(lastCreatedView(createMarkdownView))).toEqual(whole)
+    expect(manager.linePlaces().size).toBe(0)
+    manager.openHomeTab()
+    expect(manager.linePlaces().size).toBe(0)
+    manager.activateTab(id)
+    expect(boundsOf(view).y).toBe(TAB_STRIP_HEIGHT + 41)
+    expect([...manager.linePlaces().keys()]).toEqual([id])
+  })
+
+  it('stands beside the file panel and below a strip of another size', () => {
+    manager = new TabManager(shellWindow as never, vi.fn(), vi.fn(), undefined, () => 1.5)
+    const id = manager.openDocsTab()
+    manager.setFilePanel({ open: true, width: 200 })
+    manager.setLineAbove(id, 60)
+    expect(boundsOf(lastCreatedView(createDocsView))).toEqual({
+      x: 300,
+      y: 120,
+      width: WINDOW_WIDTH - 300,
+      height: WINDOW_HEIGHT - 120,
+    })
+    expect(manager.linePlaces().get(id)).toMatchObject({ left: 300, top: 60, width: 500 })
+  })
+
+  it('stands above the pane of its document only', () => {
+    const a = manager.openDocsTab()
+    const left = lastCreatedView(createDocsView)
+    const b = manager.openMarkdownTab()
+    const right = lastCreatedView(createMarkdownView)
+    manager.beginSplit(a, b, 'side', 0.5, 'b')
+    manager.setLineAbove(b, 41)
+    expect(boundsOf(left)).toMatchObject({ y: TAB_STRIP_HEIGHT, height: whole.height })
+    expect(boundsOf(right)).toMatchObject({ y: TAB_STRIP_HEIGHT + 41, height: whole.height - 41 })
+    const { x, width } = boundsOf(right)
+    expect(manager.linePlaces().get(b)).toMatchObject({ left: x, width, top: TAB_STRIP_HEIGHT })
+    manager.setLineAbove(a, 61)
+    expect(manager.linePlaces().size).toBe(2)
+
+    manager.beginSplit(a, b, 'stack', 0.5, 'b')
+    const lower = manager.linePlaces().get(b)!
+    expect(lower.top).toBeGreaterThan(300)
+    expect(boundsOf(right).y).toBe(lower.top + 41)
+  })
+
+  it('is out of sight in full screen and during a slide show', () => {
+    const id = manager.openSlidesTab()
+    const view = lastCreatedView(createSlidesView)
+    manager.setLineAbove(id, 41)
+    told.mockClear()
+    view.webContents.listeners.get('enter-html-full-screen')!()
+    expect(boundsOf(view)).toEqual({ x: 0, y: 0, width: WINDOW_WIDTH, height: WINDOW_HEIGHT })
+    expect(manager.linePlaces().size).toBe(0)
+    expect(told).toHaveBeenCalledTimes(1)
+    view.webContents.listeners.get('leave-html-full-screen')!()
+    expect(boundsOf(view).y).toBe(TAB_STRIP_HEIGHT + 41)
+    manager.setContentBleed(view.webContents as never, true)
+    expect(boundsOf(view).y).toBe(0)
+    expect(manager.linePlaces().size).toBe(0)
+    manager.setContentBleed(view.webContents as never, false)
+    expect(manager.linePlaces().size).toBe(1)
+  })
+
+  it('goes with its tab, closed or detached', async () => {
+    const id = manager.openDocsTab()
+    const view = lastCreatedView(createDocsView)
+    manager.setLineAbove(id, 41)
+    const record = manager.detachTab(id)!
+    expect(manager.linePlaces().size).toBe(0)
+    const back = manager.attachTab(record)
+    expect(boundsOf(view)).toEqual(whole)
+    manager.setLineAbove(back, 41)
+    await manager.closeTab(back)
+    expect(manager.linePlaces().size).toBe(0)
+  })
+})
+
 describe('window resize layout', () => {
   function resizeHandler(): () => void {
     const call = shellWindow.on.mock.calls.find((c) => c[0] === 'resize')
@@ -819,6 +1045,37 @@ describe('closing tabs', () => {
     await manager.closeTab(id)
     expect(shellWindow.contentView.removeChildView).toHaveBeenCalledWith(view)
     expect(view.webContents.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes its active, background and spare renderers when the window closes', () => {
+    vi.useFakeTimers()
+    try {
+      manager.openDocsTab('/tmp/report.docx')
+      const docsView = lastCreatedView(createDocsView)
+      manager.openSheetsTab('/tmp/budget.xlsx')
+      const sheetsView = lastCreatedView(createSheetsView)
+      vi.runOnlyPendingTimers()
+      const spare = lastCreatedView(createSheetsView)
+      expect(spare).not.toBe(sheetsView)
+      finishLoading(spare)
+
+      shellWindow.isDestroyed.mockReturnValue(true)
+      const closedListeners = shellWindow.on.mock.calls
+        .filter(([event]) => event === 'closed')
+        .map(([, handler]) => handler as () => void)
+      for (const handler of closedListeners) handler()
+
+      expect(teardownDocsRenderer).toHaveBeenCalledWith(docsView.webContents)
+      expect(releaseClosedRenderer).toHaveBeenCalledWith(docsView.webContents)
+      expect(docsView.webContents.close).not.toHaveBeenCalled()
+      for (const view of [sheetsView, spare]) {
+        expect(view.webContents.close).toHaveBeenCalledTimes(1)
+      }
+      expect(shellWindow.contentView.removeChildView).not.toHaveBeenCalled()
+      expect(manager.openFilePaths()).toEqual(['/tmp/report.docx', '/tmp/budget.xlsx'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('detaches docs views without destroying the webContents (freeze workaround)', async () => {
@@ -1086,6 +1343,24 @@ describe('file path bookkeeping', () => {
         return lastCreatedView(createWhiteboardView)
       },
     },
+    {
+      kind: 'image',
+      file: '/tmp/one.png',
+      renamed: '/tmp/two.png',
+      open: () => {
+        manager.openImageTab('/tmp/one.png')
+        return lastCreatedView(createImageView)
+      },
+    },
+    {
+      kind: 'voice',
+      file: '/tmp/one.voicenote',
+      renamed: '/tmp/two.voicenote',
+      open: () => {
+        manager.openVoiceTab({ path: '/tmp/one.voicenote' })
+        return lastCreatedView(createVoiceView)
+      },
+    },
   ]
 
   it.each(RENAMABLE)('a rename reports the $kind view', (c) => {
@@ -1126,13 +1401,14 @@ describe('file path bookkeeping', () => {
     for (const name of openers) {
       const before = manager.list().length
       const opener = (manager as unknown as Record<string, (arg?: unknown) => unknown>)[name]
-      opener?.call(manager, '/tmp/probe.probe')
+      // a recording that is in no file has a name instead of a path
+      opener?.call(manager, name === 'openVoiceTab' ? { path: '/tmp/probe' } : '/tmp/probe.probe')
       const after = manager.list()
       if (after.length > before) opened.push(after[after.length - 1]!.kind)
     }
-    // file-less tabs (the in-app manual) have no path to rename, so they are
+    // file-less tabs (the in-app manual, the video prototype) have no path to rename, so they are
     // opened by the enumeration but must not demand a RENAMABLE case
-    const fileless = new Set(['help'])
+    const fileless = new Set(['help', 'video', 'project'])
     expect([...new Set(opened.filter((k) => !fileless.has(k)))].sort()).toEqual(
       RENAMABLE.map((c) => c.kind).sort(),
     )
@@ -1460,5 +1736,31 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
     expect(teardownDocsRenderer).toHaveBeenCalledWith(record.view.webContents)
     expect(record.view.webContents.close).not.toHaveBeenCalled()
     expect(manager.list()).toHaveLength(1)
+  })
+})
+
+describe('a tab in which sound is recorded', () => {
+  it('says so, and is closed by nobody but a person', async () => {
+    const id = manager.openVoiceTab()
+    const tab = () => manager.list().find((one) => one.id === id)
+    expect(tab()).not.toHaveProperty('recording')
+    voiceIsRecordingIn.mockReturnValue(true)
+    voiceIsDirty.mockReturnValue(true)
+    expect(tab()).toMatchObject({ kind: 'voice', recording: true })
+    expect(manager.dirtyVoiceTabs()).toHaveLength(1)
+    expect(manager.closeTabWithoutPrompt(id)).toBe(false)
+    requestVoiceClose.mockResolvedValueOnce(false)
+    await manager.closeTab(id)
+    expect(tab()).toBeDefined()
+    await manager.closeTab(id)
+    expect(tab()).toBeUndefined()
+    voiceIsRecordingIn.mockReturnValue(false)
+    voiceIsDirty.mockReturnValue(false)
+  })
+
+  it('opens a recording that is in no file by its name', () => {
+    const id = manager.openVoiceTab({ session: 'abc' })
+    expect(createVoiceView).toHaveBeenLastCalledWith({ session: 'abc' })
+    expect(manager.list().find((one) => one.id === id)).not.toHaveProperty('filePath')
   })
 })

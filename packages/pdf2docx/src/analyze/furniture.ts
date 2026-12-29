@@ -200,7 +200,13 @@ function hfShell(
  * whose numbers do not track the physical page (offset numbering, roman)
  * stay un-emittable — reproducing them wrong is worse than omitting them.
  */
-function pageNoHf(band: 'top' | 'bottom', slot: Slot, firstTextPage: number): FurnitureHf | null {
+function pageNoHf(
+  band: 'top' | 'bottom',
+  slot: Slot,
+  firstTextPage: number,
+  numbers: readonly number[] | undefined,
+): FurnitureHf | null {
+  const numberOf = (page: number): number => numbers?.[page] ?? page + 1
   const samples = [...slot.lines].sort((a, b) => a.page - b.page)
   const probes = [
     samples[0]!,
@@ -216,7 +222,7 @@ function pageNoHf(band: 'top' | 'bottom', slot: Slot, firstTextPage: number): Fu
   if (n === 0 || runsPer.some((r) => r.runs.length !== n)) return null
   const tracking: number[] = []
   for (let i = 0; i < n; i++) {
-    if (runsPer.every(({ l, runs }) => runs[i]!.value === l.page + 1)) tracking.push(i)
+    if (runsPer.every(({ l, runs }) => runs[i]!.value === numberOf(l.page))) tracking.push(i)
   }
   if (tracking.length === 0) return null
   const rep = runsPer[0]!
@@ -243,7 +249,14 @@ function textHf(band: 'top' | 'bottom', slot: Slot, firstTextPage: number): Furn
 /** Detect repeated headers/footers + page numbers across a document's pages. */
 export function detectFurniture(
   pages: readonly FurniturePage[],
-  { keepUnemitted = false }: { keepUnemitted?: boolean } = {},
+  {
+    keepUnemitted = false,
+    numbers,
+  }: {
+    keepUnemitted?: boolean
+    /** per page what a PAGE field will show there; its place in the document when absent */
+    numbers?: readonly number[]
+  } = {},
 ): FurnitureResult {
   const drop: Array<Set<PdfChar>> = pages.map(() => new Set())
   const textPages = pages
@@ -288,7 +301,7 @@ export function detectFurniture(
       // must not stamp a page number onto the whole document
       const entry =
         slot.pages.size >= repeatMin && emitted < HF_MAX_PER_BAND
-          ? pageNoHf(bandName, slot, firstTextPage)
+          ? pageNoHf(bandName, slot, firstTextPage, numbers)
           : null
       if (entry) {
         hf.push(entry)
@@ -336,7 +349,7 @@ export function detectFurniture(
       .map((l) => ({ ...l, norm: l.norm.replace(/[0-9０-９]+/g, '#') }))
     for (const slot of slotsOf(masked)) {
       if (slot.pages.size < repeatMin || emitted >= HF_MAX_PER_BAND) continue
-      const entry = pageNoHf(bandName, slot, firstTextPage)
+      const entry = pageNoHf(bandName, slot, firstTextPage, numbers)
       if (!entry) continue
       hf.push(entry)
       emitted++

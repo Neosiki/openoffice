@@ -23,7 +23,7 @@ import { vi } from './projects/vi'
 import { tr } from './projects/tr'
 
 /**
- * The home project screen (decision 0088). Words the AI panel already has
+ * Home's list of projects and a project's settings (decision 0088). Words the AI panel already has
  * (pin, new project, tidy up, undo, …) come from `@genoffice/ui`'s project
  * panel strings. Sharded per language; `zh` defines the key set.
  */

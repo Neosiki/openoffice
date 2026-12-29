@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 10px 0;
+  margin: 8px 0;
   padding: 0;
   list-style: none;
 }
@@ -20,14 +20,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 
 .mcp-server-title {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -46,7 +46,7 @@
 .mcp-server-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 8px;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -84,7 +84,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 6px;
   background: var(--surface-subtle);
 }
@@ -109,7 +109,7 @@
 }
 
 .mcp-note {
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface-subtle);
@@ -119,7 +119,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--danger-border);
   border-radius: 6px;
   background: var(--danger-bg);
@@ -129,7 +129,7 @@
 
 .mcp-tag {
   flex-shrink: 0;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 10px;
   background: var(--bg-hover-strong);
   color: var(--text-secondary);
@@ -143,7 +143,7 @@
 }
 
 .mcp-badge {
-  padding: 0 7px;
+  padding: 0 8px;
   border-radius: 10px;
   background: var(--bg-hover-strong);
   color: var(--text-primary);
@@ -195,7 +195,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
 }
@@ -209,9 +209,9 @@
 .mcp-launch-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   margin: 0;
-  padding-left: 20px;
+  padding-left: 24px;
 }
 
 .mcp-launch-list li {
@@ -270,7 +270,7 @@
 
 .mcp-perm button,
 .mcp-tab {
-  padding: 3px 10px;
+  padding: 2px 12px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
@@ -298,7 +298,7 @@
 .mcp-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-top: 8px;
   padding: 12px;
   border: 1px solid var(--border);
@@ -315,7 +315,7 @@
 .mcp-form-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mcp-form-row {
@@ -333,7 +333,7 @@
 }
 
 .mcp-tab {
-  padding: 5px 12px;
+  padding: 4px 12px;
   font-size: 13px;
 }
 
@@ -353,7 +353,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: var(--surface);
@@ -400,7 +400,7 @@
 .mcp-advanced {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mcp-advanced[open] > summary {
@@ -419,9 +419,9 @@
   flex-direction: column;
   gap: 4px;
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -440,7 +440,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--surface);
@@ -449,7 +449,7 @@
 .mcp-preset-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mcp-preset-icon {
@@ -477,14 +477,14 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 6px;
   background: var(--surface-subtle);
 }
 
 .mcp-preset-link {
   color: var(--accent, var(--text-primary));
-  font-size: 12.5px;
+  font-size: 13px;
   text-decoration: underline;
   align-self: flex-start;
 }
@@ -525,7 +525,7 @@
 }
 
 .mcp-vault-path {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

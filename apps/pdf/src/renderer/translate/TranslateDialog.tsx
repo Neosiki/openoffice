@@ -8,8 +8,10 @@
  *   bilingual option (Markdown and EPUB: each translation after its paragraph;
  *   PDF: each translated page beside its source page), or "store only" (no file: the
  *   translation stays in the result store). The translated PDF cannot be
- *   chosen, with the reason shown, for an encrypted document or a target the
- *   PDF writer cannot lay out (ar, he, hi). A choice with nothing to
+ *   chosen, with the reason shown, for a document whose password and
+ *   restrictions the result could not carry or a target the PDF writer cannot
+ *   lay out (ar, he, hi). For any other protected document the window says,
+ *   before anything starts, that the result keeps them (decision 0276). A choice with nothing to
  *   translate is refused; a scanned document is pointed to AI page reading.
  * - Confirmation: the calls the job makes, the blocks already translated, the
  *   AI it sends to, a paid route's charge, and a warning when the stored
@@ -69,6 +71,7 @@ import {
   TRANSLATION_FORMATS,
   languageName,
   pdfFormatBlock,
+  type SourceProtection,
   treeHasScannedPages,
   writableFormats,
   type TranslationFormat,
@@ -122,8 +125,8 @@ export interface TranslateDialogProps {
   /** UI language */
   lang: Lang
   t: TFunc
-  /** opened with a password, or protected by an owner password: no translated PDF */
-  encrypted: boolean
+  /** what a translated PDF does with the document's password and restrictions */
+  protection: SourceProtection
   api: TranslateDialogApi
   /** the target language asked for (the AI window, a resumed job); null = the default */
   initialLang: string | null
@@ -179,7 +182,7 @@ type Load =
   | { kind: 'ready'; analysis: Analysis }
 
 export function TranslateDialog(props: TranslateDialogProps): ReactElement {
-  const { filePath, password, pageCount, lang, t, api, encrypted } = props
+  const { filePath, password, pageCount, lang, t, api, protection } = props
   const [load, setLoad] = useState<Load>({ kind: 'loading', done: 0, total: 0 })
   const [step, setStep] = useState<'choose' | 'confirm'>('choose')
   const [target, setTarget] = useState<string | null>(
@@ -239,7 +242,7 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
         const lang0 = target ?? fallback
         setTarget(lang0)
         setChosen(
-          new Set([pdfFormatBlock(encrypted, lang0, translationMode) === null ? 'pdf' : 'md']),
+          new Set([pdfFormatBlock(protection, lang0, translationMode) === null ? 'pdf' : 'md']),
         )
         setLoad({ kind: 'ready', analysis: { docHash: out.docHash, tree } })
       } catch {
@@ -257,7 +260,7 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
   const analysis = load.kind === 'ready' ? load.analysis : null
   const lang0 = target ?? 'en'
   const easy = translationMode === 'easy'
-  const block = pdfFormatBlock(encrypted, lang0, translationMode)
+  const block = pdfFormatBlock(protection, lang0, translationMode)
   const formats = writableFormats(chosen, block)
   const bilingualAllowed = formats.length > 0
 
@@ -290,7 +293,7 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
   const changeLanguage = (next: string) => {
     langChosenRef.current = true
     setTarget(next)
-    dropBlockedPdf(pdfFormatBlock(encrypted, next, translationMode) !== null)
+    dropBlockedPdf(pdfFormatBlock(protection, next, translationMode) !== null)
   }
 
   /** switching sends nothing: it changes the choices and what the confirmation counts */
@@ -302,7 +305,7 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
       nextLang = defaultTargetLanguageForTree(analysis.tree, propsRef.current.lang, next)
       setTarget(nextLang)
     }
-    dropBlockedPdf(pdfFormatBlock(encrypted, nextLang, next) !== null)
+    dropBlockedPdf(pdfFormatBlock(protection, nextLang, next) !== null)
   }
 
   const toggleFormat = (format: TranslationFormat) =>
@@ -321,8 +324,8 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
   const pdfBlockText =
     block === 'easy'
       ? t('trPdfEasy')
-      : block === 'encrypted'
-        ? t('trPdfEncrypted')
+      : block === 'protection'
+        ? t('trPdfCannotLock')
         : block === 'script'
           ? t('trPdfScript', { language: languageName(lang0, lang) })
           : null
@@ -466,6 +469,11 @@ export function TranslateDialog(props: TranslateDialogProps): ReactElement {
                   {pdfBlockText && (
                     <span className="pdf-translate-note" data-pdf-blocked={block ?? undefined}>
                       {pdfBlockText}
+                    </span>
+                  )}
+                  {protection === 'kept' && block === null && (
+                    <span className="pdf-translate-note" data-pdf-protection>
+                      {t('trPdfKeepsLock')}
                     </span>
                   )}
                   <label className="pdf-modal-check pdf-translate-bilingual">

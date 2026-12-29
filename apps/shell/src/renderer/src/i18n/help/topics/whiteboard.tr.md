@@ -2,6 +2,8 @@
 
 Beyaz tahta düzenleyicisi `.whiteboard` dosyalarını bir sekmede açar. Sonsuz serbest tahtalar veya sabit sayfalar üzerinde yapışkan notlar, metin, şekiller, bağlayıcılar, tablolar, çıkartmalar, resimler, bağlantı kartları ve basınca duyarlı serbest çizimler düzenleyebilir, PDF sayfalarını arka plan olarak ekleyebilir, resim veya PDF olarak dışa aktarabilir ve yapay zeka paneliyle çalışabilirsiniz. Her şey bilgisayarınızda yerel olarak çalışır.
 
+- **Görsel olarak kopyala** (`Ctrl+Shift+C` / `⌘⇧C`) Seçili nesneleri, seçim yoksa geçerli sayfanın tamamını PNG olarak panoya kopyalar.
+
 ## Açma ve oluşturma
 
 - Yeni bir tahta, Ana Sayfa'daki **Beyaz Tahta** kutucuğundan veya Dosya menüsündeki Yeni seçeneğinden sonsuz serbest tahta olarak başlar.

@@ -116,7 +116,7 @@ pub(crate) fn parse_print_extras(tail: &[u8]) -> PrintExtras {
     reader.config_mut().allow_unmatched_ends = true;
     let mut buffer = Vec::new();
     let mut custom_views = 0usize;
-    let flag = |element: &BytesStart<'_>, name: &[u8]| {
+    let flag = |element: &BytesStart<'_>, name: &str| {
         attribute(element, name).is_some_and(|value| value == "1" || value == "true")
     };
     loop {
@@ -127,27 +127,27 @@ pub(crate) fn parse_print_extras(tail: &[u8]) -> PrintExtras {
         match &event {
             // A custom view carries its own print settings; only the sheet's
             // own count.
-            Event::Start(element) if element.local_name().as_ref() == b"customSheetViews" => {
+            Event::Start(element) if element.local_name().as_ref() == "customSheetViews" => {
                 custom_views += 1;
             }
-            Event::End(element) if element.local_name().as_ref() == b"customSheetViews" => {
+            Event::End(element) if element.local_name().as_ref() == "customSheetViews" => {
                 custom_views = custom_views.saturating_sub(1);
             }
             Event::Start(element) | Event::Empty(element) if custom_views == 0 => {
                 match element.local_name().as_ref() {
-                    b"printOptions" => {
-                        extras.center_horizontal = flag(element, b"horizontalCentered");
-                        extras.center_vertical = flag(element, b"verticalCentered");
+                    "printOptions" => {
+                        extras.center_horizontal = flag(element, "horizontalCentered");
+                        extras.center_vertical = flag(element, "verticalCentered");
                     }
-                    b"pageSetup" => {
-                        if flag(element, b"useFirstPageNumber") {
-                            extras.first_page_number = attribute(element, b"firstPageNumber")
+                    "pageSetup" => {
+                        if flag(element, "useFirstPageNumber") {
+                            extras.first_page_number = attribute(element, "firstPageNumber")
                                 .and_then(|value| value.parse::<u32>().ok())
                                 .filter(|value| *value >= 1);
                         }
-                        extras.over_then_down = attribute(element, b"pageOrder")
+                        extras.over_then_down = attribute(element, "pageOrder")
                             .is_some_and(|value| value == "overThenDown");
-                        extras.notes = attribute(element, b"cellComments")
+                        extras.notes = attribute(element, "cellComments")
                             .is_some_and(|value| value == "atEnd" || value == "asDisplayed");
                     }
                     _ => {}
@@ -160,13 +160,13 @@ pub(crate) fn parse_print_extras(tail: &[u8]) -> PrintExtras {
     extras
 }
 
-fn attribute(element: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+fn attribute(element: &BytesStart<'_>, name: &str) -> Option<String> {
     element
         .attributes()
         .flatten()
         .find(|attribute| attribute.key.local_name().as_ref() == name)
         // Flags, numbers and enumerated words: nothing here needs unescaping.
-        .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
+        .map(|attribute| attribute.value.into_owned())
 }
 
 /// Page layouts and master pages for the sheets, deduplicated: sheets with the

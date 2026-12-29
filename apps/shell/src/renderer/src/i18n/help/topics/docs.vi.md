@@ -19,7 +19,7 @@ Các thẻ: **Trang chủ / Chèn / Vẽ / Bố trí / Thiết kế / Tham khả
 - **Xem lại**: **Trình biên tập** kiểm tra chính tả, ngữ pháp và dấu câu cho toàn bộ tài liệu; **Dịch**; kiểm tra chính tả; nhận xét (**AI giải quyết nhận xét** xử lý những nhận xét đang mở); theo dõi thay đổi với chế độ Tất cả đánh dấu / Đánh dấu đơn giản, chấp nhận/từ chối và **Tóm tắt sửa đổi bằng AI**; thống kê từ; **So sánh** với tệp khác; **Bảo vệ tài liệu**.
 - **Chế độ xem**: năm cách nhìn tệp — **Bố trí in**, **Bố trí Web**, **Dàn bài**, **Chế độ đọc** và **Xem trước trang**; thu nhỏ/phóng to/100 %/chiều rộng trang/một trang; **Ngăn AI**; **Chế độ tối**; thước kẻ, đường lưới và ngăn điều hướng; **Tab mới**, **Tách** và **Chuyển tab**; **hộp thoại phím tắt bàn phím** có thể tìm kiếm.
   - **Chế độ tối** làm tối trang và vùng vẽ xung quanh, chứ không bao giờ làm tối dải ruy-băng — đó là cách Word chia sự khác biệt giữa một mặt phẳng chỉnh sửa tối và một cửa sổ tối. Lựa chọn này được ghi nhớ và dù thế nào cũng thắng chủ đề của ứng dụng.
-  - **Tách** mở ra một ngăn thứ hai bên dưới, cuộn độc lập và phản chiếu ngăn đầu tiên; đóng lại bằng dấu × trên mép của nó.
+  - **Tách** hiển thị một tài liệu trong hai ngăn trên dưới. Mỗi ngăn cuộn riêng, và chỉnh sửa ở ngăn này hiện ngay ở ngăn kia. Nhấp vào ngăn kia để tiếp tục chỉnh sửa ở đó. Nhấn lại **Tách** hoặc đẩy đường giữa hai ngăn ra sát mép để đóng.
 
 ## Ngăn điều hướng
 

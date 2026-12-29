@@ -33,6 +33,7 @@ export function drivePickedOf(raw: unknown, lang: Lang): DriveAttachPicked {
     if (r.reason === 'busy') return { paths: [], notes: [s.busy] }
     if (r.reason === 'training') return { paths: [], notes: [s.training] }
     if (r.reason === 'free-ai') return { paths: [], notes: [s.freeAi] }
+    if (r.reason === 'solar-free') return { paths: [], notes: [s.solarFree] }
     if (r.reason === 'failed') return { paths: [], notes: [s.pickFailed] }
     return { paths: [], notes: [] }
   }

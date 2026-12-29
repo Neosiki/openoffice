@@ -8,13 +8,25 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
-import { agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
+import {
+  agentPlugin,
+  resolveCaretPageIndex,
+  type AgentPluginHost,
+} from '../studio-plugin/agent-plugin.mjs'
 import { installFontPresence } from '../studio-plugin/pc-fonts.mjs'
-import { badJob, imageFile, ownIds, printableHtml, sideMm } from '../src/main/print-document'
+import {
+  badJob,
+  imageFile,
+  ownIds,
+  printableHtml,
+  sideMm,
+  solidLinesAsBars,
+} from '../src/main/print-document'
 import {
   createJobCache,
   gatherPageSizes,
   gatherPrintJob,
+  resolveInitialPrintPage,
   sharePictures,
 } from '../src/renderer/print-flow'
 import type { AgentBridge } from '../src/renderer/ai/agent-bridge'
@@ -198,6 +210,18 @@ describe('the pages for print', () => {
     })
     plugin.printPages(0)
     expect(calls).toEqual([false, true])
+  })
+
+  it('carry the engine’s text layout only when asked, and are otherwise the same', () => {
+    const { plugin, doc } = open(2)
+    const plain = plugin.printPages(0)
+    for (const page of plain.pages) expect(Object.keys(page)).toEqual(['svg', 'width', 'height'])
+    const asked = plugin.printPages(0, { textLayout: true })
+    asked.pages.forEach((page, index) => {
+      const { textLayout, ...rest } = page
+      expect(rest).toEqual(plain.pages[index])
+      expect(textLayout).toBe(doc.getPageTextLayout(index))
+    })
   })
 
   it('are drawn in the fonts the editor’s canvas resolves, and so is the preview', () => {
@@ -497,6 +521,28 @@ describe('the printable HTML', () => {
     expect(html).not.toContain('<script')
   })
 
+  it('puts every page on upright paper for a printer, a wide page turned clockwise', () => {
+    const html = printableHtml(
+      [
+        { svg: '<svg id="a"></svg>', width: 793.7, height: 1122.5 },
+        { svg: '<svg id="a"></svg>', width: 1122.5, height: 793.7 },
+      ],
+      () => '',
+      true,
+    )
+    expect(html).toContain('@page p0 { size: 210mm 297mm; margin: 0; }')
+    expect(html).toContain('@page p1 { size: 210mm 297mm; margin: 0; }')
+    // a hair short of the paper, so no page spills onto a blank sheet; drawn at full size
+    expect(html).toContain(
+      '.p0 { page: p0; position: relative; overflow: hidden; width: 210mm; height: 296.75mm; }',
+    )
+    expect(html).toContain('.page.p0 > svg { width: 210mm; height: 297mm; }')
+    expect(html).toMatch(
+      /\.page\.p1 > svg \{ width: 297mm; height: 210mm; position: absolute; top: 0; left: 210mm; .*rotate\(90deg\); \}/,
+    )
+    expect(html).toContain("default-src 'none'")
+  })
+
   it('writes the usual picture types out as files and keeps the rest in the page', () => {
     const png = imageFile('data:image/png;base64,iVBORw0KGgo=', 4)
     expect(png?.name).toBe('image-4.png')
@@ -515,6 +561,45 @@ describe('the printable HTML', () => {
     expect(badJob({ mode: 'pdf', pages: [{ ...page, width: -1 }], images: [] })).toMatch(/size/)
     expect(badJob({ mode: 'pdf', pages: [page], images: [3] })).toMatch(/pictures/)
     expect(badJob(null)).toMatch(/not a print job/)
+  })
+})
+
+describe('the lines on the way to a printer', () => {
+  const line = (x1: number, y1: number, x2: number, y2: number, rest = '') =>
+    `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#666666" stroke-width="0.48"${rest}/>`
+
+  it('are filled bars of the same place, width and color', () => {
+    expect(solidLinesAsBars(line(10, 20, 110, 20))).toBe(
+      '<rect x="10" y="19.76" width="100" height="0.48" fill="#666666"/>',
+    )
+    expect(solidLinesAsBars(line(10, 120, 10.000001, 20))).toBe(
+      '<rect x="9.76" y="20" width="0.48" height="100" fill="#666666"/>',
+    )
+  })
+
+  it('keep slanted, dashed and marked lines, and everything else, as drawn', () => {
+    const svg = [
+      line(0, 0, 50, 50),
+      line(0, 10, 50, 10, ' stroke-dasharray="3 3"'),
+      line(0, 10, 50, 10, ' marker-end="url(#a)"'),
+      '<text x="1" y="2">가</text><path d="M0 0L9 0" stroke="#000"/>',
+    ].join('')
+    expect(solidLinesAsBars(svg)).toBe(svg)
+  })
+
+  it('take every border of a real table with them', () => {
+    const doc = new HwpDocument(
+      new Uint8Array(
+        readFileSync(join(__dirname, 'fixtures', 'generated-form-tables-hancom.hwpx')),
+      ),
+    )
+    const svg = doc.renderPageSvg(0)
+    const borders = svg.match(/<line /g)!.length
+    expect(borders).toBeGreaterThan(10)
+    const printed = solidLinesAsBars(svg)
+    expect(printed).not.toContain('<line ')
+    expect(printed.match(/<rect /g)!.length - (svg.match(/<rect /g)?.length ?? 0)).toBe(borders)
+    doc.free()
   })
 })
 
@@ -607,5 +692,271 @@ describe('the gathered job within one preview', () => {
     await cache.get(() => {})
     await cache.get(() => {})
     expect(gather).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('resolving the caret page for print', () => {
+  it('returns the second page for a caret deep inside a multi-page paragraph', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    // Build a single body paragraph long enough to wrap onto page 2.
+    doc.insertText(0, 0, 0, '가나다라마바사아자차카타파하 '.repeat(400))
+    expect(doc.pageCount()).toBeGreaterThanOrEqual(2)
+    const paraStart = JSON.parse(doc.getPageOfPosition(0, 0)) as { ok: boolean; page: number }
+    expect(paraStart).toMatchObject({ ok: true, page: 0 })
+
+    const endOffset = doc.getParagraphLength(0, 0)
+    const rect = JSON.parse(doc.getCursorRect(0, 0, endOffset)) as { pageIndex: number }
+    expect(rect.pageIndex).toBeGreaterThanOrEqual(1)
+
+    const page = resolveCaretPageIndex(
+      { cursor: { getRect: () => rect } },
+      { pageCount: doc.pageCount() },
+    )
+    expect(page).toBe(rect.pageIndex)
+  })
+
+  it('returns the rendered page for a caret inside a table cell on page 2', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, '첫째 쪽')
+    doc.insertPageBreak(0, 0, doc.getParagraphLength(0, 0))
+    doc.createTable(0, 1, 0, 2, 2)
+    expect(doc.pageCount()).toBe(2)
+
+    const cellRect = JSON.parse(doc.getCursorRectInCell(0, 1, 0, 0, 0, 0)) as { pageIndex: number }
+    expect(cellRect.pageIndex).toBe(1)
+
+    const page = resolveCaretPageIndex(
+      { cursor: { getRect: () => cellRect } },
+      { pageCount: doc.pageCount() },
+    )
+    expect(page).toBe(1)
+  })
+
+  it('uses the selection focus page for text and F5 cell block selections', () => {
+    // Forward/backward text selection: rhwp-studio computes cursor.getRect() at cursor.position (focus).
+    expect(
+      resolveCaretPageIndex({ cursor: { getRect: () => ({ pageIndex: 3 }) } }, { pageCount: 5 }),
+    ).toBe(3)
+
+    // F5 cell block selection spanning pages: focus cell on page 2 overrides stale caret rect on page 0.
+    const cellSelectionPage = resolveCaretPageIndex(
+      {
+        cursor: {
+          isInCellSelectionMode: () => true,
+          getCellTableContext: () => ({ sec: 0, ppi: 0, ci: 0 }),
+          getCellSelectionFocus: () => ({ row: 4, col: 1 }),
+          getRect: () => ({ pageIndex: 0 }),
+        },
+      },
+      {
+        pageCount: 3,
+        getTableCellBboxes: () => [
+          { cellIdx: 0, row: 0, col: 0, rowSpan: 1, colSpan: 1, pageIndex: 0 },
+          { cellIdx: 8, row: 4, col: 0, rowSpan: 2, colSpan: 2, pageIndex: 2 },
+        ],
+      },
+    )
+    expect(cellSelectionPage).toBe(2)
+  })
+
+  it('handles header/footer, footnote, text box, and object selections with fallbacks', () => {
+    // Header/footer fallback when getRect() is null.
+    expect(
+      resolveCaretPageIndex(
+        {
+          cursor: {
+            isInHeaderFooter: () => true,
+            hfPreviewPage: 2,
+            getRect: () => null,
+          },
+        },
+        { pageCount: 4 },
+      ),
+    ).toBe(2)
+
+    // Footnote fallback when getRect() is null.
+    expect(
+      resolveCaretPageIndex(
+        {
+          cursor: {
+            isInFootnote: () => true,
+            fnPageNum: 1,
+            getRect: () => null,
+          },
+        },
+        { pageCount: 4 },
+      ),
+    ).toBe(1)
+
+    // Selected picture object overrides old text caret rect; multi-select uses the last-selected object.
+    expect(
+      resolveCaretPageIndex(
+        {
+          cursor: {
+            isInPictureObjectSelection: () => true,
+            getSelectedPictureRefs: () => [{ pageIndex: 1 }, { pageIndex: 3 }],
+            getRect: () => ({ pageIndex: 0 }),
+          },
+        },
+        { pageCount: 5 },
+        1,
+      ),
+    ).toBe(3)
+
+    // Selected table object uses tracked editing page or table bbox when no event fired yet.
+    expect(
+      resolveCaretPageIndex(
+        {
+          cursor: {
+            isInTableObjectSelection: () => true,
+            getSelectedTableRef: () => ({ sec: 0, ppi: 2, ci: 0 }),
+            getRect: () => ({ pageIndex: 0 }),
+          },
+        },
+        {
+          pageCount: 4,
+          getTableCellBboxes: () => [
+            { cellIdx: 0, row: 0, col: 0, rowSpan: 1, colSpan: 1, pageIndex: 2 },
+          ],
+        },
+        null,
+      ),
+    ).toBe(2)
+
+    // Deferred pagination flush refreshes the caret rect before reading.
+    let rect = { pageIndex: 0 }
+    const flushedPage = resolveCaretPageIndex(
+      {
+        flushDeferredPaginationIfNeeded: () => true,
+        cursor: {
+          updateRect: () => {
+            rect = { pageIndex: 2 }
+          },
+          getRect: () => rect,
+        },
+      },
+      { pageCount: 3 },
+    )
+    expect(flushedPage).toBe(2)
+
+    // Out-of-bounds page clamps to last page; missing input returns null.
+    expect(
+      resolveCaretPageIndex({ cursor: { getRect: () => ({ pageIndex: 9 }) } }, { pageCount: 3 }),
+    ).toBe(2)
+    expect(resolveCaretPageIndex(null, null)).toBeNull()
+    expect(
+      resolveCaretPageIndex({ cursor: { getRect: () => ({ pageIndex: -1 }) } }, null),
+    ).toBeNull()
+  })
+
+  it('exposes caretPage() on agentPlugin and tracks editing-page-changed events', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    const commands = new Map<string, (services: unknown) => void>()
+    const listeners = new Map<string, ((detail?: unknown) => void)[]>()
+    let services: unknown = null
+    const host = {
+      read: (fn: (d: never) => unknown) => fn(doc as never),
+      transaction: () => {
+        throw new Error('reading caret page changes nothing')
+      },
+      events: {
+        on: (name: string, handler: (detail?: unknown) => void) => {
+          listeners.set(name, [...(listeners.get(name) ?? []), handler])
+          return () => {}
+        },
+      },
+      automation: {
+        registerCommand: (def: { id: string; execute: (svc: unknown) => void }) => {
+          commands.set(def.id, def.execute)
+        },
+        execute: (id: string) => {
+          commands.get(id)?.(services)
+          return { ok: true }
+        },
+      },
+    } as unknown as AgentPluginHost
+
+    const emit = (name: string, detail?: unknown) => {
+      for (const handler of listeners.get(name) ?? []) handler(detail)
+    }
+
+    const plugin = agentPlugin.activate(host)
+    services = {
+      wasm: { pageCount: 4 },
+      getInputHandler: () => ({
+        cursor: { getRect: () => ({ pageIndex: 2 }) },
+      }),
+    }
+    expect(plugin.caretPage()).toBe(2)
+
+    // Object selection uses the last editing-page-changed event, cleared on document swap.
+    emit('editing-page-changed', 3)
+    services = {
+      wasm: { pageCount: 4 },
+      getInputHandler: () => ({
+        cursor: {
+          isInPictureObjectSelection: () => true,
+          getRect: () => ({ pageIndex: 0 }),
+        },
+      }),
+    }
+    expect(plugin.caretPage()).toBe(3)
+
+    emit('document-swapped')
+    expect(plugin.caretPage()).toBe(0)
+  })
+})
+
+describe('resolving the initial print page', () => {
+  it('prefers caretPage over getSelectionContext', async () => {
+    const getSelectionContext = vi.fn(async () => ({ page: 1 }))
+    await expect(
+      resolveInitialPrintPage({
+        caretPage: async () => 2,
+        getSelectionContext,
+      }),
+    ).resolves.toBe(2)
+    expect(getSelectionContext).not.toHaveBeenCalled()
+  })
+
+  it('falls back to getSelectionContext when caretPage is null or throws', async () => {
+    await expect(
+      resolveInitialPrintPage({
+        caretPage: async () => null,
+        getSelectionContext: async () => ({ page: 3 }),
+      }),
+    ).resolves.toBe(2)
+
+    await expect(
+      resolveInitialPrintPage({
+        caretPage: async () => {
+          throw new Error('plugin unavailable')
+        },
+        getSelectionContext: async () => ({ page: 2 }),
+      }),
+    ).resolves.toBe(1)
+  })
+
+  it('falls back to page 0 when both sources fail or return invalid pages', async () => {
+    await expect(
+      resolveInitialPrintPage({
+        caretPage: async () => -1,
+        getSelectionContext: async () => ({ page: 0 }),
+      }),
+    ).resolves.toBe(0)
+
+    await expect(
+      resolveInitialPrintPage({
+        caretPage: async () => {
+          throw new Error('boom')
+        },
+        getSelectionContext: async () => {
+          throw new Error('boom')
+        },
+      }),
+    ).resolves.toBe(0)
   })
 })

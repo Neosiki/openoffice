@@ -118,6 +118,7 @@ describe('image skill: generate_image model and availability', () => {
     expect(off.systemPrompt).toContain(IMAGE_GEN_OFF_NOTE)
     expect(IMAGE_GEN_OFF_NOTE).toContain('Codex program signed in with the same ChatGPT account')
     expect(IMAGE_GEN_OFF_NOTE).toContain('OpenAI does not allow it')
+    expect(IMAGE_GEN_OFF_NOTE).toContain('Google Antigravity')
     expect(createImageSkill(() => true).systemPrompt).not.toContain(IMAGE_GEN_OFF_NOTE)
   })
 })

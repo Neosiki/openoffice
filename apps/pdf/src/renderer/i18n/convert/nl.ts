@@ -41,6 +41,7 @@ export const nl = {
   cvClose: 'Sluiten',
   cvWarnPageAsImage:
     "Pagina's die als afbeelding zijn ingevoegd omdat de tekst niet kon worden gelezen: {pages}",
+  cvWarnPageLost: "Pagina's die zijn weggelaten omdat ze in het PDF-bestand ontbreken: {pages}",
   cvWarnScannedHint: "Gescande pagina's kunnen tekst worden als u ze eerst met AI laat lezen.",
   cvWarnAllPagesAsImages:
     "Alle pagina's zijn als afbeelding ingevoegd. Als u ze eerst met AI laat lezen, kunnen ze tekst worden.",

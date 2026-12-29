@@ -303,6 +303,14 @@ describe('proposeOperations: gate rejection (lazy workbook)', () => {
             getFormula: () => '',
             getCellDatas: () => [[null]],
           }),
+          getSheet: () => ({
+            getRowCount: () => sheet.rowCount,
+            getColumnCount: () => sheet.columnCount,
+            getCellMatrix: () => ({
+              getValue: (row: number, column: number) => ({ v: rawValues[row]?.[column] ?? null }),
+              getMatrix: () => rawValues.map((row) => row.map((v) => ({ v }))),
+            }),
+          }),
         },
       ]),
     )

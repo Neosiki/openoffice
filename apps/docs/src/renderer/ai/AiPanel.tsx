@@ -1,6 +1,7 @@
 import {
   aiPanelWidthAtPointer,
   AiAttachMenu,
+  AiAssistantBody,
   AiBlockedNotice,
   AiConnectPrompt,
   AiFirstConnectionNotice,
@@ -8,12 +9,19 @@ import {
   AiMark,
   AiPanelHeader,
   AiPanelSideButton,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
+  questionToolActivities,
   AiReplyFooter,
   AiScrollToBottom,
   AiModelPicker,
   AiToolsUnsupportedNotice,
   AiWorkSteps,
+  workByTurn,
   AiEmptyHints,
+  formatStalledRunSummary,
+  useAiEscapeStop,
   useScrollToBottom,
   type AiModelPickerBridge,
   AiQueueStrip,
@@ -23,7 +31,11 @@ import {
   addTokenUsage,
   type AiTokenUsageView,
   aiSubscriptionText,
+  buildMemoBatchPromptSection,
+  openGenerateForCurrentDocument,
+  useAiInlineQuestions,
   useAiSendGate,
+  type ReviewMemoItem,
   useChatRunQueue,
   type DriveAttachPicked,
   McpPermissionCard,
@@ -50,7 +62,8 @@ import {
   type ProjectMemoryLine,
   useSubscriptionUsageUpdates,
 } from '@genoffice/ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import type { Lang } from '@genoffice/i18n'
 import type { Editor } from '@tiptap/core'
 import type { Block } from '@genoffice/docx-engine'
 import {
@@ -66,15 +79,15 @@ import {
   type MindMapTreeNode,
   toolStepLabel,
 } from '@genoffice/agent-core'
-import type { AiSubscriptionProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
-import { localModelCapabilities } from '@genoffice/ai-provider/browser'
+import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
+import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
 import type {
   AiSettings,
   AiToolCapabilities,
   AttachmentAddResult,
   AttachmentMeta,
 } from '../../shared/ipc'
-import { redactTextBetween, type RedactableNode } from './redact-view'
+import { redactDocRange } from './redact-view'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
@@ -91,6 +104,7 @@ import {
 import type { AiPageSetupAccess } from './page-setup'
 import type { AiNotesAccess } from './note-ops'
 import { createDocsSkill } from './docs-skill'
+import { docsCommentsToReviewMemos } from './memo-attach'
 import { MindMapCard } from './MindMapCard'
 import { insertPictureAtSelection } from '../editor/insert-picture'
 import {
@@ -114,6 +128,7 @@ import { applyRevisionsBy } from '../editor/revisions'
 import { DOCS_CONTINUE_INSTRUCTION } from './continuation'
 import { waitForFullContent } from '../phased-content'
 import { currentDocGeneration } from '../file-actions'
+import { hasRedactionIn } from '../editor/redaction'
 import { createFilesSkill } from './files-skill'
 import { boundChatHistory } from './chat-retention'
 import {
@@ -167,10 +182,74 @@ interface ToolActivity {
   isError?: boolean
   /** Tool output (truncated on the UI side); when set, the row can be expanded for details */
   output?: string
+  /** Tool input (JSON); kept for question tools so a reopened chat redraws the card */
+  input?: string
+  /** Hide intermediate self-correcting retry failures from the normal step timeline */
+  hiddenFromSteps?: boolean | undefined
 }
 
 /** Max characters of tool output in the UI expansion panel */
 const TOOL_OUTPUT_MAX_CHARS = 2000
+
+/**
+ * The work steps of one reply. A restored reply draws each question tool as a
+ * read-only card instead of a step; a live reply keeps its card at the foot of the chat.
+ */
+function ReplyToolSteps({
+  lang,
+  tools,
+  restored,
+  isError,
+  active,
+}: {
+  lang: Lang
+  tools: ToolActivity[] | undefined
+  restored: boolean | undefined
+  active?: boolean | undefined
+  isError?: boolean | undefined
+}) {
+  if (!tools || tools.length === 0) return null
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
+  return (
+    <>
+      <AiWorkSteps
+        lang={lang}
+        steps={tools.filter((t) => !isQuestionToolActivity(t))}
+        isError={isError}
+        active={active}
+      />
+      {questionToolActivities(tools).map((activity, k) => (
+        <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
+      ))}
+    </>
+  )
+}
+
+/** A stored tool activity as the transcript shows it: question tools keep their input and whole output. */
+function restoredToolOf(t: {
+  name: string
+  summary: string
+  active?: boolean | undefined
+  isError?: boolean
+  input?: string
+  output?: string
+}): ToolActivity {
+  if (isQuestionToolActivity(t)) {
+    return {
+      name: t.name,
+      summary: t.summary,
+      isError: t.isError,
+      ...(t.input !== undefined ? { input: t.input } : {}),
+      ...(t.output !== undefined ? { output: t.output } : {}),
+    }
+  }
+  return {
+    name: t.name,
+    summary: t.summary,
+    isError: t.isError,
+    output: t.output ? t.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
+  }
+}
 
 /** progress chip refresh while a write streams */
 const CHIP_UPDATE_MS = 400
@@ -264,13 +343,21 @@ interface ChatEntry {
   memory?: ProjectMemoryLine[]
   /** tools another editor ran for this message (a reopened project chat) */
   otherEditorTools?: ProjectChatEntry['otherEditorTools']
+  /** came from a stored conversation: question cards are read-only */
+  restored?: boolean
 }
 
 /** A stored message (per-document or project chat) as the panel keeps it */
 interface StoredEntry {
   role: 'user' | 'assistant'
   text: string
-  tools?: readonly { name: string; summary: string; isError?: boolean; output?: string }[]
+  tools?: readonly {
+    name: string
+    summary: string
+    isError?: boolean
+    input?: string
+    output?: string
+  }[]
   attachments?: readonly { name: string; path?: string; ext?: string; sizeBytes?: number }[]
   scope?: AiScopeQuoteData
   skills?: unknown
@@ -284,12 +371,8 @@ function storedEntryOf(m: StoredEntry): ChatEntry {
   return {
     role: m.role,
     text: m.text,
-    tools: m.tools?.map((t) => ({
-      name: t.name,
-      summary: t.summary,
-      isError: t.isError,
-      output: t.output ? t.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-    })),
+    restored: true,
+    tools: m.tools?.map(restoredToolOf),
     // stored metadata only: no thumbnail read for history, the chips render name/size
     attachments: m.attachments
       ?.filter((a) => a.path)
@@ -538,7 +621,7 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
   openModelSettings: () => window.desktop.openAiModelSettings().catch(() => {}),
 }
 
-export function AiPanel({
+function AiPanelInner({
   editor,
   blocks,
   settings,
@@ -572,6 +655,8 @@ export function AiPanel({
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar' || lang === 'he'
   const [input, setInput] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
+  const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through runWith on settle */
   const msgQueue = useChatRunQueue<{
@@ -586,6 +671,8 @@ export function AiPanel({
       // nothing can run right now: the message stays queued, and in front of "not connected"
       // the queue is paused so it does not start by itself after a sign-in
       if (!sendGateRef.current.admitQueued(() => msgQueueRef.current.setPaused(true))) return false
+      // the queued message starts its own run: it gets its one card
+      inlineQuestions.supersedeOpen()
       runWith(text, text, meta.attachments, meta.scope, meta.skillUse)
       return true
     },
@@ -769,6 +856,13 @@ export function AiPanel({
       writerEpochRef.current++
       partialResolverRef.current?.(false)
       partialResolverRef.current = null
+      // the panel goes (another document, AI turned off): neither a send still being
+      // prepared nor the reply in flight goes on without it
+      if (pendingSendRef.current) pendingSendRef.current.aborted = true
+      pendingSendRef.current = null
+      loopRef.current?.reset()
+      // the next panel begins another chat (user MCP spec 7.6)
+      windowMcpState()?.newConversation()
     },
     [],
   )
@@ -805,6 +899,7 @@ export function AiPanel({
     settings,
     statuses: subscription.statuses,
     store: MODEL_BRIDGE,
+    holdOnCheckFailure: true,
     start: (held) =>
       runWith(
         held.instruction,
@@ -824,6 +919,8 @@ export function AiPanel({
   const liveSettings = sendGate.settings ?? settings
   const settingsRef = useRef(liveSettings)
   settingsRef.current = liveSettings
+  const statusesRef = useRef(subscription.statuses)
+  statusesRef.current = subscription.statuses
   /** what the image / media tools can do right now, asked from the main process
       (settings plus subscription statuses; refreshed when either changes and on window focus) */
   const toolCapabilitiesRef = useRef<AiToolCapabilities | null>(null)
@@ -959,9 +1056,9 @@ export function AiPanel({
     }
   }
   /**
-   * A new run or chat starts without the last run's marks. With tracking off no block
-   * keeps one either way (a redo can bring a cleared one back); with tracking on the
-   * yellow under the revisions stays for the Review tab, as before.
+   * A new run starts without the last run's marks. With tracking off no block keeps one
+   * either way (a redo can bring a cleared one back); with tracking on the yellow under
+   * the revisions stays for the Review tab, as before.
    */
   const dropRunMarks = () => {
     if (marksShownRef.current || !trackChangesRef.current) clearMarks()
@@ -997,7 +1094,14 @@ export function AiPanel({
   /** Tool activity of the whole run (with args/output, accumulated across turns) — for full
       transcript persistence, and so persisting needn't do side effects inside a setState updater */
   const runToolsRef = useRef<
-    Array<{ name: string; summary: string; isError?: boolean; input?: string; output?: string }>
+    Array<{
+      name: string
+      summary: string
+      isError?: boolean
+      input?: string
+      output?: string
+      hiddenFromSteps?: boolean
+    }>
   >([])
   /** fallback change lines captured from mutating tool calls during the run */
   const runEditLinesRef = useRef<DocsChangeLine[]>([])
@@ -1151,6 +1255,7 @@ export function AiPanel({
       )
     },
     onNewChat: () => newChat(),
+    hidesSomething: () => hasRedactionIn(editor, 0, editor.state.doc.content.size),
   })
   projectRef.current = project
 
@@ -1246,6 +1351,7 @@ export function AiPanel({
     })
     loopRef.current = new AgentLoop<ProseMirrorNode>({
       transport: transportRef.current,
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
@@ -1270,9 +1376,13 @@ export function AiPanel({
           () => commentsAccessRef.current,
           () => hfAccessRef.current,
           () => toolCapabilitiesRef.current?.imageGeneration.available === true,
-          () => ({
-            write: (spec, onProgress, signal) => runDocWriterRef.current(spec, onProgress, signal),
-          }),
+          () =>
+            chatOnlyProviderSelected(settingsRef.current, statusesRef.current)
+              ? undefined
+              : {
+                  write: (spec, onProgress, signal) =>
+                    runDocWriterRef.current(spec, onProgress, signal),
+                },
           () => pageSetupAccessRef.current,
           () => docExtrasRef.current,
           () => notesAccessRef.current,
@@ -1290,6 +1400,7 @@ export function AiPanel({
           }),
         ),
         createFilesSkill(availableAttachments),
+        inlineQuestions.askQuestionsSkill,
         // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
         ...panelUserSkills({
           editor: 'docs',
@@ -1310,6 +1421,11 @@ export function AiPanel({
         ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
       ]),
       captureSnapshot: () => captureRollbackSnapshot(editorRef.current),
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () => {
+        const ed = editorRef.current
+        return ed ? JSON.stringify(ed.state.doc.toJSON()) : undefined
+      },
       events: {
         onText: (text) => patchLastAssistant({ text }),
         onToolStart: (call) => {
@@ -1338,6 +1454,7 @@ export function AiPanel({
             name: call.name,
             summary: execution.summary,
             isError: execution.isError,
+            ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
             input: safeJsonInput(call.input),
             output: execution.output
               ? execution.output.slice(0, PERSIST_TOOL_FIELD_MAX)
@@ -1354,6 +1471,7 @@ export function AiPanel({
                   name: call.name,
                   summary: execution.summary,
                   isError: execution.isError,
+                  ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
                   output: execution.output
                     ? execution.output.slice(0, TOOL_OUTPUT_MAX_CHARS)
                     : undefined,
@@ -1374,11 +1492,13 @@ export function AiPanel({
           setSessionUsage((prev) => addTokenUsage(prev, usage))
           patchLastAssistant({ usage: runUsageRef.current })
         },
-        onDone: ({ text, cancelled, turnLimit, truncated }) => {
+        onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
           // module-level t: the loop instance is created only once; the component's t goes stale with the first-render closure
-          const baseText = turnLimit
-            ? [text, tModule('aiTurnLimit')].filter(Boolean).join('\n\n')
-            : text || (cancelled ? tModule('aiStopped') : '')
+          const baseText = stalled
+            ? formatStalledRunSummary(langRef.current, runToolsRef.current)
+            : turnLimit
+              ? [text, tModule('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : text || (cancelled ? tModule('aiStopped') : '')
           const finalText = truncated
             ? [baseText, tModule('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : baseText
@@ -1469,18 +1589,19 @@ export function AiPanel({
     }
   }, [editor])
 
-  // scope chip data, recomputed per render (the scope tick above keeps it fresh)
+  // scope chip data, memoised on doc + selection endpoints so unrelated
+  // re-renders never re-serialise the selection or walk the document
   const liveSelection = editor.state.selection
-  const selectionText = liveSelection.empty
-    ? ''
-    : redactTextBetween(
-        editor.getJSON() as RedactableNode,
-        liveSelection.from,
-        liveSelection.to,
-        '\n',
-      )
-        .replace(/\s+/g, ' ')
-        .trim()
+  const liveDoc = editor.state.doc
+  const selectionText = useMemo(
+    () =>
+      liveSelection.empty
+        ? ''
+        : redactDocRange(liveDoc, liveSelection.from, liveSelection.to, '\n')
+            .replace(/\s+/g, ' ')
+            .trim(),
+    [liveDoc, liveSelection.empty, liveSelection.from, liveSelection.to],
+  )
   const hasScopeSelection = selectionText.length > 0
 
   /** the × on the scope chip: collapse the selection so the run targets the whole document */
@@ -1491,9 +1612,7 @@ export function AiPanel({
   const selectionScopeQuote = (): AiScopeQuoteData | undefined => {
     const { from, to, empty } = editor.state.selection
     if (empty) return undefined
-    const text = redactTextBetween(editor.getJSON() as RedactableNode, from, to, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const text = redactDocRange(editor.state.doc, from, to, ' ').replace(/\s+/g, ' ').trim()
     if (!text) return undefined
     return {
       label: t('aiScopeSelection', { words: countWords(text) }),
@@ -1547,8 +1666,14 @@ export function AiPanel({
 
   const run = () => {
     const text = input.trim()
-    if (!text) return
-    skills.withSkills(text, (skillUse) => runWith(text, text, undefined, undefined, skillUse))
+    if (!text && attachedMemos.length === 0) return
+    inlineQuestions.supersedeOpen()
+    const memoBlock = buildMemoBatchPromptSection(attachedMemos)
+    const composed = memoBlock ? (text ? `${memoBlock}\n\n${text}` : memoBlock) : text
+    if (attachedMemos.length > 0) setAttachedMemos([])
+    skills.withSkills(composed, (skillUse) =>
+      runWith(composed, text || composed, undefined, undefined, skillUse),
+    )
   }
 
   /** Image attachments are read as base64 and go multimodal with this user message (≤5MB per image, max 20) */
@@ -1697,6 +1822,12 @@ export function AiPanel({
     loopRef.current?.cancel()
   }
 
+  useAiEscapeStop({
+    busy,
+    onStop: cancel,
+    isBlocked: () => document.fullscreenElement !== null,
+  })
+
   /** submit every still-anchored queued edit as one batch run */
   const sendQueue = () => {
     const loop = loopRef.current
@@ -1729,8 +1860,7 @@ export function AiPanel({
 
   /** "continue with ..." on a blocked run: that provider becomes the selection (the picker and
       the other windows follow the settings file's change event), then the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId) =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId) => sendGate.continueWith(provider, retry)
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
   const enqueueDraft = () => {
@@ -1753,6 +1883,9 @@ export function AiPanel({
     }
     msgQueue.enqueue(text, { attachments, scope: selectionScopeQuote() ?? null, skillUse })
     setInput('')
+    // a message sent while a card waits closes it: the run goes on without the answer
+    // (and cannot ask again in this run)
+    inlineQuestions.closeOpenCard()
   }
 
   /** Today's "new chat": the screen, the loop and everything the conversation carried start over. */
@@ -1764,6 +1897,8 @@ export function AiPanel({
     }
     abandonWriter()
     loopRef.current?.reset()
+    // a run dropped by a reset reports neither done nor error: it ends here
+    projectRef.current?.finishSend()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     sendGate.reset()
@@ -1776,13 +1911,17 @@ export function AiPanel({
     skills.resetConversation()
     skillCards.reset()
     skillTemplates.reset()
+    // question cards belong to the chat: an open one answers skip, all states go
+    inlineQuestions.resetConversation()
     // Unsent composer attachments would otherwise ride into the next chat's
     // file context (availableAttachments merges sent + live). The typed
     // draft itself is kept — only staged files are dropped.
     setAttachments([])
     setAttachNotice(null)
     sentAttachmentsRef.current = []
-    dropRunMarks()
+    // only a run's own marks: the chat of a document's project opens right after the
+    // document, and must not take the marks of an alignment with it
+    if (marksShownRef.current) clearMarks()
   }
 
   /** "New chat": a new chat of the chosen project, or (no project) today's reset (spec 5.3.7) */
@@ -1953,6 +2092,9 @@ export function AiPanel({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2017,7 +2159,7 @@ export function AiPanel({
         {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work, workError }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2030,15 +2172,17 @@ export function AiPanel({
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
                 )}
-                {entry.tools && entry.tools.length > 0 && (
-                  <AiWorkSteps lang={lang} steps={entry.tools} />
-                )}
+                <ReplyToolSteps lang={lang} tools={work} restored isError={workError} />
                 <SkillUsedNotes tools={entry.tools} />
                 {project.messageParts(entry)}
                 {entry.skillProposals?.map((key) => skillCards.render(key))}
                 {entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={chatNavs} />
+                    {entry.role === 'assistant' ? (
+                      <AiAssistantBody lang={lang} text={entry.text} navs={chatNavs} restored />
+                    ) : (
+                      <Markdown text={entry.text} navs={chatNavs} />
+                    )}
                   </div>
                 )}
               </div>
@@ -2059,8 +2203,6 @@ export function AiPanel({
               <br />
               {t(docEmpty ? 'aiEmptyDraftBody2' : 'aiEmptyBody2')}
             </div>
-            {/* the other editors honour "hide from AI"; this one sends the text as written (docs/security.md) */}
-            <div className="ai-chat-empty-note">{t('aiNoHidingNote')}</div>
             <div className="ai-starter-list">
               {(docEmpty ? DRAFT_STARTER_PROMPTS : EDIT_STARTER_PROMPTS).map((p) => (
                 <button
@@ -2079,7 +2221,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2114,13 +2256,37 @@ export function AiPanel({
               {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                 <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
               )}
-              {entry.role === 'assistant' && entry.tools && entry.tools.length > 0 && (
-                <AiWorkSteps lang={lang} steps={entry.tools} />
+              {entry.role === 'assistant' && (
+                <ReplyToolSteps
+                  lang={lang}
+                  tools={work}
+                  restored={entry.restored}
+                  active={workBusy}
+                  isError={workError}
+                />
               )}
               {entry.role === 'assistant' ? (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} navs={chatNavs} />
+                    <AiAssistantBody
+                      lang={lang}
+                      text={entry.text}
+                      navs={chatNavs}
+                      streaming={entry.streaming}
+                      restored={entry.restored}
+                      questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                      questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                      onQuestionSubmit={(view, answer) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                        const follow = inlineQuestions.formatFollowUp(lang, view, answer)
+                        runWith(follow, follow)
+                      }}
+                      onQuestionSkip={(view) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                        const follow = inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' })
+                        runWith(follow, follow)
+                      }}
+                    />
                   </div>
                 )
               ) : (
@@ -2152,6 +2318,7 @@ export function AiPanel({
                   kind={blockedCause.kind}
                   provider={blockedCause.provider}
                   resetsAt={blockedCause.resetsAt}
+                  freeCode={blockedCause.freeCode}
                   message={entry.error}
                   settings={liveSettings}
                   // only the run that just stopped can be continued on another connection
@@ -2179,7 +2346,13 @@ export function AiPanel({
                   onClearMarks={marksShown && i === lastChangesIdx ? clearMarks : null}
                 />
               )}
-              <AiReplyProgress reply={entry} thinking={t('aiThinking')} working={t('aiWorking')} />
+              <AiReplyProgress
+                lang={lang}
+                reply={entry}
+                thinking={t('aiThinking')}
+                working={t('aiWorking')}
+                paused={inlineQuestions.waitingForPerson}
+              />
               {entry.role === 'assistant' && (showToolbar || entry.usage) && (
                 <AiReplyFooter
                   lang={lang}
@@ -2189,6 +2362,24 @@ export function AiPanel({
                     showToolbar && isLast && !busy && lastInstructionRef.current ? retry : undefined
                   }
                   usage={entry.usage}
+                  nextSteps={
+                    isLast
+                      ? {
+                          context: {
+                            aiVisible: true,
+                            streaming: Boolean(entry.streaming),
+                            completedNormally: !entry.error && !blockedCause,
+                            editorKind: 'docs',
+                            editedDocument: Boolean(entry.changes),
+                            qualityIssueCount: 0,
+                            usedSkillName: entry.skills?.[0]?.title,
+                            canGenerateOtherDoc: true,
+                            hasSavedPath: Boolean(filePath),
+                          },
+                          onGenerateOtherDoc: openGenerateForCurrentDocument,
+                        }
+                      : undefined
+                  }
                 />
               )}
               {entry.turnLimit && isLast && !busy && (
@@ -2199,6 +2390,17 @@ export function AiPanel({
             </div>
           )
         })}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
         {skillTemplates.notes}
         {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
         <McpPermissionCard lang={lang} />
@@ -2299,8 +2501,28 @@ export function AiPanel({
           onQueue={enqueueDraft}
           queuePlaceholder={AI_QUEUE_LABELS[lang].queuePlaceholder}
           header={
-            (hasScopeSelection || attachments.length > 0) && (
+            (hasScopeSelection || attachments.length > 0 || attachedMemos.length > 0) && (
               <>
+                {attachedMemos.length > 0 && (
+                  <div className="ai-review-memo-chips">
+                    {attachedMemos.map((memo) => (
+                      <span key={memo.id} className="ai-review-memo-chip">
+                        <span>
+                          {memo.location} · {memo.excerpt.slice(0, 32)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAttachedMemos((prev) => prev.filter((m) => m.id !== memo.id))
+                          }
+                          aria-label="Remove memo"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {hasScopeSelection && (
                   <div className="ai-scope-row">
                     <span className="ai-scope-hint">
@@ -2428,6 +2650,22 @@ export function AiPanel({
                 onPickPc={() => void pickAttachments()}
                 onPickedDocs={attachFromDrive}
                 onPickedDrive={attachFromDrive}
+                memoAttach={{
+                  listMemos: () =>
+                    docsCommentsToReviewMemos(
+                      (commentsAccessRef.current?.list() ?? []).map((c) => ({
+                        id: c.id,
+                        author: c.author || 'Reviewer',
+                        text: c.text || '',
+                        resolved: Boolean((c as { resolved?: boolean }).resolved),
+                      })),
+                    ),
+                  onAttachMemos: (items) =>
+                    setAttachedMemos((prev) => {
+                      const seen = new Set(prev.map((m) => m.id))
+                      return [...prev, ...items.filter((m) => !seen.has(m.id))]
+                    }),
+                }}
               />
               <McpServerButton lang={lang} />
               <button
@@ -2455,3 +2693,5 @@ export function AiPanel({
     </aside>
   )
 }
+
+export const AiPanel = memo(AiPanelInner)

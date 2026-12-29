@@ -11,7 +11,16 @@ import { requestHwpClose } from '../../../hwp/src/main/hwp-main'
 import { requestEpubClose } from '../../../epub/src/main/epub-main'
 import { requestDiagramClose } from '../../../diagram/src/main/diagram-main'
 import { requestWhiteboardClose } from '../../../whiteboard/src/main/whiteboard-main'
+import { requestImageClose } from '../../../image/src/main/image-main'
+import { requestVoiceClose, voiceCloseCancelled } from '../../../voice/src/main/voice-main'
+import {
+  mayCloseDespiteWork,
+  workClosingCalledOff,
+  workNeedsAnswer,
+  workWindowClosed,
+} from './projects/work/ask-before-closing'
 import type { TabManager } from './tab-manager'
+import { mayCloseDespiteRecording, recordingHoldsWindow } from './voice-shell'
 
 /** what the shell window's close guard reports back */
 export interface ShellCloseGuardOptions {
@@ -51,6 +60,8 @@ export function installShellCloseGuard(
 
   const vetoQuit = (): void => {
     resetSheetsShuttingDown()
+    voiceCloseCancelled()
+    workClosingCalledOff()
     try {
       options.onVetoed?.()
     } catch (err) {
@@ -58,6 +69,7 @@ export function installShellCloseGuard(
     }
   }
 
+  win.on('closed', workWindowClosed)
   win.on('close', (event) => {
     if (closeConfirmed) return
     const dirtySheets = manager.dirtySheetsTabs()
@@ -70,6 +82,7 @@ export function installShellCloseGuard(
     const dirtyEpub = manager.dirtyEpubTabs()
     const dirtyDiagram = manager.dirtyDiagramTabs()
     const dirtyWhiteboard = manager.dirtyWhiteboardTabs()
+    const dirtyImages = manager.dirtyImageTabs()
     const dirtySlides = manager.dirtySlidesTabs()
     const docsTabs = manager.docsTabs()
     // Nothing to protect, so let this close event through untouched. Cancelling
@@ -87,6 +100,10 @@ export function installShellCloseGuard(
       dirtyEpub.length === 0 &&
       dirtyDiagram.length === 0 &&
       dirtyWhiteboard.length === 0 &&
+      dirtyImages.length === 0 &&
+      manager.dirtyVoiceTabs().length === 0 &&
+      !recordingHoldsWindow() &&
+      !workNeedsAnswer(win) &&
       dirtySlides.length === 0 &&
       docsTabs.length === 0
     ) {
@@ -104,6 +121,14 @@ export function installShellCloseGuard(
       manager.beginExclusivePrompt()
       try {
         const denied = await (async () => {
+          // before anything is saved or thrown away: with "keep writing" nothing closes
+          if (!(await mayCloseDespiteWork(win))) return true
+          // with "keep recording" the window is only hidden, and nothing is closed
+          if (recordingHoldsWindow() && !(await mayCloseDespiteRecording(win))) return true
+          for (const tab of manager.dirtyVoiceTabs()) {
+            manager.activateTab(tab.id)
+            if (!(await requestVoiceClose(tab.webContents))) return true
+          }
           for (const tab of dirtySheets) {
             manager.activateTab(tab.id)
             if (!(await requestSheetsClose(tab.webContents, win))) return true
@@ -140,6 +165,10 @@ export function installShellCloseGuard(
             manager.activateTab(tab.id)
             if (!(await requestWhiteboardClose(tab.webContents, win))) return true
           }
+          for (const tab of dirtyImages) {
+            manager.activateTab(tab.id)
+            if (!(await requestImageClose(tab.webContents))) return true
+          }
           for (const tab of dirtySlides) {
             manager.activateTab(tab.id)
             if (!(await requestSlidesClose(tab.webContents, win))) return true
@@ -149,7 +178,8 @@ export function installShellCloseGuard(
             manager.activateTab(tab.id)
             if (!(await requestDocsClose(tab.webContents, win))) return true
           }
-          return false
+          // this can have become the last window meanwhile
+          return !(await mayCloseDespiteWork(win))
         })()
         // a denied close vetoes any quit that was in flight: the sheets close
         // guard must prompt again on later closes instead of silently proceeding,

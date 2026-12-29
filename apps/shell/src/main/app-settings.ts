@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import {
   normalizeUserSkillSettings,
@@ -14,6 +14,8 @@ import {
   type ProjectsAppSettings,
   type ProjectTrustRecord,
 } from '@genoffice/project-store'
+import type { WorkSettings } from '@genoffice/project-store/work-api'
+import { workSettingsOf } from './projects/work/settings-shape'
 import { AGENT_CODEX_WEB_SEARCH, type AgentCodexWebSearch } from '../shared/agent-api'
 
 /**
@@ -243,6 +245,8 @@ export const PROJECTS_SETTING_KEY = 'projects'
 export interface StoredProjectsSettings extends ProjectsAppSettings {
   /** Project ids whose sync-folder notice was shown (spec 5.8, once per project) */
   syncNoticeShown: ProjectId[]
+  /** How the person hands over work, for each project where they changed something */
+  work?: Record<ProjectId, WorkSettings>
 }
 
 const PROJECT_HASHED_FILES: readonly ProjectHashedFile[] = [
@@ -250,6 +254,7 @@ const PROJECT_HASHED_FILES: readonly ProjectHashedFile[] = [
   'memory',
   'agents',
   'claude',
+  'bundle',
 ]
 const SHA256_HEX = /^[0-9a-f]{64}$/
 
@@ -323,6 +328,10 @@ export function normalizeProjectsSettings(raw: unknown): StoredProjectsSettings 
       readAgentsFiles: switches.readAgentsFiles !== false,
     }
   }
+  const work = Object.entries(plainObject(source.work) ?? {}).flatMap(([id, value]) =>
+    isValidProjectId(id) && plainObject(value) ? [[id, workSettingsOf(value)] as const] : [],
+  )
+  if (work.length > 0) out.work = Object.fromEntries(work)
   if (source.homeProjectId === null || isValidProjectId(source.homeProjectId)) {
     out.homeProjectId = source.homeProjectId
   }
@@ -334,6 +343,31 @@ export function normalizeProjectsSettings(raw: unknown): StoredProjectsSettings 
 /** The `projects` value; a missing or unreadable file reads as an empty registry */
 export function readProjectsSettings(path: string): StoredProjectsSettings {
   return normalizeProjectsSettings(readAppSettings(path)[PROJECTS_SETTING_KEY])
+}
+
+/**
+ * `readProjectsSettings` for a caller that asks again and again: the file is read anew only
+ * when it is another one. The answer is shared, so it must not be changed.
+ */
+export function projectsSettingsReader(path: string): () => StoredProjectsSettings {
+  let last: { version: string; settings: StoredProjectsSettings } | null = null
+  return () => {
+    try {
+      const { ino, mtimeNs, size } = statSync(path, { bigint: true })
+      const version = `${ino} ${mtimeNs} ${size}`
+      if (last?.version !== version) {
+        const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
+        last = {
+          version,
+          settings: normalizeProjectsSettings(plainObject(raw)?.[PROJECTS_SETTING_KEY]),
+        }
+      }
+      return last.settings
+    } catch {
+      // missing, broken, or held by another program for a moment: nothing to keep
+      return readProjectsSettings(path)
+    }
+  }
 }
 
 /** Write the whole `projects` value (other keys of the file are kept) */

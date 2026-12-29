@@ -17,9 +17,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { PRODUCT_NAME, type Params } from '@genoffice/i18n'
+import { memoReplyText } from '@genoffice/ui'
 import type { AgentMemo, AgentMemoAnchor } from '../../studio-plugin/agent-plugin.mjs'
 import { MEMO_NOT_COPIED_EVENT, MEMO_REMOVED_EVENT } from '../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from './ai/agent-bridge'
+import { appendHwpMemoReply, parseHwpMemoThread } from './ai/memo-attach'
 import { useI18n, type StringKey } from './i18n/locale'
 
 /** The longest memo body the engine takes, in UTF-16 units (spec 3.3). */
@@ -359,6 +361,7 @@ export function MemoPanel({
   const [editor, setEditor] = useState<MemoEditor | null>(null)
   const [busy, setBusy] = useState(false)
   const [opening, setOpening] = useState(false)
+  const openingRef = useRef(false)
   const [modalError, setModalError] = useState<{ key: StringKey; detail?: string } | null>(null)
   const [locks, setLocks] = useState<MemoLockState>(emptyMemoLockState)
   const aliveRef = useRef(true)
@@ -374,6 +377,8 @@ export function MemoPanel({
   const savingRef = useRef(false)
 
   if (!tabIdRef.current) tabIdRef.current = newTabId()
+  const localLockOwner = tabIdRef.current
+  const foreignLockOwner = `${localLockOwner}:foreign`
 
   const modalOpen = editor !== null
   const locked = memoIsLocked(locks)
@@ -524,18 +529,28 @@ export function MemoPanel({
     }
   }, [modalOpen])
 
-  // the editor takes no keys, clicks or paste while any memo modal is open
   useEffect(() => {
-    void bridge.setMemoLock(locked).catch(() => {})
+    void bridge.setMemoLock(hasForeignLock, foreignLockOwner).catch(() => {})
+    return () => {
+      if (hasForeignLock) void bridge.setMemoLock(false, foreignLockOwner).catch(() => {})
+    }
+  }, [bridge, hasForeignLock, foreignLockOwner])
+
+  useEffect(() => {
     onModalOpenChange(locked)
-  }, [locked, bridge, onModalOpenChange])
+  }, [locked, onModalOpenChange])
+
+  const setLocalLock = useCallback(
+    (held: boolean) => bridge.setMemoLock(held, localLockOwner),
+    [bridge, localLockOwner],
+  )
 
   useEffect(
     () => () => {
-      void bridge.setMemoLock(false).catch(() => {})
+      void setLocalLock(false).catch(() => {})
       onModalOpenChange(false)
     },
-    [bridge, onModalOpenChange],
+    [setLocalLock, onModalOpenChange],
   )
 
   useEffect(() => {
@@ -545,13 +560,14 @@ export function MemoPanel({
   }, [modalOpen])
 
   const closeEditor = useCallback(() => {
+    void setLocalLock(false).catch(() => {})
     setEditor(null)
     setModalError(null)
     setBusy(false)
     const back = returnFocusRef.current
     returnFocusRef.current = null
     if (back) requestAnimationFrame(() => back.focus())
-  }, [])
+  }, [setLocalLock])
 
   /** remember where to put the caret back, then show the dialog */
   const openEditor = useCallback((next: MemoEditor) => {
@@ -578,7 +594,7 @@ export function MemoPanel({
   )
 
   const beginInsert = useCallback(async () => {
-    if (opening || busy || editor) return
+    if (openingRef.current || busy || editor) return
     if (unsupported) {
       onNotice({ key: 'memoUnsupportedBuild', tone: 'error' })
       return
@@ -587,8 +603,11 @@ export function MemoPanel({
       onNotice({ key: 'memoLockedElsewhere' })
       return
     }
+    openingRef.current = true
     setOpening(true)
+    let opened = false
     try {
+      await setLocalLock(true)
       const selection = await bridge.memoSelection()
       if (!selection.ok) {
         onNotice({ key: memoSelectionError(selection.reason), tone: 'error' })
@@ -597,6 +616,7 @@ export function MemoPanel({
       const preview = memoSelectionPreview(selection)
       const asked = window.hwpApi.getAuthorName?.()
       const setting = asked ? await asked.catch(() => null) : null
+      if (!aliveRef.current) return
       openEditor({
         mode: 'insert',
         memoId: null,
@@ -606,12 +626,15 @@ export function MemoPanel({
         caret: preview.caret,
         text: '',
       })
+      opened = true
     } catch {
       onNotice({ key: 'memoErrSave', tone: 'error' })
     } finally {
-      setOpening(false)
+      if (!opened) void setLocalLock(false).catch(() => {})
+      openingRef.current = false
+      if (aliveRef.current) setOpening(false)
     }
-  }, [opening, busy, editor, unsupported, foreignOnly, bridge, onNotice, openEditor])
+  }, [busy, editor, unsupported, foreignOnly, bridge, onNotice, openEditor, setLocalLock])
 
   // the editor's Insert > Memo menu asks for the same dialog as the panel's button
   useEffect(() => {
@@ -624,9 +647,12 @@ export function MemoPanel({
 
   const beginEdit = useCallback(
     async (memo: AgentMemo) => {
-      if (opening || busy || editor || foreignOnly || !canEditMemo(memo)) return
+      if (openingRef.current || busy || editor || foreignOnly || !canEditMemo(memo)) return
+      openingRef.current = true
       setOpening(true)
+      let opened = false
       try {
+        await setLocalLock(true)
         const listed = await bridge.listMemos()
         const fresh = listed.memos.find((one) => one.id === memo.id) ?? memo
         if (!canEditMemo(fresh)) {
@@ -634,6 +660,7 @@ export function MemoPanel({
           onNotice({ key })
           return
         }
+        if (!aliveRef.current) return
         openEditor({
           mode: 'edit',
           memoId: fresh.id,
@@ -643,13 +670,16 @@ export function MemoPanel({
           caret: false,
           text: fresh.text,
         })
+        opened = true
       } catch {
         onNotice({ key: 'memoErrLoad', tone: 'error' })
       } finally {
-        setOpening(false)
+        if (!opened) void setLocalLock(false).catch(() => {})
+        openingRef.current = false
+        if (aliveRef.current) setOpening(false)
       }
     },
-    [opening, busy, editor, foreignOnly, bridge, onNotice, openEditor],
+    [busy, editor, foreignOnly, bridge, onNotice, openEditor, setLocalLock],
   )
 
   const save = useCallback(async () => {
@@ -673,7 +703,9 @@ export function MemoPanel({
           setModalError({ key: 'memoErrNone' })
           return
         }
-        const result = await bridge.insertMemo(editor.anchor, editor.author, text)
+        const result = await bridge.insertMemo(editor.anchor, editor.author, text, {
+          memoLockOwner: localLockOwner,
+        })
         if (!result.ok) {
           setModalError({ key: memoMutationErrorKey('save', result.reason), detail: result.reason })
           return
@@ -687,7 +719,7 @@ export function MemoPanel({
           setModalError({ key: 'memoErrSave' })
           return
         }
-        const result = await bridge.setMemo(editor.memoId, text)
+        const result = await bridge.setMemo(editor.memoId, text, { memoLockOwner: localLockOwner })
         if (!result.ok) {
           setModalError({
             key: memoMutationErrorKey('save', result.reason, result.why),
@@ -707,7 +739,7 @@ export function MemoPanel({
       savingRef.current = false
       if (aliveRef.current) setBusy(false)
     }
-  }, [editor, busy, contended, bridge, closeEditor, load, reveal])
+  }, [editor, busy, contended, bridge, closeEditor, load, reveal, localLockOwner])
 
   // Esc cancels and Ctrl+Enter saves wherever the focus is in the modal
   const saveRef = useRef<() => Promise<void>>(async () => {})
@@ -784,6 +816,41 @@ export function MemoPanel({
   const pageOf = (memo: AgentMemo): Params | null => memoPageParams(memo.page)
   const authorOf = (memo: AgentMemo): string => memo.author.trim() || t('memoUnknownAuthor')
   const dateOf = (memo: AgentMemo): string | null => memoDateText(memo.date, lang)
+  const [replyTargetId, setReplyTargetId] = useState<number | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const submitReply = useCallback(
+    async (memo: AgentMemo) => {
+      if (opening || busy || foreignOnly || !canEditMemo(memo)) return
+      const author = authorNameOf(await window.hwpApi.getAuthorName().catch(() => null))
+      const appended = appendHwpMemoReply(memo.text ?? '', replyText, author)
+      if (!appended.ok) {
+        onNotice({
+          key: appended.reason === 'too-long' ? 'memoErrTooLong' : 'memoErrEmpty',
+          tone: 'error',
+        })
+        return
+      }
+      setBusy(true)
+      try {
+        const result = await bridge.setMemo(memo.id, appended.nextText)
+        if (!result.ok) {
+          onNotice({
+            key: memoMutationErrorKey('save', result.reason, result.why),
+            tone: 'error',
+          })
+          return
+        }
+        setReplyTargetId(null)
+        setReplyText('')
+        await load()
+      } catch {
+        onNotice({ key: 'memoErrSave', tone: 'error' })
+      } finally {
+        if (aliveRef.current) setBusy(false)
+      }
+    },
+    [opening, busy, foreignOnly, replyText, bridge, load, onNotice],
+  )
 
   const modal = editor ? (
     <div className="memo-modal-backdrop" onKeyDown={onDialogKeyDown}>
@@ -932,6 +999,8 @@ export function MemoPanel({
             const page = pageOf(memo)
             const date = dateOf(memo)
             const selected = memo.id === selectedId
+            const thread = parseHwpMemoThread(memo.text ?? '')
+            const editable = canEditMemo(memo)
             return (
               <div key={memo.id} className={`memo-card${selected ? ' selected' : ''}`}>
                 <button
@@ -944,22 +1013,84 @@ export function MemoPanel({
                     <span className="memo-card-author">{authorOf(memo)}</span>
                     {page && <span className="memo-card-page">{t('memoPage', page)}</span>}
                     {date && <span className="memo-card-date">{date}</span>}
-                    {!canEditMemo(memo) && (
-                      <span className="memo-readonly-badge">{t('memoReadOnly')}</span>
-                    )}
+                    {!editable && <span className="memo-readonly-badge">{t('memoReadOnly')}</span>}
                   </span>
                   <span
-                    className={`memo-card-text${isEmptyMemoText(memo.text) ? ' memo-card-empty' : ''}`}
+                    className={`memo-card-text${isEmptyMemoText(thread.originalText) ? ' memo-card-empty' : ''}`}
                   >
-                    {isEmptyMemoText(memo.text) ? t('memoNoBody') : memoPreviewOf(memo)}
+                    {isEmptyMemoText(thread.originalText)
+                      ? t('memoNoBody')
+                      : thread.originalText || memoPreviewOf(memo)}
                   </span>
                   {reason && <span className="memo-card-reason">{t(reason)}</span>}
                 </button>
+                {thread.replies.length > 0 && (
+                  <div className="memo-replies">
+                    {thread.replies.map((reply, rIdx) => (
+                      <div key={rIdx} className="memo-reply-item">
+                        <div className="memo-reply-meta">
+                          <span>{reply.author}</span>
+                          <span>{reply.timestamp}</span>
+                        </div>
+                        <div className="memo-reply-body">{reply.text}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {replyTargetId === memo.id && editable && (
+                  <div className="memo-reply-form">
+                    <textarea
+                      className="memo-textarea"
+                      rows={2}
+                      value={replyText}
+                      placeholder={memoReplyText(lang, 'replyPlaceholder')}
+                      onChange={(e) => setReplyText(e.target.value)}
+                    />
+                    <div className="memo-card-actions">
+                      <button
+                        type="button"
+                        className="memo-button memo-card-button"
+                        onClick={() => {
+                          setReplyTargetId(null)
+                          setReplyText('')
+                        }}
+                      >
+                        {memoReplyText(lang, 'cancelReply')}
+                      </button>
+                      <button
+                        type="button"
+                        className="memo-button memo-card-button"
+                        disabled={busy || !replyText.trim()}
+                        onClick={() => void submitReply(memo)}
+                      >
+                        {memoReplyText(lang, 'sendReply')}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="memo-card-actions">
                   <button
                     type="button"
                     className="memo-button memo-card-button"
-                    disabled={opening || busy || foreignOnly || !canEditMemo(memo)}
+                    disabled={opening || busy || foreignOnly || !editable}
+                    title={
+                      !editable
+                        ? reason
+                          ? t(reason)
+                          : memoReplyText(lang, 'readOnlyNoReply')
+                        : undefined
+                    }
+                    onClick={() => {
+                      setReplyTargetId(memo.id)
+                      setReplyText('')
+                    }}
+                  >
+                    {memoReplyText(lang, 'reply')}
+                  </button>
+                  <button
+                    type="button"
+                    className="memo-button memo-card-button"
+                    disabled={opening || busy || foreignOnly || !editable}
                     title={reason ? t(reason) : undefined}
                     onClick={() => void beginEdit(memo)}
                   >

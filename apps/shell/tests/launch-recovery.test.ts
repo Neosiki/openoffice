@@ -157,6 +157,28 @@ describe('planLaunch: the launch decision matrix', () => {
     expect(p.plainLaunch).toBe(false)
   })
 
+  it('rebuilds a project tab, in front and in its pane, without a copy to decide on', () => {
+    const p = plan({
+      previous: record({
+        tabs: [
+          { kind: 'docs', title: 'a.docx', filePath: docA.filePath },
+          { kind: 'project', title: '', projectId: 'p1' },
+        ],
+        active: 1,
+        split: { a: 0, b: 1, orientation: 'side', ratio: 0.5, focus: 'b' },
+      }),
+    })
+    expect(p.tabs[1]).toMatchObject({
+      kind: 'project',
+      open: { type: 'project', projectId: 'p1' },
+    })
+    expect(p.front).toBe(p.tabs[1].key)
+    expect(p.split).toMatchObject({ a: p.tabs[0].key, b: p.tabs[1].key })
+    const outcome = resolveLaunchDecisions(p, null)
+    expect(outcome.remove).toEqual([])
+    expect(outcome.front).toBe(p.tabs[1].key)
+  })
+
   it('lists every undecided and restore-chosen copy, also ones outside the previous tabs', () => {
     const elsewhere = { kind: 'pdf' as const, filePath: join('D:', 'old', 'c.pdf') }
     const p = plan({

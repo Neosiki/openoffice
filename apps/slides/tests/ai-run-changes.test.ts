@@ -5,9 +5,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { AlignMark } from '@genoffice/project-store/align-marks'
 import {
+  alignedDeckMarks,
   deckChanges,
   deckFingerprint,
+  joinDeckMarks,
   markedNodeIds,
   markRolledBack,
   markUnrevertable,
@@ -41,6 +44,8 @@ function slide(partPath: string, nodes: RenderNode[], extra: Record<string, unkn
     ...extra,
   } as unknown as RenderSlide
 }
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('deckChanges', () => {
   it('marks changed and added elements, counts removed ones, and leaves untouched slides out', () => {
@@ -117,6 +122,91 @@ describe('deckChanges', () => {
   })
 })
 
+describe('the places an alignment changed', () => {
+  const DAY = 'March 21, 2027'
+  const mark = (before: string, after: string): AlignMark => ({ now: DAY, before, after })
+  /** laid out: one line per string; a string that starts with + goes on the paragraph before it */
+  const text = (...lines: string[]) => ({
+    lines: lines.map((line, i) => ({
+      paraStart: !line.startsWith('+'),
+      runs: [
+        ...(i === 0 ? [{ text: '1.', isBullet: true }] : []),
+        ...line
+          .replace('+', '')
+          .split(/(?<= )/)
+          .map((word) => ({ text: word })),
+      ],
+    })),
+  })
+  const deck = [
+    slide('s1.xml', [
+      node('e_0', '0', { text: text(`Footer ${DAY}`), decoration: true }),
+      node('e_1', '1', { text: text('Outing', 'We leave on March', '+21, 2027 at nine') }),
+      node('e_2', '2', { text: text(`The last one was on ${DAY} too`) }),
+    ]),
+    slide('s2.xml', [
+      node('e_3', '3', {
+        type: 'group',
+        children: [node('e_4', '4', { text: text(`${DAY} (Sunday)`) })],
+      }),
+      node('e_5', '5', {
+        type: 'table',
+        cells: [{ text: text('Date') }, { text: text(DAY) }, { text: text('Place') }],
+      }),
+      node('e_6', '6', { type: 'chart', labels: [{ text: `Until ${DAY}` }] }),
+    ]),
+    slide('s3.xml', [node('e_7', '7', { text: text('Thanks') })]),
+  ]
+
+  it('mark the elements that show them, a group for what is in it, and their slides', () => {
+    const marks = alignedDeckMarks(deck, [
+      mark('Weleaveon', 'atnine'),
+      mark('', 'Sunday'),
+      mark('Date', ''),
+      mark('Until', ''),
+      mark('Footer', ''),
+    ])
+    expect(marks).toEqual(
+      new Map([
+        ['s1.xml', new Set(['e_1'])],
+        ['s2.xml', new Set(['e_3', 'e_5', 'e_6'])],
+      ]),
+    )
+    expect(markedNodeIds(deck[1], 1, marks)).toEqual(['3', '5', '6'])
+    expect(alignedDeckMarks(deck, [])).toBeNull()
+    expect(alignedDeckMarks(deck, [mark('Nowhere', '')])).toBeNull()
+  })
+
+  it('stand beside those of an AI run', () => {
+    const own = new Map([['s1.xml', new Set(['e_1'])]])
+    expect(joinDeckMarks(own, null)).toBe(own)
+    expect(joinDeckMarks(null, own)).toBe(own)
+    expect(
+      joinDeckMarks(
+        own,
+        new Map([
+          ['s1.xml', new Set(['e_2'])],
+          ['s3.xml', new Set<string>()],
+        ]),
+      ),
+    ).toEqual(
+      new Map([
+        ['s1.xml', new Set(['e_1', 'e_2'])],
+        ['s3.xml', new Set()],
+      ]),
+    )
+  })
+
+  it('are asked for with every deck that is opened, and only drawn by the app', () => {
+    const app = read('../src/renderer/App.tsx').replace(/\s+/g, ' ')
+    expect(app).toContain('useAlignMarks(hasDoc ? aiPanelKey : null, (marks) =>')
+    expect(app).toContain('const shownMarks = joinDeckMarks(aiMarks, alignedMarks)')
+    expect(app).toContain('aiMarkedIds={markedNodeIds(slide, current, shownMarks)}')
+    // neither the panel nor a tool is told
+    expect(app.match(/alignedMarks/g)).toHaveLength(2)
+  })
+})
+
 describe('card states', () => {
   const entry = (snapshotId: number, state: RunChanges['state'] = 'applied') => ({
     changes: { snapshotId, state },
@@ -147,8 +237,6 @@ describe('card states', () => {
 })
 
 describe('marks stay on the screen', () => {
-  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-
   it('only the edit canvas and the thumbnail list draw them', () => {
     for (const path of [
       '../src/renderer/SlideThumb.tsx',

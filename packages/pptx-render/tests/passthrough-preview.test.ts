@@ -102,7 +102,7 @@ describe('passthrough preview rendering', () => {
       transform: transform(0, 0, 9525 * 300, 9525 * 200),
       previewPicture: preview,
     }
-    // a metafile preview normally gets the white GDI DC backing; the authored fill replaces it
+    // the authored fill replaces the white canvas
     const rs = buildRenderSlide(slideOf([el]), size, {
       fitWidthPx: 1280,
       media: () => 'data:image/x-wmf;base64,AA==',

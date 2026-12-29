@@ -28,7 +28,7 @@ import { joinBlockLines, measurePt, wrapText } from '../text-wrap'
 import { isScannedText } from '../ocr-layer'
 import { t } from '../i18n/locale'
 import { buildFormCatalog, type FormWidget } from '../form-catalog'
-import { flattenThread, type NoteThreadItem } from '../note-threads'
+import { flattenThread, threadHasLocked, type NoteThreadItem } from '../note-threads'
 import type { StampConfig } from '../edit-state'
 import { boldToken } from '../text-edit-preview'
 import type { LocalTextInsert } from '../text-edit-preview'
@@ -111,7 +111,8 @@ export interface PdfAiDeps {
   /** Note threads + text markups on a page: saved (minus pending deletions) with pending overlays */
   annotationsOn(origIdx: number): Promise<{
     threads: NoteThreadItem[]
-    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean }[]
+    /** locked: locked in the file, so deleteMarkups leaves it */
+    markups: { key: string; type: MarkupType; quads: number[][]; saved: boolean; locked?: true }[]
   }>
   /** Counts of saved+pending annotations for the per-run context; '' when none */
   annotationSummary(): string
@@ -1294,16 +1295,16 @@ export const AGENT_TOOLS: AgentToolDef[] = [
  */
 export const ENCRYPTED_CONTEXT =
   'The document is encrypted, so this file is read-only: tools that change it (text, markup, images, pages, forms, saving) refuse. ' +
-  'Everything that only reads it still works: reading and searching its text, summarizing, answering questions, and document translation with start_document_translation (Markdown or EPUB output; a translated PDF cannot be written from an encrypted file). ' +
+  'Everything that only reads it still works: reading and searching its text, summarizing, answering questions, and document translation with start_document_translation (it writes new files; a translated PDF keeps the password and restrictions of this document). ' +
   'Do not refuse those because of the encryption.'
 
 const READONLY_OUTPUT =
   'The document is encrypted and read-only; this change cannot be made to it. Tell the user that editing is blocked, ' +
-  'and that reading, summarizing and document translation (start_document_translation, Markdown or EPUB output) still work.'
+  'and that reading, summarizing and document translation into a new file (start_document_translation) still work.'
 
-/** what the translation tool adds for an encrypted document: the window offers no translated PDF */
+/** what the translation tool adds for an encrypted document (decision 0276) */
 const ENCRYPTED_TRANSLATION_NOTE =
-  ' The document is encrypted, so the window offers Markdown and EPUB output only; a translated PDF cannot be written from it. Tell the user this.'
+  ' The document is encrypted: a translated PDF is locked with the same password and restrictions as this document, and Markdown and EPUB files carry no password. Where the protection cannot be put back, the window offers no translated PDF and says why. Tell the user that the translated PDF keeps the password and restrictions.'
 
 /** mirror of the docs tool-echo guard: reject tool-protocol output pasted as document content */
 function contentEchoError(content: string): string | null {
@@ -1599,16 +1600,47 @@ function hostForLabel(rawUrl: string): string {
  * converted to readable text there, pages are cut at 50,000 characters and offset
  * continues a long page. The model-facing text matches the other editors.
  */
-async function readUrl(input: Record<string, unknown>): Promise<ToolExecution> {
+function resolveToolCallId(callId: string): string {
+  return callId.trim() || `tool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function runWithToolCancel<T>(
+  callId: string,
+  signal: AbortSignal | undefined,
+  invoke: (id?: string) => Promise<T>,
+): Promise<T> {
+  if (!signal) return invoke()
+  const id = resolveToolCallId(callId)
+  const onAbort = () => {
+    void Promise.resolve(window.pdfApi.cancelToolCall?.(id)).catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await invoke(id)
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+async function readUrl(
+  input: Record<string, unknown>,
+  callId: string,
+  signal?: AbortSignal,
+): Promise<ToolExecution> {
   const url = String(input.url ?? '').trim()
   const requestedHost = hostForLabel(url)
   if (!url) return err('url must not be empty', t('aiToolReadUrlFail', { host: requestedHost }))
+  if (signal?.aborted) {
+    return err('The read was cancelled.', t('aiToolReadUrlFail', { host: requestedHost }))
+  }
   const rawOffset = input.offset
   const offset =
     typeof rawOffset === 'number' && Number.isFinite(rawOffset)
       ? Math.max(0, Math.floor(rawOffset))
       : 0
-  const result = await window.pdfApi.readUrl(url, offset)
+  const result = await runWithToolCancel(callId, signal, (id) =>
+    id !== undefined ? window.pdfApi.readUrl(url, offset, id) : window.pdfApi.readUrl(url, offset),
+  )
   if (!result.ok) return err(result.error, t('aiToolReadUrlFail', { host: requestedHost }))
   const end = result.offset + result.text.length
   const name =
@@ -1626,10 +1658,20 @@ async function readUrl(input: Record<string, unknown>): Promise<ToolExecution> {
  * Search the web through the shared ai:web-search handler. The input, the
  * failure wording and the result text match the other editors' web_search.
  */
-async function webSearch(input: Record<string, unknown>): Promise<ToolExecution> {
+async function webSearch(
+  input: Record<string, unknown>,
+  callId: string,
+  signal?: AbortSignal,
+): Promise<ToolExecution> {
   const query = String(input.query ?? '').trim()
   if (!query) return err('query must not be empty', t('aiToolWebSearch'))
-  const r = await window.pdfApi.webSearch(query, Number(input.maxResults) || 6)
+  if (signal?.aborted) return err('The search was cancelled.', t('aiToolWebSearch'))
+  const maxResults = Number(input.maxResults) || 6
+  const r = await runWithToolCancel(callId, signal, (id) =>
+    id !== undefined
+      ? window.pdfApi.webSearch(query, maxResults, id)
+      : window.pdfApi.webSearch(query, maxResults),
+  )
   // a backend failure must not read as "no results" — the model would fabricate conclusions
   if (r.method === 'error') {
     return err(
@@ -1732,7 +1774,7 @@ async function readAnnotations(
       notes++
       for (const { item, depth } of flattenThread(root)) {
         const head = depth === 0 ? `- Note ${root.key}` : `${'  '.repeat(depth)}- reply ${item.key}`
-        const unsaved = item.saved ? '' : ' (unsaved)'
+        const unsaved = !item.saved ? ' (unsaved)' : item.saved.locked ? ' (locked)' : ''
         lines.push(
           `${head}${unsaved} by ${item.author || 'unknown'}${fmtNoteDate(item.timeMs)}: ${JSON.stringify(item.contents)}`,
         )
@@ -1750,7 +1792,8 @@ async function readAnnotations(
       const quote = covered
         ? ` on ${JSON.stringify(covered.length > 120 ? `${covered.slice(0, 120)}…` : covered)}`
         : ''
-      lines.push(`- Markup ${m.key}: ${m.type}${m.saved ? '' : ' (unsaved)'}${quote}`)
+      const state = !m.saved ? ' (unsaved)' : m.locked ? ' (locked)' : ''
+      lines.push(`- Markup ${m.key}: ${m.type}${state}${quote}`)
     }
     if (lines.join('\n').length > READ_CHUNK_CHARS) {
       lines.push('…output truncated; call read_annotations with a narrower page range for the rest')
@@ -1866,6 +1909,11 @@ async function editNoteTool(
       summary,
     )
   }
+  if (item.saved?.locked)
+    return err(
+      `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`,
+      summary,
+    )
   if (text === item.contents) return { output: `Note ${noteId} already says that.`, summary }
   if (signal?.aborted) return err('stopped by the user; nothing was changed', summary)
   deps.editNote(r.origIdx, item, text)
@@ -1966,6 +2014,13 @@ async function deleteMarkupTool(
   if (type) targets = targets.filter((m) => m.type === type)
   if (targets.length === 0)
     return err(`No ${type ? `${type} ` : ''}markups on page ${page}`, summary)
+  const locked = targets.filter((m) => m.locked).map((m) => m.key)
+  targets = targets.filter((m) => !m.locked)
+  const kept =
+    locked.length > 0
+      ? `${locked.join(', ')} on page ${page}: locked in the file, cannot be changed or deleted`
+      : ''
+  if (targets.length === 0) return err(`Nothing was removed. ${kept}`, summary)
   await deps.deleteMarkups(
     r.origIdx,
     targets.map((m) => m.key),
@@ -1976,7 +2031,7 @@ async function deleteMarkupTool(
     .map(([k, n]) => `${n} ${k}`)
     .join(', ')
   return {
-    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).`,
+    output: `Removed ${counts} markup(s) from page ${page} (unsaved; the user saves with ⌘S).${kept && ` Left ${kept}.`}`,
     mutated: true,
     summary,
   }
@@ -2060,6 +2115,13 @@ async function deleteNoteTool(
       summary,
     )
   }
+  if (threadHasLocked(root))
+    return err(
+      root.saved?.locked
+        ? `Note ${noteId} is locked in the file: it cannot be edited or deleted, only replied to`
+        : `Note ${noteId} was not deleted: a reply in it is locked in the file`,
+      summary,
+    )
   deps.deleteNoteThread(r.origIdx, root)
   deps.gotoPage(page)
   const replies = flattenThread(root).length - 1
@@ -3924,9 +3986,9 @@ export async function executePdfTool(
     case 'search_text':
       return searchText(deps, input)
     case 'web_search':
-      return webSearch(input)
+      return webSearch(input, call.id, signal)
     case 'read_url':
-      return readUrl(input)
+      return readUrl(input, call.id, signal)
     case 'goto_page': {
       const summary = t('aiToolGoto', { page: Number(input.page) })
       const r = resolvePage(deps, input.page)

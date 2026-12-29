@@ -30,7 +30,7 @@ function setup(options: {
   }
   const removed: string[] = []
   const converted: Array<{ input: string; format: HangulFormat; out: string }> = []
-  const opened: Array<{ path: string; title: string }> = []
+  const opened: Array<{ path: string; title: string; source: string }> = []
   const queued: Array<{ contents: ImportedTabContents; handoff: SkillHandoff }> = []
   const deps: MarkdownImportDeps = {
     defaultFormat: () => options.format ?? 'hwp',
@@ -40,8 +40,8 @@ function setup(options: {
       converted.push({ input, format, out })
       return options.convert?.(format) ?? { ok: true }
     }),
-    openCopy: (path, title) => {
-      opened.push({ path, title })
+    openCopy: (path, title, source) => {
+      opened.push({ path, title, source })
       return options.opens === false ? null : contents
     },
     queueHandoff: (target, handoff) => queued.push({ contents: target, handoff }),
@@ -60,7 +60,7 @@ describe('a Markdown attachment as a new Hangul tab', () => {
     const copy = join('T:', 'imports', 'one', '도서관 이용 안내.hwp')
     expect(result).toEqual({ ok: true, title: '도서관 이용 안내', handed: false })
     expect(converted).toEqual([{ input: NOTE_MD, format: 'hwp', out: copy }])
-    expect(opened).toEqual([{ path: copy, title: '도서관 이용 안내' }])
+    expect(opened).toEqual([{ path: copy, title: '도서관 이용 안내', source: NOTE_MD }])
     expect(queued).toEqual([])
     // the copy is the tab's document: the folder goes when the tab does
     expect(removed).toEqual([])

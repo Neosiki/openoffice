@@ -19,7 +19,7 @@ Tabs: **Start / Einfügen / Zeichnen / Layout / Entwurf / Referenzen / Überprü
 - **Überprüfen**: **Editor** prüft das ganze Dokument auf Rechtschreibung, Grammatik und Zeichensetzung; **Übersetzen**; Rechtschreibprüfung; Kommentare (**KI-Kommentare** arbeitet die offenen durch); Änderungen nachverfolgen mit den Ansichten „Alle Markups“ / „Einfaches Markup“, Annehmen/Ablehnen und **KI-Änderungsübersicht**; Wörter zählen; **Vergleichen** mit einer anderen Datei; **Dokument schützen**.
 - **Ansicht**: fünf Wege, die Datei anzusehen — **Drucklayout**, **Weblayout**, **Gliederung**, **Lesemodus** und **Seitenvorschau**; Verkleinern/Vergrößern/100 %/Seitenbreite/Eine Seite; **KI-Bereich**; **Dunkler Modus**; Lineal, Gitternetzlinien und der Navigationsbereich; **Neue Registerkarte**, **Teilen** und **Registerkarte wechseln**; der durchsuchbare Dialog für **Tastenkombinationen**.
   - **Dunkler Modus** dunkelt die Seite und die Arbeitsfläche um sie herum ab, niemals das Menüband — Words Trennung zwischen dunkler Bearbeitungsfläche und dunklem Fenster. Die Wahl wird gemerkt und gewinnt in jedem Fall über das App-Design.
-  - **Teilen** öffnet darunter einen zweiten Bereich, der unabhängig scrollt und den ersten spiegelt; schließen Sie ihn mit dem × an seinem Rand.
+  - **Teilen** zeigt ein Dokument in zwei Bereichen übereinander. Jeder Bereich scrollt für sich, und eine Änderung im einen erscheint sofort im anderen. Klicken Sie in den anderen Bereich, um dort weiterzuarbeiten. Drücken Sie erneut **Teilen** oder schieben Sie die Linie zwischen den Bereichen an den Rand, um zu schließen.
 
 ## Der Navigationsbereich
 

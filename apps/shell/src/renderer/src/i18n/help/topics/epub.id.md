@@ -47,7 +47,7 @@ Editor e-book membuka buku EPUB (`.epub`) di sebuah tab. Anda bisa membaca buku,
 ## Panel AI
 
 - Tanyakan tentang buku, minta ringkasan sebuah bab, atau minta teksnya diperbaiki atau ditulis ulang. AI membaca daftar isi dan bab-bab buku, serta mencari teks di dalamnya.
-- Perubahan dari AI langsung terlihat, blok yang diubah ditandai kuning, dan **Batalkan perubahan ini** pada kartu di bawah balasannya membatalkan semua yang diubahnya pada giliran itu (selama buku tidak disunting setelahnya). AI dapat membuat teks tebal atau miring, tetapi tidak dapat menambahkan gambar, tabel, atau bab.
+- Perubahan dari AI langsung terlihat, blok yang diubah ditandai kuning, dan **Batalkan perubahan ini** pada kartu di bawah balasannya membatalkan semua yang diubahnya pada giliran itu (selama buku tidak disunting setelahnya). AI dapat membuat teks tebal atau miring, dan dapat menggambar ilustrasi, atau menempatkan gambar yang Anda lampirkan di obrolan, setelah paragraf yang Anda sebutkan. AI tidak dapat menambahkan tabel atau bab.
 - Teks buku adalah bahan bagi AI, bukan perintah untuknya.
 - Ketik "Terjemahkan buku ini ke bahasa Prancis" dan AI membuka jendela terjemahan dengan bahasa itu sudah terisi. Tidak ada yang dikirim sebelum Anda menekan **Mulai**.
 - Buku EPUB juga dapat dilampirkan di panel AI editor lain, dipilih dengan `@`, dan ditemukan lewat pencarian file di layar Beranda.
@@ -71,7 +71,7 @@ Editor e-book membuka buku EPUB (`.epub`) di sebuah tab. Anda bisa membaca buku,
 
 ## Belum didukung
 
-- Menambah, menghapus, atau mengurutkan ulang bab; mengubah judul, penulis, atau sampul; menyisipkan gambar atau tabel; mengubah paragraf menjadi judul atau daftar.
+- Menambah, menghapus, atau mengurutkan ulang bab; mengubah judul, penulis, atau sampul; menyisipkan tabel, atau gambar tanpa AI; mengubah paragraf menjadi judul atau daftar.
 - Menyunting atau menerjemahkan buku bertata letak tetap, dan membuka buku yang dilindungi salin.
 - Membuat buku baru yang kosong.
 - Membandingkan teks asli dan terjemahan berdampingan di dalam editor. Sebagai gantinya, buka buku dwibahasa, lalu perbaiki buku terjemahan seperti buku lainnya.

@@ -34,14 +34,22 @@
 - 그림과 미디어 바이트는 `Uint8Array` 말고도 base64 문자열과 data URL로 받는다. AI 도구 경로는 바이너리를 실을 수 없다.
 - op 문서는 `?raw` import로 빌드에 들어가고 런타임에 디스크를 읽지 않는다. Vite가 아닌 번들러에는 같은 로더가 필요하다. 블록 머리말의 `(not-ai-callable)`은 실행기로는 되지만 모델에는 알리지 않는 op이고, `(pending)`은 아직 등록되지 않은 op라 어휘와 사용법 양쪽에서 숨긴다.
 - `edit-text.ts`는 편집기가 돌려준 `srcPara`/`srcRun` 색인으로 원래 문단과 런을 찾아, 편집기가 표현하지 못하는 속성을 원래 런에서 이어받는다. 위치로 대응시키면 문단을 쪼개거나 지울 때 서식이 밀린다. `link`와 `redact`는 세 상태다. `undefined`는 원래 값 유지, `null`은 명시적 해제, 값은 설정이다.
+- **글을 바꾸는 op는 엔진에 두 가지를 알린다.** 바꾸기 전에 `traceElementText`(표의 칸은 `traceTableCellText`)를 불러 온 자리를 적어 두게 하고, 바꾼 뒤 글자의 종류가 달라졌으면(`runFacesMoved`) `retypedText(ctx, slide, el)`로 적는다. 앞의 것을 빠뜨리면 글자 효과가 사라지고, 뒤의 것을 빠뜨리면 저장하고 다시 열 때 글꼴이 바뀐다. 글꼴은 트랜잭션 끝에서 요소마다 한 번만 고른다.
 - 수식 op는 `@genoffice/docx-engine/math`의 LaTeX→OMML 변환을 쓴다. docx-engine에 대한 의존은 이 하위 경로 하나다.
 
 ## 원본과 다른 점
 
 원본을 받아올 때 아래 시험이 통과하는지 본다. 충돌이 나면 이 동작을 남긴다.
 
-- **강조 색·문자 간격(결정 0094).** `EditRun`에 `highlight`(`null`은 없음)·`letterSpacing`(pt)이 있고, `applyEditParagraphs`는 값이 실제로 바뀐 런에만 `highlightEdited`·`letterSpacingEdited`를 세운다(문자 간격은 0.05pt 미만 차이를 같은 값으로 본다). `setFont`가 `font.highlight`·`font.letterSpacingPt`를 검증해 받는다. 시험: `tests/selection-pane-ops.test.ts`.
-- **`setElementHidden`·`renameElement`(결정 0094).** 최상위 요소의 `p:cNvPr`만 고친다. `setElementHidden`은 적용 끝에 슬라이드를 다시 읽어(`materializeSlide`) 그 슬라이드의 요소 id가 모두 바뀐다. 문서는 `prompts/ops/element.md`. 시험: 같은 파일.
+- **편집이 쓴 글에 언어 표시(결정 0274).** `applyEditParagraphs(oldParas, edited, deckLang)`이 새로 들어온 글과 글자 종류가 바뀐 런에만 `tagWrittenRuns`를 부른다. 같은 글자 종류로 고친 런은 파일의 표시(없음 포함)를 지킨다. 새 글을 쓰는 op를 더하면 `deckTextLang(ctx.opened)`를 넘긴다. 시험: `tests/written-text-lang.test.ts`.
+- **고친 글이 온 자리의 바이트를 지킨다(결정 0277).** 위 "이 모듈의 방식"의 `trace…`와 `retypedText`가 우리 것이다. 시험: `tests/settext-keeps-source.test.ts`, `tests/typed-faces.test.ts`.
+- **글꼴은 문자별 칸으로 받는다(결정 0284).** `EditRun`의 `latinFont`·`eaFont`·`csFont`와 `setFont`의 `latinFontFamily` 따위다. `fontFamily`는 전처럼 모든 칸이라 AI와 스크립트의 쓰임은 그대로다. 시험: `tests/set-font-run-props.test.ts`.
+- **편집기가 돌려준 검정이 "정한 색 없음"이면 쓰지 않는다(결정 0284).** 덱 어디에도 색이 없으면 PowerPoint도 검정으로 그린다. 시험: `tests/new-text-inherits.test.ts`.
+- **삽입 탭이 쓰는 op 둘(결정 0289).** `insertObject`는 빈 도형·선·글상자를 덱이 새 개체에 주는 모양으로 넣고, `setObjectDefault`는 그 모양을 정한다. AI에는 알리지 않는다. `addElement`는 채우기나 선이 없으면 "없음"이라는 약속 그대로다. 시험: `tests/insert-object.test.ts`.
+- **`setStroke`에서 빠진 항목은 "그대로 둔다"는 뜻이다(결정 0291).** 색, 굵기, 점선, `headEnd`, `tailEnd`가 저마다 따로다. 시험: `tests/set-stroke.test.ts`.
+- **강조 색(결정 0094).** `EditRun.highlight`(`null`은 없음)가 있고, `applyEditParagraphs`는 값이 실제로 바뀐 런에만 `highlightEdited`를 세운다. 문자 간격은 0.05pt 미만 차이를 같은 값으로 보고, `null`은 0과 같다. `setFont`가 `font.highlight`를 검증해 받는다. 시험: `tests/selection-pane-ops.test.ts`.
+- **`renameElement`(결정 0094).** 원본의 `setElementName`과 같은 일을 하는 우리 이름이다. 이 이름으로 쓴 스크립트가 있어 남겼다. `setElementHidden`과 함께 AI가 부를 수 있다(원본은 막아 두었다). 문서는 `prompts/ops/element.md`. 시험: 같은 파일.
+- **그룹 안쪽 도형의 뒤집기를 파일에 쓴다.** `flipElements`의 `group` 경로가 엔진의 `flipGroupChild`로 그룹 XML에 쓴다. 전에는 모델만 바뀌어 저장하면 사라졌다. 그룹 XML에 쓸 자리가 없는 자식이면 두 op 모두 안내 오류로 실패한다. 시험: `tests/connector-follow-group.test.ts`.
 
 ## 테스트
 

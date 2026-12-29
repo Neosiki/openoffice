@@ -94,12 +94,12 @@ describe('highlight and letter spacing edits', () => {
       { runs: [{ text: 'a', srcRun: 0, highlight: '#ffff00', letterSpacing: 2.01 }] },
     ])
     expect(same[0]!.runs[0]!.highlightEdited).toBeUndefined()
-    expect(same[0]!.runs[0]!.letterSpacingEdited).toBeUndefined()
+    expect(same[0]!.runs[0]!.letterSpacing).toBe(2)
     const changed = applyEditParagraphs(old, [
       { runs: [{ text: 'a', srcRun: 0, highlight: null, letterSpacing: 0 }] },
     ])
-    expect(changed[0]!.runs[0]).toMatchObject({ highlightEdited: true, letterSpacingEdited: true })
+    // normal spacing is written out, so that it also overrides an inherited one
+    expect(changed[0]!.runs[0]).toMatchObject({ highlightEdited: true, letterSpacing: 0 })
     expect(changed[0]!.runs[0]!.highlight).toBeUndefined()
-    expect(changed[0]!.runs[0]!.letterSpacing).toBeUndefined()
   })
 })

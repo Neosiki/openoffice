@@ -11,11 +11,11 @@ import {
 } from './helpers'
 
 test.describe('html editor', () => {
-  test('AI HTML quick card opens an html editor tab in preview view with a ribbon', async () => {
+  test('HTML quick card opens an html editor tab in preview view with a ribbon', async () => {
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'new-html-tab' })
     const { app, page } = launched
     try {
-      const card = page.locator('.quick-card', { hasText: 'AI HTML' })
+      const card = page.locator('.quick-card', { hasText: 'HTML' })
       await expect(card).toHaveCount(1)
       await card.click()
 

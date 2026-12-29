@@ -55,6 +55,17 @@ describe('markdownPasteHtml', () => {
     expect(fenced).toContain('<pre><code>')
   })
 
+  it('keeps Korean dates and ranges as the text they are', () => {
+    const html = markdownPasteHtml(
+      '## 일정\n\n2026. 3. 2.(월) 개학식\n\n14:00~16:00, 3~4명이 참여\n\n- 3. 9.~3. 13. 상담 주간',
+    )
+    expect(html).toContain('<p>2026. 3. 2.(월) 개학식</p>')
+    expect(html).toContain('<p>14:00~16:00, 3~4명이 참여</p>')
+    expect(html).toContain('<li>3. 9.~3. 13. 상담 주간</li>')
+    expect(html).not.toContain('<ol')
+    expect(html).not.toContain('<del>')
+  })
+
   it('normalizes Windows line endings before conversion', () => {
     const html = markdownPasteHtml('# A\r\n\r\n- x\r\n- y')
     expect(html).toContain('<h1>')

@@ -1,4 +1,5 @@
 import { LegacyDocError } from './errors'
+import { iterateSprmsLenient } from './sprm'
 
 /** One piece of the document's text: a CP range and where its bytes live. */
 export interface Piece {
@@ -10,6 +11,8 @@ export interface Piece {
   fc: number
   /** true: one byte per character (Windows-1252); false: UTF-16LE (two bytes per character) */
   compressed: boolean
+  /** the piece's own property modifier marks (true) or clears (false) deleted text */
+  deleted?: boolean
 }
 
 export interface PieceTable {
@@ -37,6 +40,21 @@ const FC_COMPRESSED = 0x40000000
 /** bits 0-29 of Pcd.fc carry the offset; bit 31 is reserved and must be zero */
 const FC_OFFSET_MASK = 0x3fffffff
 const FC_RESERVED = 0x80000000
+
+/** isprm of sprmCFRMarkDel in a one-sprm modifier (Prm0, MS-DOC 2.9.214) */
+const PRM_CF_RMARK_DEL = 0x41
+const SPRM_CF_RMARK_DEL = 0x0800
+
+/** what a piece's Prm says about sprmCFRMarkDel; undefined when it says nothing */
+function deletionOf(prm: number, modifiers: Uint8Array[]): boolean | undefined {
+  if ((prm & 1) === 0)
+    return ((prm >> 1) & 0x7f) === PRM_CF_RMARK_DEL ? ((prm >> 8) & 1) === 1 : undefined
+  let deleted: boolean | undefined
+  for (const sprm of iterateSprmsLenient(modifiers[prm >> 1] ?? new Uint8Array(0)).sprms)
+    if (sprm.opcode === SPRM_CF_RMARK_DEL && sprm.operand.length > 0)
+      deleted = (sprm.operand[0]! & 1) === 1
+  return deleted
+}
 
 function badClx(detail: string): never {
   throw new LegacyDocError('bad_clx', detail)
@@ -67,12 +85,14 @@ export function parseClx(
   let offset = fcClx
   let plcStart = -1
   let plcLength = 0
+  const modifiers: Uint8Array[] = []
   while (offset < end) {
     const kind = table[offset]!
     if (kind === CLX_PRC) {
       if (offset + 3 > end) badClx('a Prc record header ends outside the CLX')
       const cb = view.getUint16(offset + 1, true)
       if (offset + 3 + cb > end) badClx(`a Prc record of ${cb} bytes ends outside the CLX`)
+      modifiers.push(table.subarray(offset + 3, offset + 3 + cb))
       offset += 3 + cb
       continue
     }
@@ -134,11 +154,13 @@ export function parseClx(
       badPieceTable(
         `piece ${index} text range (${fc}+${byteLength}) lies outside the ${options.wordDocumentLength}-byte WordDocument stream`,
       )
+    const deleted = deletionOf(view.getUint16(pcdStart + 6, true), modifiers)
     pieces.push({
       cpStart: cps[index]!,
       cpEnd: cps[index + 1]!,
       fc,
       compressed,
+      ...(deleted !== undefined ? { deleted } : {}),
     })
   }
   return { cps, pieces }

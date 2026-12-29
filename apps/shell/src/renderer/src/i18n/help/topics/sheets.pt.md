@@ -2,6 +2,8 @@
 
 O Sheets é o editor de folhas de cálculo; os cálculos correm num processo separado do motor em Rust (se esse processo falhar, a aplicação não cai). Abre e guarda ficheiros .xlsx; .csv e .tsv abrem-se como tabelas.
 
+**Revisão → Senha para abrir** (`.xlsx`, `.xlsm`). As alterações são aplicadas ao salvar. As cópias já salvas mantêm suas senhas.
+
 ## A interface
 
 - **Friso**: oito separadores, descritos um a um abaixo.

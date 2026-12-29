@@ -14,8 +14,10 @@ export const pl = {
   trFormatEpub: 'Przetłumaczony EPUB',
   trBilingual:
     'Dwujęzyczny: w Markdown i EPUB po każdym akapicie oryginału jest jego tłumaczenie, a w PDF każda przetłumaczona strona stoi obok strony oryginału',
-  trPdfEncrypted:
-    'Ten dokument jest zaszyfrowany, więc nie można zapisać w nim przetłumaczonego PDF. Markdown i EPUB nadal działają.',
+  trPdfKeepsLock:
+    'Przetłumaczony PDF zachowuje hasło i ograniczenia oryginału. Pliki Markdown i EPUB nie mają hasła.',
+  trPdfCannotLock:
+    'Zabezpieczenia tego dokumentu nie można ponownie nałożyć na wynik, więc przetłumaczony PDF nie powstanie. Markdown i EPUB nadal działają.',
   trPdfScript:
     'Nie można utworzyć przetłumaczonego PDF w języku „{language}”: moduł zapisu PDF nie umie złożyć tego pisma. Markdown i EPUB nadal działają.',
   trFormatRequired: 'Wybierz co najmniej jeden format.',

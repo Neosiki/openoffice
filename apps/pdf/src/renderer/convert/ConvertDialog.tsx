@@ -196,7 +196,7 @@ export function ConvertDialog(props: ConvertDialogProps): ReactElement {
     if (result.ok) {
       // a target serves one job: the next conversion picks again
       setOutPath(null)
-      const warnings = format === 'md' ? conversionWarningLines(result.warnings, t) : []
+      const warnings = conversionWarningLines(result.warnings, t)
       if (format === 'md' && warnings.length === 0) {
         finishMarkdown(result.outPath)
         return

@@ -115,9 +115,14 @@ npm test             # engine + app unit tests (also runs the Rust sidecar tests
 npm run licenses     # production dependency licenses within the permissive allowlist
 ```
 
+Use the Node version in `.nvmrc` to reproduce CI locally. When adding a
+workspace, register its test and typecheck scripts in the root scripts. If it
+has an AGENTS.md, list it in both root guides.
+
 CI also runs the repository check scripts:
 
 ```bash
+npm run check:workspaces        # workspace scripts and module guide coverage
 npm run check:theme-colors      # no raw colors in changed renderer CSS (see CLAUDE.md)
 npm run check:english-comments  # no Chinese text in code comments or docs
 npm run check:help-langs        # every language of the in-app manual matches the English structure

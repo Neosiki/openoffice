@@ -13,8 +13,10 @@ export const cs = {
   trFormatEpub: 'Přeložený EPUB',
   trBilingual:
     'Dvojjazyčně: v Markdownu a EPUB následuje za každým odstavcem originálu jeho překlad, v PDF stojí každá přeložená stránka vedle originální',
-  trPdfEncrypted:
-    'Dokument je zašifrovaný, proto do něj nelze zapsat přeložené PDF. Markdown a EPUB fungují dál.',
+  trPdfKeepsLock:
+    'Přeložené PDF si zachová heslo i omezení originálu. Soubory Markdown a EPUB heslo nemají.',
+  trPdfCannotLock:
+    'Zabezpečení tohoto dokumentu nelze na výsledek znovu použít, proto se přeložené PDF nevytvoří. Markdown a EPUB fungují dál.',
   trPdfScript:
     'Přeložené PDF nelze vytvořit pro jazyk „{language}“: modul pro zápis PDF neumí toto písmo vysázet. Markdown a EPUB fungují dál.',
   trFormatRequired: 'Vyberte alespoň jeden formát.',

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LaunchOutcome, LaunchPlan, PlannedTab } from '../src/main/launch-recovery'
+import type { UnloadedTabSpec } from '../src/main/tab-manager'
 import type { RecoveryListItem } from '../src/shared/recovery-list-api'
 
 /**
@@ -59,7 +60,11 @@ vi.mock('../../diagram/src/main/diagram-main', () => ({
   diagramRecoveryIdentity: () => null,
   setDiagramRecoveryTitleHook: vi.fn(),
 }))
-vi.mock('../src/main/tab-manager', () => ({ createPlainEditorView: vi.fn() }))
+const openProject = vi.hoisted(() => vi.fn())
+vi.mock('../src/main/tab-manager', () => ({
+  createPlainEditorView: vi.fn(),
+  projectTabOpener: (projectId: string) => ({ open: () => openProject(projectId) }),
+}))
 const session = vi.hoisted(() => ({ startRun: vi.fn() }))
 vi.mock('../src/main/session-record', () => ({
   initSessionRecord: () => ({ previous: { status: 'missing' }, startRun: session.startRun }),
@@ -169,6 +174,34 @@ describe('runLaunchRecovery', () => {
       sessionChanged: snapshot,
     })
     expect(seen.at(-1)).toEqual({ untitledId: 'u1', ext: '.docx' })
+  })
+
+  it('puts a project tab back by its id, and loads it only once the list is answered', async () => {
+    vi.mocked(planLaunch).mockReturnValue({
+      ...plan([listItem]),
+      tabs: [{ key: 'k1', kind: 'project', title: '', open: { type: 'project', projectId: 'p1' } }],
+    })
+    vi.mocked(resolveLaunchDecisions).mockReturnValue(outcome)
+    const manager = fakeManager(() => {})
+    const gate = createLaunchListGate()
+    runLaunchRecovery({
+      userDataDir: 'C:\\userData',
+      gate,
+      manager: () => manager as never,
+      launchPaths: [],
+      openLaunchPaths: vi.fn(),
+      restoreSplitMemoryOrHome: vi.fn(),
+      afterSheetsOpen: vi.fn(),
+      settled: vi.fn(),
+      sessionChanged: vi.fn(),
+    })
+    const spec = manager.hydrateSession.mock.calls[0]![0].tabs[0] as unknown as UnloadedTabSpec
+    expect(spec).toEqual({ kind: 'project', projectId: 'p1', opener: expect.anything() })
+    expect(() => spec.opener.open({} as never)).toThrow()
+    expect(openProject).not.toHaveBeenCalled()
+    await gate.submit({ decisions: { r1: 'restore' } })
+    spec.opener.open({} as never)
+    expect(openProject).toHaveBeenCalledWith('p1')
   })
 
   it('falls back to Home and settles when the answered session cannot be laid out', async () => {

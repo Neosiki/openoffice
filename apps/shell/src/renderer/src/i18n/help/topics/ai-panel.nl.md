@@ -34,14 +34,14 @@ In het AI-paneel van de editors Docs, Sheets, Slides, Hangul, HTML en mindmaps k
 - **Bijvoegen uit GenOffice-documenten**: deze knop naast de bijlageknop opent dezelfde lijst in een venster, waar u meerdere documenten kunt aanvinken en in één keer kunt bijvoegen.
 - Documenten met niet-opgeslagen wijzigingen en nieuwe documenten die nooit zijn opgeslagen, worden gedimd weergegeven en zijn niet te kiezen. Sla ze op en kies opnieuw: de AI leest het opgeslagen bestand.
 - Hebben twee documenten dezelfde naam maar staan ze in verschillende mappen, dan wordt de naam van de map direct erboven toegevoegd, zoals in `@plan.docx(2e semester)`, en ook de AI krijgt die mapnaam door.
-- De editors voor PDF en Markdown hebben nog geen bijlagen, dus daar is geen van beide manieren beschikbaar.
+- Typ in elke editor één keer `@` en selecteer maximaal 20 documenten met de selectievakjes of Tab. Druk op Enter om ze bij te voegen of Esc om te annuleren.
 
 ## Projecten
 
-- Klik op de projectnaam links onder het invoerveld om een project te kiezen (één map op uw pc). De AI antwoordt dan met kennis van de bestanden, instructies en het geheugen van die map, en de chat wordt in de map bewaard, zodat u in een andere editor verder kunt. Zie [Projecten](help://projects).
+- Klik op de projectnaam links onder het invoerveld om een project te kiezen (één map op uw pc). De AI antwoordt dan met kennis van de bestanden, instructies en het geheugen van die map, en de chat wordt in de map bewaard, zodat u in een andere editor verder kunt. De kleine pictogramknop naast de naam, **Het project openen**, opent het tabblad ervan. Zie [Projecten](help://projects).
 - Met een gekozen project staat de titel van de huidige chat bovenaan het paneel. Klik erop voor de chatlijst van dit project en **Nieuwe chat**.
 - De `@`-lijst in het invoerveld toont na de geopende documenten 'Bestanden in dit project'.
-- Een verzoek met een gekozen project stuurt ook de instructies (met `AGENTS.md` en `CLAUDE.md` bovenin de map, die u op de projectpagina kunt uitzetten), het geheugen en de lijst met bestandsnamen van dat project, een kort fragment van elk bestand dat de AI vindt bij zoeken in de map, en de tekst van elk bestand dat de AI leest, naar de AI die u gebruikt.
+- Een verzoek met een gekozen project stuurt ook de instructies (met `AGENTS.md` en `CLAUDE.md` bovenin de map, die u in de projectinstellingen kunt uitzetten), het geheugen, de gemeenschappelijke inhoud en de lijst met bestandsnamen van dat project, een kort fragment van elk bestand dat de AI vindt bij zoeken in de map, en de tekst van elk bestand dat de AI leest, naar de AI die u gebruikt.
 
 ## Terugdraaien en veiligheid
 

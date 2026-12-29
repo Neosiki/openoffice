@@ -569,6 +569,8 @@ export function startsWithMark(head, mark) {
 
 /** A mark at the start of a line that is not a numbered level: □, ○, -, ※ and the like. */
 const SYMBOL_MARK = /^[^\p{L}\p{N}\s]{1,3}(?=\s)/u
+/** A letter typed for the circle or the square of an outline: ㅇ, ㅁ, o (ㅇ 추진 배경). */
+const SHAPE_LETTER_MARK = /^[ㅇㅁo](?=\s)/u
 /** A letter with a dot or a bracket as a mark: ㄱ. ㄴ. or a) b). */
 const LETTER_MARK = /^\p{L}[.)](?=\s)/u
 
@@ -576,7 +578,8 @@ const LETTER_MARK = /^\p{L}[.)](?=\s)/u
  * How many characters of `text` come before the words its later lines hang under: the
  * leading spaces, the mark and the spaces after it; 0 when the line has no mark. `rule` says
  * what the mark is when a style rule named the line (`{ startsWith }` or `{ numbered }`);
- * without one, a numbered level, a symbol or a letter with a dot or bracket is taken.
+ * without one, a numbered level, a symbol, a letter typed for a circle or a square
+ * (ㅇ, ㅁ, o) or a letter with a dot or bracket is taken.
  */
 export function markLengthOf(text, rule = null) {
   const line = String(text ?? '')
@@ -587,7 +590,7 @@ export function markLengthOf(text, rule = null) {
   } else {
     const patterns = rule?.numbered
       ? [NUMBERED_MARKS[rule.numbered]]
-      : [...Object.values(NUMBERED_MARKS), SYMBOL_MARK, LETTER_MARK]
+      : [...Object.values(NUMBERED_MARKS), SYMBOL_MARK, SHAPE_LETTER_MARK, LETTER_MARK]
     for (const pattern of patterns) {
       const found = pattern.exec(head)
       if (found) {
@@ -606,8 +609,9 @@ export const MAX_COLUMNS = 4
 /** The gap between columns when a call names none, and the widest one, in millimetres. */
 export const DEFAULT_COLUMN_GAP_MM = 8
 export const MAX_COLUMN_GAP_MM = 30
-/** What a break starts in front of a paragraph. */
-export const BREAK_KINDS = ['page', 'column']
+/** What a break starts in front of a paragraph: a page, a column, or a section (구역) on a new
+ * page, whose columns are its own. */
+export const BREAK_KINDS = ['page', 'column', 'section']
 
 /**
  * The sides a paragraph's border may be drawn on, by name: a box all round, a line under a
@@ -626,8 +630,9 @@ export const PARAGRAPH_BORDER_SIDES = {
 /**
  * A paragraph border as the engine takes it: the line on the named sides and no line on
  * the others, so that a call says the whole border and leaves nothing of an earlier one.
- * `rule` is `{ sides, line, width, color }`: sides a key of PARAGRAPH_BORDER_SIDES
- * (default box), the rest as borderRuleOf reads a cell's line.
+ * `rule` is `{ sides, line, width, color, gapMm }`: sides a key of PARAGRAPH_BORDER_SIDES
+ * (default box), the rest as borderRuleOf reads a cell's line; `gapMm` (or `gap_mm`) is the
+ * room between a drawn line and the words, 0 to MAX_BORDER_GAP_MM, on the drawn sides only.
  */
 export function paragraphBorderOf(rule) {
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
@@ -643,8 +648,20 @@ export function paragraphBorderOf(rule) {
     sides === 'none' || line.type === BORDER_LINES.none ? [] : PARAGRAPH_BORDER_SIDES[sides]
   const out = {}
   for (const side of PARAGRAPH_BORDER_SIDES.box) out[side] = drawn.includes(side) ? line : none
+  const gapMm = rule.gapMm ?? rule.gap_mm
+  if (gapMm !== undefined && gapMm !== null) {
+    if (typeof gapMm !== 'number' || !(gapMm >= 0 && gapMm <= MAX_BORDER_GAP_MM)) {
+      throw new Error(`border gap_mm must be 0 to ${MAX_BORDER_GAP_MM} millimetres`)
+    }
+    const units = Math.round((gapMm * 7200) / 25.4)
+    // the engine takes the room in its own unit, left, right, top, bottom
+    out.borderSpacing = PARAGRAPH_BORDER_SIDES.box.map((side) => (drawn.includes(side) ? units : 0))
+  }
   return out
 }
+
+/** The most room between a paragraph's border line and its words, in millimetres. */
+export const MAX_BORDER_GAP_MM = 10
 
 /** How wide a character may be set, and how far apart, in percent (Hangul's 장평 and 자간). */
 export const CHAR_WIDTH_PERCENT = { min: 50, max: 200 }

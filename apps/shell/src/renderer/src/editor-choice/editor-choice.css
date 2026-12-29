@@ -22,7 +22,7 @@
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
-  padding: 7px 0;
+  padding: 6px 0;
 }
 
 /* AI stands apart from the editors: its own row under a rule */
@@ -73,7 +73,7 @@
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--bg-hover-strong);
   cursor: pointer;
   transition: background 0.15s ease;
@@ -93,7 +93,7 @@
 }
 
 .ec-switch[aria-checked='true'] {
-  background: var(--color-btn-primary);
+  background: var(--accent);
 }
 
 .ec-switch[aria-checked='true']::after {
@@ -128,7 +128,7 @@
 }
 
 .ec-pick-dialog .ec-pick-body {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   color: var(--text-secondary);
 }
 
@@ -138,5 +138,5 @@
 }
 
 .ec-pick-dialog .modal-buttons {
-  margin-top: 18px;
+  margin-top: 16px;
 }

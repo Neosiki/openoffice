@@ -8,6 +8,7 @@
 2. קראו את **לפני שמשתמשים בקובצי Drive עם AI**, כבו את אימון המודלים בחשבונות ה-AI שבהם אתם משתמשים עם קובצי Drive, ואז סמנו את הפריט הזה.
    - Claude: ב-**הגדרות ▸ פרטיות** של Claude, כבו את אימון המודלים.
    - ChatGPT ו-Codex: ב-**הגדרות ▸ בקרת נתונים** של ChatGPT, כבו את **Improve the model for everyone**.
+   - Antigravity: ב-**Settings ▸ Account** של אפליקציית Antigravity, כבו את **Enable Telemetry**. ב-Antigravity CLI הקלידו `/config` וכבו את אותו פריט. אל תשתמשו בקובצי Drive עם מודלים שפועלים רק כשהוא מופעל.
    - ספקים עם מפתח API לא משתמשים בנתוני API לאימון כברירת מחדל.
    - חיבורי AI חינמיים (מודלים חינמיים של OpenRouter,‏ Gemini) אף פעם לא מקבלים קובצי Drive.
 3. לחצו על **חיבור Google Drive**. דף ההתחברות של Google ייפתח בדפדפן. התחברו ואשרו את הגישה.

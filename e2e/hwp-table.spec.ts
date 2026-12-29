@@ -57,7 +57,7 @@ interface Geometry {
 const STUDIO_IFRAME = '.hwp-editor-host iframe'
 
 async function openHwp(app: ElectronApplication, page: Page): Promise<Page> {
-  await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+  await page.locator('.quick-card', { hasText: 'HWP' }).click()
   const hwp = await waitForPageWithUrl(app, '://hwp/')
   await hwp.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
   return hwp
@@ -82,10 +82,9 @@ async function focusEditor(hwp: Page): Promise<void> {
   await canvas.click({ position: { x: 160, y: 145 } })
 }
 
-/** Insert a table through the editor's Table menu, as a person would. */
+/** Insert a table with the grid under the toolbar's button, as a person would. */
 async function insertTable(frame: Frame, rows: number, cols: number): Promise<void> {
-  await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-  await frame.locator('.md-item[data-cmd="table:create"]').click()
+  await frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
   const grid = frame.locator(`div[data-row="${rows - 1}"][data-col="${cols - 1}"]`)
   await grid.hover()
   await grid.click()
@@ -301,6 +300,20 @@ async function clickCell(hwp: Page, frame: Frame, row: number, col: number): Pro
   await hwp.mouse.click(box.x + cell.x + cell.w / 2, box.y + cell.y + cell.h / 2)
 }
 
+/** The columns of the caret's cell or the block: F7 works in a cell block, as in Hangul. */
+async function blockColumns(hwp: Page, frame: Frame): Promise<void> {
+  if (!(await geometry(frame)).block) await hwp.keyboard.press('F5')
+  await hwp.keyboard.press('F7')
+  await expect.poll(async () => (await geometry(frame)).block).toBe(true)
+}
+
+/** Whole columns are emptied only after a question; its first answer keeps them. */
+async function keepColumns(hwp: Page, frame: Frame): Promise<void> {
+  await expect(frame.locator('.modal-overlay .dialog-title')).toContainText('Delete Whole Columns')
+  await hwp.keyboard.press('Enter')
+  await expect(frame.locator('.modal-overlay')).toHaveCount(0)
+}
+
 /** Merge a rectangle through the AI plugin's own table call, without an AI request. */
 async function mergeCells(
   frame: Frame,
@@ -489,10 +502,12 @@ test.describe('HWP table keys', () => {
       await hwp.keyboard.press('Tab')
       await hwp.keyboard.press('Tab')
 
-      // a table inside a cell is still blocked (Phase 2): the count must not grow
+      // Ctrl+N,T opens 표 만들기, in a cell too; Escape leaves the table and the caret alone
       await hwp.keyboard.press('Control+n')
       await hwp.keyboard.press('t')
-      await hwp.waitForTimeout(500)
+      await expect(frame.locator('.modal-overlay .dialog-title')).toContainText('Create Table')
+      await hwp.keyboard.press('Escape')
+      await expect(frame.locator('.modal-overlay')).toHaveCount(0)
       expect((await listTables(frame)).count).toBe(1)
       expect((await listTables(frame)).tables[0]).toMatchObject({ rows: 3, cols: 3 })
 
@@ -520,6 +535,22 @@ test.describe('HWP table keys', () => {
       table = await readTable(frame)
       expect(table.cells.filter((c) => c.row === 1).map((c) => c.text)).toEqual(['A1', 'B1', 'C1'])
       await screenshot(hwp, '02-rows-after-keys')
+
+      // the menu opens the dialog: the numbers are typed at once, Enter makes the table, and the
+      // caret is in its first cell
+      await hwp.keyboard.press('Control+End')
+      await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
+      await frame.locator('.md-item[data-cmd="table:create"]').click()
+      await expect(frame.locator('.modal-overlay .dialog-title')).toContainText('Create Table')
+      await hwp.keyboard.type('2')
+      await hwp.keyboard.press('Tab')
+      await hwp.keyboard.type('4')
+      await hwp.keyboard.press('Enter')
+      await expect(frame.locator('.modal-overlay')).toHaveCount(0)
+      await expect.poll(async () => (await listTables(frame)).count).toBe(2)
+      expect((await listTables(frame)).tables[1]).toMatchObject({ rows: 2, cols: 4 })
+      await hwp.keyboard.type('new')
+      expect((await readTable(frame, 2)).cells[0]).toMatchObject({ row: 1, col: 1, text: 'new' })
     } finally {
       await closeAndSaveVideo(launched, 'hwp-table-rows')
     }
@@ -615,9 +646,12 @@ test.describe('HWP table keys', () => {
       await expect(frame.locator('.modal-overlay')).toHaveCount(0)
       await expect.poll(() => inTableObjectSelection(frame)).toBe(true)
 
-      // T: flip the table in place; the text moves with its cells
+      // T: 표 뒤집기, whose third way turns rows into columns; the text moves with its cells
       await hwp.keyboard.press('t')
-      await hwp.waitForTimeout(500)
+      await expect(frame.locator('.modal-overlay .dialog-title')).toContainText('Flip Table')
+      await hwp.keyboard.press('3')
+      await hwp.keyboard.press('Enter')
+      await expect(frame.locator('.modal-overlay')).toHaveCount(0)
       await expect.poll(async () => (await readTable(frame)).rows).toBe(2)
       const flipped = await readTable(frame)
       expect(flipped.cols).toBe(3)
@@ -660,8 +694,8 @@ test.describe('HWP table keys', () => {
         'X3',
       ])
 
-      // F7: the column of the current cell
-      await hwp.keyboard.press('F7')
+      // F7 in a cell block: the column of the current cell
+      await blockColumns(hwp, frame)
       let state = await geometry(frame)
       expect(state.block).toBe(true)
       expect(state.range).toEqual({ startRow: 0, startCol: 0, endRow: 2, endCol: 0 })
@@ -683,8 +717,10 @@ test.describe('HWP table keys', () => {
       state = await geometry(frame)
       expect(state.range?.startRow).toBe(state.range?.endRow)
       expect(state.range).toMatchObject({ startCol: 0, endCol: 2 })
-      // back to the column block for the copy tests
-      await hwp.keyboard.press('F7')
+      // back to the first column for the copy tests: F7 would take the one the row block ends in
+      await hwp.keyboard.press('Escape')
+      await clickCell(hwp, frame, 2, 0)
+      await blockColumns(hwp, frame)
 
       // Ctrl+C copies the cells as tab-separated rows
       await focusInput(frame)
@@ -696,6 +732,7 @@ test.describe('HWP table keys', () => {
       // Ctrl+E empties the block, one undo step puts it back
       await focusInput(frame)
       await sendKey(app, 'E', ['control'])
+      await keepColumns(hwp, frame)
       await expect
         .poll(async () => (await geometry(frame)).texts.every((text) => text === ''))
         .toBe(true)
@@ -705,6 +742,7 @@ test.describe('HWP table keys', () => {
       // Ctrl+X copies and empties, one undo step puts it back
       await focusInput(frame)
       await sendKey(app, 'X', ['control'])
+      await keepColumns(hwp, frame)
       await expect
         .poll(async () => (await geometry(frame)).texts.every((text) => text === ''))
         .toBe(true)
@@ -747,7 +785,7 @@ test.describe('HWP table keys', () => {
       await installGeometryProbe(frame)
 
       // F7: the current column. Ctrl+Right widens the whole column, and the table with it.
-      await hwp.keyboard.press('F7')
+      await blockColumns(hwp, frame)
       const beforeWidth = await geometry(frame)
       expect(beforeWidth.range).toEqual({ startRow: 0, startCol: 0, endRow: 2, endCol: 0 })
       const widthBefore = tableWidth(beforeWidth)
@@ -765,10 +803,10 @@ test.describe('HWP table keys', () => {
         1,
       )
 
-      // F8: the current row. Ctrl+Down makes the row taller and the table taller.
+      // F8: the row the block ends in. Ctrl+Down makes the row taller and the table taller.
       await hwp.keyboard.press('F8')
       const beforeHeight = await geometry(frame)
-      expect(beforeHeight.range).toMatchObject({ startRow: 0, endRow: 0, startCol: 0, endCol: 2 })
+      expect(beforeHeight.range).toMatchObject({ startRow: 2, endRow: 2, startCol: 0, endCol: 2 })
       const heightBefore = tableHeight(beforeHeight)
       await hwp.keyboard.press('Control+ArrowDown')
       await expect
@@ -1060,8 +1098,7 @@ test.describe('HWP table keys', () => {
       expect(await column()).toEqual(['1', '3', ''])
 
       // F7: the first column. Ctrl+Shift+A writes the block average under it, block kept
-      await hwp.keyboard.press('F7')
-      await expect.poll(async () => (await geometry(frame)).block).toBe(true)
+      await blockColumns(hwp, frame)
       await hwp.keyboard.press('Control+Shift+A')
       await expect.poll(column).toEqual(['1', '3', '2'])
       expect((await geometry(frame)).block).toBe(true)
@@ -1070,8 +1107,7 @@ test.describe('HWP table keys', () => {
 
       // A: 표 자동 채우기 goes on by the step, one undo step (the studio's undo of the block
       // calculation does not bring the block back, so take the column again)
-      await hwp.keyboard.press('F7')
-      await expect.poll(async () => (await geometry(frame)).block).toBe(true)
+      await blockColumns(hwp, frame)
       await hwp.keyboard.press('a')
       await expect.poll(column).toEqual(['1', '3', '5'])
       await hwp.keyboard.press('Control+z')
@@ -1099,7 +1135,7 @@ test.describe('HWP table keys', () => {
       }
       expect(await column()).toEqual(['1', '3', '5'])
 
-      // P: 표/셀 속성 on its cell tab; what is set there goes to every cell of the block
+      // P: 표/셀 속성; what is set on its cell tab goes to every cell of the block
       const aligned = async () => (await geometry(frame)).cells.map((cell) => cell.verticalAlign)
       const alignedBefore = await aligned()
       expect(alignedBefore.includes(2)).toBe(false)
@@ -1107,14 +1143,10 @@ test.describe('HWP table keys', () => {
       await expect(frame.locator('.modal-overlay .dialog-title')).toContainText(
         'Table/Cell Properties',
       )
-      await expect(frame.locator('.modal-overlay .dialog-tab.active')).toHaveText('Cell')
-      // 세로 정렬: 아래쪽
+      await frame.locator('.modal-overlay .dialog-tab[data-tab="cell"]').click()
       await frame
-        .locator('.modal-overlay .dialog-tab-panel.active .dialog-btn-group button', {
-          hasText: '아래쪽',
-        })
-        .first()
-        .click()
+        .locator('.modal-overlay [aria-label="Vertical alignment"] input[aria-label="Bottom"]')
+        .check()
       await frame.locator('.modal-overlay .dialog-btn-primary').click()
       await expect(frame.locator('.modal-overlay')).toHaveCount(0)
       await expect.poll(aligned).toEqual(alignedBefore.map((value, i) => (i % 3 === 0 ? 2 : value)))
@@ -1125,8 +1157,7 @@ test.describe('HWP table keys', () => {
       // Alt+L opens 글자 모양 with the block kept, so it would format every cell (the studio's
       // undo of the properties does not bring the block back, so take the column again)
       await focusInput(frame)
-      await hwp.keyboard.press('F7')
-      await expect.poll(async () => (await geometry(frame)).block).toBe(true)
+      await blockColumns(hwp, frame)
       const bolds = async () => (await geometry(frame)).cells.map((cell) => cell.bold === true)
       expect((await bolds()).some(Boolean)).toBe(false)
       await hwp.keyboard.press('Alt+l')
@@ -1305,11 +1336,8 @@ test.describe('HWP table keys', () => {
       )
       await hwp.keyboard.press('Escape')
 
-      // a plain drag down on the border under A2 grows row 2 by the drag, and the table with it
-      // (Hangul's help: 아래쪽으로 끌면 표의 크기가 늘어납니다); the studio's own stopped at 1 mm
-      await fresh(merges)
-      before = await lines()
-      {
+      /** The line under A2 dragged by `down` pixels, with a key held or none. */
+      const dragUnderA2 = async (down: number, held?: 'Control') => {
         const a2 = await box(1, 0)
         const canvas = hwp.frameLocator(STUDIO_IFRAME).locator('#scroll-content canvas').first()
         const origin = (await canvas.boundingBox())!
@@ -1318,10 +1346,17 @@ test.describe('HWP table keys', () => {
         await hwp.mouse.move(x, y - 6)
         await hwp.mouse.move(x, y, { steps: 3 })
         await hwp.waitForTimeout(150)
+        if (held) await hwp.keyboard.down(held)
         await hwp.mouse.down()
-        await hwp.mouse.move(x, y + 30, { steps: 6 })
+        await hwp.mouse.move(x, y + down, { steps: 6 })
         await hwp.mouse.up()
+        if (held) await hwp.keyboard.up(held)
       }
+
+      // a drag down with Ctrl on the line under A2 grows row 2 by the drag, and the table with it
+      await fresh(merges)
+      before = await lines()
+      await dragUnderA2(30, 'Control')
       await expect
         .poll(async () => {
           const now = await lines()
@@ -1333,33 +1368,14 @@ test.describe('HWP table keys', () => {
       // the row below keeps its height
       expect(after.rows[3] - after.rows[2]).toBeCloseTo(before.rows[3] - before.rows[2], 0)
 
-      // Alt+drag down on the border under A1:B1: the boundary moves as Alt+Down moves it; the
-      // last row, which the boundary does not touch, keeps its height (the studio's own Alt drag
-      // worked from the stored 282 and grew every row a little)
+      // a plain drag moves the line: what row 2 loses row 3 gains, the table keeps its size, and
+      // the first row, which the line does not touch, its height
       before = await lines()
-      {
-        const a2 = await box(1, 0)
-        const canvas = hwp.frameLocator(STUDIO_IFRAME).locator('#scroll-content canvas').first()
-        const origin = (await canvas.boundingBox())!
-        const x = origin.x + a2.x + a2.w / 2
-        const y = origin.y + a2.y
-        await hwp.mouse.move(x, y + 6)
-        await hwp.mouse.move(x, y, { steps: 3 })
-        await hwp.waitForTimeout(150)
-        await hwp.keyboard.down('Alt')
-        await hwp.mouse.down()
-        await hwp.mouse.move(x, y + 8, { steps: 4 })
-        await hwp.mouse.up()
-        await hwp.keyboard.up('Alt')
-      }
-      await expect
-        .poll(async () => {
-          const now = await lines()
-          return now.rows[1] - now.rows[0]
-        })
-        .toBeGreaterThan(before.rows[1] - before.rows[0] + 2)
+      await dragUnderA2(-12)
+      await expect.poll(async () => (await lines()).rows[2]).toBeLessThan(before.rows[2] - 8)
       after = await lines()
-      expect(after.rows[3] - after.rows[2]).toBeCloseTo(before.rows[3] - before.rows[2], 0)
+      expect(after.rows[1] - after.rows[0]).toBeCloseTo(before.rows[1] - before.rows[0], 0)
+      expect(after.rows[3] - after.rows[0]).toBeCloseTo(before.rows[3] - before.rows[0], 0)
 
       // H and W over the whole table, as Hangul writes them: the cells of each row (W) and of
       // each column (H) come out equally sized, so the grid splits where rows differ

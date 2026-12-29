@@ -210,6 +210,27 @@ describe('read_topic', () => {
 })
 
 describe('edit_map', () => {
+  it('refuses to replace or remove a hidden link and still applies the rest of the batch', async () => {
+    const r = await rigOf(richSheet())
+    const out = await editMap(
+      r.host,
+      {
+        edits: [
+          { op: 'set_link', id: IDS.b, link: 'https://example.org/' },
+          { op: 'set_link', id: IDS.b, link: null },
+          { op: 'set_title', id: IDS.b, title: 'Renamed' },
+        ],
+      },
+      null,
+    )
+    expect(out.output).toContain('1 of 3 edit(s) applied')
+    expect(out.output.match(/set_link FAILED.*hidden link/g)).toHaveLength(2)
+    expect(findTopic(r.sheet(1).rootTopic, IDS.b)).toMatchObject({
+      title: 'Renamed',
+      href: `xmind:#${IDS.a}`,
+    })
+  })
+
   it('checks each edit on its own: invalid ones fail with a reason, the rest apply', async () => {
     const r = await rigOf(richSheet())
     const out = await editMap(
@@ -1325,9 +1346,21 @@ describe('pictures', () => {
     expect(off.systemPrompt).toContain(IMAGE_GEN_OFF_NOTE)
     expect(IMAGE_GEN_OFF_NOTE).toContain('Codex program signed in with the same ChatGPT account')
     expect(IMAGE_GEN_OFF_NOTE).toContain('OpenAI does not allow it')
+    expect(IMAGE_GEN_OFF_NOTE).toContain('Google Antigravity')
 
     const on = createMindmapSkill({ ...deps, imageGenAvailable: () => true })
     expect(on.tools.map((tool) => tool.name)).toContain('generate_image')
     expect(on.systemPrompt).not.toContain(IMAGE_GEN_OFF_NOTE)
+  })
+
+  it('keeps leaf-level details in visible subtopics instead of notes by default', () => {
+    const skill = createMindmapSkill({ host: () => ({}) as MapAiHost, turn: () => null })
+    expect(skill.systemPrompt).not.toContain('put explanations in the note')
+    expect(skill.systemPrompt).not.toContain('> a line of the note of this branch')
+    expect(skill.systemPrompt).toContain('Do not add "> " note lines by default')
+    const writeTool = skill.tools.find((tool) => tool.name === 'write_map')!
+    expect(writeTool.description).toContain(
+      'use "> " note lines only when the user explicitly asks',
+    )
   })
 })

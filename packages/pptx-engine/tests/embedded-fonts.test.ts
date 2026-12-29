@@ -3,6 +3,7 @@ import JSZip from 'jszip'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { partBytes } from '../src/parts'
 import { PackageArchive } from '../src/zip'
 import {
   eotToSfnt,
@@ -72,7 +73,7 @@ describe('eotToSfnt', () => {
 })
 
 describe('listEmbeddedFonts', () => {
-  it('reads embeddedFontLst faces via presentation rels, skipping compressed parts', async () => {
+  it('reads embeddedFontLst faces via presentation rels, leaving the fonts in their parts', async () => {
     const zip = new JSZip()
     zip.file(
       'ppt/presentation.xml',
@@ -95,15 +96,14 @@ describe('listEmbeddedFonts', () => {
     const bold = fakeSfnt(2)
     zip.file('ppt/fonts/font1.fntdata', eotWrap(reg, 0))
     zip.file('ppt/fonts/font2.fntdata', eotWrap(bold, 0))
-    zip.file('ppt/fonts/font3.fntdata', eotWrap(fakeSfnt(3), 0x5)) // MTX-compressed -> skipped
+    // rId9 has no part
     const archive = await PackageArchive.open(await zip.generateAsync({ type: 'uint8array' }))
     const faces = listEmbeddedFonts(archive)
     expect(faces.map((f) => [f.typeface, f.style])).toEqual([
       ['League Spartan', 'regular'],
       ['League Spartan', 'bold'],
     ])
-    expect(faces[0]!.sfnt).toEqual(reg)
-    expect(faces[1]!.sfnt).toEqual(bold)
+    expect(faces.map((f) => eotToSfnt(partBytes(f.part)))).toEqual([reg, bold])
   })
 
   it('returns [] when no embedded fonts are declared', async () => {
@@ -152,6 +152,29 @@ function sfntCovering(chars: string): Uint8Array {
   dv.setUint16(deltas + cps.length * 2, 1)
   return out
 }
+
+/** The same font with an OS/2 table naming the code pages it serves (ulCodePageRange1 bits). */
+function sfntServing(chars: string, ...codePages: number[]): Uint8Array {
+  const font = sfntCovering(chars)
+  const cmap = font.slice(28)
+  const at = 12 + 2 * 16
+  const out = new Uint8Array(at + 96 + cmap.length)
+  const dv = new DataView(out.buffer)
+  out.set(font.subarray(0, 12))
+  dv.setUint16(4, 2)
+  dv.setUint32(12, 0x4f532f32) // 'OS/2'
+  dv.setUint32(20, at)
+  dv.setUint32(24, 96)
+  dv.setUint32(28, 0x636d6170) // 'cmap'
+  dv.setUint32(36, at + 96)
+  dv.setUint32(40, cmap.length)
+  dv.setUint16(at, 4)
+  dv.setUint32(at + 78, codePages.reduce((bits, bit) => bits | (1 << bit), 0) >>> 0)
+  out.set(cmap, at + 96)
+  return out
+}
+const LATIN_1 = 0
+const KOREAN = 19
 
 /** The format-4 font of sfntCovering('H') with segment 0's idRangeOffset aimed past the buffer. */
 function sfntWithHostileRangeOffset(): Uint8Array {
@@ -324,6 +347,18 @@ describe('stripEmbeddedFonts', () => {
   const cps = (s: string) => new Set([...s].map((c) => c.codePointAt(0)!))
   const demand = (key: string, s: string) => new Map([[key, cps(s)]])
 
+  it('looks into a part once, however often the deck is saved', async () => {
+    const archive = await archiveWithFonts()
+    const asked = demand('misans|regular', 'Hello')
+    expect(staleEmbeddedTypefaces(archive, asked)).toEqual([])
+    const part = archive.readBytes('ppt/fonts/font1.fntdata')!
+    part.fill(0)
+    expect(staleEmbeddedTypefaces(archive, asked)).toEqual([])
+    // Another part is another font
+    archive.entries.set('ppt/fonts/font1.fntdata', part.slice())
+    expect(staleEmbeddedTypefaces(archive, asked)).toEqual(['MiSans'])
+  })
+
   it('flags only faces whose subset misses demanded glyphs', async () => {
     const archive = await archiveWithFonts()
     expect(staleEmbeddedTypefaces(archive, demand('misans|regular', 'Hello'))).toEqual([])
@@ -346,6 +381,22 @@ describe('stripEmbeddedFonts', () => {
     // No italic part: italic runs render from the regular subset.
     expect(staleEmbeddedTypefaces(archive, demand('misans|italic', 'Hello'))).toEqual([])
     expect(staleEmbeddedTypefaces(archive, demand('misans|italic', 'Bold'))).toEqual(['MiSans'])
+  })
+
+  it('does not ask a Latin font for East Asian letters', async () => {
+    const archive = await archiveWithFonts()
+    const embed = (sfnt: Uint8Array) =>
+      archive.entries.set('ppt/fonts/font3.fntdata', eotWrap(sfnt, 0))
+    const stale = (text: string) =>
+      staleEmbeddedTypefaces(archive, demand('montserrat|regular', text))
+    embed(sfntServing('abc', LATIN_1))
+    expect(stale('abc가나다、（あ中')).toEqual([])
+    // its own letters are still asked of it
+    expect(stale('abcd')).toEqual(['Montserrat'])
+    // the Latin letters cut out of a Korean font: the Hangul would be its
+    embed(sfntServing('abc', LATIN_1, KOREAN))
+    expect(stale('abc')).toEqual([])
+    expect(stale('abc가')).toEqual(['Montserrat'])
   })
 })
 
@@ -478,6 +529,19 @@ describe('save strips embedded faces the edits outgrew', () => {
     expect(out.rels).toContain('rId901')
     expect(out.font1).toBeNull()
     expect(out.font2).not.toBeNull()
+  })
+
+  it('keeps a Latin font when Hangul is typed into text set in it', async () => {
+    const zip = await JSZip.loadAsync(await fixtureWithEmbeddedFonts())
+    zip.file('ppt/fonts/font1.fntdata', eotWrap(sfntServing('Hello world', LATIN_1), 0))
+    const opened = await openPptx(await zip.generateAsync({ type: 'uint8array' }))
+    const { el } = firstTextElement(opened)
+    // MiSans in every slot of the run, as Google Slides writes its fonts
+    el.text!.paragraphs = [{ runs: [{ text: '안녕 Hello', fontFamily: 'MiSans' }] }]
+    el.dirty = true
+    const out = await savedParts(opened)
+    expect(out.pres).toContain('typeface="MiSans"')
+    expect(out.font1).not.toBeNull()
   })
 
   it('drops the whole list once every face is stripped', async () => {

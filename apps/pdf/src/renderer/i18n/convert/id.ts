@@ -40,6 +40,7 @@ export const id = {
   cvOpenFolder: 'Buka folder',
   cvClose: 'Tutup',
   cvWarnPageAsImage: 'Halaman yang dimasukkan sebagai gambar karena teksnya tidak terbaca: {pages}',
+  cvWarnPageLost: 'Halaman yang tidak disertakan karena tidak ada di file PDF: {pages}',
   cvWarnScannedHint:
     'Halaman hasil pindaian dapat menjadi teks jika Anda membacanya dengan AI terlebih dahulu.',
   cvWarnAllPagesAsImages:

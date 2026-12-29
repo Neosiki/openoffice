@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { strings } from '../src/renderer/i18n/strings'
 
 // Korean values that are rightly the same as the English: product, font and format names.
-const SAME_IN_KOREAN = new Set<string>(['ribbonWordArt', 'ribbonThemeOffice'])
+const SAME_IN_KOREAN = new Set<string>([
+  'ribbonWordArt',
+  'ribbonThemeOffice',
+  'ribbonPicQualityHd',
+  'ribbonActionUrl',
+])
 
 describe('Korean strings', () => {
   it('has no English text left in place of a translation', () => {

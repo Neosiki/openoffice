@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const de = {
+  pdfLookGroupFind: 'Gehe zu',
+  pdfLookGroupRead: 'Lesen',
+  pdfLookGroupDocument: 'Dokument',
+  pdfLookTitle: 'Ansicht',
+  pdfLookView: 'Anzeigen',
+  pdfLookPages: 'Seiten',
+  pdfLookText: 'Nur Text',
+  pdfLookSpread: 'Seitenanordnung',
+  pdfLookOne: 'Eine Seite',
+  pdfLookTwo: 'Zwei Seiten',
+  pdfLookCover: 'Deckblatt einzeln',
+  pdfLookFlow: 'Blätterrichtung',
+  pdfLookDown: 'Fortlaufend nach unten',
+  pdfLookAcross: 'Seitlich, einzeln',
+  pdfLookPagesOf: 'Seiten {first}–{last} von {count}',
+  pdfLookPaper: 'Papierfarbe',
+  pdfLookWhite: 'Weiß',
+  pdfLookCream: 'Creme',
+  pdfLookDark: 'Dunkel',
+  pdfLookSample: 'Aa',
+  pdfLookSide: 'Nebeneinander',
+  pdfLookSidePane: 'Referenz',
+  pdfLookSwap: 'Seiten tauschen',
+} as const satisfies Record<keyof typeof zh, string>

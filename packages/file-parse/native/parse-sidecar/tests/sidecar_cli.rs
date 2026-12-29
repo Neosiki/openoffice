@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
+use ieum_parse_sidecar::protocol::PROTOCOL_VERSION;
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
@@ -38,9 +39,9 @@ fn sidecar_json_rpc_commands_concurrency_cancel_and_shutdown() {
     // extract_file, scan_dir, tokenize_text, cancel, and shutdown.
     let requests = vec![
         "not-valid-json".to_owned(),
-        json!({ "version": 99, "requestId": "bad-ver", "command": "tokenize_text", "text": "a" }).to_string(),
+        json!({ "version": 1, "requestId": "bad-ver", "command": "tokenize_text", "text": "a" }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-csv",
             "command": "extract_file",
             "path": csv_path,
@@ -49,33 +50,33 @@ fn sidecar_json_rpc_commands_concurrency_cancel_and_shutdown() {
             "maxBodyChars": 100
         }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-log",
             "command": "extract_file",
             "path": log_path,
             "ext": "log"
         }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-md",
             "command": "extract_file",
             "path": md_path,
             "ext": "md"
         }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-scan",
             "command": "scan_dir",
             "root": dir.path()
         }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-tok",
             "command": "tokenize_text",
             "text": "ＡＢＣ 한글검색"
         }).to_string(),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-cancel",
             "command": "cancel",
             "targetRequestId": "nonexistent-id"
@@ -96,7 +97,7 @@ fn sidecar_json_rpc_commands_concurrency_cancel_and_shutdown() {
         let n = reader.read_line(&mut line).unwrap();
         assert!(n > 0, "unexpected EOF before all responses arrived");
         let val: Value = serde_json::from_str(&line).expect("stdout must only contain JSON lines");
-        assert_eq!(val["version"], 1);
+        assert_eq!(val["version"], PROTOCOL_VERSION);
         let id = val["requestId"].as_str().unwrap().to_owned();
         if id.is_empty() {
             assert_eq!(val["ok"], false);
@@ -147,7 +148,7 @@ fn sidecar_json_rpc_commands_concurrency_cancel_and_shutdown() {
     writeln!(
         stdin,
         "{}",
-        json!({ "version": 1, "requestId": "req-shut", "command": "shutdown" })
+        json!({ "version": PROTOCOL_VERSION, "requestId": "req-shut", "command": "shutdown" })
     )
     .unwrap();
     stdin.flush().unwrap();
@@ -266,7 +267,7 @@ fn sidecar_extract_thumbnail_command_round_trips() {
         stdin,
         "{}",
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-thumb",
             "command": "extract_thumbnail",
             "path": docx_path,
@@ -289,7 +290,7 @@ fn sidecar_extract_thumbnail_command_round_trips() {
     writeln!(
         stdin,
         "{}",
-        json!({ "version": 1, "requestId": "req-shut", "command": "shutdown" })
+        json!({ "version": PROTOCOL_VERSION, "requestId": "req-shut", "command": "shutdown" })
     )
     .unwrap();
     stdin.flush().unwrap();
@@ -330,7 +331,7 @@ fn sidecar_cancels_in_flight_heavy_work_and_exits_promptly_on_bare_stdin_eof() {
             stdin,
             "{}",
             json!({
-                "version": 1,
+                "version": PROTOCOL_VERSION,
                 "requestId": format!("heavy-{idx}"),
                 "command": "extract_thumbnail",
                 "path": heavy_path,
@@ -384,7 +385,7 @@ fn sidecar_extracts_legacy_doc_and_ppt_and_rejects_zip_as_ppt() {
 
     let requests = [
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-doc",
             "command": "extract_file",
             "path": doc_fixture,
@@ -392,7 +393,7 @@ fn sidecar_extracts_legacy_doc_and_ppt_and_rejects_zip_as_ppt() {
             "tokenize": true
         }),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-ppt",
             "command": "extract_file",
             "path": ppt_fixture,
@@ -400,7 +401,7 @@ fn sidecar_extracts_legacy_doc_and_ppt_and_rejects_zip_as_ppt() {
             "tokenize": true
         }),
         json!({
-            "version": 1,
+            "version": PROTOCOL_VERSION,
             "requestId": "req-fake-ppt",
             "command": "extract_file",
             "path": fake_ppt,
@@ -445,7 +446,7 @@ fn sidecar_extracts_legacy_doc_and_ppt_and_rejects_zip_as_ppt() {
     writeln!(
         stdin,
         "{}",
-        json!({ "version": 1, "requestId": "req-shut", "command": "shutdown" })
+        json!({ "version": PROTOCOL_VERSION, "requestId": "req-shut", "command": "shutdown" })
     )
     .unwrap();
     stdin.flush().unwrap();

@@ -88,8 +88,8 @@ fn style_context<R: BufRead>(
     reader: &Reader<R>,
     element: &BytesStart<'_>,
 ) -> Result<Option<(String, String)>, SidecarError> {
-    let name = attribute_value(reader, element, b"name")?;
-    let family = attribute_value(reader, element, b"family")?;
+    let name = attribute_value(reader, element, "name")?;
+    let family = attribute_value(reader, element, "family")?;
     Ok(match (name, family) {
         (Some(name), Some(family)) => Some((name, family)),
         _ => None,
@@ -110,14 +110,14 @@ fn read_style_property<R: BufRead>(
         return Ok(());
     };
     match element.local_name().as_ref() {
-        b"table-column-properties" if family == "table-column" => {
-            let Some(width) = attribute_value(reader, element, b"column-width")? else {
+        "table-column-properties" if family == "table-column" => {
+            let Some(width) = attribute_value(reader, element, "column-width")? else {
                 return Ok(());
             };
             if is_true(attribute_value(
                 reader,
                 element,
-                b"use-optimal-column-width",
+                "use-optimal-column-width",
             )?) {
                 return Ok(());
             }
@@ -125,14 +125,14 @@ fn read_style_property<R: BufRead>(
                 styles.column_widths.insert(name.clone(), points);
             }
         }
-        b"table-row-properties" if family == "table-row" => {
-            let Some(height) = attribute_value(reader, element, b"row-height")? else {
+        "table-row-properties" if family == "table-row" => {
+            let Some(height) = attribute_value(reader, element, "row-height")? else {
                 return Ok(());
             };
             if is_true(attribute_value(
                 reader,
                 element,
-                b"use-optimal-row-height",
+                "use-optimal-row-height",
             )?) {
                 return Ok(());
             }
@@ -161,13 +161,13 @@ fn collect_styles<R: BufRead>(
         match event {
             Event::Eof => return Ok(()),
             Event::Start(element) | Event::Empty(element) => {
-                if element.local_name().as_ref() == b"style" {
+                if element.local_name().as_ref() == "style" {
                     context = style_context(reader, &element)?;
                 } else {
                     read_style_property(reader, &element, context.as_ref(), styles)?;
                 }
             }
-            Event::End(end) if end.local_name().as_ref() == b"style" => context = None,
+            Event::End(end) if end.local_name().as_ref() == "style" => context = None,
             _ => {}
         }
         buf.clear();
@@ -179,7 +179,7 @@ fn collect_styles<R: BufRead>(
 fn count_attribute<R: BufRead>(
     reader: &Reader<R>,
     element: &BytesStart<'_>,
-    name: &[u8],
+    name: &str,
 ) -> Result<Option<u32>, SidecarError> {
     Ok(attribute_value(reader, element, name)?
         .and_then(|value| value.trim().parse().ok()))
@@ -204,28 +204,28 @@ fn parse_content<R: BufRead>(
             Event::Eof => break,
             Event::Start(element) | Event::Empty(element) => {
                 match element.local_name().as_ref() {
-                    b"style" => style = style_context(reader, &element)?,
-                    b"table" => {
+                    "style" => style = style_context(reader, &element)?,
+                    "table" => {
                         if let Some(builder) = current.take() {
                             builders.push(builder);
                         }
                         current = Some(SheetBuilder::default());
                         next_column = 0;
                     }
-                    b"table-column" | b"table-columns" => {
+                    "table-column" | "table-columns" => {
                         // A `table:table-columns` with children is a group
                         // wrapper: its members carry the widths, so its own
                         // repeat count is not applied.
-                        let group = element.local_name().as_ref() == b"table-columns";
+                        let group = element.local_name().as_ref() == "table-columns";
                         if !(group && !empty) {
                             let repeats = count_attribute(
                                 reader,
                                 &element,
-                                b"number-columns-repeated",
+                                "number-columns-repeated",
                             )?
                             .unwrap_or(1)
                             .max(1);
-                            let name = attribute_value(reader, &element, b"style-name")?;
+                            let name = attribute_value(reader, &element, "style-name")?;
                             if let Some(name) = name {
                                 let builder = current.get_or_insert_with(SheetBuilder::default);
                                 let first = next_column;
@@ -236,12 +236,12 @@ fn parse_content<R: BufRead>(
                                 next_column.saturating_add(repeats).min(MAX_COLUMN);
                         }
                     }
-                    b"table-row" => {
+                    "table-row" => {
                         let repeats =
-                            count_attribute(reader, &element, b"number-rows-repeated")?
+                            count_attribute(reader, &element, "number-rows-repeated")?
                                 .unwrap_or(1)
                                 .max(1);
-                        let name = attribute_value(reader, &element, b"style-name")?;
+                        let name = attribute_value(reader, &element, "style-name")?;
                         let builder = current.get_or_insert_with(SheetBuilder::default);
                         let first = builder.next_row;
                         let last = first.saturating_add(repeats - 1).min(MAX_ROW - 1);
@@ -252,16 +252,16 @@ fn parse_content<R: BufRead>(
                         builder.column = 0;
                         builder.next_row = first.saturating_add(repeats).min(MAX_ROW);
                     }
-                    b"table-cell" | b"covered-table-cell" => {
+                    "table-cell" | "covered-table-cell" => {
                         let repeats =
-                            count_attribute(reader, &element, b"number-columns-repeated")?
+                            count_attribute(reader, &element, "number-columns-repeated")?
                                 .unwrap_or(1)
                                 .max(1);
                         let columns =
-                            count_attribute(reader, &element, b"number-columns-spanned")?
+                            count_attribute(reader, &element, "number-columns-spanned")?
                                 .unwrap_or(1)
                                 .max(1);
-                        let rows = count_attribute(reader, &element, b"number-rows-spanned")?
+                        let rows = count_attribute(reader, &element, "number-rows-spanned")?
                             .unwrap_or(1)
                             .max(1);
                         let builder = current.get_or_insert_with(SheetBuilder::default);
@@ -285,10 +285,10 @@ fn parse_content<R: BufRead>(
                         let matrix_columns = count_attribute(
                             reader,
                             &element,
-                            b"number-matrix-columns-spanned",
+                            "number-matrix-columns-spanned",
                         )?;
                         let matrix_rows =
-                            count_attribute(reader, &element, b"number-matrix-rows-spanned")?;
+                            count_attribute(reader, &element, "number-matrix-rows-spanned")?;
                         if matrix_columns.is_some() || matrix_rows.is_some() {
                             let start = (builder.row_start, builder.column);
                             let end = (
@@ -309,13 +309,13 @@ fn parse_content<R: BufRead>(
                 }
             }
             Event::End(end) => match end.local_name().as_ref() {
-                b"table" => {
+                "table" => {
                     if let Some(builder) = current.take() {
                         builders.push(builder);
                     }
                     next_column = 0;
                 }
-                b"style" => style = None,
+                "style" => style = None,
                 _ => {}
             },
             _ => {}

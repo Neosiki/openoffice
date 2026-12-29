@@ -241,6 +241,7 @@ describe('AI panel: not connected', () => {
     expect(prompt?.getAttribute('data-reason')).toBe('no-subscription')
     // which AI the user has comes first; each answer leads to its own card
     expect(prompt?.querySelectorAll('.ai-sub-guide-path')).toHaveLength(3)
+    expect(prompt?.querySelector('[data-action="connect-api-key"]')).toBeTruthy()
     // the refused send points at it
     expect(scrolled).toContain(prompt)
   })

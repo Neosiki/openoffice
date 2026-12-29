@@ -19,6 +19,19 @@ description: IeumOffice의 새 버전을 내는 작업(버전 올리기, Windows
 4. 게시할 릴리스 본문 최종본.
 5. **소개 사이트 저장소(`ieumoffice-site`)에 push하기 전** — push가 곧 공개다. 바뀐 글과 캡처를 먼저 보여 준다.
 
+## 모바일 앱은 바로 정식 배포한다
+
+저장소 주인이 모바일 새 버전을 내자고 하면 Play 프로덕션 전체 출시와 App Store 심사 제출까지 이어서 한다(releasing.ko.md 14번, 2026-12-20 결정). 시작할 때 `docs/tracking/status.md`의 "다음 모바일 버전에서 챙길 것"을 주인에게 먼저 보이고, 낸 뒤에는 끝난 줄을 지운다. 비공개 테스트, TestFlight 시험, 단계적 출시를 먼저 하자고 되묻지 않는다. 실기기로 확인하지 못한 것은 막지 말고 보고에 적는다. CI 통과는 그대로 지키고, 새 약관·요금·법적 선언이 나오면 멈추고 묻는다.
+
+## 본문을 쓰기 전에 모으는 것 — 릴리스 때 할 일
+
+병합한 세션이 "다음 버전 소식에 넣을 것", "공개 뒤 확인할 것"을 미리 적어 둔다. 본문 초안을 쓰기 전에 아래를 모두 읽고, 이번 버전에 든 항목을 본문과 확인 목록에 옮긴다.
+
+- 모바일이면 `docs/tracking/status.md`의 "다음 모바일 버전에서 챙길 것" 전부.
+- `docs/tracking/status.md`의 `## 남은 것`에서 "릴리스 때", "다음 버전 소식", "공개 뒤", "그다음 판"이 든 항목.
+- 지난 태그 뒤 새로 생긴 결정 기록: `git diff --name-only --diff-filter=A <지난 태그>..HEAD -- docs/tracking/decisions/`. 각 기록의 `## 결과`·`## 확인` 절에서 릴리스·소식·사람 확인에 관한 줄.
+- 이번 버전으로 끝난 항목은 공개 뒤 `status.md`에서 지우거나 "확인함"으로 바꾼다. "그다음 판에서 확인"인 항목은 남겨 둔다.
+
 ## 릴리스 본문 — 사용자가 앱 안에서 읽는 글
 
 설치된 앱의 업데이트 창에 본문이 그대로 보인다. GitHub 웹페이지 전용 글이 아니고, 앱은 본문을 번역하지 않는다.
@@ -29,7 +42,7 @@ description: IeumOffice의 새 버전을 내는 작업(버전 올리기, Windows
 - 이번 버전에 직접 기여한 분이 있으면 `## 도움 주신 분`에 GitHub 핸들로 적는다. 실명·이메일은 본인 동의 없이 적지 않는다. 전체 목록은 `CONTRIBUTORS.md`에 있다.
 - 한 화면에 핵심이 보이게 쓴다. 창의 내용 상자는 200px에서 스크롤되고, 상한은 원문 256KB·표시 48,000자·12섹션이다.
 - 한국어로 쓴다.
-- `## 설치`에는 그 릴리스에 올리는 플랫폼을 모두 적는다. 지금은 Windows, Mac(베타, Apple Silicon·Intel 두 dmg), Linux(베타) 셋이다. 도름스 업데이트 소식이나 사이트처럼 본문을 옮겨 쓰는 곳도 같다.
+- `## 설치`에는 그 릴리스에 올리는 플랫폼을 모두 적는다. 지금은 Windows(Microsoft Store 판을 먼저, 설치 파일을 그다음에), Mac(Apple Silicon·Intel 두 dmg), Linux 셋이다. 도름스 업데이트 소식이나 사이트처럼 본문을 옮겨 쓰는 곳도 같다.
 
 본문 골격:
 
@@ -54,9 +67,9 @@ description: IeumOffice의 새 버전을 내는 작업(버전 올리기, Windows
 
 ## 설치
 
-- Windows: …
-- Mac (베타): … (Apple Silicon은 `-arm64.dmg`, Intel은 `-x64.dmg`)
-- Linux (베타): … (AppImage·deb·rpm, README의 "Linux (베타)")
+- Windows: [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH)에서 받으면 경고 창 없이 설치되고 업데이트도 Store가 한다는 것을 먼저 쓰고, 그다음에 설치 파일(`IeumOffice-Setup-<버전>.exe`)을 적는다
+- Mac: … (Apple Silicon은 `-arm64.dmg`, Intel은 `-x64.dmg`)
+- Linux: … (AppImage·deb·rpm, README의 "Linux")
 ```
 
 ## 릴리스 전에 확인하는 것
@@ -70,6 +83,8 @@ description: IeumOffice의 새 버전을 내는 작업(버전 올리기, Windows
   - `<p>` 같은 HTML 찌꺼기나 깨진 목록이 없는가
   - "지금 업데이트" → 진행률 → "다시 시작 및 설치"가 끝까지 되는가
   - Mac도 같은 순서로 새 버전이 열리는가(결정 0097, 그 기능이 든 버전에서 올라갈 때부터). 디스크 이미지에서 바로 연 앱은 "다운로드 페이지 열기"가 릴리스 페이지를 여는가
+  - Windows는 바뀐 부분만 받았는가(결정 0166, 그 기능이 든 버전에서 올라갈 때부터). `%APPDATA%\IeumOffice\update-log.txt`에 `Download block maps`가 찍히고 `Cannot download differentially`가 없으면 된 것이다. 그 줄이 있으면 전체 받기로 넘어간 것이니 까닭(보조 파일 404, 이전 설치 파일 없음 등)을 적는다
+- 릴리스에 `IeumOffice-Setup-<버전>.exe.blockmap`이 붙었는가. 빠지면 업데이트는 되지만 모두 전체를 받는다(결정 0166). Windows build가 붙이고, 손으로 올렸다면 직접 확인한다.
 
 ## 하지 않는 것
 

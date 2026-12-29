@@ -5,12 +5,12 @@
 `{op:"add_chart", sheetId, chartType:"column"|"bar"|"line"|"area"|"pie"|"doughnut"|"scatter"|"radar"|"combo", dataRange:"A1:C10", columns?:["A","C"], title?, anchorCell?}`
 
 - Works for both imported xlsx files and the demo workbook. In xlsx files, saving (⌘S) writes the chart into the file as a brand-new chart part; demo-workbook charts live in memory (undoable with ⌘Z) and cannot be saved to a file yet.
-- dataRange is the chart's data source (max 2000 cells): if the first row contains text it is treated as series-name headers, and if the first column contains text it is treated as the category axis. **read_range the data first to confirm its shape before proposing** — unloaded cells read back as empty.
+- dataRange is the chart's data source, as long as the data is — hundreds of thousands of rows are fine: if the first row contains text it is treated as series-name headers, and if the first column contains text it is treated as the category axis. **read_range the data first to confirm its shape before proposing** — unloaded cells read back as empty.
 - `columns` names the columns of dataRange to chart (2-13 column letters, first the labels then one series each) — for charting columns that are not side by side, e.g. `columns:["A","D"]` over `A1:D6` charts Item against Revenue. With columns nothing is detected: the first row is the header and each named column is one series, so numeric headers and numeric labels (years) stop being misread. Every named column must hold numbers — a text-only column is rejected.
 - At least one numeric column is required, otherwise the operation is rejected. In the demo workbook, formula cells have no cached values (they read back empty) — do not point dataRange at a region of pure formula results.
 - anchorCell is the anchor cell for the chart frame's top-left corner; by default the chart is placed two columns to the right of the data range.
 - title default: the series name for a single series, "Chart Title" for multiple series.
-- New column/bar charts come with numeric data labels by default (each bar labeled with its value); if unwanted, follow up with an `edit_chart` setting `dataLabels` to "none".
+- New column/bar charts of up to 48 categories come with numeric data labels by default (each bar labeled with its value); if unwanted, follow up with an `edit_chart` setting `dataLabels` to "none".
 - Type selection: time series → line/area; category comparison → column/bar; share of total → pie (pie uses only the first numeric column — do not pick pie for multi-series data); two metrics of very different magnitude (e.g. amount + percentage) → combo.
 - combo (column + line): the last series is drawn as a line on a secondary right-hand value axis, the remaining series are clustered columns on the left axis; requires ≥2 series — a single series degenerates into a plain column chart. A combo chart cannot be converted to another type once created.
 - Charts/shapes/images can also be inserted directly on sheets created in this session.
@@ -75,3 +75,21 @@ Selection principle: one chart answers one question; for multiple comparison dim
 ## Sparklines (add_sparkline)
 
 `{op:"add_sparkline", sheetId, type:"line"|"column"|"stacked", dataRange:"B2:F9", targetCell?, color?}` — each row of data generates one in-cell sparkline, placed one column to the right of dataRange (or downward starting from targetCell). stacked means win/loss. Only works for imported xlsx files; saved as Excel-native x14 sparklineGroups.
+
+## Interactive dashboard standard pattern
+
+- Build interactive dashboards with a **calculation/summary sheet (live formulas)** + a **filter dropdown cell** (`set_data_validation` with `kind:"list"` or `"listRef"`) + **native `add_chart`** + **`bind_chart_filter`** + **`add_slicer` (`kind:"cell"`)**.
+- Do **not** draw fake text-art bars with `REPT("█", ...)` for dashboard charts — use native `add_chart` visuals backed by summary formulas (`SUMIFS` / `COUNTIFS` / `AVERAGEIFS` referencing the filter cell).
+- **Two-batch ordering (mandatory)**: apply the aggregation formula batch first and confirm the computed read-back values have finished calculating before calling `add_chart`, because `add_chart` reads current values from the grid.
+- Wire chart-to-filter and slicer interactivity with the dedicated tools once the chart and filter dropdown cell are in place:
+  - `bind_chart_filter({ chartPath, targetCell, targetSheetId?, allValue? })` — binds clicks on chart bars/slices/points to write the clicked category into `targetCell` (clicking the active category again resets it to `allValue`, e.g. `"All"` or `"전체"`).
+  - `unbind_chart_filter({ chartPath })` — removes the click-filter binding from a chart.
+  - `add_slicer({ kind:"cell", targetCell, targetSheetId?, title?, optionsRange?, allValue? })` — inserts a floating slicer widget bound to a dropdown-validated filter cell (`kind:"pivot"` takes `{ kind:"pivot", pivotPath, fieldName, title? }`).
+  - `remove_slicer({ slicerId })` — removes an existing slicer.
+
+## Dynamic Gantt chart standard pattern
+
+- Build Gantt charts with a **date-axis grid** + **formula-based conditional formatting** (`add_conditional_format` with `kind:"formula"`, e.g. `=AND(E$4>=$B5,E$4<=$C5)`) applying background fill colors for the schedule bars — avoid text-repeated bars (`REPT("█", ...)`).
+- Because the bars are formula-driven conditional formats referencing the start and end date cells, editing any start or end date updates the Gantt bars automatically.
+- **Mandatory date formatting**: apply `format_range` with `numberFormat: "yyyy-mm-dd"` (or an explicit locale date format) to all start/end date columns and date-axis header cells so raw Excel serial numbers (such as `46053`) are never exposed.
+- **Column width sizing**: adjust task name, owner, and date column widths with `set_col_width` so text is not clipped and date cells never overflow into `###`.

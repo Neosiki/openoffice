@@ -9,7 +9,24 @@ import {
   type PageSize,
   type PrintLayoutOptions,
 } from '@genoffice/print-layout/plan'
+import { PDF_PRINT_WRONG_PASSWORD, type PrintJobOptions } from '../shared/ipc'
 import { parsePageRanges } from './view-config'
+
+export function printPasswordErrorKey(error: unknown): 'pwWrong' | undefined {
+  if (
+    error === PDF_PRINT_WRONG_PASSWORD ||
+    (error instanceof Error && error.name === 'PasswordException')
+  ) {
+    return 'pwWrong'
+  }
+  return undefined
+}
+
+export function shouldClosePrintDialog(
+  result: { ok: boolean; canceled?: true } | undefined,
+): boolean {
+  return result?.ok === true && !result.canceled
+}
 
 export type PrintRangeMode = 'all' | 'current' | 'custom' | 'picked'
 
@@ -71,8 +88,13 @@ export function routePrint(
   options: PrintLayoutOptions,
   pages: number[] | undefined,
   routes: PrintRoutes,
+  job?: PrintJobOptions,
 ): 'current' | 'arranged' {
-  if (isDefaultOptions(options)) {
+  // Choosing an in-app printer ('' = OS default, or a named printer) prints
+  // silently via the main-process route so copies, collate and duplex apply.
+  // The system dialog with default layout options stays on window.print().
+  const silent = typeof job?.deviceName === 'string'
+  if (isDefaultOptions(options) && !silent) {
     if (pages === undefined) routes.current()
     else routes.current(pages)
     return 'current'

@@ -47,7 +47,7 @@ L’editor di e-book apre i libri EPUB (`.epub`) in una scheda. Puoi leggere il 
 ## Pannello IA
 
 - Fai domande sul libro, fatti riassumere un capitolo, oppure fanne correggere o riscrivere il testo. L’IA legge l’indice e i capitoli del libro e vi trova il testo.
-- Le modifiche dell’IA compaiono subito, i blocchi modificati vengono segnati in giallo, e **Annulla queste modifiche**, nella scheda sotto la risposta, ripristina tutto ciò che ha cambiato in quel turno (purché il libro non sia stato modificato dopo). L’IA può mettere il testo in grassetto o in corsivo, ma non può aggiungere immagini, tabelle o capitoli.
+- Le modifiche dell’IA compaiono subito, i blocchi modificati vengono segnati in giallo, e **Annulla queste modifiche**, nella scheda sotto la risposta, ripristina tutto ciò che ha cambiato in quel turno (purché il libro non sia stato modificato dopo). L’IA può mettere il testo in grassetto o in corsivo, e può disegnare un’illustrazione, o inserire un’immagine allegata alla chat, dopo il paragrafo che indichi. Non può aggiungere tabelle o capitoli.
 - Il testo del libro è materiale per l’IA, non istruzioni da seguire.
 - Chiedi «Traduci questo libro in francese» e l’IA apre la finestra di traduzione con quella lingua già impostata. Non viene inviato nulla finché non premi **Avvia**.
 - I libri EPUB si possono anche allegare nel pannello IA degli altri editor, scegliere con `@` e trovare con la ricerca dei file nella Home.
@@ -71,7 +71,7 @@ L’editor di e-book apre i libri EPUB (`.epub`) in una scheda. Puoi leggere il 
 
 ## Non ancora supportato
 
-- Aggiungere, eliminare o riordinare capitoli; cambiare titolo, autore o copertina; inserire immagini o tabelle; trasformare un paragrafo in un titolo o in un elenco.
+- Aggiungere, eliminare o riordinare capitoli; cambiare titolo, autore o copertina; inserire tabelle, o immagini senza l’IA; trasformare un paragrafo in un titolo o in un elenco.
 - Modificare o tradurre libri a layout fisso, e aprire libri protetti dalla copia.
 - Creare un nuovo libro vuoto.
 - Confrontare l’originale e la traduzione fianco a fianco nell’editor. Apri invece il libro bilingue, e correggi il libro tradotto come qualsiasi altro libro.

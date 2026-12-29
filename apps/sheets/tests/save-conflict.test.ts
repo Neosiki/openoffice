@@ -50,6 +50,11 @@ interface SaveResult {
 }
 
 const showMessageBox = vi.fn(async (..._args: unknown[]) => ({ response: 0 }))
+const showSaveDialog = vi.fn(
+  async (..._args: unknown[]): Promise<{ canceled: boolean; filePath?: string }> => ({
+    canceled: true,
+  }),
+)
 
 vi.mock('electron', () => ({
   app: {
@@ -86,7 +91,10 @@ vi.mock('electron', () => ({
     })
   },
   desktopCapturer: {},
-  dialog: { showMessageBox: (...args: unknown[]) => showMessageBox(...args) },
+  dialog: {
+    showMessageBox: (...args: unknown[]) => showMessageBox(...args),
+    showSaveDialog: (...args: unknown[]) => showSaveDialog(...args),
+  },
   net: {},
   screen: {},
   session: {},
@@ -162,7 +170,8 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
 }))
 
 import { setOpenPathProbe } from '@genoffice/electron-utils'
-import { createSheetsView } from '../src/main/sheets-main'
+import { onDocumentWritten, type DocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { createSheetsView, queueWorkbookForView } from '../src/main/sheets-main'
 
 let dir: string
 
@@ -180,7 +189,11 @@ function writeWorkbook(name = 'book.xlsx', bytes = 'original-bytes'): string {
 }
 
 async function openWorkbook(path: string): Promise<{ sessionId: string }> {
-  return (await call(IPC_CHANNELS.reopenWorkbook, path)) as { sessionId: string }
+  // the way a shell-routed open reaches the tab: the crash re-open channel
+  // only continues a workbook this view already has open (path grants)
+  if (!lastContents) createSheetsView({ includeAiHandlers: false })
+  queueWorkbookForView(lastContents as never, path)
+  return (await call(IPC_CHANNELS.selectWorkbook)) as { sessionId: string }
 }
 
 /** an in-place save with one real cell edit, the way the renderer sends it */
@@ -409,5 +422,59 @@ describe('a document folder where the platform copy fails', () => {
     expect(result.canceled).toBe(false)
     expect(readFileSync(path, 'utf8')).toBe('original-bytes-saved')
     expect(readdirSync(dir)).toEqual(['book.xlsx'])
+  })
+})
+
+describe('telling the rest of the app of a save', () => {
+  const written: DocumentWritten[] = []
+  let off = () => {}
+  /** a note reaches its listeners only after the save has answered */
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return written.splice(0)
+  }
+  beforeEach(() => {
+    off = onDocumentWritten((each) => written.push(each))
+  })
+  afterEach(() => off())
+
+  // the one tab of this file (the mocked WebContentsView)
+  const webContentsId = 901
+
+  it('an ordinary save and AutoSave’s, each as what it was', async () => {
+    const path = writeWorkbook()
+    const opened = await openWorkbook(path)
+    const saved = await saveWorkbook(opened.sessionId)
+    expect(await told()).toEqual([{ path, webContentsId, auto: false }])
+    await saveWorkbook(saved.file!.sessionId, { quiet: true })
+    expect(await told()).toEqual([{ path, webContentsId, auto: true }])
+  })
+
+  it('Save As, under the new path', async () => {
+    const opened = await openWorkbook(writeWorkbook())
+    const path = join(dir, 'copy.xlsx')
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: path })
+    await saveWorkbook(opened.sessionId, { mode: 'save-as' })
+    expect(await told()).toEqual([{ path, webContentsId, auto: false }])
+  })
+
+  it('a CSV as the file the person knows, not its working copy', async () => {
+    const path = writeWorkbook('table.csv', 'a,b\n1,2\n')
+    const opened = await openWorkbook(path)
+    await saveWorkbook(opened.sessionId, { csvContent: 'x,y\r\n' })
+    expect(await told()).toEqual([{ path, webContentsId, auto: false }])
+  })
+
+  it('nothing for a save that was cancelled, declined or refused', async () => {
+    const path = writeWorkbook()
+    const opened = await openWorkbook(path)
+    expect(await saveWorkbook(opened.sessionId, { mode: 'save-as' })).toEqual({ canceled: true })
+    writeFileSync(path, externalBytes)
+    await expect(saveWorkbook(opened.sessionId)).rejects.toThrow()
+    setOpenPathProbe((p) => p === path)
+    showMessageBox.mockResolvedValue({ response: 1 })
+    expect(await saveWorkbook(opened.sessionId)).toEqual({ canceled: true })
+    expect(await saveWorkbook(opened.sessionId, { quiet: true })).toEqual({ canceled: true })
+    expect(await told()).toEqual([])
   })
 })

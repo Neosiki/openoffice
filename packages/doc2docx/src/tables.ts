@@ -771,6 +771,14 @@ export function collectUnitPapx(source: FormattingSource, warnings: string[]): U
       })
     }
   }
+  // ascending: a joined paragraph ends up with the properties of its last part
+  const merged = [...(source.mergedStarts ?? [])].sort(([left], [right]) => left - right)
+  for (const [from, to] of merged) {
+    const entry = byCp.get(from)
+    byCp.delete(from)
+    if (entry) byCp.set(to, entry)
+    else byCp.delete(to)
+  }
   return byCp
 }
 

@@ -282,6 +282,16 @@ ilvl }` list items (a missing list definition is reported and the paragraph
   text; EMF/WMF pictures, floating images, footnotes and emitted real .docx
   styles are still later stages.
 
+## Tracked changes
+
+The converted copy reads as if every change had been accepted. Text marked as
+deleted (`sprmCFRMarkDel`, in a CHPX or in a piece's own modifier) is blanked in
+a copy of the WordDocument stream before anything reads it (`src/deletions.ts`),
+so no story can carry it over; notes, comments and floating shapes anchored in it
+go with it. Joined paragraphs take the properties of the last one, as in Word.
+Inserted text becomes ordinary text and formatting changes keep the new
+formatting. A warning says so when anything was left out.
+
 ## Roadmap
 
 - **Stage 3c-5**: EMF/WMF conversion, floating images and pictures in

@@ -2,18 +2,18 @@
  * @genoffice/ui/tokens.css; the few shell tokens the buttons and check boxes
  * use are defined here, with light, dark and system-dark values. */
 :root {
-  --accent: #0f7fff;
+  --accent: var(--brand-accent);
   --checkbox-bg: #ececec;
 }
 
 [data-theme='dark'] {
-  --accent: #3f99ff;
+  --accent: var(--brand-accent);
   --checkbox-bg: #333;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --accent: #3f99ff;
+    --accent: var(--brand-accent);
     --checkbox-bg: #333;
   }
 }
@@ -27,7 +27,7 @@
 }
 
 :root:lang(ko) {
-  --ui-cjk: 'Malgun Gothic', 'Apple SD Gothic Neo';
+  --ui-cjk: 'UI Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic';
   word-break: keep-all;
 }
 
@@ -74,7 +74,7 @@ body {
 .dp-foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 12px 16px;
   border-top: 1px solid var(--border-subtle);
 }
@@ -112,9 +112,9 @@ body {
 .doc-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: none;
   border-radius: 8px;
   background: none;
@@ -154,7 +154,7 @@ body {
   width: 18px;
   height: 18px;
   border: 1px solid var(--border-strong);
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--checkbox-bg);
   font-size: 12px;
   line-height: 1;
@@ -192,7 +192,7 @@ body {
 }
 
 .doc-ghost {
-  padding: 7px 14px;
+  padding: 6px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -207,7 +207,7 @@ body {
 }
 
 .doc-primary {
-  padding: 7px 16px;
+  padding: 6px 16px;
   border: none;
   border-radius: 8px;
   background: var(--color-btn-primary);

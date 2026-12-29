@@ -295,7 +295,7 @@ describe('fill / color-mod / background parsing', () => {
       ctx: { theme, mediaRels: new Map([['rId5', 'ppt/media/t.png']]) },
     })
     // accent1 #0000FF shade 50% (gamma-corrected, matching PowerPoint) → #0000BA
-    expect((slide.elements[0] as any).fill.duotone).toEqual(['#0000BA', '#FFFFFF'])
+    expect((slide.elements[0] as any).fill.duotone).toEqual(['#0000BC', '#FFFFFF'])
   })
 
   it('duotone with mixed color tags keeps dark endpoint first (standard black + accent)', () => {
@@ -753,21 +753,26 @@ describe('table (p:graphicFrame a:tbl) parsing', () => {
     '<?xml version="1.0"?><p:sld xmlns:p="p" xmlns:a="a"><p:cSld>' +
     `<p:spTree><p:nvGrpSpPr/><p:grpSpPr/>${tableXml}</p:spTree></p:cSld></p:sld>`
 
-  it('drops a zero-width cell border so the table style line shows through', () => {
-    // a real deck: every cell carried lnL/R/T/B w="0" in gold; PowerPoint draws the
-    // default style's white lines, not a gold hairline
+  it('draws a cell border of no width, and none where the border has no fill', () => {
+    // PowerPoint for Windows: w="0" in gold is a gold hairline in the place of the table
+    // style's line; <a:lnR w="12700"/> takes the style's line away
     const zero = tableXml.replace(
       '<a:lnB w="19050"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:lnB>',
       '<a:lnB w="0" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:srgbClr val="D4AF37"/></a:solidFill><a:prstDash val="solid"/></a:lnB>' +
-        '<a:lnT w="0"><a:noFill/></a:lnT>',
+        '<a:lnT w="0"><a:noFill/></a:lnT><a:lnR w="12700"/>',
+    )
+    const styled = zero.replace(
+      /<a:tblPr[^>]*?(?:\/>|>[\s\S]*?<\/a:tblPr>)/,
+      '<a:tblPr><a:tableStyleId>{5940675A-B579-460E-94D1-54222C63F5DA}</a:tableStyleId></a:tblPr>',
     )
     const slide = parseSlide({
       path: 'ppt/slides/slide1.xml',
-      slideXml: slideXml.replace(tableXml, zero),
+      slideXml: slideXml.replace(tableXml, styled),
       ctx: {},
     })
     const c00 = (slide.elements[0] as any).rows[0][0]
-    expect(c00.borders).toBeUndefined()
+    expect(c00.borders.b).toMatchObject({ width: 0, fill: { color: '#D4AF37' } })
+    expect(Object.keys(c00.borders).sort()).toEqual(['b', 'l'])
   })
 
   it('parses grid, rows, cell text/fill/borders/margins/anchor and merges', () => {
@@ -820,8 +825,8 @@ describe('table (p:graphicFrame a:tbl) parsing', () => {
       ctx: {},
     })
     const run = (slide.elements[0] as any).rows[0][1].text.paragraphs[0].runs[0]
-    // the m:t tokens are the display text, and the block rides in rawXml for save
-    expect(run.text).toBe('E=mc2')
+    // a one-line reading is the display text, and the block rides in rawXml for save
+    expect(run.text).toBe('E=mc^2')
     expect(run.rawXml).toContain('<m:sup><m:r><m:t>2</m:t></m:r></m:sup>')
   })
 

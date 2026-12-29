@@ -8,6 +8,7 @@ Připojte Disk Google, abyste mohli v GenOffice otevírat a upravovat soubory z 
 2. Přečtěte si **Než použijete soubory z Disku s AI**, vypněte trénování modelů v účtech AI, které používáte se soubory z Disku, a pak tuto položku zaškrtněte.
    - Claude: v Claude v **Nastavení ▸ Soukromí** vypněte trénování modelů.
    - ChatGPT a Codex: v ChatGPT v **Nastavení ▸ Ovládací prvky dat** vypněte **Improve the model for everyone**.
+   - Antigravity: v aplikaci Antigravity v **Settings ▸ Account** vypněte **Enable Telemetry**. V Antigravity CLI zadejte `/config` a vypněte stejnou položku. Modely, které fungují jen se zapnutou položkou, se soubory z Disku nepoužívejte.
    - Poskytovatelé s klíčem API ve výchozím stavu data z API k trénování nepoužívají.
    - Bezplatná připojení AI (bezplatné modely OpenRouter, Gemini) soubory z Disku nikdy nedostanou.
 3. Klikněte na **Připojit Disk Google**. V prohlížeči se otevře přihlašovací stránka Google. Přihlaste se a povolte přístup.

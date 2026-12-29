@@ -29,6 +29,23 @@ export const aiHighlightField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
+/** the ranges an alignment changed: the same look, apart from what an AI run marks and clears */
+export const setAlignedRanges = StateEffect.define<Array<[number, number]>>()
+
+export const alignedField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(set, tr) {
+    let next = set.map(tr.changes)
+    for (const effect of tr.effects) {
+      if (effect.is(setAlignedRanges)) {
+        next = Decoration.set(effect.value.map(([a, b]) => mark.range(a, b)))
+      }
+    }
+    return next
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
 export function aiHighlight(): Extension {
-  return [aiHighlightField]
+  return [aiHighlightField, alignedField]
 }

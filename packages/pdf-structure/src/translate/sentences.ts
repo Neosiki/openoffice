@@ -23,7 +23,8 @@
  * (a tag, an escape `&amp;` `&lt;` `&gt;`, or one code point), so it is exact.
  * `sourceSentenceEnds[i]` is the offset just after the last non-whitespace
  * character of sentence i, except the last one, which is always the plain
- * text length. Sentence i covers `ends[i-1]` (0 for the first) to `ends[i]`
+ * text length; it is given as an offset into `storedText(runs)`, as it is
+ * stored. Sentence i covers `ends[i-1]` (0 for the first) to `ends[i]`
  * with leading and trailing whitespace ignored.
  *
  * Each sentence is an EncodedBlock: its `text` is its slice of the encoded
@@ -33,6 +34,7 @@
  */
 import { runsText } from '../tree/inline'
 import type { InlineRun } from '../tree/types'
+import { toStoredEnds } from '../tree/word-wraps'
 import { encodeRuns, type EncodedBlock } from './placeholders'
 
 /**
@@ -96,7 +98,10 @@ export type SentenceSplit =
       source: string
       /** two or more, in order */
       sentences: EncodedSentence[]
-      /** per sentence, its end offset in `source`; strictly increasing, last = source.length */
+      /**
+       * per sentence, its end offset in the stored text of the unit (`toStoredEnds`; in `source`
+       * where no line cut a word); strictly increasing, last = the length of that text
+       */
       sourceSentenceEnds: number[]
     }
 
@@ -301,5 +306,11 @@ export function splitSentences(
     const last = i + 2 === bounds.length
     sourceSentenceEnds.push(last ? source.length : trimmedEnd(source, plainFrom, plainTo))
   }
-  return { kind: 'sentences', block, source, sentences, sourceSentenceEnds }
+  return {
+    kind: 'sentences',
+    block,
+    source,
+    sentences,
+    sourceSentenceEnds: toStoredEnds(runs, sourceSentenceEnds),
+  }
 }

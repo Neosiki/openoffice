@@ -27,6 +27,10 @@ import { isTranslationLanguage } from '../../../../../packages/pdf-structure/src
 import { translationUnits } from '../../../../../packages/pdf-structure/src/translate/result'
 import type { TextUnit } from '../../../../../packages/pdf-structure/src/tree/derive'
 import { runsText } from '../../../../../packages/pdf-structure/src/tree/inline'
+import {
+  fromStoredEnds,
+  storedText,
+} from '../../../../../packages/pdf-structure/src/tree/word-wraps'
 import type {
   BlockRegion,
   CaptionBlock,
@@ -220,7 +224,8 @@ function unitOf(
 /**
  * The stored sentence boundaries when they still fit: the pair is valid
  * against the shown translation and the source list ends at the length of
- * the source text the tree has now. Anything else: null (a paragraph link).
+ * the source text the tree has now, as it is stored. Anything else: null (a paragraph link).
+ * The result counts the characters of `runsText(source)`.
  */
 function sentenceEndsOf(
   entry: TranslationBlockEntry,
@@ -233,8 +238,8 @@ function sentenceEndsOf(
     entry.sentenceEnds,
     runsText(shown).length,
   )
-  if (!pair || !validSentenceEnds(pair.sourceSentenceEnds, runsText(source).length)) return null
-  return { source: pair.sourceSentenceEnds, translated: pair.sentenceEnds }
+  if (!pair || !validSentenceEnds(pair.sourceSentenceEnds, storedText(source).length)) return null
+  return { source: fromStoredEnds(source, pair.sourceSentenceEnds), translated: pair.sentenceEnds }
 }
 
 /**
@@ -258,12 +263,14 @@ export function splitRunsAtEnds(
   }
   for (const r of runs) {
     if (r.kind === 'text') {
+      // the places of `wordWraps` are in the whole run
+      const { wordWraps: _, ...marks } = r
       let rest = r.text
       while (rest.length > 0) {
         advance()
         const room = s < last ? ends[s]! - pos : rest.length
         const piece = rest.slice(0, room)
-        out[s]!.push({ ...r, text: piece })
+        out[s]!.push({ ...marks, text: piece })
         pos += piece.length
         rest = rest.slice(piece.length)
       }

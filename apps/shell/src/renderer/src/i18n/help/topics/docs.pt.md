@@ -19,7 +19,7 @@ Separadores: **Página Inicial / Inserir / Desenhar / Layout / Design / Referên
 - **Revisão**: **Editor** revê a ortografia, a gramática e a pontuação de todo o documento; **Traduzir**; verificação ortográfica; comentários (**Comentários com IA** trata os que estão abertos); controlar alterações com as vistas Toda a Marcação / Marcação Simples, aceitar/rejeitar e **Resumo de revisões com IA**; contagem de palavras; **Comparar** com outro ficheiro; **Proteger Documento**.
 - **Exibir**: cinco formas de ver o ficheiro — **Layout de Impressão**, **Layout da Web**, **Estrutura de Tópicos**, **Modo de Leitura** e **Visualização de Páginas**; reduzir/ampliar/100 %/largura da página/uma página; **Painel de IA**; **Modo Escuro**; régua, linhas de grade e o painel de navegação; **Nova Guia**, **Dividir** e **Alternar Guias**; a janela pesquisável de **atalhos de teclado**.
   - O **Modo Escuro** escurece a página e a tela à volta dela, nunca o friso — a divisão do Word entre uma superfície de edição escura e uma janela escura. A escolha fica guardada e, em qualquer caso, prevalece sobre o tema da aplicação.
-  - **Dividir** abre um segundo painel por baixo, que desliza de forma independente e espelha o primeiro; feche-o com o × no seu limite.
+  - **Dividir** mostra um documento em dois painéis, um acima do outro. Cada painel rola sozinho, e uma edição em um aparece na hora no outro. Clique no outro painel para continuar editando ali. Pressione **Dividir** de novo ou empurre a linha entre os painéis até a borda para fechar.
 
 ## O painel de navegação
 

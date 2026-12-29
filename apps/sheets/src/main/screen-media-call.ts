@@ -17,6 +17,10 @@ export function screenMediaCall<T>(
   // no chat provider here: only the checks that refuse every run (AI turned off) can answer
   const refusal = aiRunRefusal({ senderId: sender.id, provider: '', model: '' })
   if (refusal) return Promise.resolve(refused(refusal))
-  const unregister = registerAiJob({ kind: 'chat', stop: () => abortMediaCalls(sender.id) })
+  const unregister = registerAiJob({
+    kind: 'chat',
+    stop: () => abortMediaCalls(sender.id),
+    owner: sender.id,
+  })
   return withMediaCallSignal(sender, run).finally(unregister)
 }

@@ -38,8 +38,8 @@ describe('HWP operation lookup does not inherit object properties', () => {
     expect(r.json().detail.failures[0].supported).toContain('read_document')
     expect(r.json().message).not.toContain('native code')
   })
-  it('keeps the refusal of real app-only tools', async () => {
-    const r = await apply('hwp', 'generate_image')
+  it.each(['generate_image', 'replace_picture'])('refuses the app-only tool %s', async (op) => {
+    const r = await apply('hwp', op)
     expect(r.code).toBe(1)
     expect(r.json().error).toBe('unsupported')
   })

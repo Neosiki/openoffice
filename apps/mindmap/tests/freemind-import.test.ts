@@ -44,7 +44,7 @@ function shown(topic: ViewTopic): Shown {
 async function importAndReopen(file: Uint8Array, title: string): Promise<ViewSheet[]> {
   const opened = await importedMap(file, title, PICTURE)
   if (opened.status !== 'ok') throw new Error(`not imported: ${opened.status}`)
-  expect(opened.notices.imported).toBe(true)
+  expect(opened.notices.imported).toBe('freemind')
   expect(opened.session.dirty).toBe(true)
   const saved = await opened.session.produceBytes()
   const reopened = await openXmind(saved)

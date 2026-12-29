@@ -39,6 +39,7 @@ export const zhTW = {
   cvOpenFolder: '開啟資料夾',
   cvClose: '關閉',
   cvWarnPageAsImage: '因無法讀取文字而以圖片放入的頁面：{pages}',
+  cvWarnPageLost: '因在 PDF 檔案中遺失而未包含的頁面：{pages}',
   cvWarnScannedHint: '掃描頁可先用 AI 讀取頁面，再轉換為文字。',
   cvWarnAllPagesAsImages: '所有頁面都以圖片放入。先用 AI 讀取頁面即可轉換為文字。',
   cvWarnFigureWithoutImage: '無法擷取圖片的頁面：{pages}',

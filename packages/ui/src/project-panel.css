@@ -30,11 +30,14 @@
   max-width: 100%;
 }
 
-:has(> .ai-project-chat-menu) {
+/* Scope :has() to the actual header containers so Blink does not attach
+ * universal :has() invalidation checks to every DOM element in large editors. */
+:is(.ai-panel-header-lead, .kb-ask-headbar):has(> .ai-project-chat-menu) {
   min-width: 0;
 }
 
-:has(> .ai-project-chat-menu) > :not(.ai-project-chat-menu) {
+:is(.ai-panel-header-lead, .kb-ask-headbar):has(> .ai-project-chat-menu)
+  > :not(.ai-project-chat-menu) {
   flex-shrink: 0;
 }
 
@@ -42,11 +45,11 @@
 .ai-project-chat-button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 24px;
   max-width: 240px;
   min-width: 0;
-  padding: 0 7px 0 6px;
+  padding: 0 8px 0 6px;
   border: 1px solid transparent;
   border-radius: var(--radius-30);
   background: none;
@@ -80,6 +83,31 @@
 .ai-project-chat-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.ai-project-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.ai-project-open:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ai-project-open:focus-visible {
+  outline: none;
+  border-color: var(--accent);
 }
 
 .ai-project-chat-button {
@@ -162,7 +190,7 @@
 }
 
 .ai-project-group-label {
-  padding: 5px 8px 3px;
+  padding: 4px 8px 2px;
   color: var(--text-dim);
   font-size: 11px;
   font-weight: 600;
@@ -196,7 +224,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 30px;
+  min-height: 28px;
   box-sizing: border-box;
   padding: 4px 8px;
   border-radius: var(--radius-6);

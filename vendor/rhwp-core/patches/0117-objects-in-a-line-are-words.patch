@@ -1,0 +1,265 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(line): letters stuck to an object in a line go with it (0117)
+
+A table, a picture or an equation treated as a character is a word with the
+letters that touch it when the paragraph breaks between words, and like a Hangul
+letter when it breaks between letters. The engine broke before and after every
+object.
+
+- A paragraph with a floating table of its own is broken into lines again with
+  the room that table takes (try_reflow_line_segs); its text ran past the margin.
+- U+F081C is half an em wide in every font.
+---
+diff --git a/src/renderer/composer/line_breaking.rs b/src/renderer/composer/line_breaking.rs
+index 2771c43a..1084cbda 100644
+--- a/src/renderer/composer/line_breaking.rs
++++ b/src/renderer/composer/line_breaking.rs
+@@ -267,16 +267,16 @@ fn break_before_text_token(
+     if previous == '-' && text_chars[start_idx] == '-' {
+         return true;
+     }
+-    // UAX #14의 CB(OBJECT REPLACEMENT CHARACTER, LB20)는 개체 앞의
+-    // 줄바꿈 기회를 갖는다. 이 경계를 빠뜨리면 넓은 인라인 표 앞의
+-    // 이모지·라틴 글자까지 이전 공백으로 되감겨 빈 줄이 하나 더 생긴다.
++    // [ieum] 개체(U+FFFC)는 한글 글자 하나처럼 나뉜다(한/글 2024, 표·그림·수식 모두 같다). 글자 단위 문단은
++    // 개체의 앞과 뒤에서 나뉘고, 어절 단위 문단에서는 개체와 거기 붙은 글자가 한 낱말이라 함께 다음 줄로 간다.
++    // 한 줄보다 넓은 낱말은 넘치는 자리에서 나뉘므로 넓은 표는 그대로 제 줄에서 시작한다.
+     // 여는 금칙 문자와 명시적인 줄바꿈 억제 문자는 기존 결합을 유지한다.
+-    if text_chars[start_idx] == '\u{FFFC}'
+-        && !previous.is_whitespace()
+-        && !is_line_end_forbidden(previous)
+-        && !matches!(previous, '\u{2060}' | '\u{FEFF}')
+-    {
+-        return true;
++    if text_chars[start_idx] == '\u{FFFC}' || previous == '\u{FFFC}' {
++        return korean_break_unit == 1
++            && !previous.is_whitespace()
++            && !is_line_end_forbidden(previous)
++            && !is_line_start_forbidden(text_chars[start_idx])
++            && !matches!(previous, '\u{2060}' | '\u{FEFF}');
+     }
+     // 수식 뒤 단위의 곱셈점도 낱말 경계다. 독립 Print의 `(kN․|m)`처럼
+     // 앞쪽 단위가 물리 폭 안에 들면 공백/수식 앞까지 되감지 않는다.
+@@ -861,7 +861,7 @@ fn try_tokenize_paragraph_with_regenerated_space_metric<
+                 let cluster_end = hangul_jamo_cluster_end(text_chars, i);
+                 let mut single = [0u8; 4];
+                 let display = metric_display(&text_chars[i..cluster_end], &mut single, storage)?;
+-                let mut w = line_break_text_width(&display, &ts)
++                let mut w = flow_text_width(&display, &ts)
+                     + (i..cluster_end)
+                         .map(|idx| inline_width_px_at(inline_controls, idx, styles))
+                         .sum::<f64>();
+@@ -1082,11 +1082,37 @@ fn try_tokenize_paragraph_with_regenerated_space_metric<
+     Ok(tokens)
+ }
+ 
++/// 줄 나눔이 폭을 잴 글자.
++///
++/// [ieum] 채움 글자는 점선(┈)으로 바꾸지 않고 그대로 둔다([`flow_text_width`]).
++fn line_break_scalar(ch: char) -> char {
++    if ch == FILLER_CHAR {
++        ch
++    } else {
++        super::verified_pua_replay_scalar(ch).unwrap_or(ch)
++    }
++}
++
++const FILLER_CHAR: char = '\u{F081C}';
++
++/// 줄 나눔이 세는 폭.
++///
++/// [ieum] 채움 글자(U+F081C)는 전각 점선(┈)으로 그리지만, 한컴 한글 2024는 어느 글꼴에서나 반각으로
++/// 센다(10pt 한 줄 42520HU에 85자). 점선의 폭으로 세면 채움 줄이 두 줄로 나뉜다.
++fn flow_text_width(display: &str, style: &crate::renderer::TextStyle) -> f64 {
++    let width = line_break_text_width(display, style);
++    if display.starts_with(FILLER_CHAR) {
++        width / 2.0
++    } else {
++        width
++    }
++}
++
+ /// 모든 토큰 분기가 원문 슬롯을 보존하며 동일한 표시 글리프를 측정한다.
+ fn reflow_scalar_width(ch: char, style: &crate::renderer::TextStyle) -> f64 {
+-    let display = super::verified_pua_replay_scalar(ch).unwrap_or(ch);
++    let display = line_break_scalar(ch);
+     let mut bytes = [0u8; 4];
+-    line_break_text_width(display.encode_utf8(&mut bytes), style)
++    flow_text_width(display.encode_utf8(&mut bytes), style)
+ }
+ 
+ /// 토큰 텍스트의 폭을 글자별 언어 인식 측정으로 합산한다.
+@@ -1144,7 +1170,7 @@ fn metric_display<'a, S: crate::renderer::style_resolver::storage::Storage>(
+     storage: &S,
+ ) -> Result<std::borrow::Cow<'a, str>, S::Error> {
+     if let [scalar] = chars {
+-        let scalar = super::verified_pua_replay_scalar(*scalar).unwrap_or(*scalar);
++        let scalar = line_break_scalar(*scalar);
+         return Ok(std::borrow::Cow::Borrowed(scalar.encode_utf8(single)));
+     }
+     Ok(std::borrow::Cow::Owned(
+@@ -1152,7 +1178,7 @@ fn metric_display<'a, S: crate::renderer::style_resolver::storage::Storage>(
+             chars
+                 .iter()
+                 .copied()
+-                .map(|c| super::verified_pua_replay_scalar(c).unwrap_or(c)),
++                .map(line_break_scalar),
+         )?,
+     ))
+ }
+@@ -1206,7 +1232,7 @@ fn try_measure_token_chars<S: crate::renderer::style_resolver::storage::Storage>
+         let mut single = [0u8; 4];
+         let display = metric_display(&chars[offset..cluster_end], &mut single, storage)?;
+         let width =
+-            line_break_text_width(&display, &ts) + inline_width_px_at(inline_controls, idx, styles);
++            flow_text_width(&display, &ts) + inline_width_px_at(inline_controls, idx, styles);
+         total += width;
+         if retain_widths {
+             char_widths.push(width);
+@@ -4446,6 +4472,22 @@ pub(super) fn supports_tac_table_band_frame_controls(para: &Paragraph) -> bool {
+     tac_tables == 1 || (tac_tables > 1 && crate::renderer::para_has_no_stored_line_segs(para))
+ }
+ 
++/// [ieum] 글과 글자처럼 취급한 표가 함께 든 문단. 자리차지 표와 글 앞·뒤 개체는 글줄의 폭을 차지하지 않는다.
++fn text_flows_around_tables(para: &Paragraph) -> bool {
++    let mut holds_table = false;
++    for control in &para.controls {
++        let takes_no_width = matches!(control, Control::Header(_) | Control::Footer(_))
++            || control_is_line_width_neutral_float_table(control)
++            || control_is_line_width_neutral_float_object(control)
++            || control_is_width_neutral_marker(control);
++        if !takes_no_width && !control.is_treat_as_char_object() {
++            return false;
++        }
++        holds_table |= matches!(control, Control::Table(table) if table.common.treat_as_char);
++    }
++    holds_table && !para.text.is_empty()
++}
++
+ /// [#10183] 첫 TAC 표 앞이 공백뿐이고 그 앞에 다른 글자처럼 취급 개체가 없는지.
+ fn leading_tac_table_follows_only_blank_text(para: &Paragraph, text_chars: &[char]) -> bool {
+     let positions = para.control_text_positions();
+@@ -7196,6 +7238,10 @@ pub(crate) fn try_reflow_line_segs<S: Storage>(
+     Ok(())
+ }
+ 
++/// [ieum] 저장 줄이 있는 문단의 글에 글자처럼 취급한 표가 섞여 있으면, 표를 큰 글자 하나로 세어 줄을
++/// 다시 나눈다(한컴 한글 2024). 줄에 더 들어가지 않는 표나 글부터 다음 줄로 가고, 줄 끝의 공백은 줄을
++/// 넘기지 않는다. 표의 폭을 세지 않으면 표 옆의 글이 오른쪽 여백 밖으로 나가고, 한 줄에 못 들어가는
++/// 표 여럿이 한 줄에 남는다. 개체 자리표(`inline_frame_input`)를 넣은 사본에서 줄을 나누어 그 줄만 옮긴다.
+ fn try_reflow_line_segs_impl<S: Storage>(
+     para: &mut Paragraph,
+     paragraph_box: ParagraphBox,
+@@ -7205,6 +7251,65 @@ fn try_reflow_line_segs_impl<S: Storage>(
+     split_stale_cell_reflow: bool,
+     object_line_font_basis: bool,
+     storage: &S,
++) -> Result<bool, S::Error> {
++    if paragraph_box.is_usable()
++        && !split_stale_cell_reflow
++        && !para.line_segs.is_empty()
++        && text_flows_around_tables(para)
++    {
++        if let Some((mut input, slots)) =
++            inline_frame_input::project_with_storage(para, styles, dpi, storage)?
++        {
++            try_reflow_line_segs_with_slots(
++                &mut input,
++                paragraph_box,
++                styles,
++                dpi,
++                None,
++                false,
++                object_line_font_basis,
++                Some(&slots),
++                storage,
++            )?;
++            let metrics = storage.collect(
++                (0..input.line_segs.len())
++                    .map(|index| (input.line_segs[index].text_start, input.line_space_metric(index))),
++            )?;
++            para.layout_only_fill_lines = 0;
++            para.tab_extended = std::mem::take(&mut input.tab_extended);
++            para.replace_line_segs_with_space_metrics(
++                std::mem::take(&mut input.line_segs),
++                metrics,
++            );
++            return Ok(false);
++        }
++    }
++    try_reflow_line_segs_with_slots(
++        para,
++        paragraph_box,
++        styles,
++        dpi,
++        preserve_prefix_for_edit,
++        split_stale_cell_reflow,
++        object_line_font_basis,
++        None,
++        storage,
++    )
++}
++
++/// `slots` 는 `para` 의 글에 자리표로 들어 있는 개체다([`inline_frame_input`]). 없으면 문단의 개체를
++/// 종전처럼 글 바깥에서 센다.
++#[allow(clippy::too_many_arguments)]
++fn try_reflow_line_segs_with_slots<S: Storage>(
++    para: &mut Paragraph,
++    paragraph_box: ParagraphBox,
++    styles: &ResolvedStyleSet,
++    dpi: f64,
++    preserve_prefix_for_edit: Option<usize>,
++    split_stale_cell_reflow: bool,
++    object_line_font_basis: bool,
++    slots: Option<&[FlowInlineControl]>,
++    storage: &S,
+ ) -> Result<bool, S::Error> {
+     // An impossible box publishes nothing, and this must be the first thing
+     // that happens — before the memo invalidation below, which is already a
+@@ -7648,7 +7753,9 @@ fn try_reflow_line_segs_impl<S: Storage>(
+     // 같은 두 줄을 만든다(container_charts inline-anchor 독립 HWP).
+     // 한/글 2020 Print(36383989 pi=7 `[자리차지 표][공백][TAC 표][공백 4]나. …`):
+     // 표 뒤 공백 2개가 첫 줄 끝에 걸리고 다음 줄은 공백 2개 + `나.`(x 90.8px)로 시작한다.
+-    let inline_controls = if para.line_segs.is_empty()
++    let inline_controls = if let Some(slots) = slots {
++        storage.copy_slice(slots)?
++    } else if para.line_segs.is_empty()
+         && ((crate::renderer::tac_table_host_text_is_line_tail(para)
+             && text_chars.iter().all(|ch| *ch == ' ')
+             && !para.controls.iter().any(
+@@ -7854,7 +7961,7 @@ fn try_reflow_line_segs_impl<S: Storage>(
+     // 표 앵커에서 물리 줄을 발행한다. 배치도 그 줄을 소유 줄로 사용한다 (#7491).
+     // 기존 셀 분할 경로와 달리 저장본에서 들여쓰지 않은 본문 표 호스트는 새로
+     // 발행할 bit20 기록과 같은 폭을 사용한다 (#6190 편집 후 한컴 PDF).
+-    let edited_tac_table = supports_tac_table_band_frame_controls(para);
++    let edited_tac_table = slots.is_none() && supports_tac_table_band_frame_controls(para);
+     let table_indent_px = if edited_tac_table
+         && reflow_indentation_pattern(para_style, &original_line_segs, seg_width_hwp)
+             == (false, false)
+@@ -7866,15 +7973,17 @@ fn try_reflow_line_segs_impl<S: Storage>(
+     // 실제 측정한 표 본체와 바깥 여백을 줄 폭과 줄 높이에서 함께 사용한다.
+     // 개체 줄은 개체 자신의 원시 위치에서 시작한다. 뒤 글자 위치(`char_offsets`)로
+     // 시작하면 저장 줄 경계가 개체 뒤에 놓여 개체가 앞 줄 끝에 남는다.
+-    let terminal_inline_control = para
+-        .controls
+-        .iter()
+-        .zip(para.try_control_text_positions(storage)?)
+-        .any(|(control, position)| position == text_len && control.is_treat_as_char_object());
+-    let occupied_controls: Vec<_> = if split_stale_cell_reflow
+-        || edited_tac_table
+-        || terminal_inline_control
+-        || inline_controls.is_empty()
++    let terminal_inline_control = slots.is_none()
++        && para
++            .controls
++            .iter()
++            .zip(para.try_control_text_positions(storage)?)
++            .any(|(control, position)| position == text_len && control.is_treat_as_char_object());
++    let occupied_controls: Vec<_> = if slots.is_none()
++        && (split_stale_cell_reflow
++            || edited_tac_table
++            || terminal_inline_control
++            || inline_controls.is_empty())
+     {
+         para.controls
+             .iter()

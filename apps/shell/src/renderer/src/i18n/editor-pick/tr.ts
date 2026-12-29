@@ -27,7 +27,9 @@ export const tr = {
   itemHtml: 'HTML',
   itemMindmap: 'Zihin haritası',
   itemDiagram: 'Diyagram',
-  itemWhiteboard: "Beyaz Tahta",
+  itemWhiteboard: 'Beyaz Tahta',
   itemHwp: 'HWP (Hangıl)',
   itemEpub: 'E-kitap (EPUB)',
+  itemImage: 'Görüntü',
+  itemVoice: 'Sesli not',
 } satisfies Record<keyof typeof zh, string>

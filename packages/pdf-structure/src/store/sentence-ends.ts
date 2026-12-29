@@ -3,15 +3,16 @@
  * the store checks entries with it and the bilingual view may import it
  * directly to check the source side against the current tree.
  *
- * An offset is a UTF-16 index into a plain text made by `runsText`: the
- * block's source runs for `sourceSentenceEnds`, the stored translated runs
- * (the entry's `text`) for `sentenceEnds`. The two lists come together or not
+ * An offset is a UTF-16 index into a plain text: the block's source as
+ * `storedText` has it (tree/word-wraps.ts, with a space where a line cut a
+ * word) for `sourceSentenceEnds`, the stored translated runs (`runsText`, the
+ * entry's `text`) for `sentenceEnds`. The two lists come together or not
  * at all; when any rule fails the block reads as one paragraph pair.
  */
 
 /** the two optional fields of a translation block entry */
 export interface SentenceEnds {
-  /** where each source sentence ends: offsets into the plain text of the source runs */
+  /** where each source sentence ends: offsets into the stored text of the source runs */
   sourceSentenceEnds: number[]
   /** where each translated sentence ends: offsets into the plain text of the translated runs */
   sentenceEnds: number[]

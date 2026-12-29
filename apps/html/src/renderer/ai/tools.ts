@@ -18,8 +18,29 @@ import {
 } from '../document/brief'
 import { declaresPaper, type PageSetup } from '../document/page-setup'
 import { formatPageReport, type PageMeasure } from '../document/page-report'
-import type { PageWriteResult, PageWriteSpec } from './page-writer'
-import type { BriefPlanResult, BriefPlanSpec } from './brief-writer'
+import {
+  buildPageWriterRequest,
+  extractPageHtml,
+  PLAN_MAX_CHARS,
+  type PageWriteResult,
+  type PageWriteSpec,
+} from './page-writer'
+import { BRIEF_FORMAT, BRIEF_TASKS, type BriefPlanResult, type BriefPlanSpec } from './brief-writer'
+import type { InfographicSourceText } from '@genoffice/pipelines/infographics'
+import {
+  briefDiagramCount,
+  countMarkerAttributes,
+  documentInfographicSources,
+  diagramFigureRanges,
+  editsInsideDiagram,
+  DIAGRAM_EDIT_PROBLEM,
+  MARKER_FORM_PROBLEM,
+  MARKER_PLACE_PROBLEM,
+  markersInTextLevel,
+  pageBodyFont,
+  pageLang,
+  prepareInfographics,
+} from './infographic-markers'
 
 export const CONTEXT_MAX_CHARS = 8000
 export const OUTLINE_MAX_LINES = 80
@@ -45,14 +66,18 @@ export interface HtmlDocAccess {
     label: string,
   ): { ok: true; ranges: Array<[number, number]> } | { ok: false; errors: OpError[] }
   replaceAll(html: string, label: string): void
-  /** questionnaire card; resolves with the user's answers or cancelled when skipped */
-  askClarification?(questions: ClarifyQuestion[]): Promise<{ answers: string; cancelled?: boolean }>
   /** brief drafting as its own streamed request (see brief-writer.ts); resolves with the raw JSON object */
   planBrief?(spec: BriefPlanSpec, signal?: AbortSignal): Promise<BriefPlanResult>
   /** brief card; resolves with the confirmed (possibly edited) brief, a request for another one, or cancelled */
   confirmBrief?(brief: Brief): Promise<BriefDecision>
   /** whole-page generation as its own streamed request (see page-writer.ts); the app previews the draft and asks about partial pages */
   writePage?(spec: PageWriteSpec, signal?: AbortSignal): Promise<PageWriteResult>
+  /**
+   * The connection takes no second request for the page (Antigravity, decision
+   * 0192): plan_page takes the brief the model drafted, and write_page the HTML
+   * it wrote, in place of the requests that would draft and write them.
+   */
+  modelWritesPage?(): boolean
   /** the instruction of the current run, handed to the page writer (which never sees the conversation) */
   getInstruction?(): string
   /** turn an `attachment://<file name>` reference into a usable src (assets/ path or data URL) */
@@ -65,18 +90,24 @@ export interface HtmlDocAccess {
   listImageAttachmentNames?(): string[]
   /** lay the current text out on the paper it prints on and measure the pages; null when the preview cannot answer */
   measurePages?(): Promise<{ setup: PageSetup; measure: PageMeasure } | null>
+  /**
+   * What this conversation's diagrams may draw values from besides the open
+   * document: the user's messages and answers, and the files, pages and search
+   * results read, as the model received them (withheld content already out).
+   */
+  getInfographicSources?(): InfographicSourceText[]
+  /**
+   * The document text when this conversation's first run started; null
+   * before it. Diagram evidence from the document comes only from text that
+   * was already there then, so nothing the AI wrote in this conversation
+   * backs a value. Absent: the whole open document counts.
+   */
+  getConversationStart?(): string | null
+  /** ask the person before diagrams with made-up example figures land; false when declined or closed */
+  confirmSampleInfographics?(count: number): Promise<boolean>
 }
 
 export type PlanMode = 'new' | 'redesign' | 'restyle' | 'extract'
-
-export interface ClarifyQuestion {
-  id: string
-  label: string
-  description?: string
-  /** ≤5 options; the card appends "decide for me" and a free-text "other" itself */
-  options: string[]
-  multi?: boolean
-}
 
 export type BriefDecision =
   { kind: 'confirmed'; brief: Brief } | { kind: 'redo'; note: string } | { kind: 'cancelled' }
@@ -343,33 +374,6 @@ export const AGENT_TOOLS: AgentToolDef[] = [
     },
   },
   {
-    name: 'ask_clarification',
-    description:
-      '[Before creating a new page] Show a questionnaire card so the user makes the key choices (audience, scenario, tone, focus, length). Ask 2–4 questions that are real trade-offs for THIS topic, ≤5 options each; the card adds "decide for me" and a free-text option itself. Skip it when the request already answers these. Wait for the answers, then call plan_page. Do not repeat the questions in your reply.',
-    inputSchema: {
-      type: 'object',
-      required: ['questions'],
-      properties: {
-        questions: {
-          type: 'array',
-          minItems: 1,
-          maxItems: 4,
-          items: {
-            type: 'object',
-            required: ['id', 'label', 'options'],
-            properties: {
-              id: { type: 'string' },
-              label: { type: 'string' },
-              description: { type: 'string' },
-              options: { type: 'array', items: { type: 'string' }, maxItems: 5 },
-              multi: { type: 'boolean' },
-            },
-          },
-        },
-      },
-    },
-  },
-  {
     name: 'plan_page',
     description:
       '[Always before generating a new page or a full redesign, and when the user asks to restyle or "extract the brief" of an existing page] The system drafts the brief from this conversation (it reads the questionnaire answers, web_search findings, attachments and the page) and shows it to the user as style tiles with editable fields; pass only the mode and short notes. With mode "new" or "redesign" the confirmed brief is written into a page by the system right away (you do not write HTML yourself). Do not describe the brief in your reply.',
@@ -457,10 +461,81 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   },
 ]
 
+/** tools that hand the writing to a second model request */
+const WRITER_TOOLS: ReadonlySet<string> = new Set(['plan_page', 'write_document'])
+
+/** plan_page where the model drafts the brief itself (see HtmlDocAccess.modelWritesPage) */
+const PLAN_PAGE_WITH_BRIEF: AgentToolDef = {
+  name: 'plan_page',
+  description:
+    '[Always before a new designed page or a full redesign, and when the user asks to restyle or "extract the brief" of an existing page] You draft the brief and the app shows it to the user as style tiles with editable fields. Call it with only the mode to get the brief format, then again with brief filled in. Do not describe the brief in your reply.',
+  inputSchema: {
+    type: 'object',
+    required: ['mode'],
+    properties: {
+      mode: {
+        type: 'string',
+        enum: ['new', 'redesign', 'restyle', 'extract'],
+        description:
+          'new = empty document; redesign = the user asked to rebuild the whole page; after confirmation of either you write the page with write_page. restyle = keep the structure, update --brief-* variables with apply_ops afterwards; extract = only pin the inferred brief',
+      },
+      brief: {
+        type: 'object',
+        description: 'The brief in the format the first call returned',
+      },
+    },
+  },
+}
+
+/** offered in place of WRITER_TOOLS (see HtmlDocAccess.modelWritesPage) */
+const WRITE_PAGE_TOOL: AgentToolDef = {
+  name: 'write_page',
+  description:
+    'Write the whole page: a new page in an empty document, or a full redesign the user asked for (it replaces the document). Pass the complete HTML document, from <!doctype html> to </html>. Edits of an existing page go through apply_ops.',
+  inputSchema: {
+    type: 'object',
+    required: ['html'],
+    properties: {
+      html: {
+        type: 'string',
+        description:
+          'the complete document: <html lang>, <head> with charset, viewport, <title> and one <style> block, then a semantic <body>',
+      },
+    },
+  },
+}
+
+const MODEL_WRITES_NOTE = [
+  '\n\n## Writing pages on this connection',
+  '- You write the brief and the page yourself; the system writes neither. Where the instructions above say the system drafts the brief or writes the page, or name write_document, follow these steps instead.',
+  '- A new designed page or a full redesign: plan_page with the mode (returns the brief format), plan_page again with the brief you drafted, and after the user confirms it write_page with the complete HTML document, following the rules the confirmation returns.',
+  '- Written content (article, guide, memo, announcement): write_page directly, a clean single-column page without hero sections or cards.',
+].join('\n')
+
+/** appended to MODEL_WRITES_NOTE when the infographic feature is on */
+const MODEL_WRITES_DIAGRAM_NOTE =
+  ' A diagram goes in only where the user asked for one, as an infographic marker (see Infographics), its evidence quoted word for word from the material of this conversation.'
+
+/** The infographic feature (markers, checks, figures) is on only where the host asks for it. */
+export interface HtmlSkillOptions {
+  /**
+   * The AI may ask for infographics: its prompt carries the marker rules and
+   * every write turns markers into checked figures. Off (the default) keeps
+   * the prompt and the writes exactly as they were before the feature.
+   */
+  infographics?: boolean
+}
+
+/** what a write's diagrams need from the person, in the model's words */
+const SAMPLE_DECLINED =
+  'The user declined diagrams with made-up example figures, so nothing was written. Do not write them again; use real values from the material or ask the user for the data.'
+const STOPPED_BEFORE_WRITE = 'Stopped by the user before the write; nothing was written.'
+
 const STALE_MESSAGE =
   'The document changed since you last looked at it (the user edited it). Call get_outline or read_source again and re-plan before editing.'
 
 const ATTACHMENT_SCHEME = 'attachment://'
+const FILE_IMAGE_URL_RE = /file:\/\/[^\s"'<>()]+?\.(?:png|jpe?g|gif|webp)/gi
 /** fallback token shape when no known attachment name follows the scheme */
 const ATTACHMENT_REF_RE = /^[^\s"'<>()]+/
 /** a known name only matches when the reference ends right after it */
@@ -616,6 +691,82 @@ function addedDocumentMarkers(before: string, after: string): string | null {
 const WHOLE_DOCUMENT_ADVICE =
   'apply_ops edits part of the page and must not carry a whole document. To rewrite the whole page, call plan_page with mode "redesign". To rewrite one section, use replace_element on that section\'s sid with only that section\'s HTML (get_outline lists the sids).'
 
+function hasCachedFileImageRef(op: HtmlOp): boolean {
+  const fields = op as unknown as Record<string, unknown>
+  const hasFile = (v: unknown) => {
+    if (typeof v !== 'string' || !v.includes('file://')) return false
+    FILE_IMAGE_URL_RE.lastIndex = 0
+    return FILE_IMAGE_URL_RE.test(v)
+  }
+  return (
+    hasFile(fields.html) ||
+    hasFile(fields.new) ||
+    hasFile(fields.value) ||
+    (op.op === 'set_style' && Object.values(op.styles).some(hasFile))
+  )
+}
+
+/**
+ * Expand `file://` URLs pointing into the app's validated local image store
+ * (from MCP / Obsidian / Notion / Canva / generated images) into saved `assets/`
+ * paths or inline `data:` URLs so the preview and saved HTML never contain raw
+ * `file://` srcs. Any `file://` URL outside the app's image store is refused by
+ * `htmlApi.fetchImage` -> `readGeneratedImage` and reported as an error.
+ */
+export async function expandCachedFileImageRefs(
+  ops: HtmlOp[],
+  persist: (
+    url: string,
+  ) => Promise<{ src: string; where: 'assets' | 'inline' | 'remote' }> = persistImageSrc,
+): Promise<{ ops: HtmlOp[]; errors: string[] }> {
+  const srcByUrl = new Map<string, string>()
+  const errors: string[] = []
+  const collect = (value: unknown): void => {
+    if (typeof value !== 'string' || !value.includes('file://')) return
+    FILE_IMAGE_URL_RE.lastIndex = 0
+    for (const m of value.matchAll(FILE_IMAGE_URL_RE)) {
+      if (m[0]) srcByUrl.set(m[0], '')
+    }
+  }
+  for (const op of ops) {
+    const fields = op as unknown as Record<string, unknown>
+    collect(fields.html)
+    collect(fields.new)
+    collect(fields.value)
+    if (op.op === 'set_style') for (const v of Object.values(op.styles)) collect(v)
+  }
+  if (srcByUrl.size === 0) return { ops, errors }
+  for (const url of srcByUrl.keys()) {
+    const landed = await persist(url)
+    if (landed.where === 'remote') {
+      errors.push(`${url}: could not load cached image`)
+    } else {
+      srcByUrl.set(url, landed.src)
+    }
+  }
+  if (errors.length > 0) return { ops, errors }
+  const expand = (value: unknown): unknown => {
+    if (typeof value !== 'string' || !value.includes('file://')) return value
+    return value.replace(FILE_IMAGE_URL_RE, (match) => srcByUrl.get(match) ?? match)
+  }
+  const expanded = ops.map((op) => {
+    const fields = op as unknown as Record<string, unknown>
+    const next: Record<string, unknown> = {
+      ...fields,
+      ...('html' in fields ? { html: expand(fields.html) } : {}),
+      ...('new' in fields ? { new: expand(fields.new) } : {}),
+      ...('value' in fields ? { value: expand(fields.value) } : {}),
+    }
+    if (op.op === 'set_style') {
+      next.styles = Object.fromEntries(
+        Object.entries(op.styles).map(([k, v]) => [k, expand(v) as string | null]),
+      )
+    }
+    return next as unknown as HtmlOp
+  })
+  return { ops: expanded, errors }
+}
+
 /**
  * Replace `attachment://` references in op payload strings with real srcs so
  * the model never streams file bytes through tool arguments (a gateway drops
@@ -755,12 +906,16 @@ async function executeImageSearch(call: AgentToolCall): Promise<ToolExecution> {
 
 /** hidden from the tool list while no image provider is reachable (see createHtmlSkill) */
 export const IMAGE_GEN_OFF_NOTE =
-  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
+  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex or Google Antigravity subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
 
-export function createHtmlSkillCore(access: HtmlDocAccess): {
+export function createHtmlSkillCore(
+  access: HtmlDocAccess,
+  options: HtmlSkillOptions = {},
+): {
   buildContext(): string
   executeTool(call: AgentToolCall, signal?: AbortSignal): ToolExecution | Promise<ToolExecution>
 } {
+  const figuresOn = options.infographics === true
   /** version the model last saw; index/sid-addressed writes refuse when the user edited after it */
   let seenVersion = -1
   const markSeen = () => {
@@ -768,6 +923,48 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
   }
   const stale = () => access.getLastManualVersion() > seenVersion
   let currentSignal: AbortSignal | undefined
+  /** the brief confirmed before write_page (HtmlDocAccess.modelWritesPage): the page must hold the diagrams it names */
+  let briefForWritePage: Brief | null = null
+
+  /**
+   * The open document as a reader sees it (withheld spans, example diagrams
+   * and text the conversation added left out; a diagram's text under the
+   * names of its source line), then the conversation's material.
+   */
+  const infographicSources = (): InfographicSourceText[] => [
+    ...documentInfographicSources(
+      buildProjection(access.getText(), access.getMap()),
+      access.getConversationStart?.() ?? null,
+    ),
+    ...(access.getInfographicSources?.() ?? []),
+  ]
+
+  type DrawnFigures =
+    { ok: true; texts: string[]; figures: number } | { ok: false; message: string }
+
+  /**
+   * The markers in the new content of one write, swapped for their figures
+   * (`page` is the HTML whose lang and body font the figures follow). Answers
+   * at once unless a figure holds example data: then the person is asked, and
+   * a stop or a user edit while the question is open refuses the write.
+   */
+  const drawFigures = (texts: string[], page: string): DrawnFigures | Promise<DrawnFigures> => {
+    const prepared = prepareInfographics(texts, {
+      sources: infographicSources,
+      lang: pageLang(page),
+      fontFamily: pageBodyFont(page),
+      allowedStray: countMarkerAttributes(access.getText()),
+    })
+    if (!prepared.ok) return { ok: false, message: prepared.message }
+    if (prepared.samples === 0) return prepared
+    const ask = access.confirmSampleInfographics
+    return (ask ? ask(prepared.samples) : Promise.resolve(false)).then((allowed): DrawnFigures => {
+      if (currentSignal?.aborted) return { ok: false, message: STOPPED_BEFORE_WRITE }
+      if (!allowed) return { ok: false, message: SAMPLE_DECLINED }
+      if (access.getText().trim() && stale()) return { ok: false, message: STALE_MESSAGE }
+      return prepared
+    })
+  }
 
   /** the print layout in the model's terms; null when the preview cannot measure it */
   const pageReport = async (): Promise<string | null> => {
@@ -784,7 +981,12 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
     })
   }
 
-  const landPage = async (spec: PageWriteSpec, preface: string): Promise<ToolExecution> => {
+  const landPage = async (
+    spec: PageWriteSpec,
+    preface: string,
+    /** how the model tries again when the page's diagrams are refused */
+    retry: string,
+  ): Promise<ToolExecution> => {
     const summary = t('aiToolWritePage')
     if (!access.writePage)
       return { output: 'page generation is not available here', isError: true, summary }
@@ -795,10 +997,70 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
         isError: true,
         summary: t('aiToolWritePageFailed'),
       }
-    access.replaceAll(result.html, 'generate')
+    return landHtml({ html: result.html, truncated: result.truncated }, preface, {
+      // the confirmed brief's "Infographic:" lines, or those of the part of the plan the writer sees
+      expected:
+        spec.kind === 'design'
+          ? briefDiagramCount(spec.brief.sections)
+          : briefDiagramCount([{ brief: spec.plan.slice(0, PLAN_MAX_CHARS) }]),
+      named: spec.kind === 'design' ? 'confirmed brief' : 'plan',
+      retry,
+    })
+  }
+
+  /** put a written page into the document and report it to the model */
+  const landHtml = async (
+    result: { html: string; truncated?: boolean | undefined },
+    preface: string,
+    /** diagrams the confirmed brief (or the plan) names, and how the model tries again when they are refused */
+    diagrams: { expected: number; named: string; retry: string },
+  ): Promise<ToolExecution> => {
+    const summary = t('aiToolWritePage')
+    const refuse = (message: string): ToolExecution => ({
+      output: `${preface ? `${preface}\n` : ''}${message}\nThe document is unchanged. ${diagrams.retry}`,
+      isError: true,
+      summary: t('aiToolWritePageFailed'),
+    })
+    let finalHtml = result.html
+    let figureCount = 0
+    if (figuresOn) {
+      const missing = (held: number) =>
+        refuse(
+          `The ${diagrams.named} names ${diagrams.expected} diagram(s), but the page holds ${held} marker(s), so nothing was written. When the material lacks or contradicts a value a diagram needs, ask the user for it with ask_questions first.`,
+        )
+      // checked before anything is drawn or asked: fewer markers in any form cannot be enough
+      if (countMarkerAttributes(result.html) < diagrams.expected)
+        return missing(countMarkerAttributes(result.html))
+      if (markersInTextLevel(result.html) > 0) return refuse(MARKER_PLACE_PROBLEM)
+      // every marker becomes its figure before anything lands; one that cannot refuses the page
+      const drawn = await drawFigures([result.html], result.html)
+      if (!drawn.ok) return refuse(drawn.message)
+      if (drawn.figures < diagrams.expected) return missing(drawn.figures)
+      finalHtml = drawn.texts[0]!
+      figureCount = drawn.figures
+      if (countMarkerAttributes(finalHtml) > countMarkerAttributes(access.getText()))
+        return refuse(MARKER_FORM_PROBLEM)
+    }
+    if (finalHtml.includes('file://')) {
+      FILE_IMAGE_URL_RE.lastIndex = 0
+      const urls = new Set<string>()
+      for (const m of finalHtml.matchAll(FILE_IMAGE_URL_RE)) {
+        if (m[0]) urls.add(m[0])
+      }
+      for (const url of urls) {
+        const landed = await persistImageSrc(url)
+        if (landed.where !== 'remote') {
+          finalHtml = finalHtml.split(url).join(landed.src)
+        }
+      }
+    }
+    access.replaceAll(finalHtml, 'generate')
     markSeen()
-    const lines = result.html.split('\n').length
-    const sections = [...result.html.matchAll(/data-section="([^"]+)"/g)].map((m) => m[1])
+    const lines = finalHtml.split('\n').length
+    const sections = [...finalHtml.matchAll(/data-section="([^"]+)"/g)].map((m) => m[1])
+    const figures = figureCount
+      ? ` ${figureCount} diagram(s) drawn from the markers as static figures.`
+      : ''
     const note = result.truncated
       ? ' The stream ended early, so the page is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with apply_ops.'
       : ''
@@ -808,7 +1070,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
       ? `\n\n${report}\nThis page is meant for paper: fix what the layout above shows as the Paper documents rules say, then describe the page.`
       : ''
     return {
-      output: `${preface}\nPage written by the system (${result.html.length} chars, ${lines} lines${sections.length ? `; sections: ${sections.join(', ')}` : ''}). Version ${access.getVersion()}.${note}${paper}\nReply with one or two sentences describing the page; do not paste HTML.`,
+      output: `${preface}\nPage written by the system (${result.html.length} chars, ${lines} lines${sections.length ? `; sections: ${sections.join(', ')}` : ''}). Version ${access.getVersion()}.${figures}${note}${paper}\nReply with one or two sentences describing the page; do not paste HTML.`,
       mutated: true,
       summary: result.truncated ? t('aiToolWritePagePartial') : summary,
     }
@@ -895,6 +1157,9 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
   return {
     buildContext() {
       markSeen()
+      // the loop asks for the context once, when a run starts: a brief of an
+      // earlier run no longer binds write_page
+      briefForWritePage = null
       const text = access.getText()
       const map = access.getMap()
       // one projection per read, shared by every surface below: the file
@@ -910,7 +1175,9 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
         title ? `title: ${title}` : '',
         view.trim()
           ? ''
-          : 'The document is empty: plan_page (mode new) or write_document creates it.',
+          : access.modelWritesPage?.()
+            ? 'The document is empty: write_page creates it (a designed page after plan_page, mode new).'
+            : 'The document is empty: plan_page (mode new) or write_document creates it.',
       ].filter(Boolean)
       let outline = buildOutline(proj, map, { depth: 2, maxLines: 60 })
       const selectedSid = access.getSelectedSid()
@@ -1062,10 +1329,25 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
             // duplicated page no matter which op put it there
             const trial = compileOps(before, access.getMap(), finalOps)
             if (trial.errors.length === 0) {
-              const added = addedDocumentMarkers(before, applyPatches(before, trial.patches))
+              const tried = applyPatches(before, trial.patches)
+              const added = addedDocumentMarkers(before, tried)
               if (added)
                 return {
                   output: `0 of ${ops.length} ops applied — the batch would raise the number of ${added} in the document, a copy of the page. ${WHOLE_DOCUMENT_ADVICE}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+              // a diagram states checked values: it changes as a whole or not at all
+              if (figuresOn && editsInsideDiagram(trial.patches, diagramFigureRanges(before)))
+                return {
+                  output: `0 of ${ops.length} ops applied — ${DIAGRAM_EDIT_PROBLEM}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+              // a marker the conversion did not take (wrong form, in a text or attribute) must not land
+              if (figuresOn && countMarkerAttributes(tried) > countMarkerAttributes(before))
+                return {
+                  output: `0 of ${ops.length} ops applied — ${MARKER_FORM_PROBLEM}`,
                   isError: true,
                   summary: t('aiToolApplyOpsFailed'),
                 }
@@ -1100,67 +1382,116 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               summary: t('aiToolApplyOps', { n: ops.length }),
             }
           }
-          if (access.resolveAttachmentSrc && ops.some((op) => hasAttachmentRef(op))) {
-            return expandAttachmentRefs(
-              ops as HtmlOp[],
-              access.resolveAttachmentSrc,
-              access.listAttachmentNames?.() ?? [],
-            ).then((expanded) => {
-              if (expanded.errors.length > 0)
+          /** the infographic markers in the ops' new HTML (html, new) swapped for figures, or the refusal */
+          const withFigures = (
+            working: HtmlOp[],
+          ): { ops: HtmlOp[] } | ToolExecution | Promise<{ ops: HtmlOp[] } | ToolExecution> => {
+            // where the markers land decides whether a figure can stand there: a
+            // <figure> inside a paragraph or heading would close it early
+            const current = access.getText()
+            const placed = compileOps(current, access.getMap(), working)
+            if (
+              placed.errors.length === 0 &&
+              markersInTextLevel(applyPatches(current, placed.patches)) >
+                markersInTextLevel(current)
+            )
+              return {
+                output: `0 of ${ops.length} ops applied — ${MARKER_PLACE_PROBLEM}`,
+                isError: true,
+                summary: t('aiToolApplyOpsFailed'),
+              }
+            const slots: Array<{ index: number; key: 'html' | 'new' }> = []
+            working.forEach((op, index) => {
+              const fields = op as unknown as Record<string, unknown>
+              for (const key of ['html', 'new'] as const)
+                if (typeof fields[key] === 'string') slots.push({ index, key })
+            })
+            const texts = slots.map(
+              ({ index, key }) => (working[index] as unknown as Record<string, string>)[key]!,
+            )
+            const done = (drawn: DrawnFigures): { ops: HtmlOp[] } | ToolExecution => {
+              if (!drawn.ok)
                 return {
-                  output: `0 of ${ops.length} ops applied — unresolved attachment reference(s):\n${expanded.errors.join('\n')}`,
+                  output: `0 of ${ops.length} ops applied — ${drawn.message}`,
                   isError: true,
                   summary: t('aiToolApplyOpsFailed'),
                 }
+              const next = working.map((op) => ({ ...op }) as unknown as Record<string, unknown>)
+              slots.forEach(({ index, key }, i) => {
+                next[index]![key] = drawn.texts[i]
+              })
+              return { ops: next as unknown as HtmlOp[] }
+            }
+            const drawn = drawFigures(texts, access.getText())
+            return drawn instanceof Promise ? drawn.then(done) : done(drawn)
+          }
+          const needsAttach =
+            Boolean(access.resolveAttachmentSrc) && ops.some((op) => hasAttachmentRef(op))
+          const needsFileImg = ops.some((op) => hasCachedFileImageRef(op))
+          const needsFigures =
+            figuresOn &&
+            (ops as HtmlOp[]).some((op) => {
+              const fields = op as unknown as Record<string, unknown>
+              return [fields.html, fields.new].some(
+                (v) => typeof v === 'string' && countMarkerAttributes(v) > 0,
+              )
+            })
+          if (needsAttach || needsFileImg || needsFigures) {
+            return (async (): Promise<ToolExecution> => {
+              let working = ops as HtmlOp[]
+              if (needsAttach && access.resolveAttachmentSrc) {
+                const expanded = await expandAttachmentRefs(
+                  working,
+                  access.resolveAttachmentSrc,
+                  access.listAttachmentNames?.() ?? [],
+                )
+                if (expanded.errors.length > 0)
+                  return {
+                    output: `0 of ${ops.length} ops applied — unresolved attachment reference(s):\n${expanded.errors.join('\n')}`,
+                    isError: true,
+                    summary: t('aiToolApplyOpsFailed'),
+                  }
+                working = expanded.ops
+              }
+              if (working.some((op) => hasCachedFileImageRef(op))) {
+                const expanded = await expandCachedFileImageRefs(working)
+                if (expanded.errors.length > 0)
+                  return {
+                    output: `0 of ${ops.length} ops applied — unresolved cached image reference(s):\n${expanded.errors.join('\n')}`,
+                    isError: true,
+                    summary: t('aiToolApplyOpsFailed'),
+                  }
+                working = expanded.ops
+              }
+              if (needsFigures) {
+                const drawn = await withFigures(working)
+                if (!('ops' in drawn)) return drawn
+                working = drawn.ops
+                if (currentSignal?.aborted)
+                  return {
+                    output: `0 of ${ops.length} ops applied — ${STOPPED_BEFORE_WRITE}`,
+                    isError: true,
+                    summary: t('aiToolApplyOpsFailed'),
+                  }
+              }
               // the user may have typed while the image was read and saved over IPC
               if (stale()) return staleResult()
-              return finish(expanded.ops)
-            })
+              return finish(working)
+            })()
           }
           return finish(ops as HtmlOp[])
         }
-        case 'ask_clarification': {
-          if (!access.askClarification)
-            return {
-              output:
-                'questionnaire cards are not available here; decide sensible defaults and continue',
-              isError: true,
-              summary: t('aiToolClarify'),
-            }
-          const raw = Array.isArray(call.input.questions) ? call.input.questions : []
-          const questions: ClarifyQuestion[] = raw
-            .map((q: Record<string, unknown>, i: number) => ({
-              id: String(q.id ?? `q${i + 1}`),
-              label: String(q.label ?? '').trim(),
-              description: q.description ? String(q.description) : undefined,
-              options: Array.isArray(q.options)
-                ? q.options.map((o: unknown) => String(o)).slice(0, 5)
-                : [],
-              multi: !!q.multi,
-            }))
-            .filter((q) => q.label && q.options.length > 0)
-            .slice(0, 4)
-          if (questions.length === 0)
-            return {
-              output: 'questions must be non-empty and every question needs options',
-              isError: true,
-              summary: t('aiToolClarify'),
-            }
-          return access.askClarification(questions).then((r) =>
-            r.cancelled
-              ? {
-                  output:
-                    'The user skipped the questionnaire. Decide the core hook and style yourself, then call plan_page.',
-                  summary: t('aiToolClarifySkipped'),
-                }
-              : {
-                  output: `User answers:\n${r.answers}\nNow call plan_page with a brief that follows these choices.`,
-                  summary: t('aiToolClarify'),
-                },
-          )
-        }
         case 'plan_page': {
-          const { planBrief, confirmBrief } = access
+          // a new brief replaces the last one: a cancelled, redone or failed plan leaves none
+          briefForWritePage = null
+          const writes = access.modelWritesPage?.() === true
+          const { confirmBrief } = access
+          const planBrief = writes
+            ? async (): Promise<BriefPlanResult> => ({
+                ok: true,
+                raw: call.input.brief as Record<string, unknown>,
+              })
+            : access.planBrief
           if (!planBrief || !confirmBrief)
             return {
               output:
@@ -1178,6 +1509,21 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                 ? buildProjection(text, map).view.slice(0, PAGE_HEAD_CHARS)
                 : undefined,
           }
+          if (
+            writes &&
+            (typeof call.input.brief !== 'object' ||
+              call.input.brief === null ||
+              Array.isArray(call.input.brief))
+          )
+            return {
+              output: `Draft the brief in this format and call plan_page again with mode "${mode}" and the object in brief${
+                figuresOn
+                  ? ". Leave out context: you write the page yourself from this conversation, and the evidence of its diagrams is quoted word for word from the original material (the user's messages, the document, files, pages and search results read), not from the brief."
+                  : ' (leave out context: you keep the facts yourself).'
+              }\n\n${BRIEF_FORMAT}\n\n${BRIEF_TASKS[mode]}`,
+              // no brief yet, so no section count to name
+              summary: t('aiDraftingBrief'),
+            }
           return planBrief(spec, currentSignal).then(async (drafted) => {
             if (!drafted.ok)
               return {
@@ -1212,6 +1558,23 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
             if (mode === 'new' || mode === 'redesign') {
               if (access.getText().trim() && stale())
                 return { output: STALE_MESSAGE, isError: true, summary: t('aiToolPlanRejected') }
+              if (writes) {
+                // the app pins the confirmed brief into the page write_page lands
+                if (figuresOn) briefForWritePage = decision.brief
+                const request = buildPageWriterRequest(
+                  {
+                    kind: 'design',
+                    brief: decision.brief,
+                    instruction: access.getInstruction?.() ?? '',
+                    context,
+                  },
+                  '',
+                )
+                return {
+                  output: `Brief confirmed.${edited}\nNow write the page and pass the document to write_page; it is not written for you, and it does not go into your reply.${figuresOn ? ' The reference material is this conversation: quote diagram evidence word for word from it.' : ''}\n\n${request.system}\n\n${request.user}`,
+                  summary: t('aiToolPlan', { n: decision.brief.sections.length }),
+                }
+              }
               return landPage(
                 {
                   kind: 'design',
@@ -1220,6 +1583,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                   context,
                 },
                 `Brief confirmed.${edited}`,
+                `To try again, call plan_page with mode "${mode}" and notes naming what must change; the user confirms the brief again.`,
               )
             }
             if (stale())
@@ -1273,7 +1637,39 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               context: str(call.input.context),
             },
             '',
+            'To try again, call write_document again with the passages each diagram draws on quoted word for word in context and one "Infographic: <kind> — …" line in the plan per diagram; ask the user first for a value the material does not state.',
           )
+        }
+        case 'write_page': {
+          const summary = t('aiToolWritePage')
+          if (!access.modelWritesPage?.())
+            return { output: 'write_page is not available here', isError: true, summary }
+          const page = extractPageHtml(String(call.input.html ?? ''))
+          if (!page.complete)
+            return {
+              output:
+                'html must be one complete document, from <!doctype html> to </html>; the document is unchanged. Edits of an existing page go through apply_ops.',
+              isError: true,
+              summary,
+            }
+          if (text.trim() && stale()) return { output: STALE_MESSAGE, isError: true, summary }
+          // the model has not seen what the reader withheld, so a whole rewrite would drop it
+          if (!buildProjection(text, map).empty)
+            return {
+              output:
+                'This page has parts withheld from you, and replacing the whole page would lose them. Edit it with apply_ops.',
+              isError: true,
+              summary,
+            }
+          const brief = briefForWritePage
+          return landHtml(page, '', {
+            expected: brief ? briefDiagramCount(brief.sections) : 0,
+            named: 'confirmed brief',
+            retry: 'Fix it and call write_page again with the whole page.',
+          }).then((landed) => {
+            if (!landed.isError) briefForWritePage = null
+            return landed
+          })
         }
         case 'image_search':
           return executeImageSearch(call)
@@ -1292,19 +1688,32 @@ export function createHtmlSkill(
   systemPrompt: string | { readonly systemPrompt: string },
   /** live predicate (the main process says image generation can run); false hides generate_image */
   imageGenAvailable?: () => boolean,
+  options: HtmlSkillOptions = {},
 ): AgentSkill {
-  const core = createHtmlSkillCore(access)
+  const core = createHtmlSkillCore(access, options)
+  const writesNote = options.infographics
+    ? MODEL_WRITES_NOTE + MODEL_WRITES_DIAGRAM_NOTE
+    : MODEL_WRITES_NOTE
   return {
     id: 'html',
     get systemPrompt() {
       const base = typeof systemPrompt === 'string' ? systemPrompt : systemPrompt.systemPrompt
-      return imageGenAvailable?.() === false ? `${base}${IMAGE_GEN_OFF_NOTE}` : base
+      const writes = access.modelWritesPage?.() ? writesNote : ''
+      return `${base}${writes}${imageGenAvailable?.() === false ? IMAGE_GEN_OFF_NOTE : ''}`
     },
     // live like the prompt: the loop re-reads the tool list before every request
     get tools() {
-      return imageGenAvailable?.() === false
-        ? AGENT_TOOLS.filter((tl) => tl.name !== 'generate_image')
-        : AGENT_TOOLS
+      const tools =
+        imageGenAvailable?.() === false
+          ? AGENT_TOOLS.filter((tl) => tl.name !== 'generate_image')
+          : AGENT_TOOLS
+      return access.modelWritesPage?.()
+        ? [
+            ...tools.filter((tl) => !WRITER_TOOLS.has(tl.name)),
+            PLAN_PAGE_WITH_BRIEF,
+            WRITE_PAGE_TOOL,
+          ]
+        : tools
     },
     buildContext: () => core.buildContext(),
     executeTool: (call, signal) => core.executeTool(call, signal),

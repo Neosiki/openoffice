@@ -13,8 +13,10 @@ export const vi = {
   trFormatEpub: 'EPUB đã dịch',
   trBilingual:
     'Song ngữ: trong Markdown và EPUB, bản dịch đi ngay sau mỗi đoạn gốc; trong PDF, mỗi trang đã dịch nằm cạnh trang gốc',
-  trPdfEncrypted:
-    'Tài liệu này được mã hóa nên không thể ghi bản dịch PDF vào đó. Markdown và EPUB vẫn dùng được.',
+  trPdfKeepsLock:
+    'Bản dịch PDF giữ nguyên mật khẩu và các hạn chế của bản gốc. Tệp Markdown và EPUB không có mật khẩu.',
+  trPdfCannotLock:
+    'Không thể áp dụng lại kiểu bảo vệ của tài liệu này cho kết quả nên sẽ không tạo bản dịch PDF. Markdown và EPUB vẫn dùng được.',
   trPdfScript:
     'Không thể tạo PDF đã dịch sang {language}: bộ phận ghi PDF không dàn trang được chữ viết này. Markdown và EPUB vẫn dùng được.',
   trFormatRequired: 'Hãy chọn ít nhất một định dạng.',

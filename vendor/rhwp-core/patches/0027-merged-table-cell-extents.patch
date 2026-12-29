@@ -1,7 +1,14 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: pblsketch <239486537+pblsketch@users.noreply.github.com>
 Date: Sun, 8 Nov 2026 00:00:00 +0900
-Subject: [PATCH 16/29] fix(table): 합친 칸이 있는 표의 칸 하나 크기 바꾸기와 칸 자리 정하기
+Subject: [PATCH] =?UTF-8?q?fix(table):=20=ED=95=A9=EC=B9=9C=20=EC=B9=B8?=
+ =?UTF-8?q?=EC=9D=B4=20=EC=9E=88=EB=8A=94=20=ED=91=9C=EC=9D=98=20=EC=B9=B8?=
+ =?UTF-8?q?=20=ED=95=98=EB=82=98=20=ED=81=AC=EA=B8=B0=20=EB=B0=94=EA=BE=B8?=
+ =?UTF-8?q?=EA=B8=B0=EC=99=80=20=EC=B9=B8=20=EC=9E=90=EB=A6=AC=20=EC=A0=95?=
+ =?UTF-8?q?=ED=95=98=EA=B8=B0?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
 
 resizeTableCell(Shift+←/→)이 행마다 너비를 누적해 칸을 다시 놓던 것을
 칸마다의 시작·끝 좌표로 바꾼다. 위 행에서 세로로 합쳐 내려온 칸의 자리를
@@ -18,10 +25,10 @@ Ported onto devel 7d06d5c70: applied without conflicts once 0016 was in place (t
  2 files changed, 269 insertions(+), 108 deletions(-)
 
 diff --git a/src/document_core/commands/table_ops.rs b/src/document_core/commands/table_ops.rs
-index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798ccebc5819696 100644
+index e44685157b..c1f889b215 100644
 --- a/src/document_core/commands/table_ops.rs
 +++ b/src/document_core/commands/table_ops.rs
-@@ -4070,8 +4070,11 @@ impl DocumentCore {
+@@ -4837,8 +4837,11 @@ impl DocumentCore {
      /// 갈라진다**: 147행 3열에서 (0,0) 폭을 늘리면 열이 넷이 되고 (0,0)은 `col_span` 2,
      /// 다른 행의 1열 칸들이 `col_span` 2 가 된다(전부 실측 그대로).
      ///
@@ -35,7 +42,7 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
      ///
      /// 앞선 호출이 만든 `col_span`/`row_span`은 그대로 두고 같은 줄의 다음 칸을 다시 찾아
      /// 옮긴다. 마지막 열·행(옮길 경계가 없다)과 이웃이 한 걸음(283)보다 얇은 자리는
-@@ -4094,136 +4097,273 @@ impl DocumentCore {
+@@ -4861,136 +4864,273 @@ impl DocumentCore {
  
          let table = self.get_table_mut(section_idx, parent_para_idx, control_idx)?;
          let delta = if forward { STEP } else { -STEP };
@@ -124,13 +131,13 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
 +            let (s, n) = cross_of(&table.cells[i]);
 +            s < lo || s + n > hi
 +        }) {
++            return Ok(r#"{"ok":true,"moved":false}"#.to_string());
++        }
++        let thin = |i: usize, change: i64| size_of(&table.cells[i]) + change <= 0;
++        if thin(target_idx, delta) || neighbours.iter().any(|&i| thin(i, -delta)) {
              return Ok(r#"{"ok":true,"moved":false}"#.to_string());
          }
 -        for (idx, step) in [(target_idx, delta), (next_idx, -delta)] {
-+        let thin = |i: usize, change: i64| size_of(&table.cells[i]) + change <= 0;
-+        if thin(target_idx, delta) || neighbours.iter().any(|&i| thin(i, -delta)) {
-+            return Ok(r#"{"ok":true,"moved":false}"#.to_string());
-+        }
 +
 +        // 캐럿 칸의 끝과 이웃들의 시작만 움직인다.
 +        extents[target_idx].1 += delta;
@@ -204,7 +211,7 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
 +                        start = i;
 +                    }
 +                    depth += 1;
-                 }
++                }
 +                '}' => {
 +                    depth -= 1;
 +                    if depth == 0 {
@@ -221,7 +228,7 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
 +                        }
 +                        given.push((idx as usize, i64::from(s), i64::from(e)));
 +                    }
-+                }
+                 }
 +                _ => {}
              }
 -            let xs: Vec<u64> = bounds.into_iter().collect();
@@ -391,7 +398,7 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
 +    for &(s, e) in extents {
 +        set.insert(s);
 +        set.insert(e);
-+    }
+     }
 +    let lines: Vec<i64> = set.into_iter().collect();
 +    let index = |x: i64| lines.partition_point(|&l| l < x) as u16;
 +    for (cell, &(s, e)) in table.cells.iter_mut().zip(extents) {
@@ -408,7 +415,7 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
 +        table.row_count = (lines.len().max(2) - 1) as u16;
 +    } else {
 +        table.col_count = (lines.len().max(2) - 1) as u16;
-     }
++    }
 +    table.cells.sort_by_key(|c| (c.row, c.col));
 +    table.rebuild_grid();
 +    table.rebuild_row_sizes();
@@ -416,10 +423,10 @@ index 3024acbcc131a50f0ccf7c906f0565c74671d80d..e3bc5ffd32fa42a70e834a9ae798cceb
  
  /// 셀 텍스트에서 숫자를 추출한다 (콤마 제거, 공백 무시).
 diff --git a/src/wasm_api.rs b/src/wasm_api.rs
-index 6315aa8596e88685218f81d3a85952df31b213b7..f7881e83e5cec3e112eef3aeb5a987c4df02f61e 100644
+index 02f71f319b..79522228f3 100644
 --- a/src/wasm_api.rs
 +++ b/src/wasm_api.rs
-@@ -4049,6 +4049,27 @@ impl HwpDocument {
+@@ -5448,6 +5448,27 @@ impl HwpDocument {
          .map_err(|e| e.into())
      }
  

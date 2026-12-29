@@ -1,10 +1,10 @@
 // Ctrl+wheel in Sheets: a mouse notch steps five percentage points through the
 // worksheet zoom API whatever the OS scroll setting, a trackpad pinch moves in
-// the same steps, Univer sees neither; nothing zooms while a cell is edited.
+// the same steps, and Univer sees neither.
 import { describe, expect, it } from 'vitest'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, createWheelZoomStepper } from '../src/renderer/wheel-zoom'
 
-function harness(zoom: number, editing = false) {
+function harness(zoom: number) {
   const set: number[] = []
   let prevented = 0
   let stopped = 0
@@ -14,7 +14,6 @@ function harness(zoom: number, editing = false) {
       set.push(z)
       zoom = z
     },
-    isCellEditing: () => editing,
   })
   const wheel = (deltaY: number, timeStamp: number, extra: Partial<WheelEvent> = {}) =>
     step({
@@ -78,14 +77,10 @@ describe('createWheelZoomStepper', () => {
     expect(h.stopped()).toBe(3)
   })
 
-  it('ignores plain scrolling and wheel events during cell editing', () => {
+  it('ignores plain scrolling', () => {
     const plain = harness(1)
     plain.wheel(-100, 0, { ctrlKey: false })
     expect(plain.set).toEqual([])
     expect(plain.prevented()).toBe(0)
-    const editing = harness(1, true)
-    editing.wheel(-100, 0)
-    expect(editing.set).toEqual([])
-    expect(editing.prevented()).toBe(0)
   })
 })

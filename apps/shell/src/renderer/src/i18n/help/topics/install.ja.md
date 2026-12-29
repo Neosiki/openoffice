@@ -1,17 +1,17 @@
 # GenOffice のインストール
 
-すべてのバージョンは、GitHub にあるプロジェクトの [Releases ページ](https://github.com/pblsketch/ieumoffice/releases/latest) で公開されています。Windows 版に加えて、Mac 版と Linux 版もベータとして公開しています。Mac 版と Linux 版は開発者自身が動作を確認しているわけではなく、利用者からの報告で確認しています。
+すべてのバージョンは、GitHub にあるプロジェクトの [Releases ページ](https://github.com/pblsketch/ieumoffice/releases/latest) で公開されています。Windows 版、Mac 版、Linux 版をまとめて公開しています。Mac 版と Linux 版は開発者自身が動作を確認しているわけではなく、利用者からの報告で確認しています。
 
 ## 自分のマシンに合わせてファイルを選ぶ
 
-| プラットフォーム                                    | 要件                                 | ファイル                          |
-| --------------------------------------------------- | ------------------------------------ | --------------------------------- |
-| **Windows**                                         | Windows 10 以降、64 ビット Intel/AMD | `GenOffice-Setup-<version>.exe`   |
-| **Mac（ベータ）**、Apple シリコン                   | macOS 12 以降、M1 以降のチップ       | `GenOffice-<version>-arm64.dmg`   |
-| **Mac（ベータ）**、Intel                            | macOS 12 以降、Intel プロセッサ      | `GenOffice-<version>-x64.dmg`     |
-| **Linux（ベータ）**、どのディストリビューションでも | 64 ビット（x86_64）                  | `GenOffice-<version>.AppImage`    |
-| **Linux（ベータ）**、Ubuntu/Debian 系               | 64 ビット（x86_64）                  | `ieumoffice_<version>_amd64.deb`  |
-| **Linux（ベータ）**、Fedora/RHEL/openSUSE           | 64 ビット（x86_64）                  | `ieumoffice-<version>.x86_64.rpm` |
+| プラットフォーム                          | 要件                                 | ファイル                          |
+| ----------------------------------------- | ------------------------------------ | --------------------------------- |
+| **Windows**                               | Windows 10 以降、64 ビット Intel/AMD | `GenOffice-Setup-<version>.exe`   |
+| **Mac**、Apple シリコン                   | macOS 12 以降、M1 以降のチップ       | `GenOffice-<version>-arm64.dmg`   |
+| **Mac**、Intel                            | macOS 12 以降、Intel プロセッサ      | `GenOffice-<version>-x64.dmg`     |
+| **Linux**、どのディストリビューションでも | 64 ビット（x86_64）                  | `GenOffice-<version>.AppImage`    |
+| **Linux**、Ubuntu/Debian 系               | 64 ビット（x86_64）                  | `ieumoffice_<version>_amd64.deb`  |
+| **Linux**、Fedora/RHEL/openSUSE           | 64 ビット（x86_64）                  | `ieumoffice-<version>.x86_64.rpm` |
 
 お使いの Mac の種類は、Apple メニュー ▸ **このMacについて** を開いて確認します。「チップ」が Apple M… なら末尾が `-arm64.dmg` のファイルを、「プロセッサ」が Intel … なら末尾が `-x64.dmg` のファイルを選びます。Releases ページにあるそのほかのファイル（`.zip`、`.yml`、`.blockmap`）は、アプリ自身が更新に使うものなので、ダウンロードする必要はありません。古いバージョンは Releases ページにそのまま残っています。
 
@@ -50,22 +50,14 @@ Microsoft Defender SmartScreen は、署名のないインストーラーを初�
 
 Windows 11 のスマート アプリ コントロールがオンのときは、署名のないインストーラーの実行が止められ、**詳細情報** からの手順も表示されません。Microsoft によると、1 つのアプリだけを許可する方法はなく、**Windows セキュリティ ▸ アプリとブラウザー コントロール ▸ スマート アプリ コントロールの設定** でスマート アプリ コントロールをオフにするしかありません。オフにすると、ほかのすべてのアプリに対するこの保護も外れます。最近の更新を適用した Windows では、Windows を再インストールしなくてもオンに戻せます。
 
-## Mac で（ベータ）
+## Mac で
 
-macOS 12（Monterey）以降が必要です。Mac 版には Apple の開発者署名がないため、最初に開くときに macOS は、アプリにマルウェアが含まれていないことを検証できないと表示し、アプリを開きません。次の手順で、一度だけ許可します。
+macOS 12（Monterey）以降が必要です。0.13.5 以降の Mac 版は Apple Developer ID で署名され、Apple の公証を受けているため、「検証できません」という警告なしで開きます。
 
 1. dmg を開き、`GenOffice.app` を **アプリケーション** フォルダーにドラッグします。
-2. アプリケーション フォルダーから GenOffice を開きます。警告が出たら **完了** を押します。
-3. **システム設定 ▸ プライバシーとセキュリティ** を開きます。下のほうにある、GenOffice がブロックされたという行の横の **このまま開く** を押し、Mac のパスワードを入力します。このボタンは、アプリを開こうとしてから 1 時間ほど表示されます。
-4. もう一度表示されるウィンドウで **開く** を押します。以降は警告なしで開きます。
+2. アプリケーション フォルダーから GenOffice を開きます。インターネットからダウンロードしたアプリを開くかどうか macOS が一度だけ尋ねてきたら、**開く** を押します。
 
-macOS 12 では、場所は **システム環境設定 ▸ セキュリティとプライバシー ▸ 一般** で、ボタンはそこにある **このまま開く** です。
-
-「壊れているため開けません」と表示された場合は、ゴミ箱に移さないでください。下の 1 行を ターミナル で実行してから、もう一度アプリを開き、上と同じ手順で許可します。インターネットからダウンロードしたファイルに macOS が付ける印を外すコマンドです。
-
-```sh
-xattr -dr com.apple.quarantine /Applications/GenOffice.app
-```
+0.13.4 までの Mac 版には署名がありません。そのいずれかを手動でインストールした場合は、最初に開くときに macOS が警告を出すので、**システム設定 ▸ プライバシーとセキュリティ** の **このまま開く** で許可します。すでにインストールされているアプリは、いつもどおりアップデートで新しいバージョンになります。
 
 macOS が、このアプリはこの Mac ではサポートされていないと表示した場合は、次の 2 点を確認してください。
 
@@ -77,7 +69,7 @@ Mac ではほかにも次の点に注意してください。
 - AI 接続のカードにはインストールボタンがありません。カードにある公式のインストールガイドのリンクに従って、Claude Code や Codex をインストールしてください。Claude デスクトップアプリは Claude Code ではないため、デスクトップアプリがあっても Claude Code は別にインストールする必要があります。
 - サインインはブラウザーで完了します。ブラウザーでコードを貼り付けるよう求められたら、ターミナル で `claude auth login` または `codex login` をご自身で実行してください。[サブスクリプションの接続](help://subscription) を参照してください。
 
-## Linux で（ベータ）
+## Linux で
 
 - **AppImage**：実行権限を付け（`chmod +x GenOffice-<version>.AppImage`）、そのファイルを実行します。インストールの手順はありません。
 - **deb**：`sudo apt install ./ieumoffice_<version>_amd64.deb` でインストールします。

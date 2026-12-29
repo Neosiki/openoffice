@@ -1,5 +1,7 @@
 import { extname } from 'node:path'
 import type { DocumentTabKind } from '../shared/tabs-api'
+import { imageEditorOn } from './image-editor-on'
+import { voiceNotesOn } from './voice-notes-on'
 
 // shared by the open route, the open-dialog filter and the rename gate so they cannot drift
 const DOCX_RE = /\.docx$/i
@@ -12,8 +14,8 @@ const XLSX_RE = /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i
 const PPTX_RE = /\.pptx$/i
 const PDF_RE = /\.pdf$/i
 const HTML_RE = /\.html?$/i
-// XMind maps, and a FreeMind / Freeplane map imported as a new map
-const MINDMAP_RE = /\.(xmind|mm)$/i
+// XMind maps and formats imported as a new map
+const MINDMAP_RE = /\.(xmind|mm|twd)$/i
 const HWP_RE = /\.hwpx?$/i
 const EPUB_RE = /\.epub$/i
 // draw.io diagrams, and a Visio drawing imported as a new diagram. A draw.io
@@ -23,8 +25,13 @@ const DIAGRAM_PICTURE_RE = /\.drawio\.(svg|png)$/i
 // Whiteboards and Excalidraw imports (GUI import-only, never overwritten).
 const WHITEBOARD_RE = /\.(whiteboard|excalidraw|excalidraw\.png|excalidraw\.svg)$/i
 const EXCALIDRAW_PICTURE_RE = /\.excalidraw\.(svg|png)$/i
+// Plain pictures. Tested after the diagram and whiteboard pictures, which end in .png too.
+const IMAGE_RE = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
+
+const VOICE_RE = /\.voicenote$/i
 
 const TEXT_RE = /\.(md|markdown|txt|json)$/i
+const SUBTITLES_RE = /\.srt$/i
 
 export {
   DOCX_RE,
@@ -39,8 +46,14 @@ export {
   EPUB_RE,
   DIAGRAM_RE,
   WHITEBOARD_RE,
+  IMAGE_RE,
+  VOICE_RE,
   TEXT_RE,
 }
+
+/** What the text editor opens. Subtitles are plain text that only voice notes make. */
+export const isTextFile = (path: string): boolean =>
+  TEXT_RE.test(path) || (SUBTITLES_RE.test(path) && voiceNotesOn())
 
 /**
  * A file's extension as the app names its format, lower-case without the dot:
@@ -60,13 +73,15 @@ export function appForPath(path: string): DocumentTabKind | undefined {
   if (XLSX_RE.test(path)) return 'sheets'
   if (PPTX_RE.test(path)) return 'slides'
   if (PDF_RE.test(path)) return 'pdf'
-  if (TEXT_RE.test(path)) return 'markdown'
+  if (isTextFile(path)) return 'markdown'
   if (HTML_RE.test(path)) return 'html'
   if (MINDMAP_RE.test(path)) return 'mindmap'
   if (HWP_RE.test(path)) return 'hwp'
   if (EPUB_RE.test(path)) return 'epub'
   if (DIAGRAM_RE.test(path)) return 'diagram'
   if (WHITEBOARD_RE.test(path)) return 'whiteboard'
+  if (IMAGE_RE.test(path) && imageEditorOn()) return 'image'
+  if (VOICE_RE.test(path) && voiceNotesOn()) return 'voice'
   return undefined
 }
 
@@ -80,10 +95,10 @@ export function renameStaysInApp(from: string, newName: string): boolean {
   // .ods is its own container (an ODF package, opened as a converted .xlsx
   // copy), so renaming it into or out of any other sheet form breaks the file
   if (current === 'sheets' && ODS_RE.test(from) !== ODS_RE.test(newName)) return false
-  // each diagram / map / whiteboard form keeps its own bytes: renaming one into
-  // another leaves a file that no longer opens
+  // each diagram / map / whiteboard / picture form keeps its own bytes: renaming one into
+  // another leaves a file that no longer opens, or a picture other programs refuse
   if (
-    (current === 'diagram' || current === 'mindmap' || current === 'whiteboard') &&
+    ['diagram', 'mindmap', 'whiteboard', 'image'].includes(current) &&
     documentExtension(from) !== documentExtension(newName)
   ) {
     return false

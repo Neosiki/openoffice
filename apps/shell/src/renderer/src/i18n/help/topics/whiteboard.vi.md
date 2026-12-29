@@ -2,6 +2,8 @@
 
 Trình chỉnh sửa bảng trắng mở các tệp `.whiteboard` trong một thẻ. Bạn có thể sắp xếp giấy ghi chú, văn bản, hình khối, đường nối, bảng, nhãn dán, hình ảnh, thẻ liên kết và nét bút vẽ tự do trên bảng vô hạn hoặc trang cố định, đưa trang PDF làm nền, xuất ra hình ảnh hoặc PDF và làm việc cùng khung AI. Mọi thứ chạy cục bộ trên máy tính của bạn.
 
+- **Sao chép dưới dạng ảnh** (`Ctrl+Shift+C` / `⌘⇧C`) Lệnh sao chép các đối tượng đã chọn hoặc toàn bộ trang hiện tại vào bảng tạm dưới dạng PNG.
+
 ## Mở và tạo mới
 
 - Bảng mới bắt đầu dưới dạng bảng tự do vô hạn từ ô **Bảng trắng** trên Trang chủ hoặc từ mục Mới trong menu Tệp.

@@ -14,6 +14,28 @@ function hostOf(url: string): string {
   }
 }
 
+function resolveCallId(callId: string): string {
+  return callId.trim() || `tool-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function runWithToolCancel<T>(
+  callId: string,
+  signal: AbortSignal | undefined,
+  invoke: (id?: string) => Promise<T>,
+): Promise<T> {
+  if (!signal) return invoke()
+  const id = resolveCallId(callId)
+  const onAbort = () => {
+    void Promise.resolve(window.whiteboardApi.ai.cancelToolCall?.(id)).catch(() => undefined)
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    return await invoke(id)
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
 export function createSearchSkill(): AgentSkill {
   return {
     id: 'search',
@@ -44,13 +66,20 @@ export function createSearchSkill(): AgentSkill {
         },
       },
     ],
-    executeTool: async (call) => {
+    executeTool: async (call, signal) => {
       if (call.name === 'read_url') {
         const url = String(call.input.url ?? '').trim()
         if (!url)
           return { output: 'url must not be empty', isError: true, summary: t('aiToolReadUrl') }
+        if (signal?.aborted) {
+          return { output: 'The read was cancelled.', isError: true, summary: t('aiToolReadUrl') }
+        }
         const offset = Math.max(0, Math.floor(Number(call.input.offset) || 0))
-        const r = (await window.whiteboardApi.ai.readUrl(url, offset)) as {
+        const r = (await runWithToolCancel(call.id, signal, (id) =>
+          id !== undefined
+            ? window.whiteboardApi.ai.readUrl(url, offset, id)
+            : window.whiteboardApi.ai.readUrl(url, offset),
+        )) as {
           ok: boolean
           url?: string
           title?: string
@@ -83,9 +112,14 @@ export function createSearchSkill(): AgentSkill {
       const query = String(call.input.query ?? '').trim()
       if (!query)
         return { output: 'query must not be empty', isError: true, summary: t('aiToolWebSearch') }
-      const r = (await window.whiteboardApi.ai.webSearch(
-        query,
-        Number(call.input.maxResults) || 6,
+      if (signal?.aborted) {
+        return { output: 'The search was cancelled.', isError: true, summary: t('aiToolWebSearch') }
+      }
+      const maxResults = Number(call.input.maxResults) || 6
+      const r = (await runWithToolCancel(call.id, signal, (id) =>
+        id !== undefined
+          ? window.whiteboardApi.ai.webSearch(query, maxResults, id)
+          : window.whiteboardApi.ai.webSearch(query, maxResults),
       )) as {
         method?: string
         error?: string

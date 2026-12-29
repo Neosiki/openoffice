@@ -143,6 +143,10 @@ export interface SkillPickerItem {
   template: boolean
   /** names a template document whose file is not there (spec 5.7: nothing is sent) */
   templateMissing?: boolean | undefined
+  /** validated shared craft quality fragment slugs (`metadata.ieum-craft`) */
+  craft?: readonly string[] | undefined
+  /** short 1-line example prompt (`metadata.ieum-example`) */
+  example?: string | undefined
 }
 
 /** Where a list is shown: the regular AI panels and home ask, or the agent window */
@@ -216,6 +220,28 @@ export function skillNameBeside(skill: {
 }
 
 /**
+ * Editors whose basic AI window handles a builtin made for that window
+ * (`basicReady`) without needing external scripts: the Hangul editor's
+ * `build_document` (decision 0234) and the diagram editor's `drawio-design`
+ * guide over `apply_diagram_ops` (decision 0258). There the "scripts run only
+ * in the agent window" notice would be wrong.
+ */
+const BASIC_BUILD_EDITORS: ReadonlySet<string> = new Set(['hwp', 'diagram'])
+
+function scriptsDoneByApp(
+  view: Record<string, unknown>,
+  surface: SkillPickerSurface,
+  editor: SkillEditorId | undefined,
+): boolean {
+  return (
+    surface !== 'agent' &&
+    view.basicReady === true &&
+    editor !== undefined &&
+    BASIC_BUILD_EDITORS.has(editor)
+  )
+}
+
+/**
  * The rows of the list from the bridge's answer: enabled skills only (skills
  * used only when called are listed too), never hidden or unreadable ones;
  * the regular panels leave out agent-only skills, and an editor's panel the
@@ -254,10 +280,16 @@ export function pickerSkillsOf(
       title: skillDisplayName({ name, title: str(view.title), source }),
       description: builtin ? builtinSkillDesc(lang, name) : str(view.description),
       sourceLabel: skillSourceLabel(lang, { source, plugin, github: view.github }),
-      hasScripts: view.hasScripts === true,
+      hasScripts: view.hasScripts === true && !scriptsDoneByApp(view, surface, editor),
       mcpServers: mcpServerListOf(view.mcpServers),
       template: !!view.template && view.templateExists === true,
       ...(view.template && view.templateExists !== true ? { templateMissing: true } : {}),
+      ...(Array.isArray(view.craft)
+        ? { craft: view.craft.filter((s): s is string => typeof s === 'string' && s.length > 0) }
+        : {}),
+      ...(typeof view.example === 'string' && view.example.trim()
+        ? { example: view.example.trim() }
+        : {}),
     })
   }
   return items

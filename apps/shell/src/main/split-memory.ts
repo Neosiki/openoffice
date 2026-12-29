@@ -1,3 +1,4 @@
+import { isValidProjectId } from '@genoffice/project-store/folder-api'
 import { readAppSettings, writeAppSetting } from './app-settings'
 
 export const SPLIT_MEMORY_SETTING_KEY = 'splitView'
@@ -12,11 +13,18 @@ export interface SplitMemory {
   orientation?: SplitMemoryOrientation
   ratio?: number
   focus?: SplitMemoryFocus
+  /**
+   * The project tab beside the document `a`, and which pane it had. Apart from
+   * the paths, so an app that knows no project tabs opens the document alone.
+   */
+  project?: { id: string; pane: SplitMemoryFocus }
 }
 
 export interface SplitMemoryState {
   aTabIdPath?: string
   bTabIdPath?: string
+  aProjectId?: string
+  bProjectId?: string
   orientation?: SplitMemoryOrientation
   ratio?: number
   focus?: SplitMemoryFocus
@@ -74,6 +82,12 @@ function normalizeStoredMemory(raw: unknown): SplitMemory | null {
     if (record.focus !== 'a' && record.focus !== 'b') return null
     memory.focus = record.focus
   }
+  const project = record.project as { id?: unknown; pane?: unknown } | null | undefined
+  if (project && !memory.b && isValidProjectId(project.id)) {
+    if (project.pane === 'a' || project.pane === 'b') {
+      memory.project = { id: project.id, pane: project.pane }
+    }
+  }
 
   return memory
 }
@@ -102,6 +116,8 @@ export function writeSplitMemory(
   if (state.focus === 'a' || state.focus === 'b') {
     memory.focus = state.focus
   }
+  if (!memory.b && state.aProjectId) memory.project = { id: state.aProjectId, pane: 'a' }
+  else if (!memory.b && state.bProjectId) memory.project = { id: state.bProjectId, pane: 'b' }
 
   const writeSetting = options.writeSetting ?? writeAppSetting
   writeSetting(resolveSettingsPath(options), SPLIT_MEMORY_SETTING_KEY, memory)

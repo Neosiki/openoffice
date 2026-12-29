@@ -68,6 +68,9 @@ export const id = {
   zoomReset: 'Ukuran sebenarnya',
   tbExport: 'Ekspor',
   exportPng: 'Ekspor sebagai gambar (PNG)…',
+  copyAsImage: 'Salin sebagai gambar',
+  copyImageDone: 'Gambar disalin',
+  copyImageFailed: 'Tidak dapat menyalin gambar',
   exportSvg: 'Ekspor sebagai gambar (SVG)…',
   exportPdf: 'Ekspor sebagai PDF…',
   exportMarkdown: 'Ekspor sebagai kerangka Markdown…',
@@ -102,6 +105,8 @@ export const id = {
   noticePreserved:
     'File ini berisi {count} elemen yang tidak ditampilkan di sini. Menyimpan tidak menghapusnya. Hanya yang melekat pada topik yang Anda hapus sendiri yang ikut dihapus.',
   noticeTheme: 'Peta ini ditampilkan di sini dengan tampilan bawaan. Tema file tidak diubah.',
+  noticeThinkWiseImport:
+    'Judul topik dan susunan cabangnya diimpor dari file ThinkWise (.twd). Peta disimpan sebagai {ext}.',
   noticeImported:
     'Ini peta baru yang diimpor dari file FreeMind atau Freeplane (.mm). Menyimpan akan membuat file baru, dan file .mm tetap seperti semula. Gambar, ikon, warna, dan font tidak diimpor.',
   importedPicture: '(gambar)',
@@ -110,6 +115,8 @@ export const id = {
   openUnreadable: 'File ini tidak dapat dibaca',
   openRejected: 'File ini tidak dapat dibuka karena ukuran atau strukturnya',
   labelHint: 'Pisahkan beberapa label dengan koma',
+  hiddenLinkChangeBody:
+    'Jika Anda melanjutkan, tautan tersembunyi ke topik lain atau lampiran akan hilang. Lanjutkan?',
   linkHint: 'Masukkan alamat web (http, https) atau alamat email (mailto)',
   linkPreviewOption: 'Ambil gambar dan judul pratinjau',
   linkPreviewNote: 'Menekan OK akan membuka situs ini sekali. Gambar disimpan di dalam file peta',

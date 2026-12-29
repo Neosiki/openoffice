@@ -10,8 +10,15 @@
  * scaled down to fit; it is never enlarged.
  */
 import { randomBytes } from 'node:crypto'
+import { uprightPageRules } from '@genoffice/electron-utils/print-upright'
 import type { PrintPage } from '../shared/ipc'
 import { FALLBACK_SHEET_UNITS, sheetUnits as units } from '../shared/print-sizes'
+
+/** The sheet a page is printed on, in draw.io units (1/100 inch). */
+export const sheetOf = (page: PrintPage): { width: number; height: number } => ({
+  width: units(page.pageWidth, FALLBACK_SHEET_UNITS.width),
+  height: units(page.pageHeight, FALLBACK_SHEET_UNITS.height),
+})
 
 const inches = (value: number): string => `${Math.round(value * 100) / 10000}in`
 
@@ -40,28 +47,50 @@ const escapeHtml = (text: string): string =>
 /**
  * The document: one sheet per page, each with its own size, white, light
  * colors. `title` names the PDF (and keeps the one-time address out of it).
+ * `forPrinter` puts every sheet on upright paper, for a job a printer takes
+ * one paper for.
  */
-export function buildPrintHtml(pages: readonly PrintPage[], title = ''): string {
+export function buildPrintHtml(
+  pages: readonly PrintPage[],
+  title = '',
+  forPrinter = false,
+): string {
   const rules: string[] = [
     'html, body { margin: 0; padding: 0; background: #ffffff; color-scheme: light; }',
     '.sheet { display: flex; align-items: center; justify-content: center; overflow: hidden;',
     '  box-sizing: border-box; background: #ffffff; break-after: page; }',
     '.sheet:last-child { break-after: auto; }',
     '.sheet > svg { display: block; max-width: 100%; max-height: 100%; }',
+    ...(forPrinter
+      ? ['.paper { break-after: page; }', '.paper:last-child { break-after: auto; }']
+      : []),
   ]
   const sheets: string[] = []
   pages.forEach((page, index) => {
     const name = `p${index + 1}`
-    const sheetWidth = units(page.pageWidth, FALLBACK_SHEET_UNITS.width)
-    const sheetHeight = units(page.pageHeight, FALLBACK_SHEET_UNITS.height)
+    const { width: sheetWidth, height: sheetHeight } = sheetOf(page)
     const width = units(page.width, sheetWidth)
     const height = units(page.height, sheetHeight)
-    rules.push(`@page ${name} { size: ${inches(sheetWidth)} ${inches(sheetHeight)}; margin: 0; }`)
-    rules.push(
-      `.${name} { page: ${name}; width: ${inches(sheetWidth)}; height: ${inches(sheetHeight)}; }`,
-    )
+    if (forPrinter) {
+      rules.push(
+        ...uprightPageRules({
+          page: name,
+          paper: `.paper-${name}`,
+          sheet: `.${name}`,
+          width: sheetWidth / 100,
+          height: sheetHeight / 100,
+          unit: 'in',
+        }),
+      )
+    } else {
+      rules.push(`@page ${name} { size: ${inches(sheetWidth)} ${inches(sheetHeight)}; margin: 0; }`)
+      rules.push(
+        `.${name} { page: ${name}; width: ${inches(sheetWidth)}; height: ${inches(sheetHeight)}; }`,
+      )
+    }
     rules.push(`.${name} > svg { width: ${inches(width)}; height: ${inches(height)}; }`)
-    sheets.push(`<div class="sheet ${name}">${inertSvg(page.svg)}</div>`)
+    const sheet = `<div class="sheet ${name}">${inertSvg(page.svg)}</div>`
+    sheets.push(forPrinter ? `<div class="paper paper-${name}">${sheet}</div>` : sheet)
   })
   return [
     '<!doctype html>',

@@ -182,9 +182,20 @@ function fieldText(run: ResolvedRun, slideNumber: number): string {
   return run.text === '*' ? '' : run.text
 }
 
+/**
+ * PowerPoint breaks lines by the run's language tag: Hangul stays whole between spaces only in
+ * text tagged Korean, which is how it reads a .ppt written in a Korean PowerPoint.
+ */
+const langAttrs = (text: string): string =>
+  /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7ff]/.test(text)
+    ? ' lang="ko-KR" altLang="en-US"'
+    : /[\u3040-\u30ff]/.test(text)
+      ? ' lang="ja-JP" altLang="en-US"'
+      : ' lang="en-US"'
+
 function runXml(run: ResolvedRun, slideNumber: number): string {
   const attrs =
-    ` lang="en-US" sz="${Math.round(run.size * 100)}"` +
+    `${langAttrs(run.text)} sz="${Math.round(run.size * 100)}"` +
     (run.bold ? ' b="1"' : '') +
     (run.italic ? ' i="1"' : '') +
     (run.underline ? ' u="sng"' : '') +

@@ -6,25 +6,25 @@
  */
 
 :root {
-  --accent: #c2410c;
-  --accent-dark: #9a3412;
-  --accent-soft: rgba(194, 65, 12, 0.12);
-  --dg-on-accent: #ffffff;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
+  --dg-on-accent: var(--brand-on-accent);
 }
 
 [data-theme='dark'] {
-  --accent: #fb923c;
-  --accent-dark: #fdba74;
-  --accent-soft: rgba(251, 146, 60, 0.2);
-  --dg-on-accent: #1e1e1e;
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
+  --dg-on-accent: var(--brand-on-accent);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --accent: #fb923c;
-    --accent-dark: #fdba74;
-    --accent-soft: rgba(251, 146, 60, 0.2);
-    --dg-on-accent: #1e1e1e;
+    --accent: var(--brand-accent);
+    --accent-dark: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
+    --dg-on-accent: var(--brand-on-accent);
   }
 }
 
@@ -70,6 +70,17 @@ body,
   min-height: 0;
 }
 
+.dg-quick-print {
+  position: absolute;
+  top: 4px;
+  right: 74px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
 .dg-frame {
   display: block;
   width: 100%;
@@ -84,7 +95,7 @@ body,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
   background: var(--surface);
   color: var(--text-secondary);
   font-size: 13px;
@@ -124,14 +135,14 @@ body,
 .dg-notice ul {
   flex: 1;
   margin: 0;
-  padding-inline-start: 18px;
+  padding-inline-start: 16px;
 }
 
 .dg-notice-close,
 .dg-buttons button {
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 3px 12px;
+  padding: 4px 12px;
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -178,7 +189,7 @@ body,
 
 .dg-dialog {
   min-width: 300px;
-  padding: 18px 20px;
+  padding: 16px 24px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
@@ -188,7 +199,7 @@ body,
 
 .dg-dialog h2 {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 

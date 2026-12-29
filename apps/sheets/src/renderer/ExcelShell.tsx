@@ -4,22 +4,28 @@ import { platformShortcuts } from '@genoffice/i18n'
 import {
   AiMark,
   Dropdown,
+  QuickPrintButton,
   SHAPE_GALLERY_GROUPS,
   ShapePreview,
   useDismissablePopover,
   useRibbonCollapse,
+  useScrollWindow,
   aiPanelInitiallyOpen,
   aiSubscriptionText,
   familyForTypedName,
   fontFamilyLabel,
+  isSymbolFontFamily,
   matchesFontQuery,
   rememberAiPanelOpen,
   useAiSidebarEnabled,
   type AiTokenUsageView,
   type DriveAttachPicked,
   type OnTemplateSkill,
+  type PrintPrinterInfo,
+  type QuickPrintPrefStore,
   type SkillUse,
   type AiComposerDocs,
+  type AiInlineQuestions,
 } from '@genoffice/ui'
 
 import {
@@ -61,6 +67,7 @@ import {
 } from './paste-special'
 import { COLOR_SCHEMES, FONT_SCHEMES, THEME_PRESETS } from './themes'
 import { getLang, useI18n, type StringKey } from './i18n/locale'
+import { documentPasswordText } from '@genoffice/ui'
 import { NameManagerDialog, type DefinedNameAction, type DefinedNameRow } from './NameManagerDialog'
 import {
   NUMBER_FORMAT_LABEL,
@@ -68,10 +75,11 @@ import {
   numberFormatCategories,
 } from './number-format'
 import { setContextMenuCommandSink, registerPasteSpecialOpener } from './cell-context-menu'
-import { numberFormatLabel, type SelectionFormat } from './selection-format'
+import { alignmentEcho, numberFormatLabel, type SelectionFormat } from './selection-format'
 import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import {
   isFormulaBarKeyTarget,
+  isObjectKeyTarget,
   isGridKeyTarget,
   shouldInterceptClearSelection,
   shouldInterceptRedoRepeat,
@@ -84,6 +92,7 @@ import {
   ribbonDatePattern,
 } from './excel-format-shortcuts'
 import { isModalOpen, resolveGlobalShortcut } from './global-shortcuts'
+import { installRibbonFit } from './ribbon-fit'
 import { scrollRibbonOnWheel } from './ribbon-wheel'
 
 import type { ChartSeriesVisualState } from '@genoffice/xlsx-gateway/domain/chart-visual'
@@ -95,6 +104,8 @@ import {
   type AiPanelProject,
   type AiPanelSubscription,
 } from './ai/AiChatPanel'
+import type { DeleteSheetConfirmRequest } from './ai/sheet-delete-guard'
+import { WorkbookLoadErrorBanner } from './WorkbookLoadErrorBanner'
 import {
   PivotDialog,
   type PivotCreateRequest,
@@ -149,6 +160,7 @@ import {
   writeQuickAccess,
   type QuickAccessBuiltin,
 } from './quick-access'
+import { giveBackFocusAfterClick, giveBackFocusAfterKey } from './ribbon-focus'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, clampZoomPercent } from './zoom-range'
 import { ZoomDialog } from './ZoomDialog'
 
@@ -293,6 +305,8 @@ interface ExcelShellProps {
   readonly historicChat?: readonly AiChatMessage[]
   /** the project folder parts of the AI panel (chip, chat menu, notices) */
   readonly aiProject?: AiPanelProject | undefined
+  /** the run's question card (its skill is in App.tsx's loop) */
+  readonly aiQuestions?: AiInlineQuestions | undefined
   /** the skill card for a key a chat message carries */
   readonly renderSkillCard?: ((key: string) => ReactNode) | undefined
   /** the template flow's lines and its preview card, after the chat's messages */
@@ -346,6 +360,8 @@ interface ExcelShellProps {
   /// True while Univer's in-cell editor is open (Backspace must delete
   /// characters, not clear the selection).
   readonly onIsCellEditing: () => boolean
+  /// Hands the keyboard to the selected object, the open cell editor or the grid.
+  readonly onFocusSheet: () => void
   /// Left side of the status bar (ready / streaming / AI progress messages).
   readonly statusMessage: string
   readonly emptyCsvNotice: boolean
@@ -396,6 +412,7 @@ interface ExcelShellProps {
   readonly onGetSortColumns: () => { label: string; colIndex: number }[]
   /// Effective protection of the active sheet (null = unknown / demo).
   readonly onGetSheetProtection: () => { protected: boolean; hasPassword: boolean } | null
+  readonly onOpenPassword?: () => void
   /// Protect Sheet dialog result; resolve to an error message or null.
   readonly onProtectSheet: (request: {
     password: string | null
@@ -472,6 +489,13 @@ interface ExcelShellProps {
   readonly onApplyHeaderFooter: (result: HeaderFooterResult) => string | null
   /// Print with Preview, open while non-null.
   readonly printHost: PrintPreviewHost | null
+  readonly printInitialDestination?: string | undefined
+  readonly onOpenPrint?: ((initialDestination?: string) => void) | undefined
+  readonly onQuickPrint?: ((printerLabel: string) => void | Promise<void>) | undefined
+  readonly getPrintPageCount?: (() => number | null | Promise<number | null>) | undefined
+  readonly listPrinters?: (() => Promise<readonly PrintPrinterInfo[]>) | undefined
+  readonly quickPrintPrefStore?: QuickPrintPrefStore | undefined
+  readonly onQuickPrintNotice?: ((message: string) => void) | undefined
   readonly onClosePrint: () => void
   /// Session page-layout settings of the active sheet, echoed by the Page
   /// Layout tab's controls (untouched fields show the app default).
@@ -491,6 +515,13 @@ interface ExcelShellProps {
   readonly onFillSeries: (options: FillSeriesOptions) => string | null
   /// Series dialog defaults (selection shape, workbook date system).
   readonly onGetFillSeriesContext: () => FillSeriesContext
+  /// Initial file-backed workbook load failure banner state.
+  readonly workbookLoadError?: string | null | undefined
+  readonly retryingWorkbookLoad?: boolean | undefined
+  readonly onRetryWorkbookLoad?: (() => void) | undefined
+  /// Dedicated inline confirmation card before AI deletes non-empty sheet(s).
+  readonly pendingDeleteConfirm?: DeleteSheetConfirmRequest | null | undefined
+  readonly onResolveDeleteConfirm?: ((approved: boolean) => void) | undefined
 }
 
 export interface PageLayoutEcho {
@@ -548,6 +579,12 @@ export function ExcelShell({
   chat,
   historicChat,
   aiProject,
+  aiQuestions,
+  pendingDeleteConfirm,
+  onResolveDeleteConfirm,
+  workbookLoadError,
+  retryingWorkbookLoad,
+  onRetryWorkbookLoad,
   renderSkillCard,
   skillNotes,
   onTemplateSkill,
@@ -563,6 +600,7 @@ export function ExcelShell({
   onGetSortColumns,
   onGetSheetProtection,
   onProtectSheet,
+  onOpenPassword,
   onUnprotectSheet,
   sheetTabActions,
   onGetWorkbookProtection,
@@ -597,6 +635,13 @@ export function ExcelShell({
   onGetConsolidateDefault,
   onApplyHeaderFooter,
   printHost,
+  printInitialDestination,
+  onOpenPrint,
+  onQuickPrint,
+  getPrintPageCount,
+  listPrinters,
+  quickPrintPrefStore,
+  onQuickPrintNotice,
   onClosePrint,
   onPromptChange,
   onSend,
@@ -612,6 +657,7 @@ export function ExcelShell({
   onAiCitation,
   onCommand,
   onIsCellEditing,
+  onFocusSheet,
   openingWorkbook,
   statusMessage,
   emptyCsvNotice,
@@ -672,6 +718,12 @@ export function ExcelShell({
     window.addEventListener('wheel', scrollRibbonOnWheel, { passive: false })
     return () => window.removeEventListener('wheel', scrollRibbonOnWheel)
   }, [])
+  // Tight metrics, then icon-only groups from the right, only when the band would scroll
+  const ribbonRoot = collapse.rootRef
+  useEffect(() => {
+    const header = ribbonRoot.current
+    return header ? installRibbonFit(header) : undefined
+  }, [ribbonRoot])
   useEffect(() => {
     rememberAiPanelOpen('ai-sheets-show-ai', isCopilotOpen)
   }, [isCopilotOpen])
@@ -876,6 +928,7 @@ export function ExcelShell({
         cellEditing: onIsCellEditingRef.current(),
         gridTarget: isGridKeyTarget(event.target),
         formulaBarTarget: isFormulaBarKeyTarget(event.target),
+        objectTarget: isObjectKeyTarget(event.target),
         currencySymbol: ribbonCurrencySymbol(getLang()),
         datePattern: ribbonDatePattern(getLang()),
       })
@@ -1021,7 +1074,12 @@ export function ExcelShell({
       inert={openingWorkbook}
       aria-busy={openingWorkbook}
     >
-      <header className={`excel-header ${collapse.rootClass}`} ref={collapse.rootRef}>
+      <header
+        className={`excel-header ${collapse.rootClass}`}
+        ref={collapse.rootRef}
+        onClick={(event) => giveBackFocusAfterClick(event, onFocusSheet)}
+        onKeyDown={(event) => giveBackFocusAfterKey(event, onFocusSheet)}
+      >
         <nav
           // a row longer than the default gives the tabs their room back in a
           // narrow window (styles.css)
@@ -1063,6 +1121,18 @@ export function ExcelShell({
           >
             <CaretIcon />
           </button>
+          {onOpenPrint && onQuickPrint && (
+            <QuickPrintButton
+              lang={getLang()}
+              disabled={openingWorkbook}
+              listPrinters={listPrinters}
+              prefStore={quickPrintPrefStore}
+              getPageCount={getPrintPageCount}
+              onOpenDialog={onOpenPrint}
+              onQuickPrint={onQuickPrint}
+              onNoPrinter={onQuickPrintNotice}
+            />
+          )}
           <label
             className={`autosave-toggle ${autoSave ? 'on' : ''}`}
             data-tip={t('appAutoSaveTip')}
@@ -1102,6 +1172,7 @@ export function ExcelShell({
           sheetHasContent={sheetHasContent}
           sheetProtected={onGetSheetProtection()?.protected ?? null}
           workbookProtected={onGetWorkbookProtection()}
+          onOpenPassword={onOpenPassword}
           spellcheckOn={spellcheckOn}
           formulaBarVisible={formulaBarVisible}
           crossHighlightVisible={crossHighlightVisible}
@@ -1184,9 +1255,19 @@ export function ExcelShell({
             onExpand={aiDock.onExpand}
             onCollapse={() => setIsCopilotOpen(false)}
             project={aiProject}
+            inlineQuestions={aiQuestions}
+            pendingDeleteConfirm={pendingDeleteConfirm}
+            onResolveDeleteConfirm={onResolveDeleteConfirm}
           />
         )}
         <div className="sheet-main">
+          {workbookLoadError && onRetryWorkbookLoad && (
+            <WorkbookLoadErrorBanner
+              reason={workbookLoadError}
+              retrying={retryingWorkbookLoad === true}
+              onRetry={onRetryWorkbookLoad}
+            />
+          )}
           <section className="workbook-area">
             <div id="univer-container" className="spreadsheet" />
             {emptyCsvNotice && (
@@ -1220,7 +1301,12 @@ export function ExcelShell({
             )}
           </section>
           {/* Status bar spans the sheet column only — the AI dock keeps the full window height (unified with docs/slides). */}
-          <footer className="status-bar" onContextMenu={openStatsMenu}>
+          <footer
+            className="status-bar"
+            onContextMenu={openStatsMenu}
+            onClick={(event) => giveBackFocusAfterClick(event, onFocusSheet)}
+            onKeyDown={(event) => giveBackFocusAfterKey(event, onFocusSheet)}
+          >
             <div className="status-left">
               {/* Formula view is per sheet and survives a save, so a sheet can
                   open showing formulas instead of values. Say so in the status
@@ -1559,6 +1645,7 @@ export function ExcelShell({
       {printHost && (
         <PrintDialog
           host={printHost}
+          initialDestination={printInitialDestination}
           onClose={onClosePrint}
           onPageSetup={() => setShowHeaderFooter(true)}
           revision={printRevision}
@@ -2122,6 +2209,7 @@ export function Ribbon({
   sheetHasContent,
   sheetProtected,
   workbookProtected,
+  onOpenPassword,
   spellcheckOn,
   formulaBarVisible,
   crossHighlightVisible,
@@ -2147,6 +2235,7 @@ export function Ribbon({
   readonly sheetHasContent: boolean
   readonly sheetProtected: boolean | null
   readonly workbookProtected: boolean | null
+  readonly onOpenPassword?: (() => void) | undefined
   /// Spelling preference echo for the Review ▸ Proofing toggle.
   readonly spellcheckOn: boolean
   /// View > Show echo for the formula bar toggle (app-level, not per sheet).
@@ -2183,6 +2272,8 @@ export function Ribbon({
     info: fontInfo,
     load: loadSystemFonts,
   } = useSystemFontFamilies()
+  // the selection's alignment, pressed on the Alignment group as in Excel
+  const alignEcho = alignmentEcho(selectionFormat)
   // Large menu button: a native select stretched invisibly over the tool,
   // each option carrying its full command string.
   const largeMenu = (
@@ -2768,7 +2859,7 @@ export function Ribbon({
           <div className="row-stack">
             <button
               className="styles-row as-button"
-              data-tip={onIsSelectionInPivot() ? t('appSlicerHintIn') : t('appSlicerHintOut')}
+              data-tip={onIsSelectionInPivot() ? t('appSlicerHintIn') : t('dlgSlicerInsertTitle')}
               onClick={() => onCommand('slicer-open')}
             >
               <ToolSymbol symbol="▥" />
@@ -3606,6 +3697,15 @@ export function Ribbon({
           ])}
         </RibbonGroup>
         <RibbonGroup label={t('appGroupProtection')}>
+          {onOpenPassword && (
+            <RibbonButton
+              large
+              label={documentPasswordText(lang).title}
+              detail={documentPasswordText(lang).hint}
+              symbol="🔒"
+              onClick={onOpenPassword}
+            />
+          )}
           <RibbonButton
             large
             label={t(sheetProtected ? 'appUnprotectSheet' : 'appProtectSheet')}
@@ -3785,6 +3885,7 @@ export function Ribbon({
               data-tip={t('appFontFamilyTip')}
               value={echoFamily}
               options={familyOptions}
+              previewFonts
               onOpen={loadSystemFonts}
               matches={(family, query) => matchesFontQuery(query, family, fontInfo)}
               resolve={(text) =>
@@ -3847,7 +3948,9 @@ export function Ribbon({
             </button>
             <button
               data-tip={t('appUnderline')}
-              className={selectionFormat?.underline ? 'is-active' : ''}
+              className={
+                selectionFormat?.underline && !selectionFormat.doubleUnderline ? 'is-active' : ''
+              }
               onMouseDown={keepCellEditorFocus}
               onClick={() => onCommand('underline')}
             >
@@ -3855,6 +3958,7 @@ export function Ribbon({
             </button>
             <button
               data-tip={t('appDoubleUnderline')}
+              className={selectionFormat?.doubleUnderline ? 'is-active' : ''}
               onClick={() => onCommand('underline:double')}
             >
               <u style={{ textDecorationStyle: 'double' }}>D</u>
@@ -3939,6 +4043,8 @@ export function Ribbon({
                 { value: 'bottom', label: t('appBorderBottom'), icon: <BorderBottomIcon /> },
                 { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon /> },
                 { value: 'right', label: t('appBorderRight'), icon: <BorderRightIcon /> },
+                { value: 'diagonal-down', label: t('appBorderDiagonalDown') },
+                { value: 'diagonal-up', label: t('appBorderDiagonalUp') },
                 { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon /> },
               ]}
               onPick={(value) => onCommand(`border:${value}:${borderColor}`)}
@@ -3966,6 +4072,8 @@ export function Ribbon({
             <button
               data-tip={t('appTopAlign')}
               aria-label={t('appTopAlign')}
+              className={alignEcho.vertical === 'top' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'top'}
               onClick={() => onCommand('valign:top')}
             >
               <ToolSymbol symbol="⤒" />
@@ -3973,6 +4081,8 @@ export function Ribbon({
             <button
               data-tip={t('appMiddleAlign')}
               aria-label={t('appMiddleAlign')}
+              className={alignEcho.vertical === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'center'}
               onClick={() => onCommand('valign:middle')}
             >
               <ToolSymbol symbol="↕" />
@@ -3980,6 +4090,8 @@ export function Ribbon({
             <button
               data-tip={t('appBottomAlign')}
               aria-label={t('appBottomAlign')}
+              className={alignEcho.vertical === 'bottom' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'bottom'}
               onClick={() => onCommand('valign:bottom')}
             >
               <ToolSymbol symbol="⤓" />
@@ -4012,6 +4124,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignLeft')}
               aria-label={t('appAlignLeft')}
+              className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'left'}
               onClick={() => onCommand('align:left')}
             >
               <ToolSymbol symbol="≡" />
@@ -4019,6 +4133,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignCenter')}
               aria-label={t('appAlignCenter')}
+              className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'center'}
               onClick={() => onCommand('align:center')}
             >
               <ToolSymbol symbol="≣" />
@@ -4026,6 +4142,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignRight')}
               aria-label={t('appAlignRight')}
+              className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'right'}
               onClick={() => onCommand('align:right')}
             >
               <ToolSymbol symbol="☰" />
@@ -4674,12 +4792,13 @@ function ShapeGallerySelect({
 /// name/size boxes): Enter or clicking away commits the typed value, Esc
 /// reverts, the caret opens the preset list. With `matches`, typing opens the
 /// list narrowed to the options the text matches.
-function EditableMenuSelect({
+export function EditableMenuSelect({
   label,
   'data-tip': tip,
   className,
   value,
   options,
+  previewFonts = false,
   onOpen,
   matches,
   resolve,
@@ -4691,6 +4810,7 @@ function EditableMenuSelect({
   readonly className?: string
   readonly value: string
   readonly options: readonly { value: string; label: string; sep?: boolean }[]
+  readonly previewFonts?: boolean
   /// fired on the click that opens the list (lazy option loading)
   readonly onOpen?: () => void
   /// search-as-you-type: does the option answer to the typed text?
@@ -4703,6 +4823,7 @@ function EditableMenuSelect({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [draft, setDraftState] = useState<string | null>(null)
+  const fontWindow = useScrollWindow(open && previewFonts)
   // mirrors draft synchronously: Enter/Esc call blur(), whose handler runs
   // before the setState above lands
   const draftRef = useRef<string | null>(null)
@@ -4780,13 +4901,24 @@ function EditableMenuSelect({
         </button>
       </span>
       {open && shown.length > 0 && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
+        <div
+          ref={previewFonts ? fontWindow.ref : undefined}
+          className="menu-select-drop"
+          role="listbox"
+          aria-label={label}
+          onScroll={previewFonts ? fontWindow.onScroll : undefined}
+        >
           {shown.map((option, index) => (
             <button
               type="button"
               key={option.value}
               role="option"
               aria-selected={option.value === value}
+              style={
+                previewFonts && fontWindow.inWindow(index) && !isSymbolFontFamily(option.value)
+                  ? { fontFamily: JSON.stringify(option.value) }
+                  : undefined
+              }
               // no rule above the first row: a narrowed list can start at a group's first option
               className={`${option.value === value ? 'on' : ''}${option.sep && index > 0 ? ' sep-above' : ''}`}
               onClick={() => {

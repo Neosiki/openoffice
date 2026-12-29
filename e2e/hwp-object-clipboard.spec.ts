@@ -40,7 +40,7 @@ interface Editor {
 }
 
 async function openHwp(app: ElectronApplication, page: Page): Promise<Page> {
-  await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+  await page.locator('.quick-card', { hasText: 'HWP' }).click()
   const hwp = await waitForPageWithUrl(app, '://hwp/')
   await hwp.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
   return hwp
@@ -243,8 +243,7 @@ test.describe('HWP picture and table clipboard', () => {
       const frame = await studioFrame(hwp)
       await focusEditor(hwp)
 
-      await frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-      await frame.locator('.md-item[data-cmd="table:create"]').click()
+      await frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
       const grid = frame.locator('div[data-row="1"][data-col="1"]')
       await grid.hover()
       await grid.click()
@@ -349,8 +348,7 @@ test.describe('HWP picture and table clipboard', () => {
       // a table in the blank document; the caret stays in its first cell
       await show(target)
       await focusEditor(target.hwp)
-      await target.frame.locator('#menu-bar .menu-item[data-menu="table"] .menu-title').click()
-      await target.frame.locator('.md-item[data-cmd="table:create"]').click()
+      await target.frame.locator('#icon-toolbar .tb-btn[data-cmd="table:create"]').click()
       const grid = target.frame.locator('div[data-row="1"][data-col="1"]')
       await grid.hover()
       await grid.click()

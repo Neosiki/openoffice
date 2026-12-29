@@ -37,18 +37,30 @@ export const TRANSLATION_FORMATS: readonly TranslationFormat[] = ['pdf', 'md', '
 export const PDF_UNWRITABLE_LANGS: ReadonlySet<string> = new Set(['ar', 'he', 'hi'])
 
 /**
+ * what becomes of the open document's password and restrictions on a
+ * translated PDF: it has none, the result carries them (decision 0276), or
+ * its encryption cannot be written back and no translated PDF is made
+ */
+export type SourceProtection = 'none' | 'kept' | 'lost'
+
+export function sourceProtection(encrypted: boolean, relockable: boolean): SourceProtection {
+  if (!encrypted) return 'none'
+  return relockable ? 'kept' : 'lost'
+}
+
+/**
  * why the translated PDF cannot be chosen, or null when it can; 'easy': an
  * easy explanation runs longer than its source and does not fit in place
  */
-export type PdfFormatBlock = 'easy' | 'encrypted' | 'script' | null
+export type PdfFormatBlock = 'easy' | 'protection' | 'script' | null
 
 export function pdfFormatBlock(
-  encrypted: boolean,
+  protection: SourceProtection,
   lang: string,
   mode: TranslationMode = 'translate',
 ): PdfFormatBlock {
   if (mode === 'easy') return 'easy'
-  if (encrypted) return 'encrypted'
+  if (protection === 'lost') return 'protection'
   if (PDF_UNWRITABLE_LANGS.has(lang)) return 'script'
   return null
 }

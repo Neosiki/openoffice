@@ -26,7 +26,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, app, dialog, ipcMain, session } from 'electron'
+import { BrowserWindow, app, dialog, clipboard, ipcMain, nativeImage, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import {
   configuredDefaultSaveDir,
@@ -35,9 +35,11 @@ import {
   showSaveDialogWithMemory,
   type PrintDialogWindow,
 } from '@genoffice/electron-utils'
+import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import {
   LABEL_SPEC_FILE_NAME,
   ensurePrintLayoutIpc,
+  imageSaveDialogSpec,
   type PrintLayoutWindow,
 } from '@genoffice/electron-utils/print-arranged'
 import { atomicWriteFile } from './atomic-write'
@@ -161,6 +163,20 @@ async function pickTarget(
 
 /** Paths Save As picked for an export, per view: that one path, once, for that one kind. */
 const saveAsGrants = new Map<number, { kind: ExportKind; path: string }>()
+
+/** Dialog-free PDF export targets for headless runs (`exportMindmapPdfHeadless`). */
+const headlessPdfTargets = new Map<
+  number,
+  { outPath: string; done: (result: { ok: boolean; error?: string }) => void }
+>()
+
+export function setMindmapHeadlessPdfTarget(
+  webContentsId: number,
+  target: { outPath: string; done: (result: { ok: boolean; error?: string }) => void } | null,
+): void {
+  if (target) headlessPdfTargets.set(webContentsId, target)
+  else headlessPdfTargets.delete(webContentsId)
+}
 
 /**
  * Save As › an export type: the dialog has run, so the export the renderer
@@ -362,6 +378,24 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
   if (registered) return
   registered = true
 
+  ipcMain.handle(MINDMAP_CHANNELS.copyImage, (_event, value: unknown): boolean => {
+    const bytes = bytesOf(value)
+    if (!bytes || bytes.byteLength < 24 || !(isPng(bytes) && bytes.byteLength <= MAX_PNG_BYTES))
+      return false
+    const buffer = Buffer.from(bytes)
+    const width = buffer.readUInt32BE(16)
+    const height = buffer.readUInt32BE(20)
+    if (!width || !height || width * height > 64_000_000) return false
+    try {
+      const image = nativeImage.createFromBuffer(buffer)
+      if (image.isEmpty()) return false
+      clipboard.writeImage(image)
+      return true
+    } catch {
+      return false
+    }
+  })
+
   ipcMain.handle(MINDMAP_CHANNELS.exportPng, async (e, request: unknown): Promise<ExportResult> => {
     const bytes = bytesOf(fieldOf(request, 'bytes'))
     if (!bytes || !isPng(bytes) || bytes.byteLength > MAX_PNG_BYTES) {
@@ -371,6 +405,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
       const target = await targetOf(e, 'png', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -384,6 +419,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
       const target = await targetOf(e, 'svg', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, Buffer.from(`${XML_DECLARATION}${svg}`, 'utf8'))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -392,13 +428,31 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
 
   ipcMain.handle(MINDMAP_CHANNELS.exportPdf, async (e, request: unknown): Promise<ExportResult> => {
     const html = fieldOf(request, 'html')
+    const headless = headlessPdfTargets.get(e.sender.id)
     if (typeof html !== 'string' || html === '' || html.length > MAX_PAGE_CHARS) {
+      if (headless) {
+        headlessPdfTargets.delete(e.sender.id)
+        headless.done({ ok: false, error: 'mindmap: bad PDF export request' })
+      }
       return { ok: false, error: 'mindmap: bad PDF export request' }
+    }
+    if (headless) {
+      headlessPdfTargets.delete(e.sender.id)
+      try {
+        await atomicWriteFile(headless.outPath, await pageToPdf(html))
+        headless.done({ ok: true })
+        return { ok: true, path: headless.outPath }
+      } catch (err) {
+        const message = messageOf(err)
+        headless.done({ ok: false, error: message })
+        return { ok: false, error: message }
+      }
     }
     try {
       const target = await targetOf(e, 'pdf', request, options)
       if (!target) return { ok: true, canceled: true }
       await atomicWriteFile(target, await pageToPdf(html))
+      noteDocumentMade({ path: target, webContentsId: e.sender.id })
       return { ok: true, path: target }
     } catch (err) {
       return { ok: false, error: messageOf(err) }
@@ -416,6 +470,7 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
         const target = await targetOf(e, 'markdown', request, options)
         if (!target) return { ok: true, canceled: true }
         await atomicWriteFile(target, Buffer.from(text, 'utf8'))
+        noteDocumentMade({ path: target, webContentsId: e.sender.id })
         return { ok: true, path: target }
       } catch (err) {
         return { ok: false, error: messageOf(err) }
@@ -447,5 +502,21 @@ export function registerMindmapExportIpc(options: ExportIpcOptions): void {
     createPrintWindow: arrangedPrintWindow,
     pickSavePath: (event, suggestedName) =>
       pickTarget(event as IpcMainInvokeEvent, 'pdf', suggestedName, options),
+    pickImageSavePath: async (event, suggestedName, image) => {
+      const e = event as IpcMainInvokeEvent
+      const spec = imageSaveDialogSpec(exportFileBase(suggestedName), image)
+      const win =
+        BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
+      const picked = await showSaveDialogWithMemory(
+        dialog,
+        win,
+        {
+          defaultPath: saveAsSuggestion(options.filePathOf(e.sender.id), spec.defaultFileName),
+          filters: spec.filters,
+        },
+        configuredDefaultSaveDir(app),
+      )
+      return picked.canceled || !picked.filePath ? null : picked.filePath
+    },
   })
 }

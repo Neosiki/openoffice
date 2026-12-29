@@ -68,6 +68,9 @@ export const ar = {
   zoomReset: 'الحجم الفعلي',
   tbExport: 'تصدير',
   exportPng: 'تصدير كصورة (PNG)…',
+  copyAsImage: 'نسخ كصورة',
+  copyImageDone: 'تم نسخ الصورة',
+  copyImageFailed: 'تعذّر نسخ الصورة',
   exportSvg: 'تصدير كصورة (SVG)…',
   exportPdf: 'تصدير بتنسيق PDF…',
   exportMarkdown: 'تصدير كمخطط Markdown…',
@@ -101,6 +104,8 @@ export const ar = {
   noticePreserved:
     'يحتوي هذا الملف على {count} من العناصر غير المعروضة هنا. الحفظ لا يحذفها. يُحذف فقط ما يتبع موضوعًا تحذفه بنفسك.',
   noticeTheme: 'تُعرض هذه الخريطة هنا بالمظهر الافتراضي. لا يتغير نسق الملف.',
+  noticeThinkWiseImport:
+    'استوردنا عناوين المواضيع وترتيب فروعها من ملف ThinkWise (.twd). يُحفظ المخطط بصيغة {ext}.',
   noticeImported:
     'هذه خريطة جديدة مستوردة من ملف FreeMind أو Freeplane ‏(.mm). يؤدي الحفظ إلى إنشاء ملف جديد، ويبقى ملف .mm كما هو. لا تُستورد الصور والأيقونات والألوان والخطوط.',
   importedPicture: '(صورة)',
@@ -109,6 +114,8 @@ export const ar = {
   openUnreadable: 'تعذرت قراءة هذا الملف',
   openRejected: 'لا يمكن فتح هذا الملف بسبب حجمه أو بنيته',
   labelHint: 'افصل بين التسميات بفواصل',
+  hiddenLinkChangeBody:
+    'سيُفقد الرابط المخفي لهذا الموضوع إلى موضوع آخر أو مرفق إذا تابعت. هل تريد المتابعة؟',
   linkHint: 'أدخل عنوان ويب (http، https) أو عنوان بريد إلكتروني (mailto)',
   linkPreviewOption: 'جلب صورة المعاينة والعنوان',
   linkPreviewNote: 'الضغط على «موافق» يزور هذا الموقع مرة واحدة. تُحفظ الصورة داخل ملف الخريطة',

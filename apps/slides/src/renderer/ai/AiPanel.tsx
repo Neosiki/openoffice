@@ -1,13 +1,22 @@
+import { createPortal } from 'react-dom'
 import {
   AiAttachMenu,
+  AiAssistantBody,
   AiChangesCard,
   aiPanelWidthAtPointer,
   AiPanelHeader,
   AiPanelSideButton,
+  AiQualityBadge,
+  AiQuestionCard,
+  AiQuestionReceipt,
+  isQuestionToolActivity,
   AiReplyFooter,
   AiScrollToBottom,
   AiModelPicker,
   AiWorkSteps,
+  workByTurn,
+  formatStalledRunSummary,
+  useAiEscapeStop,
   IconArrowUp,
   IconSlash,
   IconStop,
@@ -26,8 +35,12 @@ import {
   aiContextConfirmText,
   aiRunErrorText,
   aiSubscriptionText,
+  buildMemoBatchPromptSection,
   clipboardPictureIsRendering,
+  openGenerateForCurrentDocument,
+  useAiInlineQuestions,
   useAiSendGate,
+  type ReviewMemoItem,
   type DriveAttachPicked,
   McpPermissionCard,
   McpServerButton,
@@ -69,8 +82,12 @@ import {
   toolStepLabel,
 } from '@genoffice/agent-core'
 import type { RenderSlide } from '@genoffice/pptx-render'
-import type { AiSubscriptionProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
-import { localContextLimit, localModelCapabilities } from '@genoffice/ai-provider/browser'
+import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
+import {
+  chatOnlyProviderSelected,
+  localContextLimit,
+  localModelCapabilities,
+} from '@genoffice/ai-provider/browser'
 import type {
   AiSettings,
   AiToolCapabilities,
@@ -79,20 +96,28 @@ import type {
   SlideComment,
 } from '../../shared/ipc'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
-import {
-  createSlidesSkill,
-  type DeckAccess,
-  type ClarifyQuestion,
-  type DeckProgressEvent,
-} from './slides-skill'
+import { createSlidesSkill, type DeckAccess, type DeckProgressEvent } from './slides-skill'
+import { slidesCommentsToReviewMemos } from './memo-attach'
+import { runSlidesStaticQualityAudit } from './slides-static-qc'
+import type { QualityFinding } from '@genoffice/agent-core'
 import { extractJsonObject, parseOutlineJson } from './outline-json'
 import { createDeckContextGate } from './deck-context-gate'
-import { buildPageSystemPrompt } from './page-system-prompt'
+import { redactionCount } from './redact-view'
+import {
+  buildPageSystemPrompt,
+  STYLE_SKILL_STRUCTURE,
+} from '@genoffice/pipelines/slides/writer-prompt'
 import { defaultFontsPageNote, defaultFontsStyleNote } from './default-fonts'
 import { slidesAiFontRoles } from '@genoffice/ui/slides-ai-fonts'
-import { templateSelectionState } from './template-selection-state'
-import { TemplateStartGallery } from './TemplateGallery'
+import { createWindowTemplateSelectionState } from './template-selection-state'
+import { TemplateGallery, TemplateStartGallery } from './TemplateGallery'
 import { TemplatePicker } from './TemplatePicker'
+import { DeckOptionsBar } from './DeckOptionsBar'
+import { SPEAKER_NOTES_SEPARATE_DEFAULT } from './speaker-notes-option'
+import {
+  findSlideDeckStructure,
+  type SlideDeckStructureId,
+} from '@genoffice/pipelines/slides/templates'
 import { EditQueueCard } from './EditQueueCard'
 import { deriveDeckProgressView, type DeckProgressSnapshot } from './deck-progress-view'
 import {
@@ -133,6 +158,7 @@ import {
   screenshotAllowed,
   settingsSupportVision,
 } from './slide-qc'
+import type { Lang } from '@genoffice/i18n'
 import { useI18n, t as tGlobal, aiLangDirective, getLang, type TFunc } from '../i18n/locale'
 import {
   AiQueueStrip,
@@ -166,13 +192,17 @@ interface ToolActivity {
   /** still executing: rendered as a spinner chip, replaced in place when the tool finishes */
   running?: boolean
   isError?: boolean
-  /** Full tool output (truncated to 2000 chars) */
+  /** Tool input as JSON: kept for a reopened question card (ask_questions) only */
+  input?: string
+  /** Tool output (truncated to 2000 chars; a reopened question card keeps the stored output) */
   output?: string
   /**
    * Side-channel display data: structured UI data filled by tools, not in LLM context.
    * Takes priority over name-based inference.
    */
   display?: ToolDisplay
+  /** Hide intermediate self-correcting retry failures from the normal step timeline */
+  hiddenFromSteps?: boolean | undefined
 }
 
 /** Max stored chars of tool output (UI-side truncation, doesn't affect what the LLM receives) */
@@ -298,6 +328,53 @@ function SentAttachments({
   )
 }
 
+/**
+ * A reopened message's tool steps: question calls come back as read-only
+ * cards where the run asked them, the other tools stay the work-step list.
+ */
+function HistoricToolSteps({
+  lang,
+  tools,
+  hasDetail,
+  renderDetail,
+}: {
+  lang: Lang
+  tools: ToolActivity[] | undefined
+  hasDetail: (step: ToolActivity) => boolean
+  renderDetail: (step: ToolActivity) => React.ReactNode
+}) {
+  if (!tools || tools.length === 0) return null
+  // consecutive other steps stay one list; each question call is its own card
+  const groups: Array<{ steps: ToolActivity[] } | { question: ToolActivity }> = []
+  for (const step of tools) {
+    if (isQuestionToolActivity(step)) {
+      groups.push({ question: step })
+      continue
+    }
+    const last = groups.at(-1)
+    if (last && 'steps' in last) last.steps.push(step)
+    else groups.push({ steps: [step] })
+  }
+  return (
+    <>
+      {groups.map((g, k) =>
+        'question' in g ? (
+          <AiQuestionReceipt key={k} lang={lang} activity={g.question} />
+        ) : (
+          <AiWorkSteps
+            key={k}
+            lang={lang}
+            steps={g.steps}
+            hasDetail={hasDetail}
+            renderDetail={renderDetail}
+            isError={false}
+          />
+        ),
+      )}
+    </>
+  )
+}
+
 function formatAttachmentSize(bytes: number): string {
   return bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
@@ -356,12 +433,23 @@ function entryFromStored(
   return {
     role: m.role,
     text: m.text,
-    tools: m.tools?.map((t) => ({
-      name: t.name,
-      summary: t.summary,
-      isError: t.isError,
-      output: t.output ? t.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
-    })),
+    tools: m.tools?.map((t) =>
+      // a question card is drawn again from its call and its answer, as stored
+      isQuestionToolActivity(t)
+        ? {
+            name: t.name,
+            summary: t.summary,
+            isError: t.isError,
+            ...(t.input ? { input: t.input } : {}),
+            ...(t.output ? { output: t.output } : {}),
+          }
+        : {
+            name: t.name,
+            summary: t.summary,
+            isError: t.isError,
+            output: t.output ? t.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
+          },
+    ),
     // stored metadata only: no thumbnail read for history, the chips render name/size
     attachments: m.attachments
       ?.filter((a) => a.path)
@@ -449,6 +537,8 @@ interface AiPanelProps {
   onFocusChange?: (slideIndex: number, nodeKeyId?: string) => void
   /** Drop the items a submission finished with (successful and unrunnable alike) */
   onQueueConsume?: (keys: string[]) => void
+  onOpenTweaks?: () => void
+  onAiDoneRecord?: (promptSummary: string) => void
 }
 
 /** Resizable panel width: always opens at the default (drag-resize lasts for
@@ -504,11 +594,24 @@ export function AiPanel({
   onFocusChange,
   onQueueConsume,
   templateDocument,
+  onOpenTweaks,
+  onAiDoneRecord,
 }: AiPanelProps) {
   const { t, lang } = useI18n()
   // Panel chrome follows the UI language; message text follows its own content (dir=auto below)
   const isRtl = lang === 'ar' || lang === 'he'
   const [input, setInput] = useState('')
+  const inlineQuestions = useAiInlineQuestions()
+  const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
+  const [qualityFindings, setQualityFindings] = useState<QualityFinding[]>([])
+  const [deckStructureId, setDeckStructureId] = useState<SlideDeckStructureId | null>(null)
+  const deckStructureIdRef = useRef<SlideDeckStructureId | null>(null)
+  deckStructureIdRef.current = deckStructureId
+  const [speakerNotesSeparate, setSpeakerNotesSeparate] = useState<boolean>(
+    SPEAKER_NOTES_SEPARATE_DEFAULT,
+  )
+  const speakerNotesSeparateRef = useRef<boolean>(SPEAKER_NOTES_SEPARATE_DEFAULT)
+  speakerNotesSeparateRef.current = speakerNotesSeparate
   // Shared AI panel pref (Settings → General): the bespoke slides composer
   // must honor it like the shared AiComposer does.
   const { spellcheck } = useAiPanelPrefs()
@@ -528,6 +631,8 @@ export function AiPanel({
       // nothing can run right now: the message stays queued, and in front of "not connected"
       // the queue is paused so it does not start by itself after a sign-in
       if (!sendGate.admitQueued(() => msgQueue.setPaused(true))) return false
+      // the queued message starts its own run: it gets its one card
+      inlineQuestions.supersedeOpen()
       runWith(text, text, { attachments: meta.attachments, scope: meta.scope }, meta.skillUse)
       return true
     },
@@ -672,13 +777,23 @@ export function AiPanel({
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  /* Answered clarify receipts (answered-state card): view-only record, not chat data */
-  const [clarifyAnswers, setClarifyAnswers] = useState<
-    Array<{ afterIdx: number; qa: Array<{ q: string; a: string }> }>
-  >([])
   const logRef = useRef<HTMLDivElement>(null)
   const scrollBottom = useScrollToBottom(logRef)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [templateSelection] = useState(createWindowTemplateSelectionState)
+  const [templateSelectionReady, setTemplateSelectionReady] = useState(false)
+  const [templateGallery, setTemplateGallery] = useState<{ initialTemplateId?: string } | null>(
+    null,
+  )
+  const [templateNotice, setTemplateNotice] = useState(false)
+  const focusInputAfterGallery = useRef(false)
+  const browseTemplates = (initialTemplateId?: string) => setTemplateGallery({ initialTemplateId })
+  useEffect(() => {
+    if (templateGallery === null && focusInputAfterGallery.current) {
+      focusInputAfterGallery.current = false
+      inputRef.current?.focus()
+    }
+  }, [templateGallery])
   /**
    * The `@` document list in the input attaches through the same route as the
    * buttons (merge is read when a pick lands, after it is declared below)
@@ -754,6 +869,7 @@ export function AiPanel({
     settings,
     statuses: connection.statuses,
     store: MODEL_BRIDGE,
+    holdOnCheckFailure: true,
     start: (held) => runWith(held.instruction, held.displayText, held.opts, held.skillUse),
     onNotConnected: connection.refresh,
     onSettingsSaved: (next) => {
@@ -834,7 +950,14 @@ export function AiPanel({
   const lastTurnToolsRef = useRef<ToolActivity[]>([])
   /** Tool activity of the whole run (with args/output, accumulated across turns) — for full transcript persistence */
   const runToolsRef = useRef<
-    Array<{ name: string; summary: string; isError?: boolean; input?: string; output?: string }>
+    Array<{
+      name: string
+      summary: string
+      isError?: boolean
+      input?: string
+      output?: string
+      hiddenFromSteps?: boolean
+    }>
   >([])
   /** Last streamed text of the current turn: the only copy left when a run dies before onDone */
   const streamedTextRef = useRef('')
@@ -854,7 +977,7 @@ export function AiPanel({
     lang,
     busy,
     loop: () => loopRef.current,
-    onOpen: (opened) => openProjectChat(opened),
+    onOpen: (opened, initial) => openProjectChat(opened, initial),
     onRemoteMessages: (entries, running) =>
       setChat((prev) =>
         placeRemoteEntries(
@@ -874,6 +997,7 @@ export function AiPanel({
       })
       return { transport, gate: sendGate.peek }
     },
+    hidesSomething: () => slidesRef.current.some((slide) => redactionCount(slide) > 0),
   })
   const projectPanelRef = useRef(projectPanel)
   projectPanelRef.current = projectPanel
@@ -923,8 +1047,14 @@ export function AiPanel({
   // The design template remembered for this document: read once per panel (the panel
   // resets by key with the document), so the model's context names it from the first run.
   useEffect(() => {
-    void templateSelectionState.refresh()
-  }, [])
+    let live = true
+    void templateSelection.refresh().then(() => {
+      if (live) setTemplateSelectionReady(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [templateSelection])
 
   /** the path the deck had when the panel last looked: a new one is a save (as) */
   const savedPathRef = useRef(currentFilePath)
@@ -1023,14 +1153,11 @@ export function AiPanel({
       })
   }
 
-  // Resolved when the user submits/cancels; the AI takes the answer and continues.
-  const [activeClarify, setActiveClarify] = useState<ClarifyQuestion[] | null>(null)
-  const clarifyResolverRef = useRef<((r: { answers: string; cancelled?: boolean }) => void) | null>(
-    null,
-  )
-
   /** Synchronous re-entry guard between runWith trigger and loop.run (see the comment inside runWith) */
   const runStartingRef = useRef(false)
+  /** bumped when a conversation is left: a request still being prepared for it never starts */
+  const conversationRef = useRef(0)
+  const mountedRef = useRef(true)
   /**
    * Resolves the in-flight queue page run: AgentLoop reports completion through
    * events rather than a promise, so onDone/onError hand the outcome back here.
@@ -1283,6 +1410,7 @@ export function AiPanel({
                       kind: chunk.errorCode,
                       provider: chunk.errorProvider,
                       resetsAt: chunk.errorResetsAt,
+                      freeCode: chunk.errorFreeCode,
                     })
                   : undefined) ??
                 chunk.error ??
@@ -1342,6 +1470,8 @@ export function AiPanel({
     }
 
     const access: DeckAccess = {
+      modelWritesSlides: () => chatOnlyProviderSelected(settingsRef.current, statusesRef.current),
+      buildPageSpec: (args) => window.slidesApi.localGeneratePage(args),
       getSlides: () => slidesRef.current,
       getCurrent: () => currentRef.current,
       // A queue run names its targets explicitly; whatever is selected on the
@@ -1358,6 +1488,13 @@ export function AiPanel({
         }
       },
       getCommentSummary: () => getCommentSummaryRef.current?.() ?? { total: 0, pages: [] },
+      replyComment: {
+        getSlideComments: async (slideIndex) => {
+          const all = await window.slidesApi.getAllComments()
+          return Array.isArray(all) ? (all[slideIndex] ?? []) : []
+        },
+        addComment: (op) => window.slidesApi.addComment(op),
+      },
       applySlide: (i, updated) => applySlideRef.current(i, updated),
       applyDeck: (all, goTo) => applyDeckRef.current(all, goTo),
       landGeneratedPages: async (
@@ -1404,6 +1541,7 @@ export function AiPanel({
               insertedIndex,
               fallbackReason,
               imageFailures,
+              slide: res.slides[insertedIndex ?? appendedFrom],
             }
           }
           return {
@@ -1434,6 +1572,7 @@ export function AiPanel({
             })
             return {
               ok: true,
+              slide: res.slides[slideIndex],
               imageFailures:
                 'imageFailures' in res && Array.isArray(res.imageFailures)
                   ? res.imageFailures
@@ -1451,12 +1590,6 @@ export function AiPanel({
           return { ok: false, error: e instanceof Error ? e.message : String(e) }
         }
       },
-      askClarification: (questions: ClarifyQuestion[]) => {
-        return new Promise<{ answers: string; cancelled?: boolean }>((resolve) => {
-          clarifyResolverRef.current = resolve
-          setActiveClarify(questions)
-        })
-      },
       // Single-page generation: one LLM request through the app's own AI transport writes a
       // structured JSON slide spec, and the main process builds it directly into a one-slide
       // pptx with pptx-engine primitives — no HTML intermediate.
@@ -1470,6 +1603,7 @@ export function AiPanel({
           canvasW: args.canvasW,
           canvasH: args.canvasH,
           templateDevices: args.templateDevices === true,
+          templateEffects: args.templateEffects,
         })
         const imgBlock = args.images.length
           ? `\nAvailable image URLs (put them into image elements; do not invent placeholder blocks):\n${args.images.map((u, i) => `${i + 1}. ${u}`).join('\n')}`
@@ -1520,24 +1654,7 @@ export function AiPanel({
       generateStyleSkill: async (a) => {
         const sys =
           'You are a professional deck visual designer. Given the presentation topic and style preferences, produce a complete Style Skill (visual style guide). Output strictly in the structure below, only the Style Skill content, no explanations/markdown/code fences.\n\n' +
-          'Color rules (must use concrete hex values)\n' +
-          '  Main background: #hex\n' +
-          '  Per-page-type backgrounds:\n    cover: #hex\n    content: #hex\n    data: #hex\n    closing: #hex\n' +
-          '  (Background selection principles, highest priority first):\n' +
-          '   1) Style preference first: when a tone is explicit (dark theme, a brand color family, a certain texture), the background must honor it — do not fall back to a safe light color.\n' +
-          "   2) Then topic mood: serve the content's emotion and tone (serious/playful/artistic/tech/traditional); different topics should have clearly different backgrounds. Dark colors, brand colors, and saturated light colors are all legitimate choices.\n" +
-          '   3) Light neutral backgrounds are only a fallback: use only when the topic is neutral and the style expresses no clear preference.\n' +
-          '   Constraints: content pages share one background within a deck; the main background and main text color must have sufficient contrast (light text on dark, dark text on light).\n' +
-          '  Main text color: #hex\n  Primary accent: #hex\n  Secondary accent: #hex\n' +
-          '  (Iron rule: one accent color system across the whole deck — even when comparing multiple companies/products/options, do not assign each entity a different color; distinguish entities by name and typography. Never exceed the primary + secondary accents)\n' +
-          '  Card background: #hex\n  Border color: #hex\n\n' +
-          'Fonts\n  CJK title font: [font name]\n  Latin title font: [font name]\n  Body font: [font name]\n  Title size: [range]px\n  Body size: [range]px\n\n' +
-          'Layout variants per page type (list at least 2 variants each, format: variant name: description)\n' +
-          '  cover variants:\n    cover_full_image_overlay: full-bleed photo background + dark overlay, centered white title, bottom metadata bar\n    cover_split_color: two color blocks side by side (60/40)\n    cover_typography_hero: pure typography, no photo, huge title (100px+)\n    cover_dark_minimal: dark background, centered large title + a little accent color\n    cover_magazine: magazine-style title taking 60% + partial imagery\n    cover_split_image: title on the left half + hero image on the right half\n' +
-          '  content variants:\n    left_text_right_image | three_column_cards | hero_big_number | two_column_comparison | timeline_horizontal | full_image_text_overlay (give each a one-line description)\n' +
-          '  data variants:\n    kpi_cards_row: horizontal KPI cards\n    chart_with_insight: chart left + insight right\n    two_by_two_grid: 2x2 quadrants\n' +
-          '  closing variants:\n    closing_cta: centered title + contact info\n    closing_thank_you: full-bleed thank-you page\n\n' +
-          'Overall style: [one sentence describing the overall design language]'
+          STYLE_SKILL_STRUCTURE
         const q = a.questionnaire ? `\nUser questionnaire answers: ${a.questionnaire}` : ''
         const hint = a.styleHint ? `\nStyle preference: ${a.styleHint}` : ''
         const fonts = a.defaultFonts ? defaultFontsStyleNote(a.defaultFonts) : ''
@@ -1569,6 +1686,7 @@ export function AiPanel({
           '\n' +
           '## brief\n' +
           'Describe in detail what goes in each region of the layout; prefer real data/facts from the reference material, no "XX%" placeholders; cover gives main/sub titles and mood; data gives metric names + concrete values + changes.\n' +
+          'The deck is projected, with body text at 20pt or more: plan each content page to hold about six short lines or three to four cards, and give dense material more pages rather than more words per page.\n' +
           '\n' +
           '## image_queries\n' +
           'Array: one entry per photo slot on the page. If the reference material contains ready image URLs (starting with http), use them directly; otherwise put English image-search keywords (describing a concrete scene, e.g. "summer palace kunming lake", not generic words like "park") — the system auto-searches and fills real URLs back. Travel/product/people/brand pages get images by default; give [] only when the page truly needs no photos (fill with typography/icons; never count on CSS-drawn fake images).'
@@ -1712,7 +1830,13 @@ export function AiPanel({
         }
       },
       // The document's chosen design template and the requests added to it
-      templateSelection: templateSelectionState,
+      templateSelection,
+      speakerNotesSeparate: () => speakerNotesSeparateRef.current,
+      deckStructure: () => {
+        if (skillsRef.current.chips.some((c) => c.template || c.templateMissing)) return undefined
+        const id = deckStructureIdRef.current
+        return id ? findSlideDeckStructure(id) : undefined
+      },
       imageGenAvailable: () => toolGatesOf(toolCapabilitiesRef.current).imageGeneration,
       mediaAnalysisAvailable: () => toolGatesOf(toolCapabilitiesRef.current).mediaAnalysis,
       unreadTextAttachments: () =>
@@ -1755,12 +1879,16 @@ export function AiPanel({
     accessRef.current = access
     loopRef.current = new AgentLoop({
       transport: createElectronTransport(() => settingsRef.current, transportHooksRef.current),
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () => JSON.stringify(access.getSlides().map((s) => s.nodes)),
       skill: composeWithDrive('slides+files', '', () => loopRef.current?.messages ?? [], [
         createSlidesSkill(access),
         createFilesSkill(availableAttachments, (path) => readAttachmentPathsRef.current.add(path)),
+        inlineQuestions.askQuestionsSkill,
         // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
         ...panelUserSkills({
           editor: 'slides',
@@ -1799,6 +1927,7 @@ export function AiPanel({
             name: call.name,
             summary: execution.summary,
             isError: execution.isError,
+            ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
             output: execution.output ? execution.output.slice(0, TOOL_OUTPUT_MAX_CHARS) : undefined,
             // Side channel: display comes from tools, not into LLM context, UI only
             display: execution.display,
@@ -1809,6 +1938,7 @@ export function AiPanel({
               name: call.name,
               summary: execution.summary,
               isError: execution.isError,
+              ...(execution.hiddenFromSteps ? { hiddenFromSteps: true } : {}),
               input: safeJsonInput(call.input),
               output: execution.output
                 ? execution.output.slice(0, PERSIST_TOOL_FIELD_MAX)
@@ -1832,10 +1962,12 @@ export function AiPanel({
           setSessionUsage((prev) => addTokenUsage(prev, usage))
           patchLastAssistant({ usage: runUsageRef.current })
         },
-        onDone: ({ text, cancelled, turnLimit, truncated }) => {
-          const baseText = turnLimit
-            ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
-            : text || (cancelled ? tGlobal('aiStoppedNote') : '')
+        onDone: ({ text, cancelled, turnLimit, truncated, stalled }) => {
+          const baseText = stalled
+            ? formatStalledRunSummary(langRef.current, runToolsRef.current)
+            : turnLimit
+              ? [text, tGlobal('aiTurnLimit')].filter(Boolean).join('\n\n')
+              : text || (cancelled ? tGlobal('aiStoppedNote') : '')
           const finalText = truncated
             ? [baseText, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : baseText
@@ -1863,6 +1995,14 @@ export function AiPanel({
           const handedDone = handedRunRef.current.settle(!cancelled)
           void finishHistoryBatch().finally(() => {
             setBusy(false)
+            if (!cancelled && ranTools) {
+              setQualityFindings(
+                runSlidesStaticQualityAudit(slidesRef.current, {
+                  userPrompt: lastInstructionRef.current,
+                }).findings,
+              )
+              onAiDoneRecord?.(lastInstructionRef.current)
+            }
             // Post-generation layout QC: only after a completed run that landed generated pages
             if (cancelled) qcPagesRef.current = []
             const qc =
@@ -1973,6 +2113,10 @@ export function AiPanel({
       }
     },
     fill: (text) => setInput(text),
+    onSpeakerNotesSeparate: (enabled) => {
+      speakerNotesSeparateRef.current = enabled
+      setSpeakerNotesSeparate(enabled)
+    },
     send: (text) => {
       // the create window's request: the deck goes into the project once it ends well
       handedRunRef.current.arm()
@@ -2011,8 +2155,12 @@ export function AiPanel({
 
   const run = () => {
     const text = input.trim()
-    if (!text) return
-    skills.withSkills(text, (skillUse) => runWith(text, undefined, undefined, skillUse))
+    if (!text && attachedMemos.length === 0) return
+    inlineQuestions.supersedeOpen()
+    const memoBlock = buildMemoBatchPromptSection(attachedMemos)
+    const composed = memoBlock ? (text ? `${memoBlock}\n\n${text}` : memoBlock) : text
+    if (attachedMemos.length > 0) setAttachedMemos([])
+    skills.withSkills(composed, (skillUse) => runWith(composed, undefined, undefined, skillUse))
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -2042,6 +2190,9 @@ export function AiPanel({
         : undefined
     msgQueue.enqueue(text, { attachments, scope, skillUse })
     setInput('')
+    // a message sent while a card waits closes it: the run goes on without the answer
+    // (and cannot ask again in this run)
+    inlineQuestions.closeOpenCard()
   }
 
   /** Image attachments read as base64, sent multimodally with this user message (≤5MB per image, max 20; isomorphic to docs) */
@@ -2188,6 +2339,7 @@ export function AiPanel({
     setMarks(null)
     // Persist the user message (store display text + attachment metadata; loop.restore rebuilds model context on file reopen)
     persistMessage('user', shown, undefined, sentAtts, scope, skillUse.chips)
+    const isCurrent = conversationGuard()
     void collectImageAttachments(sentAtts)
       .then(async (images) => {
         // AI Beautify sends the current slide's rendering along, so the model sees what it edits;
@@ -2205,21 +2357,72 @@ export function AiPanel({
             modelInstruction += `\n\n(${NO_SCREENSHOT_NOTE})`
           }
         }
-        // Clear the flag before run: loop.run sets running synchronously, leaving no re-entry window
-        runStartingRef.current = false
-        await onBeforeRunRef.current?.()
-        runBaseRef.current = deckFingerprint(slidesRef.current)
-        if (await window.slidesApi.beginHistoryBatch()) historyBatchActiveRef.current = true
-        // the chosen project's context for this request (after the send gate, right before the run)
-        await projectPanelRef.current.prepareSend()
-        loop.run(modelInstruction, images)
+        if (await prepareRun(isCurrent)) loop.run(modelInstruction, images)
       })
       .catch(() => {
+        if (!isCurrent()) return
         runStartingRef.current = false
         projectPanelRef.current.finishSend()
         void finishHistoryBatch().finally(() => setBusy(false))
       })
   }
+
+  /** Whether the conversation a request was made in still goes on, asked after each wait */
+  const conversationGuard = () => {
+    const conversation = conversationRef.current
+    return () => mountedRef.current && conversationRef.current === conversation
+  }
+
+  /**
+   * What every run waits for right before it starts: pending edits of the app, its undo batch
+   * and the chosen project's context for this request. False: the conversation was left
+   * meanwhile (`leaveRun` ended what was open), so nothing may start.
+   */
+  const prepareRun = async (isCurrent: () => boolean): Promise<boolean> => {
+    if (!isCurrent()) return false
+    await onBeforeRunRef.current?.()
+    if (!isCurrent()) return false
+    runBaseRef.current = deckFingerprint(slidesRef.current)
+    const batchOpened = await window.slidesApi.beginHistoryBatch()
+    if (!isCurrent()) {
+      if (batchOpened) await window.slidesApi.endHistoryBatch()
+      return false
+    }
+    if (batchOpened) historyBatchActiveRef.current = true
+    await projectPanelRef.current.prepareSend()
+    if (!isCurrent()) return false
+    // cleared last: loop.run follows synchronously, so no second request gets in between
+    runStartingRef.current = false
+    return true
+  }
+
+  /**
+   * The run in flight, or the request being prepared, stops being this panel's. A reset loop
+   * reports neither done nor error, so everything a run holds is given back here.
+   */
+  const leaveRun = () => {
+    conversationRef.current++
+    runStartingRef.current = false
+    loopRef.current?.reset()
+    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
+    windowMcpState()?.newConversation()
+    projectPanelRef.current.finishSend()
+    if (historyBatchActiveRef.current) {
+      historyBatchActiveRef.current = false
+      void window.slidesApi.endHistoryBatch()
+    }
+    queueRunResolverRef.current?.(false)
+    queueRunResolverRef.current = null
+  }
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      // only what is open: a remount of the same panel (StrictMode) keeps a request that has
+      // opened nothing yet, and after a real unmount `conversationGuard` drops it
+      if (loopRef.current?.busy || historyBatchActiveRef.current) leaveRun()
+    }
+  }, [])
 
   /** One page of a queue submission — runWith's bookkeeping minus the composer and the user bubble */
   const runQueuePage = (instruction: string) =>
@@ -2252,19 +2455,13 @@ export function AiPanel({
       setBusy(true)
       setMarks(null)
       queueRunResolverRef.current = resolve
-      void Promise.resolve(onBeforeRunRef.current?.())
-        .then(() => {
-          runBaseRef.current = deckFingerprint(slidesRef.current)
-          return window.slidesApi.beginHistoryBatch()
-        })
-        .then(async (ok) => {
-          if (ok) historyBatchActiveRef.current = true
-          runStartingRef.current = false
-          // the chosen project's context for this page's request, right before the run
-          await projectPanelRef.current.prepareSend()
-          loop.run(instruction)
+      const isCurrent = conversationGuard()
+      void prepareRun(isCurrent)
+        .then((ready) => {
+          if (ready) loop.run(instruction)
         })
         .catch(() => {
+          if (!isCurrent()) return
           runStartingRef.current = false
           projectPanelRef.current.finishSend()
           queueRunResolverRef.current = null
@@ -2345,6 +2542,9 @@ export function AiPanel({
     qcPagesRef.current = []
     const access = accessRef.current
     if (pages.length === 0 || !access || qcRunningRef.current || !isQcEnabled()) return
+    // nobody starts these runs: not on a connection that answers only the person (decision
+    // 0192). write_slides hands the layout audit to the model instead.
+    if (access.modelWritesSlides?.()) return
     qcRunningRef.current = true
     const controller = new AbortController()
     qcAbortRef.current = controller
@@ -2456,19 +2656,21 @@ export function AiPanel({
   }
   runQcPassRef.current = runQcPass
 
-  /** Finish pending survey cards as "skipped" (called on stop/new conversation, avoiding leftover cards and orphan promises) */
-  const dismissClarify = () => {
-    clarifyResolverRef.current?.({ answers: '', cancelled: true })
-    clarifyResolverRef.current = null
-    setActiveClarify(null)
-  }
-
   const cancel = () => {
     msgQueue.hold()
-    dismissClarify()
+    // a question card still waiting closes: its tool call answers skip
+    inlineQuestions.supersedeOpen()
     qcAbortRef.current?.abort()
     loopRef.current?.cancel()
   }
+
+  useAiEscapeStop({
+    busy,
+    onStop: cancel,
+    isBlocked: () =>
+      document.fullscreenElement !== null ||
+      document.querySelector('.slideshow, .presenter') !== null,
+  })
 
   // Abort a QC pass still running when the panel unmounts (new file / panel remount by key)
   useEffect(() => () => qcAbortRef.current?.abort(), [])
@@ -2486,8 +2688,7 @@ export function AiPanel({
 
   /** "Continue with …" on a blocked run: that provider becomes the stored selection (the model
       picker shows it) and the last request runs again on it */
-  const continueWith = (provider: AiSubscriptionProviderId) =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId) => sendGate.continueWith(provider, retry)
 
   /** "New chat": a new project chat when a project is chosen, else the reset as before */
   const newChat = () => {
@@ -2497,8 +2698,15 @@ export function AiPanel({
   }
 
   /** a project chat, this document's earlier chat, or (no project) the per-document chat */
-  const openProjectChat = (opened: ProjectChatOpened) => {
+  const openProjectChat = (opened: ProjectChatOpened, initial = false) => {
     documentChatEpochRef.current++
+    // a request made while the panel started (one handed to this tab) keeps its chat
+    if (
+      initial &&
+      (chatRef.current.length > 0 || runStartingRef.current || loopRef.current?.busy)
+    ) {
+      return
+    }
     resetConversation()
     if (opened.kind === 'document') {
       loadDocumentChat()
@@ -2517,11 +2725,10 @@ export function AiPanel({
   const resetConversation = () => {
     sendGate.reset()
     msgQueue.clear()
-    dismissClarify()
+    // question cards belong to the chat: an open one answers skip, all states go
+    inlineQuestions.resetConversation()
     qcAbortRef.current?.abort()
-    loopRef.current?.reset()
-    // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
-    windowMcpState()?.newConversation()
+    leaveRun()
     setBusy(false)
     setChat([])
     setMarks(null)
@@ -2531,10 +2738,6 @@ export function AiPanel({
     skills.resetConversation()
     skillCards.reset()
     skillTemplates.reset()
-    // Answered clarifications are transcript too: they render under their
-    // original message index, so stale entries would re-attach to unrelated
-    // new messages after an index collision.
-    setClarifyAnswers([])
     // Unsent composer attachments would otherwise ride into the next chat's
     // file context (availableAttachments merges sent + live), mirroring docs.
     setAttachments([])
@@ -2647,6 +2850,9 @@ export function AiPanel({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2711,7 +2917,7 @@ export function AiPanel({
         {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2724,20 +2930,23 @@ export function AiPanel({
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
                 )}
-                {entry.tools && entry.tools.length > 0 && (
-                  <AiWorkSteps
-                    lang={lang}
-                    steps={entry.tools}
-                    hasDetail={hasToolDetail}
-                    renderDetail={renderToolDetail}
-                  />
-                )}
+                <HistoricToolSteps
+                  lang={lang}
+                  tools={work}
+                  hasDetail={hasToolDetail}
+                  renderDetail={renderToolDetail}
+                />
                 <SkillUsedNotes tools={entry.tools} />
                 {projectPanel.messageParts(entry)}
                 {entry.skillProposals?.map((key) => skillCards.render(key))}
                 {entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} />
+                    {entry.role === 'assistant' ? (
+                      // a restored reply: its question blocks are read-only cards
+                      <AiAssistantBody lang={lang} text={entry.text} restored />
+                    ) : (
+                      <Markdown text={entry.text} />
+                    )}
                   </div>
                 )}
               </div>
@@ -2774,10 +2983,12 @@ export function AiPanel({
               ))}
             </div>
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
-            {deckEmpty && <TemplateStartGallery />}
+            {deckEmpty && (
+              <TemplateStartGallery state={templateSelection} onBrowse={browseTemplates} />
+            )}
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2813,18 +3024,34 @@ export function AiPanel({
               {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                 <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
               )}
-              {entry.role === 'assistant' && entry.tools && entry.tools.length > 0 && (
+              {entry.role === 'assistant' && work.length > 0 && (
                 <AiWorkSteps
                   lang={lang}
-                  steps={entry.tools}
+                  steps={work}
+                  active={workBusy}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (
                 entry.text && (
                   <div dir="auto">
-                    <Markdown text={entry.text} />
+                    <AiAssistantBody
+                      lang={lang}
+                      text={entry.text}
+                      streaming={entry.streaming}
+                      questionStatus={inlineQuestions.textCardStates[`m-${i}`]?.status}
+                      questionAnswer={inlineQuestions.textCardStates[`m-${i}`]?.answer}
+                      onQuestionSubmit={(view, answer) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'submitted', answer)
+                        runWith(inlineQuestions.formatFollowUp(lang, view, answer))
+                      }}
+                      onQuestionSkip={(view) => {
+                        inlineQuestions.markTextCard(`m-${i}`, 'skipped')
+                        runWith(inlineQuestions.formatFollowUp(lang, view, { kind: 'skip' }))
+                      }}
+                    />
                   </div>
                 )
               ) : (
@@ -2857,6 +3084,7 @@ export function AiPanel({
                     kind={entry.blocked.kind}
                     provider={entry.blocked.provider}
                     resetsAt={entry.blocked.resetsAt}
+                    freeCode={entry.blocked.freeCode}
                     message={entry.error}
                     settings={liveSettings}
                     // only the run that just stopped can be continued
@@ -2869,10 +3097,28 @@ export function AiPanel({
                 ))}
               {entry.deckProgress && <DeckProgressCard progress={entry.deckProgress} />}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiContinuing')}
+                // the elapsed count holds while a question card waits for the person
+                paused={inlineQuestions.waitingForPerson}
               />
+              {isLast && !busy && qualityFindings.length > 0 && (
+                <AiQualityBadge
+                  lang={lang}
+                  findings={qualityFindings}
+                  aiVisible
+                  onFixWithAi={() => {
+                    const summary = qualityFindings
+                      .map((f) => `- [${f.severity}] ${f.message}`)
+                      .join('\n')
+                    runWith(
+                      `Please fix the following quality audit findings in the slides:\n${summary}`,
+                    )
+                  }}
+                />
+              )}
               {entry.role === 'assistant' && (showToolbar || entry.usage) && (
                 <AiReplyFooter
                   lang={lang}
@@ -2882,34 +3128,45 @@ export function AiPanel({
                     showToolbar && isLast && !busy && lastInstructionRef.current ? retry : undefined
                   }
                   usage={entry.usage}
+                  nextSteps={
+                    isLast
+                      ? {
+                          context: {
+                            aiVisible: true,
+                            streaming: Boolean(entry.streaming),
+                            completedNormally: !entry.error && !entry.blocked,
+                            editorKind: 'slides',
+                            editedDocument: Boolean(runChanges),
+                            qualityIssueCount: qualityFindings.length,
+                            usedSkillName: entry.skills?.[0]?.title,
+                            canGenerateOtherDoc: true,
+                            hasSavedPath: Boolean(currentFilePath),
+                          },
+                          onRunAi: (prompt) => runWith(prompt),
+                          onOpenTweaks,
+                          onGenerateOtherDoc: openGenerateForCurrentDocument,
+                        }
+                      : undefined
+                  }
                 />
               )}
-              {clarifyAnswers
-                .filter((c) => c.afterIdx === i)
-                .map((c, k) => (
-                  <div key={`ca${k}`} className="ai-clarify-answered">
-                    {c.qa.map((pair, m) => (
-                      <div key={m} className="ai-clarify-answered-row">
-                        <div className="ai-clarify-answered-q">{pair.q}</div>
-                        <div className="ai-clarify-answered-a">{pair.a}</div>
-                      </div>
-                    ))}
-                  </div>
-                ))}
             </div>
           )
         })}
+        {inlineQuestions.activeToolCard && (
+          <AiQuestionCard
+            key={inlineQuestions.activeToolCard.id}
+            lang={lang}
+            view={inlineQuestions.activeToolCard.view}
+            status={inlineQuestions.activeToolCard.status}
+            answer={inlineQuestions.activeToolCard.answer}
+            onSubmit={inlineQuestions.submitToolCard}
+            onSkip={inlineQuestions.skipToolCard}
+          />
+        )}
         {skillTemplates.notes}
         {/* an MCP tool waiting for the person's yes (user MCP spec 7.4) */}
         <McpPermissionCard lang={lang} />
-        {activeClarify && (
-          <div className="ai-clarify-chip" role="status">
-            <span className="ai-clarify-chip-eyebrow">{t('aiClarifyTitle')}</span>
-            <span className="ai-clarify-chip-arrow" aria-hidden>
-              ↓
-            </span>
-          </div>
-        )}
       </div>
 
       <AiScrollToBottom
@@ -2921,264 +3178,281 @@ export function AiPanel({
         }}
       />
 
-      {activeClarify ? (
-        /* Docked in the composer slot with the composer's own outer spacing */
-        <div className="ai-composer">
-          <ClarifyCard
-            questions={activeClarify}
-            onSubmit={(answers, qa) => {
-              clarifyResolverRef.current?.({ answers })
-              clarifyResolverRef.current = null
-              setActiveClarify(null)
-              setClarifyAnswers((prev) => [...prev, { afterIdx: chat.length - 1, qa }])
-            }}
-            onSkip={() => {
-              clarifyResolverRef.current?.({ answers: '', cancelled: true })
-              clarifyResolverRef.current = null
-              setActiveClarify(null)
-            }}
+      <div className="ai-composer">
+        {editQueue && editQueue.length > 0 && (
+          <EditQueueCard
+            items={editQueue}
+            slides={slides}
+            busy={busy}
+            onEditInstruction={(key, instruction) => onQueueEditInstruction?.(key, instruction)}
+            onRemove={(key) => onQueueRemove?.(key)}
+            onDiscardAll={() => onQueueClear?.()}
+            onFocus={(key) => onQueueFocus?.(key)}
+            onSend={() => void sendEditQueue()}
           />
-        </div>
-      ) : (
-        <div className="ai-composer">
-          {editQueue && editQueue.length > 0 && (
-            <EditQueueCard
-              items={editQueue}
-              slides={slides}
-              busy={busy}
-              onEditInstruction={(key, instruction) => onQueueEditInstruction?.(key, instruction)}
-              onRemove={(key) => onQueueRemove?.(key)}
-              onDiscardAll={() => onQueueClear?.()}
-              onFocus={(key) => onQueueFocus?.(key)}
-              onSend={() => void sendEditQueue()}
-            />
-          )}
-          {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
-          {sendGate.connectChoice && (
-            <AiConnectPrompt
-              choice={sendGate.connectChoice}
-              statuses={connection.statuses}
-              lang={lang}
-              disabled={connection.busy}
-              attention={sendGate.connectAttention}
-              onOpenSettings={() => void window.slidesApi.openAiModelSettings().catch(() => {})}
-              onOpenConnectHelp={connection.openConnectHelp}
-              {...connection.actions}
-            />
-          )}
-          {sendGate.noticeDue && (
-            <AiFirstConnectionNotice
-              lang={lang}
-              codexKeepsHistory
-              onAcknowledge={sendGate.acknowledgeNotice}
-            />
-          )}
-          {inputTruncated && (
-            <AiInputTruncatedNotice lang={lang} onDismiss={() => setInputTruncated(false)} />
-          )}
-          {localModelCapabilities(liveSettings).tools === false && (
-            <AiToolsUnsupportedNotice lang={lang} />
-          )}
-          {projectPanel.notices}
-          <AiSubscriptionUsageLine usage={subscriptionUsage} lang={lang} />
-          <TemplatePicker
-            deckEmpty={deckEmpty ?? false}
-            galleryShown={!!deckEmpty && chat.length === 0 && historicChat.length === 0}
+        )}
+        {attachNotice && <div className="ai-attach-notice">{attachNotice}</div>}
+        {sendGate.connectChoice && (
+          <AiConnectPrompt
+            choice={sendGate.connectChoice}
+            statuses={connection.statuses}
+            lang={lang}
+            disabled={connection.busy}
+            attention={sendGate.connectAttention}
+            onOpenSettings={() => void window.slidesApi.openAiModelSettings().catch(() => {})}
+            onOpenConnectHelp={connection.openConnectHelp}
+            {...connection.actions}
           />
-          {projectPanel.hint}
-          <div className="ai-input-box">
-            <AiQueueStrip
-              items={msgQueue.queued}
-              labels={AI_QUEUE_LABELS[lang]}
-              onUpdate={msgQueue.update}
-              onRemove={msgQueue.remove}
-              onClear={msgQueue.clear}
-              paused={msgQueue.paused}
-              onTogglePause={msgQueue.togglePaused}
-              onMove={msgQueue.move}
-            />
-            {attachments.length > 0 && (
-              <div className="ai-attachments" onScroll={onAttachmentsScroll}>
-                {attachments.map((a) =>
-                  ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
-                    <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
-                      {attachmentPreviews[a.path] ? (
-                        <img src={attachmentPreviews[a.path]} alt={a.name} />
-                      ) : (
-                        <span className="ai-attachment-thumb-pending" aria-hidden>
-                          <img src={fileImageIcon} alt="" />
-                        </span>
-                      )}
-                      <button
-                        className="ai-attachment-thumb-remove"
-                        onClick={() => removeAttachment(a.path)}
-                        data-tip={t('aiRemoveAttachment')}
-                        aria-label={t('aiRemoveAttachment')}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                          <path
-                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                            fill="currentColor"
-                            stroke="currentColor"
-                            strokeWidth="0.25"
-                          />
-                        </svg>
-                      </button>
-                    </span>
-                  ) : (
-                    <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
-                      <span className="ai-attachment-card-icon">
-                        <AttachmentCardIcon ext={a.ext} />
+        )}
+        {sendGate.noticeDue && (
+          <AiFirstConnectionNotice
+            lang={lang}
+            codexKeepsHistory
+            onAcknowledge={sendGate.acknowledgeNotice}
+          />
+        )}
+        {inputTruncated && (
+          <AiInputTruncatedNotice lang={lang} onDismiss={() => setInputTruncated(false)} />
+        )}
+        {localModelCapabilities(liveSettings).tools === false && (
+          <AiToolsUnsupportedNotice lang={lang} />
+        )}
+        {projectPanel.notices}
+        <AiSubscriptionUsageLine usage={subscriptionUsage} lang={lang} />
+        <TemplatePicker
+          state={templateSelection}
+          galleryOpen={templateGallery !== null}
+          appliesNotice={templateNotice}
+          onBrowse={browseTemplates}
+          onRemove={() => setTemplateNotice(false)}
+        />
+        <DeckOptionsBar
+          lang={lang}
+          structureId={deckStructureId}
+          onSelectStructure={setDeckStructureId}
+          lockedBySkillTemplate={skills.chips.some((c) => Boolean(c.template || c.templateMissing))}
+          speakerNotesSeparate={speakerNotesSeparate}
+          onToggleSpeakerNotes={setSpeakerNotesSeparate}
+        />
+        {projectPanel.hint}
+        <div className="ai-input-box">
+          <AiQueueStrip
+            items={msgQueue.queued}
+            labels={AI_QUEUE_LABELS[lang]}
+            onUpdate={msgQueue.update}
+            onRemove={msgQueue.remove}
+            onClear={msgQueue.clear}
+            paused={msgQueue.paused}
+            onTogglePause={msgQueue.togglePaused}
+            onMove={msgQueue.move}
+          />
+          {attachments.length > 0 && (
+            <div className="ai-attachments" onScroll={onAttachmentsScroll}>
+              {attachments.map((a) =>
+                ATTACHMENT_IMAGE_EXTS.has(a.ext) ? (
+                  <span key={a.path} className="ai-attachment-thumb" data-tip={a.path}>
+                    {attachmentPreviews[a.path] ? (
+                      <img src={attachmentPreviews[a.path]} alt={a.name} />
+                    ) : (
+                      <span className="ai-attachment-thumb-pending" aria-hidden>
+                        <img src={fileImageIcon} alt="" />
                       </span>
-                      <span className="ai-attachment-card-meta">
-                        <span className="ai-attachment-card-name">{truncateCardName(a.name)}</span>
-                        <span className="ai-attachment-card-size">
-                          {formatAttachmentSize(a.sizeBytes)}
-                        </span>
-                      </span>
-                      <button
-                        className="ai-attachment-thumb-remove"
-                        onClick={() => removeAttachment(a.path)}
-                        data-tip={t('aiRemoveAttachment')}
-                        aria-label={t('aiRemoveAttachment')}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
-                          <path
-                            d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
-                            fill="currentColor"
-                            stroke="currentColor"
-                            strokeWidth="0.25"
-                          />
-                        </svg>
-                      </button>
-                    </span>
-                  ),
-                )}
-              </div>
-            )}
-            {picker.chipRow}
-            {picker.popup}
-            <textarea
-              ref={inputRef}
-              value={input}
-              dir="auto"
-              spellCheck={spellcheck}
-              {...picker.inputProps}
-              data-slides-ai-input="true"
-              data-deck-undo-ready={!busy && !inputEditedSinceRunRef.current ? 'true' : 'false'}
-              placeholder={
-                busy
-                  ? AI_QUEUE_LABELS[lang].queuePlaceholder
-                  : t(deckEmpty ? 'aiInputPlaceholderGen' : 'aiInputPlaceholder')
-              }
-              onChange={(e) => {
-                inputEditedSinceRunRef.current = true
-                setInput(e.target.value)
-                picker.track(e.target)
-              }}
-              onSelect={(e) => picker.track(e.currentTarget)}
-              onCompositionStart={() => {
-                picker.onCompositionStart()
-                ime.handleCompositionStart()
-              }}
-              onCompositionEnd={(e) => {
-                picker.onCompositionEnd(e)
-                ime.handleCompositionEnd()
-              }}
-              onBlur={picker.onBlur}
-              onKeyDown={(e) => {
-                if (picker.onKeyDown(e)) return
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  if (ime.isImeConfirm(e.nativeEvent)) return
-                  if (busy) enqueueDraft()
-                  else run()
-                } else if (e.key === 'Escape' && busy) {
-                  e.preventDefault()
-                  cancel()
-                }
-              }}
-              onPaste={(e) => {
-                const data = e.clipboardData
-                if (
-                  clipboardPictureIsRendering(data.getData('text/html'), data.getData('text/plain'))
-                )
-                  return
-                const files = Array.from(data.files)
-                if (files.length === 0) return
-                e.preventDefault()
-                void onPasteFiles(files)
-              }}
-              rows={1}
-            />
-            <div className="ai-input-footer">
-              <div className="ai-input-footer-start">
-                <AiAttachMenu
-                  lang={lang}
-                  onPickPc={() => void pickAttachments()}
-                  onPickedDocs={attachFromDrive}
-                  onPickedDrive={attachFromDrive}
-                />
-                {skills.composer && (
-                  <button
-                    type="button"
-                    className="ai-composer-icon-btn ai-skill-trigger-btn"
-                    aria-haspopup="listbox"
-                    aria-expanded={Boolean(picker.manualOpen)}
-                    onClick={() => picker.toggleSkillMenu?.()}
-                    data-tip={aiPanelText(lang, 'skillButtonLabel')}
-                    aria-label={aiPanelText(lang, 'skillButtonLabel')}
-                  >
-                    <IconSlash size={15} />
-                  </button>
-                )}
-                <McpServerButton lang={lang} />
-              </div>
-              <div className="ai-input-footer-end">
-                <AiModelPicker
-                  bridge={MODEL_BRIDGE}
-                  lang={lang}
-                  subscriptionStatuses={connection.statuses}
-                  onRefreshSubscriptions={connection.refresh}
-                />
-                {busy ? (
-                  <button
-                    type="button"
-                    className="ai-send-btn ai-stop-btn"
-                    onClick={cancel}
-                    data-tip={t('aiStopGeneration')}
-                    aria-label={t('aiStop')}
-                  >
-                    <IconStop size={14} />
-                  </button>
+                    )}
+                    <button
+                      className="ai-attachment-thumb-remove"
+                      onClick={() => removeAttachment(a.path)}
+                      data-tip={t('aiRemoveAttachment')}
+                      aria-label={t('aiRemoveAttachment')}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                        <path
+                          d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                          fill="currentColor"
+                          stroke="currentColor"
+                          strokeWidth="0.25"
+                        />
+                      </svg>
+                    </button>
+                  </span>
                 ) : (
-                  <button
-                    type="button"
-                    className="ai-send-btn"
-                    onClick={run}
-                    disabled={!input.trim()}
-                    data-tip={t('aiSend')}
-                    aria-label={t('aiSend')}
-                  >
-                    <IconArrowUp size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-          {/* the row under the input box, as the shared composer's footerBelow renders it */}
-          {(projectPanel.picker || sessionUsage) && (
-            <div className="ai-input-below">
-              {projectPanel.picker}
-              {sessionUsage && (
-                <span className="ai-input-below-end">
-                  <AiUsageChip usage={sessionUsage} session lang={lang} />
-                </span>
+                  <span key={a.path} className="ai-attachment-card" data-tip={a.path}>
+                    <span className="ai-attachment-card-icon">
+                      <AttachmentCardIcon ext={a.ext} />
+                    </span>
+                    <span className="ai-attachment-card-meta">
+                      <span className="ai-attachment-card-name">{truncateCardName(a.name)}</span>
+                      <span className="ai-attachment-card-size">
+                        {formatAttachmentSize(a.sizeBytes)}
+                      </span>
+                    </span>
+                    <button
+                      className="ai-attachment-thumb-remove"
+                      onClick={() => removeAttachment(a.path)}
+                      data-tip={t('aiRemoveAttachment')}
+                      aria-label={t('aiRemoveAttachment')}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 32 32" aria-hidden>
+                        <path
+                          d="M24 9.4L22.6 8L16 14.6L9.4 8L8 9.4l6.6 6.6L8 22.6L9.4 24l6.6-6.6l6.6 6.6l1.4-1.4l-6.6-6.6L24 9.4z"
+                          fill="currentColor"
+                          stroke="currentColor"
+                          strokeWidth="0.25"
+                        />
+                      </svg>
+                    </button>
+                  </span>
+                ),
               )}
             </div>
           )}
+          {picker.chipRow}
+          {picker.popup}
+          <textarea
+            ref={inputRef}
+            value={input}
+            dir="auto"
+            spellCheck={spellcheck}
+            {...picker.inputProps}
+            data-slides-ai-input="true"
+            data-deck-undo-ready={!busy && !inputEditedSinceRunRef.current ? 'true' : 'false'}
+            placeholder={
+              busy
+                ? AI_QUEUE_LABELS[lang].queuePlaceholder
+                : t(deckEmpty ? 'aiInputPlaceholderGen' : 'aiInputPlaceholder')
+            }
+            onChange={(e) => {
+              inputEditedSinceRunRef.current = true
+              setInput(e.target.value)
+              picker.track(e.target)
+            }}
+            onSelect={(e) => picker.track(e.currentTarget)}
+            onCompositionStart={() => {
+              picker.onCompositionStart()
+              ime.handleCompositionStart()
+            }}
+            onCompositionEnd={(e) => {
+              picker.onCompositionEnd(e)
+              ime.handleCompositionEnd()
+            }}
+            onBlur={picker.onBlur}
+            onKeyDown={(e) => {
+              if (picker.onKeyDown(e)) return
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                if (ime.isImeConfirm(e.nativeEvent)) return
+                if (busy) enqueueDraft()
+                else run()
+              } else if (e.key === 'Escape' && busy) {
+                e.preventDefault()
+                cancel()
+              }
+            }}
+            onPaste={(e) => {
+              const data = e.clipboardData
+              if (
+                clipboardPictureIsRendering(data.getData('text/html'), data.getData('text/plain'))
+              )
+                return
+              const files = Array.from(data.files)
+              if (files.length === 0) return
+              e.preventDefault()
+              void onPasteFiles(files)
+            }}
+            rows={1}
+          />
+          <div className="ai-input-footer">
+            <div className="ai-input-footer-start">
+              <AiAttachMenu
+                lang={lang}
+                onPickPc={() => void pickAttachments()}
+                onPickedDocs={attachFromDrive}
+                onPickedDrive={attachFromDrive}
+                memoAttach={{
+                  listMemos: async () => {
+                    const all = (await getAllCommentsRef.current?.().catch(() => [])) ?? []
+                    return slidesCommentsToReviewMemos(all)
+                  },
+                  onAttachMemos: (items) =>
+                    setAttachedMemos((prev) => {
+                      const seen = new Set(prev.map((m) => m.id))
+                      return [...prev, ...items.filter((m) => !seen.has(m.id))]
+                    }),
+                }}
+              />
+              {skills.composer && (
+                <button
+                  type="button"
+                  className="ai-composer-icon-btn ai-skill-trigger-btn"
+                  aria-haspopup="listbox"
+                  aria-expanded={Boolean(picker.manualOpen)}
+                  onClick={() => picker.toggleSkillMenu?.()}
+                  data-tip={aiPanelText(lang, 'skillButtonLabel')}
+                  aria-label={aiPanelText(lang, 'skillButtonLabel')}
+                >
+                  <IconSlash size={15} />
+                </button>
+              )}
+              <McpServerButton lang={lang} />
+            </div>
+            <div className="ai-input-footer-end">
+              <AiModelPicker
+                bridge={MODEL_BRIDGE}
+                lang={lang}
+                subscriptionStatuses={connection.statuses}
+                onRefreshSubscriptions={connection.refresh}
+              />
+              {busy ? (
+                <button
+                  type="button"
+                  className="ai-send-btn ai-stop-btn"
+                  onClick={cancel}
+                  data-tip={t('aiStopGeneration')}
+                  aria-label={t('aiStop')}
+                >
+                  <IconStop size={14} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="ai-send-btn"
+                  onClick={run}
+                  disabled={!input.trim()}
+                  data-tip={t('aiSend')}
+                  aria-label={t('aiSend')}
+                >
+                  <IconArrowUp size={15} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-      )}
+        {/* the row under the input box, as the shared composer's footerBelow renders it */}
+        {(projectPanel.picker || sessionUsage) && (
+          <div className="ai-input-below">
+            {projectPanel.picker}
+            {sessionUsage && (
+              <span className="ai-input-below-end">
+                <AiUsageChip usage={sessionUsage} session lang={lang} />
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {templateGallery &&
+        createPortal(
+          <TemplateGallery
+            state={templateSelection}
+            initialTemplateId={templateGallery.initialTemplateId}
+            selectionReady={templateSelectionReady}
+            onDismiss={() => setTemplateGallery(null)}
+            onPicked={(changed) => {
+              if (changed) setTemplateNotice(!deckEmpty)
+              focusInputAfterGallery.current = true
+              setTemplateGallery(null)
+            }}
+          />,
+          document.body,
+        )}
     </aside>
   )
 }
@@ -3433,219 +3707,6 @@ function DeckProgressCard({ progress }: { progress: DeckProgressSnapshot }) {
             </div>
           )}
         </div>
-      </div>
-    </div>
-  )
-}
-
-/** Survey card: options clickable per question (single/multi), with "decide for me" and "Other (fill in)". */
-function ClarifyCard({
-  questions,
-  onSubmit,
-  onSkip,
-}: {
-  questions: ClarifyQuestion[]
-  onSubmit: (answers: string, qa: Array<{ q: string; a: string }>) => void
-  onSkip: () => void
-}) {
-  const { t } = useI18n()
-  const decideAnswer = t('aiClarifyDecideAnswer')
-  // Per question: set of selected options + the "Other" free text
-  const [picked, setPicked] = useState<Record<string, Set<string>>>({})
-  const [other, setOther] = useState<Record<string, string>>({})
-  // Latest selections for the delayed auto-submit (the timer closure would otherwise
-  // read the pre-click state and drop the final pick)
-  const pickedRef = useRef(picked)
-  pickedRef.current = picked
-  const otherRef = useRef(other)
-  otherRef.current = other
-  // Pager view-state (one question at a time): back-nav limited to visited range,
-  // single-select auto-advances after a beat, typing cancels the pending advance
-  const [qIdx, setQIdx] = useState(0)
-  const [furthest, setFurthest] = useState(0)
-  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next')
-  const advanceTimerRef = useRef<number | null>(null)
-
-  const cancelAdvance = () => {
-    if (advanceTimerRef.current) {
-      window.clearTimeout(advanceTimerRef.current)
-      advanceTimerRef.current = null
-    }
-  }
-
-  const goTo = (i: number) => {
-    cancelAdvance()
-    const clamped = Math.max(0, Math.min(i, questions.length - 1))
-    setSlideDir(clamped >= qIdx ? 'next' : 'prev')
-    setQIdx(clamped)
-    setFurthest((f) => Math.max(f, clamped))
-  }
-
-  // Single-select: picking advances; picking on the LAST question submits after the
-  // same beat (typing in "Other" or navigating cancels the pending action)
-  const scheduleAdvance = (from: number) => {
-    cancelAdvance()
-    const last = from >= questions.length - 1
-    advanceTimerRef.current = window.setTimeout(() => {
-      advanceTimerRef.current = null
-      if (last) submit()
-      else goTo(from + 1)
-    }, 250)
-  }
-
-  useEffect(() => cancelAdvance, [])
-
-  const toggle = (qid: string, opt: string, multi?: boolean, exclusive?: boolean) => {
-    setPicked((prev) => {
-      const cur = new Set(prev[qid] ?? [])
-      if (multi) {
-        if (exclusive) {
-          cur.clear()
-          cur.add(opt)
-        } else {
-          cur.delete(decideAnswer)
-          if (cur.has(opt)) cur.delete(opt)
-          else cur.add(opt)
-        }
-      } else {
-        cur.clear()
-        cur.add(opt)
-      }
-      return { ...prev, [qid]: cur }
-    })
-  }
-
-  const submit = () => {
-    const qa = questions.map((q) => {
-      const chosen = [...(pickedRef.current[q.id] ?? [])]
-      const ot = (otherRef.current[q.id] ?? '').trim()
-      if (ot) chosen.push(ot)
-      const ans = chosen.length ? chosen.join('、') : t('aiClarifyDecideAnswer')
-      return { q: q.label, a: ans }
-    })
-    onSubmit(qa.map(({ q, a }) => `${q}: ${a}`).join('\n'), qa)
-  }
-
-  const q = questions[qIdx]
-  const isLast = qIdx === questions.length - 1
-  const selCount = picked[q.id]?.size ?? 0
-  const hasAnswer = selCount > 0 || !!other[q.id]?.trim()
-
-  const renderOpt = (opt: string, label: string) => (
-    <button
-      key={opt}
-      className={`ai-clarify-opt${q.multi ? ' multi' : ''}${picked[q.id]?.has(opt) ? ' ai-clarify-opt-on' : ''}`}
-      role={q.multi ? 'checkbox' : 'radio'}
-      aria-checked={picked[q.id]?.has(opt) ?? false}
-      onClick={() => {
-        const isDecide = opt === decideAnswer
-        toggle(q.id, opt, q.multi, isDecide)
-        if (isDecide) {
-          setOther((prev) => ({ ...prev, [q.id]: '' }))
-          scheduleAdvance(qIdx)
-        } else if (q.multi) {
-          cancelAdvance()
-        } else {
-          scheduleAdvance(qIdx)
-        }
-      }}
-    >
-      <span className="ai-clarify-opt-box" aria-hidden />
-      <span className="ai-clarify-opt-label">{label}</span>
-      {!q.multi && (
-        <span className="ai-clarify-opt-arrow" aria-hidden>
-          ›
-        </span>
-      )}
-    </button>
-  )
-
-  return (
-    <div className="ai-clarify-card">
-      <div className="ai-clarify-head">
-        <span className="ai-clarify-head-label">{t('aiClarifyTitle')}</span>
-        <span className="ai-clarify-head-progress" aria-live="polite">
-          {`${qIdx + 1} / ${questions.length}`}
-        </span>
-        <span className="ai-clarify-head-arrows">
-          <button
-            type="button"
-            className="ai-clarify-head-arrow"
-            disabled={qIdx === 0}
-            onClick={() => goTo(qIdx - 1)}
-            aria-label={t('aiClarifyPrev')}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="ai-clarify-head-arrow"
-            disabled={qIdx >= furthest || !hasAnswer}
-            onClick={() => goTo(qIdx + 1)}
-            aria-label={t('aiClarifyNext')}
-          >
-            ›
-          </button>
-        </span>
-      </div>
-      <div key={q.id} className={`ai-clarify-q slide-${slideDir}`}>
-        <div className="ai-clarify-question-head">
-          <div className="ai-clarify-label">{q.label}</div>
-          {q.multi && <span className="ai-clarify-multi-badge">{t('aiClarifyMulti')}</span>}
-        </div>
-        {q.description && <div className="ai-clarify-desc">{q.description}</div>}
-        <div className="ai-clarify-opts">
-          {q.options.map((opt) => renderOpt(opt, opt))}
-          {renderOpt(decideAnswer, t('aiClarifyDecide'))}
-        </div>
-        <input
-          className="ai-clarify-other"
-          placeholder={t('aiClarifyOther')}
-          value={other[q.id] ?? ''}
-          onChange={(e) => {
-            cancelAdvance()
-            const value = e.target.value
-            setOther((p) => ({ ...p, [q.id]: value }))
-            if (value.trim()) {
-              setPicked((prev) => {
-                const cur = new Set(prev[q.id] ?? [])
-                cur.delete(decideAnswer)
-                return { ...prev, [q.id]: cur }
-              })
-            }
-          }}
-        />
-      </div>
-      <div className={`ai-clarify-actions${q.multi ? ' multi' : ''}`}>
-        {q.multi && selCount > 0 && (
-          <span className="ai-clarify-count">{t('aiClarifySelected', { n: selCount })}</span>
-        )}
-        <span className="ai-clarify-actions-btns">
-          <button className="ai-clarify-skip" onClick={onSkip}>
-            {t('aiClarifySkip')}
-          </button>
-          {isLast ? (
-            <button className="ai-clarify-submit" onClick={submit} disabled={!hasAnswer}>
-              {t('aiClarifySubmit')}
-            </button>
-          ) : (
-            /* Multi-select waits for an explicit Next; single-select advances by picking. */
-            q.multi && (
-              <button
-                type="button"
-                className="ai-clarify-next"
-                onClick={() => goTo(qIdx + 1)}
-                disabled={!hasAnswer}
-                aria-label={t('aiClarifyNext')}
-              >
-                <span>{t('aiClarifyNext')}</span>
-                <span className="ai-clarify-next-arrow" aria-hidden>
-                  →
-                </span>
-              </button>
-            )
-          )}
-        </span>
       </div>
     </div>
   )

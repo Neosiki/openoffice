@@ -59,14 +59,30 @@ describe('home-screen locale tables', () => {
   })
 
   /**
-   * The app is still called AI Markdown. A rename of the app's name was started
-   * in this branch and then dropped: the naming is the maintainers' call, not
-   * this PR's, and README and the docs still say Markdown. Pinned so a stray
-   * locale cannot quietly reintroduce a second name — the quick-create card,
-   * the File > New menu and a new tab's title all have to agree.
+   * The home tiles carry the format name only (DESIGN.md, mockup 3): every
+   * editor has the AI, so no tile name says "AI". Markdown is a format name and
+   * stays the same word in every locale.
    */
-  it.each(locales)('locale %s calls the app AI Markdown on the quick-create card', (locale) => {
-    expect(strings[locale].newMarkdown).toBe('AI Markdown')
+  it.each(locales)('locale %s names the Markdown tile Markdown', (locale) => {
+    expect(strings[locale].newMarkdown).toBe('Markdown')
+  })
+
+  it.each(locales)('locale %s puts no "AI" in a new-document tile name', (locale) => {
+    const table = strings[locale] as Record<string, string>
+    for (const key of [
+      'newDoc',
+      'newSheet',
+      'newSlide',
+      'newMarkdown',
+      'newHtml',
+      'newMindmap',
+      'newDiagram',
+      'newWhiteboard',
+      'newHwp',
+      'newPdf',
+    ]) {
+      expect(table[key], `${locale}.${key}`).not.toMatch(/\bAI\b/)
+    }
   })
 })
 

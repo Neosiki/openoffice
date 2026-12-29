@@ -37,8 +37,8 @@ export interface MarkdownImportDeps {
     format: HangulFormat,
     out: string,
   ): Promise<{ ok: true } | { ok: false; error: string; reason?: string }>
-  /** the copy as a new, untitled Hangul tab titled `title`; null when it could not open */
-  openCopy(path: string, title: string): ImportedTabContents | null
+  /** the copy of `source` as a new, untitled Hangul tab titled `title`; null when it could not open */
+  openCopy(path: string, title: string, source: string): ImportedTabContents | null
   queueHandoff(contents: ImportedTabContents, handoff: SkillHandoff): void
   newId(): string
   now(): number
@@ -82,7 +82,7 @@ export async function openMarkdownAsHangul(
       converted = await deps.convert(path, format, out)
     }
     if (!converted.ok) return { ok: false, error: converted.error }
-    const contents = deps.openCopy(out, title)
+    const contents = deps.openCopy(out, title, path)
     if (!contents) return { ok: false, error: 'the new Hangul tab could not be opened' }
     // the copy is the tab's document from here on: it goes when the tab does
     kept = true

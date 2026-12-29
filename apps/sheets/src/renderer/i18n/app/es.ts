@@ -37,6 +37,10 @@ export const es = {
   appPageBreakPreviewOn: 'Vista previa de salto de página activada.',
   appPageBreakPreviewOff: 'Vista previa de salto de página desactivada.',
   appPageWatermark: 'Página {page}',
+  appPageBreakDragRow: 'Fila {row}',
+  appPageBreakDragCol: 'Columna {col}',
+  appPageBreakMoved: 'salto de página movido a {target}',
+  appPageBreakFitScale: 'escala ajustada al {scale}% para ajustar a la página',
   appUnprotectWorkbook: 'Desproteger libro',
   appProtectWorkbookTitle: 'Bloquear la estructura del libro (sin contraseña)',
   appWorkbookProtectionWillWrite:
@@ -132,7 +136,6 @@ export const es = {
   appDeleteChart: 'Eliminar gráfico',
   appMoreSeries: '+{count} series más…',
   appMoreItems: '+{count} más…',
-  appTruncationNote: 'Primeros {shown} de {total}',
   appGoToButtonTitle: 'Ir a (⌘G)',
   appPivotChartHintIn: 'Crear un gráfico dinámico a partir de la tabla dinámica actual',
   appPivotChartHintOut:
@@ -304,6 +307,10 @@ export const es = {
   appSaveSecondCanceled:
     'La segunda fase de guardado se canceló — la estructura está guardada; las tablas dinámicas/tablas/nombres definidos aún no se escribieron.',
   appSavedTwoPhase: 'Guardado.',
+  appFormulaKeptOldResult:
+    'Algunas fórmulas no se pudieron recalcular y siguen mostrando sus resultados anteriores ({cells}). Revíselas antes de imprimir o enviar este archivo.',
+  appSavedFormulasStale:
+    'Guardado. Algunas fórmulas no se pudieron recalcular y conservan sus resultados anteriores; Excel las recalcula al abrir el archivo.',
   appSaveSecondFailed:
     'La estructura está guardada, pero la segunda fase (tablas dinámicas/tablas/nombres definidos) falló: {reason}',
   appReadyInitial: 'Listo para un comando de IA local y determinista.',
@@ -346,6 +353,8 @@ export const es = {
   appSortRangeTooLarge:
     'Este rango es demasiado grande para ordenarlo o moverlo de una vez: seleccione menos celdas.',
   appDialogCancel: 'Cancelar',
+  appArrayFormulaStays:
+    'Las celdas que pertenecen a una fórmula de matriz no se pueden mover ni ordenar.',
   appPivotSheetNoMove: 'Esta hoja contiene una tabla dinámica — mover rangos aún no se admite.',
   appMergeOverTable:
     'La selección se superpone con una tabla de Excel — combinar celdas dentro de una tabla aún no es compatible.',
@@ -415,16 +424,19 @@ export const es = {
     'Las tablas dinámicas en hojas agregadas en esta sesión aún no se admiten — guarde primero.',
   appPivotSourceNeedsRows:
     'El origen de la tabla dinámica necesita una fila de encabezado más filas de datos.',
-  appPivotSourceRowLimit: 'El origen de la tabla dinámica está limitado a 10.000 filas de datos.',
+  appPivotSourceRowLimit:
+    'El origen de la tabla dinámica está limitado a 1.048.575 filas de datos.',
+  appPivotNoRoom:
+    'La tabla dinámica no cabe en ese lugar de la hoja. Elija una celda más arriba u otra hoja.',
   appPivotSourceColLimit: 'El origen de la tabla dinámica está limitado a 200 columnas.',
   appPivotHeaderBlank: 'Ninguna celda de encabezado del origen puede estar en blanco.',
   appPivotHeaderDuplicate: 'Los nombres de los encabezados de origen deben ser únicos.',
   appPivotFieldNotHeader: 'El campo "{label}" no es un encabezado del origen.',
-  appPivotTooManyRowItems: 'La tabla dinámica tiene más de 10.000 elementos de fila.',
+  appPivotTooManyRowItems: 'La tabla dinámica tiene más de 1.048.575 elementos de fila.',
   appPivotTooManyColItems: 'La tabla dinámica tiene más de 1.000 elementos de columna.',
   appPivotTooManyColLines: 'La tabla dinámica tiene más de 1.000 líneas de diseño de columnas.',
   appPivotNeedsValues: 'La tabla dinámica necesita un campo de valores.',
-  appPivotTooManyRowLines: 'La tabla dinámica tiene más de 20.000 líneas de diseño de filas.',
+  appPivotTooManyRowLines: 'La tabla dinámica tiene más de 1.048.575 líneas de diseño de filas.',
   appPivotOverlapSource:
     'La salida de la tabla dinámica se superpondría con su rango de origen — elija otra celda de destino.',
   appPivotOverlapExisting:
@@ -527,6 +539,7 @@ export const es = {
   appRowBelowStreaming:
     'La fila de abajo todavía se está cargando por streaming — inténtelo de nuevo en un momento.',
   appAutofnInserted: '{fn} insertado debajo de la selección.',
+  appAutofnNoRoom: 'Debajo de los datos no hay ninguna fila vacía para el resultado.',
   appSortedCustom: 'Ordenado según sus niveles personalizados.',
   appDedupeNeedsFullLoad:
     'Quitar duplicados requiere el modo de carga completa — este libro es demasiado grande y se carga parcialmente por streaming.',
@@ -580,6 +593,7 @@ export const es = {
   appPdfNeedsFullLoad:
     'La exportación a PDF requiere el libro completamente cargado — espere a que termine la carga.',
   appPdfRendering: 'Generando el PDF…',
+  appPdfPages: 'Creando el PDF… {done} de {total} páginas',
   appPdfCanceled: 'Exportación a PDF cancelada.',
   appPdfExported: 'Se exportó {path}.',
   appPdfExportFailed: 'No se puede exportar el PDF.',
@@ -612,6 +626,12 @@ export const es = {
   appSavingEdits: 'Guardando {count} edición(es)…',
   appSaveCanceled: 'Guardado cancelado.',
   appSaved: 'Guardado.',
+  appEditWhileSaving: 'Se está guardando. Inténtalo de nuevo cuando termine.',
+  appTypedWhileSaving: 'Las celdas escritas durante el guardado aún no están guardadas.',
+  appChangeWhileSavingLost: 'Un cambio hecho durante el guardado no se conservó. Vuelve a hacerlo.',
+  appSaveOtherWorkbook:
+    'Este guardado era para un libro que ya no está abierto, así que se canceló.',
+  appPictureSheetGone: 'La hoja donde se soltó la imagen ya no existe.',
   appSaveFailed: 'No se puede guardar el libro.',
   appCfRuleUnsaveable:
     'Esta regla de formato condicional no se puede guardar en xlsx — use otro tipo de regla.',
@@ -631,6 +651,10 @@ export const es = {
     'Otro programa modificó el archivo en el disco — guardado cancelado; vuelva a abrir el archivo e inténtelo de nuevo.',
   appSaveErrTargetLocked:
     'No se pudo reemplazar el archivo: parece bloqueado por otro programa (abierto en Excel o en análisis/sincronización). Ciérralo allí y vuelve a guardar.',
+  appSaveErrProcessEnded:
+    'El programa que escribe el libro terminó antes de tiempo, quizá por falta de memoria. El archivo no ha cambiado: cierre otros programas y vuelva a guardar.',
+  appSheetTooLargeToSave:
+    'Una hoja de este libro supera los {limit} MB descomprimida. Los cambios hechos en ella no se pueden guardar.',
   appSaveErrStylesheetLimited:
     'La hoja de estilos de este libro carece de estructura básica; los cambios de estilo no se pueden guardar.',
   appSaveErrPackageGuard:
@@ -643,11 +667,12 @@ export const es = {
     'Este tipo de gráfico no admite esa edición; guardado cancelado — deshaga el cambio del gráfico.',
   appSaveErrMoveOverlap:
     'Una fórmula, un rango con formato, una forma o una tabla abarca las filas movidas; guardado cancelado — deshaga el movimiento.',
+  appSaveErrPushedOff:
+    'Las filas o columnas insertadas empujan celdas en uso más allá del final de la hoja; guardado cancelado — deshaga la inserción.',
   appFromTextCsvTitle: 'Importar un archivo CSV/de texto en la selección actual',
   appCsvImported: 'Se importaron {rows} filas × {columns} columnas del archivo en {cell}.',
   appCsvEmpty: 'El archivo CSV no contiene datos.',
-  appCsvTooLarge:
-    'El CSV es demasiado grande — con más de 50.000 celdas, use «Abrir» como libro nuevo.',
+  appCsvTooLarge: 'El CSV no cabe en esta hoja. Use «Abrir» para cargarlo como un libro nuevo.',
   appCsvImportFailed: 'Error al importar el CSV.',
   appNoNotesOnSheet: 'No hay comentarios en la hoja actual.',
   appNotePrevTitle: 'Ir al comentario anterior',
@@ -700,10 +725,12 @@ export const es = {
   appCopyLoadingRange: 'Cargando {range} para copiar…',
   appCopyValuesOnly:
     '{range} copiado solo como valores ({cells} celdas): los estilos solo se conservan hasta {max} celdas.',
+  appCopyPlainElsewhere:
+    '{cells} celdas copiadas: otros programas reciben solo los valores, sin formato. En este libro también se pegan los formatos y las fórmulas.',
   appSheetStillIndexing: 'La hoja todavía se está indexando — inténtelo de nuevo en un momento.',
   appPrintNothing: 'La hoja no tiene nada que imprimir.',
   appPrintTooLarge:
-    'El rango de impresión es demasiado grande — establezca un área de impresión más pequeña en la pestaña Disposición de página.',
+    'Hay demasiadas páginas para imprimirlas de una vez. Imprima un intervalo de páginas cada vez o exporte a PDF.',
   appPrintBadArea: 'Área de impresión "{area}" no válida.',
   appPrintBadTitles: 'Títulos de impresión "{titles}" no válidos.',
   appPrintTitlesLimit: 'Los títulos de impresión repiten como máximo 21 filas.',
@@ -1209,6 +1236,11 @@ export const es = {
   appCalcManualOn: 'Cálculo manual activado: use Calcular ahora.',
   appCalcAutoOn: 'Cálculo automático activado.',
   appRecalculated: 'Recalculado.',
+  appCalculating: 'Calculando… quedan {count} fórmulas.',
+  appWaitsForLoad: 'Se hará en cuanto termine de cargarse el libro completo.',
+  appWaitsForResults: 'Se hará en cuanto termine el cálculo.',
+  appFormulaNotHere:
+    'Este libro es demasiado grande para caber entero en la memoria, así que esta fórmula no se puede calcular aquí. Excel la calcula al abrir el archivo.',
   appCalculateNowTitle: 'Recalcular todo el libro',
   appCalculateSheetTitle: 'Recalcular solo la hoja activa',
   appCalculateNow: 'Calcular ahora',
@@ -1369,6 +1401,8 @@ export const es = {
   appBorderBottom: 'Borde inferior',
   appBorderLeft: 'Borde izquierdo',
   appBorderRight: 'Borde derecho',
+  appBorderDiagonalDown: '＼ Diagonal descendente',
+  appBorderDiagonalUp: '／ Diagonal ascendente',
   appBorderNone: 'Sin borde',
   appBorderColor: 'Color de borde',
   appGroupAlignment: 'Alineación',
@@ -1626,4 +1660,11 @@ export const es = {
   appOdsImportNotice:
     'El ODS se abrió como una copia xlsx. Al guardar se escribirá un archivo xlsx.',
   appOdsFormulasDropped: 'En {count} fórmulas solo se conservaron los valores.',
+  appWorkbookLoadFailedTitle: 'No se pudo abrir el nuevo libro',
+  appWorkbookLoadFailedBody:
+    'Error al crear o cargar el archivo del libro. La edición está en pausa para evitar la pérdida de datos.',
+  appWorkbookLoadRetry: 'Reintentar',
+  appChartFilterApplied: 'Filtro aplicado: {value}',
+  appChartFilterCleared: 'Filtro borrado: {value}',
+  appChartFilterBroken: 'No se encontró la celda de filtro vinculada; se borró el filtro al clic.',
 } satisfies Record<keyof typeof zh, string>

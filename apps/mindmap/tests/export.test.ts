@@ -21,6 +21,7 @@ import { mapStrings } from '../src/renderer/i18n/map-strings'
 import {
   cleanCopy,
   copyDrawing,
+  snapshotSheet,
   type DrawnBox,
   type MapSnapshot,
 } from '../src/renderer/export/snapshot'
@@ -200,6 +201,35 @@ async function hostileSnapshot(): Promise<{ snapshot: MapSnapshot; el: HTMLEleme
 const parseHtml = (html: string): Document => new DOMParser().parseFromString(html, 'text/html')
 
 describe('the page and the picture of a map with hostile text, styles and pictures', () => {
+  it('copies only selected drawn topics, with zoom-correct bounds and no other picture reads', async () => {
+    const doc = await documentWithEntries([hostileSheet()], {
+      'resources/inside.png': TINY_PNG,
+      'resources/drawing.svg': SVG_PICTURE,
+    })
+    const { mind } = show(doc)
+    const live = mind.findEle(ID.styled)
+    Object.defineProperty(mind.nodes, 'offsetWidth', { value: 500 })
+    mind.nodes.getBoundingClientRect = () => new DOMRect(100, 100, 1000, 800)
+    live.getBoundingClientRect = () => new DOMRect(220, 260, 160, 60)
+    const readEntry = vi.fn((name: string) => doc.readEntry(name))
+    const snapshot = await snapshotSheet(
+      { mind, readEntry },
+      {
+        pictureWaitMs: 0,
+        selection: { kind: 'topics', ids: [ID.styled] },
+      },
+    )
+    expect(snapshot).toMatchObject({ width: 96, height: 46 })
+    expect(snapshot!.element.querySelector('.map-canvas')?.getAttribute('style')).toContain(
+      'left: -52px',
+    )
+    expect(snapshot!.element.textContent).toContain('Styled')
+    expect(snapshot!.element.textContent).not.toContain(HOSTILE_TITLE)
+    expect(snapshot!.element.textContent).not.toContain(HOSTILE_LINE)
+    expect(readEntry).not.toHaveBeenCalled()
+    expect(mind.nodes.textContent).toContain(HOSTILE_TITLE)
+  })
+
   it('hold the text as text and make no element of it', async () => {
     const { snapshot } = await hostileSnapshot()
     const page = parseHtml(snapshotPage(snapshot))

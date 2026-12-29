@@ -18,6 +18,7 @@ import {
   getMediaProviderMeta,
   getProviderAdapter,
   headlessSubscriptionOn,
+  imageProviderSelection,
   isSubscriptionProvider,
   modelLacksVision,
   offSubscriptionStatus,
@@ -31,7 +32,9 @@ import {
   type AiSettings,
   type AiSubscriptionStatuses,
 } from '@genoffice/ai-provider'
+import { antigravityImageGenerator } from './antigravity-image-generator'
 import { codexImageGenerator } from './codex-image-generator'
+import { subscriptionStatusSettler, type AiImageSubscription } from './subscription-settler'
 
 export type AiToolCallPath = 'screen' | 'headless'
 
@@ -68,7 +71,7 @@ export function headlessSubscriptionBlocked(
  */
 function routingStatuses(settings: AiSettings, context: AiToolCallContext): AiSubscriptionStatuses {
   const statuses: AiSubscriptionStatuses = { ...context.statuses }
-  for (const id of ['claude-code', 'codex'] as const) {
+  for (const id of ['claude-code', 'codex', 'antigravity', 'copilot'] as const) {
     if (subscriptionOffIn(settings, id)) statuses[id] = offSubscriptionStatus(id)
   }
   if (!headlessSubscriptionBlocked(settings, context)) return statuses
@@ -85,15 +88,57 @@ export function codexImageRouteOffered(): boolean {
   return codexImageGenerationAvailable() && codexImageGenerator() !== null
 }
 
+/**
+ * Antigravity image generation exists for this request: a generator is registered
+ * and a person is asking. The automatic-call path never gets it, whatever the
+ * subscription setting says (decision 0192: no unattended calls on that plan).
+ */
+export function antigravityImageRouteOffered(context: AiToolCallContext): boolean {
+  return context.path === 'screen' && antigravityImageGenerator() !== null
+}
+
 /** The backend a generate_image request starts on (spec: chosen once, never changed midway). */
 export function resolveImageRoute(
   settings: AiSettings,
   context: AiToolCallContext = SCREEN_TOOL_CONTEXT,
 ): AiImageBackend {
+  const statuses = routingStatuses(settings, context)
   return resolveImageBackend(settings, {
-    codex: routingStatuses(settings, context).codex,
+    codex: statuses.codex,
     codexImageAvailable: codexImageRouteOffered(),
+    antigravity: statuses.antigravity,
+    antigravityImageAvailable: antigravityImageRouteOffered(context),
   })
+}
+
+/**
+ * The subscription a generate_image request has to wait for before its route is
+ * chosen: one that comes before the backend `resolveImageRoute` would take now,
+ * and whose program has not answered its check yet. Null when nothing is waited
+ * for: a key provider the user selected, a subscription that is ready already, a
+ * process that cannot wait (the command line).
+ */
+export function imageRouteAwaits(
+  settings: AiSettings,
+  context: AiToolCallContext = SCREEN_TOOL_CONTEXT,
+): AiImageSubscription | null {
+  if (context.path !== 'screen' || !subscriptionStatusSettler()) return null
+  const statuses = routingStatuses(settings, context)
+  const offered = {
+    codex: codexImageRouteOffered(),
+    antigravity: antigravityImageRouteOffered(context),
+  }
+  const selection = imageProviderSelection(settings, true)
+  const backend = resolveImageRoute(settings, context)
+  if (backend.kind === 'key' && backend.provider === selection) return null
+  const order: AiImageSubscription[] =
+    selection === 'antigravity' ? ['antigravity', 'codex'] : ['codex', 'antigravity']
+  for (const id of order) {
+    if (backend.kind === id) return null
+    const status = statuses[id]
+    if (offered[id] && (status?.state === 'checking' || status?.rechecking)) return id
+  }
+  return null
 }
 
 /**
@@ -110,8 +155,12 @@ export function imageGenerationUnavailableMessage(
 ): string {
   const offered = codexImageRouteOffered()
   const blocked = headlessSubscriptionBlocked(settings, context)
+  const connectable = [
+    ...(offered && !blocked ? ['Codex with a subscription login'] : []),
+    ...(antigravityImageRouteOffered(context) ? ['Google Antigravity'] : []),
+  ]
   const connect =
-    offered && !blocked ? 'connect Codex with a subscription login under Settings > AI, or ' : ''
+    connectable.length > 0 ? `connect ${connectable.join(' or ')} under Settings > AI, or ` : ''
   return (
     `Image generation is unavailable: ${connect}add an image provider key under Settings > AI > Advanced.` +
     (offered && blocked ? HEADLESS_SETTING_HINT : '') +

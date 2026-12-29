@@ -8,6 +8,7 @@ Google 드라이브를 연결하면 드라이브에서 고른 파일을 GenOffic
 2. **드라이브 파일을 AI와 쓰기 전에**의 안내를 읽고, 드라이브 파일과 함께 쓰는 AI 계정에서 모델 학습을 끈 뒤 그 항목에 체크합니다.
    - Claude: Claude의 **설정 ▸ 개인정보 보호**에서 모델 학습 허용을 끕니다.
    - ChatGPT·Codex: ChatGPT의 **설정 ▸ 데이터 제어**에서 **모두를 위한 모델 개선**을 끕니다.
+   - Antigravity: Antigravity 앱의 **Settings ▸ Account**에서 **Enable Telemetry**를 끕니다. Antigravity CLI에서는 `/config`를 입력해 같은 항목을 끕니다. 이 항목을 켜야만 쓸 수 있는 모델은 드라이브 파일과 함께 쓰지 마세요.
    - API 키 제공자는 기본적으로 API로 받은 내용을 학습에 쓰지 않습니다.
    - 무료 AI 연결(OpenRouter 무료 모델, Gemini)에는 드라이브 파일을 보내지 않습니다.
 3. **Google 드라이브 연결**을 누릅니다. 브라우저에 Google 로그인 화면이 열립니다. 로그인하고 접근을 허용합니다.

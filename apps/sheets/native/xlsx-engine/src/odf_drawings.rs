@@ -399,19 +399,19 @@ impl OdfDrawings {
 struct Sizes {
     /// Style names as the elements spell them, numbered so a run of rows
     /// compares a number instead of keeping a string.
-    names: HashMap<Vec<u8>, u32>,
+    names: HashMap<String, u32>,
     /// `(size in EMU, fitted to the content)`.
     columns: HashMap<u32, (f64, bool)>,
     rows: HashMap<u32, (f64, bool)>,
 }
 
 impl Sizes {
-    fn id(&mut self, name: &[u8]) -> u32 {
+    fn id(&mut self, name: &str) -> u32 {
         if let Some(id) = self.names.get(name) {
             return *id;
         }
         let id = self.names.len() as u32;
-        self.names.insert(name.to_vec(), id);
+        self.names.insert(name.to_owned(), id);
         id
     }
 }
@@ -482,7 +482,7 @@ fn resolve_spans(spans: Vec<RawSpan>, sizes: &HashMap<u32, (f64, bool)>) -> Vec<
 /// or `table:table-row`, read in one walk over its attributes.
 fn span_attributes(
     element: &BytesStart<'_>,
-    repeat_name: &[u8],
+    repeat_name: &str,
     sizes: &mut Sizes,
 ) -> (u32, Option<u32>, bool) {
     let mut repeats = 1u32;
@@ -492,15 +492,14 @@ fn span_attributes(
         let key = attribute.key.local_name();
         let key = key.as_ref();
         if key == repeat_name {
-            repeats = std::str::from_utf8(&attribute.value)
-                .ok()
-                .and_then(|value| value.trim().parse::<u32>().ok())
+            repeats = Some(attribute.value.trim())
+                .and_then(|value| value.parse::<u32>().ok())
                 .unwrap_or(1)
                 .max(1);
-        } else if key == b"style-name" {
+        } else if key == "style-name" {
             style = Some(sizes.id(&attribute.value));
-        } else if key == b"visibility" {
-            hidden = attribute.value.as_ref() != b"visible";
+        } else if key == "visibility" {
+            hidden = attribute.value.as_ref() != "visible";
         }
     }
     (repeats, style, hidden)
@@ -569,16 +568,16 @@ fn mentions_drawings(mut entry: impl Read) -> Result<bool, SidecarError> {
 
 /// Every attribute of an element by its qualified name.
 fn attributes<R: BufRead>(
-    reader: &Reader<R>,
+    _reader: &Reader<R>,
     element: &BytesStart<'_>,
 ) -> Result<Vec<(String, String)>, SidecarError> {
     let mut out = Vec::new();
     for attribute in element.attributes().with_checks(false) {
         let attribute = attribute.map_err(|error| SidecarError::Workbook(error.to_string()))?;
         out.push((
-            String::from_utf8_lossy(attribute.key.as_ref()).into_owned(),
+            attribute.key.as_ref().to_owned(),
             attribute
-                .decode_and_unescape_value(reader.decoder())?
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)?
                 .into_owned(),
         ));
     }
@@ -613,10 +612,10 @@ fn percent(value: &str) -> Option<f64> {
 }
 
 /// Lays the attributes of one `style:*-properties` element onto `style`.
-fn read_properties(kind: &[u8], attributes: &[(String, String)], style: &mut DrawStyle) {
+fn read_properties(kind: &str, attributes: &[(String, String)], style: &mut DrawStyle) {
     let text = |name: &str| get(attributes, name).map(str::to_owned);
     match kind {
-        b"style:graphic-properties" => {
+        "style:graphic-properties" => {
             style.stroke = text("draw:stroke").or(style.stroke.take());
             style.stroke_dash = text("draw:stroke-dash").or(style.stroke_dash.take());
             style.fill_gradient = text("draw:fill-gradient-name").or(style.fill_gradient.take());
@@ -656,10 +655,10 @@ fn read_properties(kind: &[u8], attributes: &[(String, String)], style: &mut Dra
                 style.marker_end = Some(!marker.is_empty());
             }
         }
-        b"style:paragraph-properties" => {
+        "style:paragraph-properties" => {
             style.align = text("fo:text-align").or(style.align.take());
         }
-        b"style:text-properties" => {
+        "style:text-properties" => {
             style.color = get(attributes, "fo:color").and_then(color).or(style.color.take());
             style.size = get(attributes, "fo:font-size")
                 .and_then(length_points)
@@ -1288,7 +1287,7 @@ enum Capture {
 
 /// A drawing while its element is being read.
 struct ShapeBuilder {
-    element: Vec<u8>,
+    element: String,
     attributes: Vec<(String, String)>,
     cell: Option<(u32, u32)>,
     link: Option<String>,
@@ -1309,13 +1308,13 @@ struct ShapeBuilder {
 
 impl ShapeBuilder {
     fn new(
-        element: &[u8],
+        element: &str,
         attributes: Vec<(String, String)>,
         cell: Option<(u32, u32)>,
         link: Option<String>,
     ) -> Self {
         Self {
-            element: element.to_vec(),
+            element: element.to_owned(),
             attributes,
             cell,
             link,
@@ -1374,7 +1373,7 @@ impl ShapeBuilder {
         empty: bool,
     ) -> Result<(), SidecarError> {
         match element.name().as_ref() {
-            b"draw:image" => {
+            "draw:image" => {
                 let attributes = attributes(reader, element)?;
                 if let Some(href) = get(&attributes, "xlink:href") {
                     if self.images.len() < 4 {
@@ -1382,12 +1381,12 @@ impl ShapeBuilder {
                     }
                 }
             }
-            b"draw:object" => {
+            "draw:object" => {
                 let attributes = attributes(reader, element)?;
                 self.object = get(&attributes, "xlink:href").map(str::to_owned);
             }
-            b"draw:text-box" => self.text_box = true,
-            b"draw:enhanced-geometry" => {
+            "draw:text-box" => self.text_box = true,
+            "draw:enhanced-geometry" => {
                 let attributes = attributes(reader, element)?;
                 let text = |name: &str| get(&attributes, name).map(str::to_owned);
                 self.geometry = Some(EnhancedGeometry {
@@ -1399,7 +1398,7 @@ impl ShapeBuilder {
                     mirror_vertical: get(&attributes, "draw:mirror-vertical") == Some("true"),
                 });
             }
-            b"text:p" | b"text:h" => {
+            "text:p" | "text:h" => {
                 if self.capture == Capture::None && self.paragraphs.len() < 2_000 {
                     let attributes = attributes(reader, element)?;
                     self.paragraphs.push(Paragraph {
@@ -1411,14 +1410,14 @@ impl ShapeBuilder {
                     }
                 }
             }
-            b"text:span" => {
+            "text:span" => {
                 if !empty {
                     let attributes = attributes(reader, element)?;
                     self.spans
                         .push(get(&attributes, "text:style-name").map(str::to_owned));
                 }
             }
-            b"text:s" => {
+            "text:s" => {
                 let attributes = attributes(reader, element)?;
                 let count = get(&attributes, "text:c")
                     .and_then(|count| count.parse::<usize>().ok())
@@ -1426,8 +1425,8 @@ impl ShapeBuilder {
                     .clamp(1, 1_000);
                 self.push_text(&" ".repeat(count));
             }
-            b"text:tab" => self.push_text("\t"),
-            b"text:line-break" => {
+            "text:tab" => self.push_text("\t"),
+            "text:line-break" => {
                 if self.capture == Capture::None && self.paragraph_depth > 0 {
                     if let Some(paragraph) = self.paragraphs.last_mut() {
                         paragraph.runs.push(Run {
@@ -1438,20 +1437,20 @@ impl ShapeBuilder {
                     }
                 }
             }
-            b"svg:desc" if !empty => self.capture = Capture::Description,
-            b"svg:title" if !empty => self.capture = Capture::Title,
+            "svg:desc" if !empty => self.capture = Capture::Description,
+            "svg:title" if !empty => self.capture = Capture::Title,
             _ => {}
         }
         Ok(())
     }
 
-    fn close(&mut self, name: &[u8]) {
+    fn close(&mut self, name: &str) {
         match name {
-            b"text:p" | b"text:h" => self.paragraph_depth = self.paragraph_depth.saturating_sub(1),
-            b"text:span" => {
+            "text:p" | "text:h" => self.paragraph_depth = self.paragraph_depth.saturating_sub(1),
+            "text:span" => {
                 self.spans.pop();
             }
-            b"svg:desc" | b"svg:title" => self.capture = Capture::None,
+            "svg:desc" | "svg:title" => self.capture = Capture::None,
             _ => {}
         }
     }
@@ -1460,13 +1459,13 @@ impl ShapeBuilder {
     /// place or draw.
     fn finish(self) -> Option<Shape> {
         let attributes = &self.attributes;
-        let name = self.element.as_slice();
+        let name = self.element.as_str();
         let style_of = |key: &str| get(attributes, key).map(str::to_owned);
         let mut flip_h = false;
         let mut flip_v = false;
         let (mut x, mut y, width, height);
         let mut rotation = 0.0;
-        let line = matches!(name, b"draw:line" | b"draw:connector");
+        let line = matches!(name, "draw:line" | "draw:connector");
         if line {
             let x1 = length(attributes, "svg:x1")?;
             let y1 = length(attributes, "svg:y1")?;
@@ -1505,7 +1504,7 @@ impl ShapeBuilder {
         }
 
         let kind = match name {
-            b"draw:frame" => {
+            "draw:frame" => {
                 let chart = self
                     .object
                     .as_deref()
@@ -1535,7 +1534,7 @@ impl ShapeBuilder {
                     (None, None) => return None,
                 }
             }
-            b"draw:custom-shape" => {
+            "draw:custom-shape" => {
                 let geometry = self.geometry.as_ref();
                 flip_h = geometry.is_some_and(|geometry| geometry.mirror_horizontal);
                 flip_v = geometry.is_some_and(|geometry| geometry.mirror_vertical);
@@ -1544,7 +1543,7 @@ impl ShapeBuilder {
                     text_box: false,
                 }
             }
-            b"draw:rect" | b"draw:caption" => ShapeKind::Shape {
+            "draw:rect" | "draw:caption" => ShapeKind::Shape {
                 outline: Outline::Preset(
                     if length(attributes, "draw:corner-radius").is_some_and(|radius| radius > 0.0) {
                         "roundRect"
@@ -1554,12 +1553,12 @@ impl ShapeBuilder {
                 ),
                 text_box: false,
             },
-            b"draw:ellipse" | b"draw:circle" => ShapeKind::Shape {
+            "draw:ellipse" | "draw:circle" => ShapeKind::Shape {
                 outline: Outline::Preset("ellipse"),
                 text_box: false,
             },
-            b"draw:line" => ShapeKind::Line { preset: "line" },
-            b"draw:connector" => ShapeKind::Line {
+            "draw:line" => ShapeKind::Line { preset: "line" },
+            "draw:connector" => ShapeKind::Line {
                 preset: match get(attributes, "draw:type") {
                     Some("curve") => "curvedConnector3",
                     Some("line") | Some("lines") => "line",
@@ -1567,8 +1566,8 @@ impl ShapeBuilder {
                     _ => "bentConnector3",
                 },
             },
-            b"draw:polygon" | b"draw:polyline" => {
-                let closed = name == b"draw:polygon";
+            "draw:polygon" | "draw:polyline" => {
+                let closed = name == "draw:polygon";
                 let outline = get(attributes, "draw:points")
                     .and_then(|points| points_path(points, closed))
                     .and_then(|commands| {
@@ -1583,7 +1582,7 @@ impl ShapeBuilder {
                     text_box: false,
                 }
             }
-            b"draw:path" => {
+            "draw:path" => {
                 let outline = get(attributes, "svg:d").and_then(svg_path).and_then(|commands| {
                     let closed = commands.contains(&PathCommand::Close);
                     custom_outline(
@@ -1632,7 +1631,7 @@ impl ShapeBuilder {
             flip_h,
             flip_v,
             rotation,
-            figure: name == b"draw:custom-shape",
+            figure: name == "draw:custom-shape",
             paragraphs: self.paragraphs,
         })
     }
@@ -1648,20 +1647,20 @@ pub(crate) fn media_extension(extension: &str) -> Option<&'static str> {
         .map(|(known, _)| *known)
 }
 
-fn is_shape_element(name: &[u8]) -> bool {
+fn is_shape_element(name: &str) -> bool {
     matches!(
         name,
-        b"draw:frame"
-            | b"draw:custom-shape"
-            | b"draw:rect"
-            | b"draw:ellipse"
-            | b"draw:circle"
-            | b"draw:line"
-            | b"draw:connector"
-            | b"draw:polygon"
-            | b"draw:polyline"
-            | b"draw:path"
-            | b"draw:caption"
+        "draw:frame"
+            | "draw:custom-shape"
+            | "draw:rect"
+            | "draw:ellipse"
+            | "draw:circle"
+            | "draw:line"
+            | "draw:connector"
+            | "draw:polygon"
+            | "draw:polyline"
+            | "draw:path"
+            | "draw:caption"
     )
 }
 
@@ -1695,7 +1694,7 @@ fn parse<R: BufRead>(
     let mut next_row = 0u32;
     let mut column = 0u32;
     let mut next_column = 0u32;
-    let repeat = |reader: &Reader<R>, element: &BytesStart<'_>, name: &[u8]| -> u32 {
+    let repeat = |reader: &Reader<R>, element: &BytesStart<'_>, name: &str| -> u32 {
         crate::xml_util::attribute_value(reader, element, name)
             .ok()
             .flatten()
@@ -1721,7 +1720,7 @@ fn parse<R: BufRead>(
                     continue;
                 }
                 match name {
-                    b"draw:stroke-dash" => {
+                    "draw:stroke-dash" => {
                         let attributes = attributes(reader, &element)?;
                         if let Some(name) = get(&attributes, "draw:name") {
                             if styles.dashes.len() < MAX_NAMED_STYLES {
@@ -1729,7 +1728,7 @@ fn parse<R: BufRead>(
                             }
                         }
                     }
-                    b"draw:gradient" => {
+                    "draw:gradient" => {
                         let attributes = attributes(reader, &element)?;
                         // Only a gradient along a line has a counterpart
                         // this reader writes; the others keep the flat fill.
@@ -1763,7 +1762,7 @@ fn parse<R: BufRead>(
                             finish_gradient(&mut gradient, styles);
                         }
                     }
-                    b"loext:gradient-stop" => {
+                    "loext:gradient-stop" => {
                         if let Some((_, _, _, stops)) = gradient.as_mut() {
                             let attributes = attributes(reader, &element)?;
                             let at = get(&attributes, "svg:offset")
@@ -1777,17 +1776,17 @@ fn parse<R: BufRead>(
                             }
                         }
                     }
-                    b"style:style" | b"style:default-style" => {
+                    "style:style" | "style:default-style" => {
                         let attributes = attributes(reader, &element)?;
                         size_style = match (
                             get(&attributes, "style:family"),
                             get(&attributes, "style:name"),
                         ) {
                             (Some("table-column"), Some(name)) if !empty => {
-                                Some((false, sizes.id(name.as_bytes())))
+                                Some((false, sizes.id(name)))
                             }
                             (Some("table-row"), Some(name)) if !empty => {
-                                Some((true, sizes.id(name.as_bytes())))
+                                Some((true, sizes.id(name)))
                             }
                             _ => None,
                         };
@@ -1797,7 +1796,7 @@ fn parse<R: BufRead>(
                                     .map(str::to_owned),
                                 ..DrawStyle::default()
                             };
-                            let name = (name == b"style:style")
+                            let name = (name == "style:style")
                                 .then(|| get(&attributes, "style:name").map(str::to_owned))
                                 .flatten();
                             (family, name, own)
@@ -1808,15 +1807,15 @@ fn parse<R: BufRead>(
                             }
                         }
                     }
-                    b"style:graphic-properties"
-                    | b"style:paragraph-properties"
-                    | b"style:text-properties" => {
+                    "style:graphic-properties"
+                    | "style:paragraph-properties"
+                    | "style:text-properties" => {
                         if let Some((_, _, own)) = style.as_mut() {
                             let attributes = attributes(reader, &element)?;
                             read_properties(name, &attributes, own);
                         }
                     }
-                    b"style:table-column-properties" | b"style:table-row-properties" => {
+                    "style:table-column-properties" | "style:table-row-properties" => {
                         if let Some((is_row, id)) = size_style {
                             let attributes = attributes(reader, &element)?;
                             let (size, fitted) = if is_row {
@@ -1831,7 +1830,7 @@ fn parse<R: BufRead>(
                             }
                         }
                     }
-                    b"table:table" if body => {
+                    "table:table" if body => {
                         sheets.push(SheetBuilder::default());
                         in_table = !empty;
                         in_cell = false;
@@ -1842,9 +1841,9 @@ fn parse<R: BufRead>(
                         next_column = 0;
                         next_column_definition = 0;
                     }
-                    b"table:table-column" if in_table => {
+                    "table:table-column" if in_table => {
                         let (repeats, style, hidden) =
-                            span_attributes(&element, b"number-columns-repeated", sizes);
+                            span_attributes(&element, "number-columns-repeated", sizes);
                         let first = next_column_definition;
                         next_column_definition =
                             next_column_definition.saturating_add(repeats).min(MAX_COLUMN);
@@ -1858,9 +1857,9 @@ fn parse<R: BufRead>(
                             );
                         }
                     }
-                    b"table:table-row" if in_table => {
+                    "table:table-row" if in_table => {
                         let (repeats, style, hidden) =
-                            span_attributes(&element, b"number-rows-repeated", sizes);
+                            span_attributes(&element, "number-rows-repeated", sizes);
                         row = next_row;
                         next_row = next_row.saturating_add(repeats).min(MAX_ROW);
                         column = 0;
@@ -1869,14 +1868,14 @@ fn parse<R: BufRead>(
                             push_span(&mut sheet.rows, row, next_row - 1, style, hidden);
                         }
                     }
-                    b"table:table-cell" | b"table:covered-table-cell" if in_table => {
-                        let repeats = repeat(reader, &element, b"number-columns-repeated");
+                    "table:table-cell" | "table:covered-table-cell" if in_table => {
+                        let repeats = repeat(reader, &element, "number-columns-repeated");
                         column = next_column;
                         next_column = next_column.saturating_add(repeats).min(MAX_COLUMN);
                         in_cell = !empty;
                     }
-                    b"table:shapes" if in_table => in_shapes = !empty,
-                    b"draw:a" if in_cell || in_shapes => {
+                    "table:shapes" if in_table => in_shapes = !empty,
+                    "draw:a" if in_cell || in_shapes => {
                         if !empty {
                             let attributes = attributes(reader, &element)?;
                             link = get(&attributes, "xlink:href").map(str::to_owned);
@@ -1930,8 +1929,8 @@ fn parse<R: BufRead>(
                     continue;
                 }
                 match name {
-                    b"draw:gradient" => finish_gradient(&mut gradient, styles),
-                    b"style:style" | b"style:default-style" => {
+                    "draw:gradient" => finish_gradient(&mut gradient, styles),
+                    "style:style" | "style:default-style" => {
                         size_style = None;
                         match style.take() {
                             Some((family, Some(name), own)) => {
@@ -1943,14 +1942,14 @@ fn parse<R: BufRead>(
                             None => {}
                         }
                     }
-                    b"table:table" => {
+                    "table:table" => {
                         in_table = false;
                         in_cell = false;
                         in_shapes = false;
                     }
-                    b"table:table-cell" | b"table:covered-table-cell" => in_cell = false,
-                    b"table:shapes" => in_shapes = false,
-                    b"draw:a" => link = None,
+                    "table:table-cell" | "table:covered-table-cell" => in_cell = false,
+                    "table:shapes" => in_shapes = false,
+                    "draw:a" => link = None,
                     _ => {}
                 }
             }

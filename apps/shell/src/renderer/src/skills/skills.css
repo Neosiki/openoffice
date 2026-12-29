@@ -13,13 +13,18 @@
 .skl-input {
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   font: inherit;
   font-size: 13px;
   color: var(--text-primary);
   background: var(--surface);
+}
+
+/* the browser default placeholder grey fell to 3.6:1 on the dark surface */
+.skl-input::placeholder {
+  color: var(--text-tertiary);
 }
 
 .skl-input:focus-visible {
@@ -88,7 +93,7 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 .skl-row.dimmed .skl-row-text {
@@ -100,7 +105,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .skl-row-head {
@@ -139,7 +144,7 @@
 }
 
 .skl-badge {
-  padding: 1px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   font-size: 11px;
@@ -155,7 +160,29 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.skl-row-craft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.skl-craft-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.skl-row-example {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 .skl-invoke {
@@ -233,7 +260,7 @@
 }
 
 .skl-menu-item {
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -256,8 +283,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 0 0 10px;
-  padding: 10px 12px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
   border-radius: 8px;
   background: var(--bg-hover);
 }
@@ -322,8 +349,8 @@
 
 .skl-dialog-title {
   margin: 0;
-  padding: 18px 22px 10px;
-  font-size: 16px;
+  padding: 16px 24px 8px;
+  font-size: 17px;
   font-weight: 600;
 }
 
@@ -333,7 +360,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 4px 22px 12px;
+  padding: 4px 24px 12px;
   overflow-y: auto;
 }
 
@@ -345,7 +372,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 22px 18px;
+  padding: 12px 24px 16px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -385,7 +412,7 @@
 .skl-read-text {
   max-height: 240px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--bg-hover);
@@ -595,8 +622,8 @@
 .skl-candidate {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
 }
@@ -607,7 +634,7 @@
 
 .skl-check {
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-top: 2px;
   accent-color: var(--color-btn-primary);
 }
 
@@ -643,7 +670,7 @@
   flex-direction: column;
   gap: 4px;
   margin-top: 6px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--danger-border);
   border-radius: 8px;
   background: var(--danger-bg);
@@ -692,7 +719,7 @@
 .skl-preview-warning,
 .skl-warning {
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--danger-border);
   border-radius: 8px;
   background: var(--danger-bg);

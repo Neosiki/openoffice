@@ -8,9 +8,82 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { open, rename, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { open, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { copyFileExclusive, copyFileFresh, copyFileInPlace } from './copy-file'
+
+const targetWrites = new Map<string, Promise<void>>()
+
+export async function withDocumentWriteLock<T>(path: string, write: () => Promise<T>): Promise<T> {
+  const absolute = resolve(path)
+  const key = process.platform === 'win32' ? absolute.toLowerCase() : absolute
+  const previous = targetWrites.get(key)
+  let release!: () => void
+  const turn = new Promise<void>((done) => {
+    release = done
+  })
+  targetWrites.set(key, turn)
+  try {
+    await previous
+    return await write()
+  } finally {
+    release()
+    if (targetWrites.get(key) === turn) targetWrites.delete(key)
+  }
+}
+
+/** What a save asks about the file it is about to replace */
+export interface OverwriteGuard {
+  /** the file holds a change this save has to settle before it starts */
+  conflicted: () => Promise<boolean>
+  /** the file is not what this copy of the document last read or wrote */
+  changed: () => Promise<boolean>
+  /** ask the person; true = overwrite. Null for an automatic save, which never asks */
+  ask: (() => Promise<boolean>) | null
+}
+
+/** enough to see that a file was replaced between two looks; null when it is not there */
+async function fileStamp(path: string): Promise<string | null> {
+  try {
+    const { mtimeMs, size } = await stat(path)
+    return `${mtimeMs}:${size}`
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One save onto a document's own file, from its conflict check to the end of
+ * `write`, as one turn of the file's write lock.
+ *
+ * The question is asked before the lock is taken: an answer can take minutes,
+ * and every other writer of the file would wait for it. So the file is looked
+ * at again once this save has the lock. Another writer may have had its turn
+ * while the person decided or this save waited; what it left is a conflict of
+ * its own, asked about like the first. Changes that were there before and that
+ * `conflicted` lets pass stay let through.
+ *
+ * Resolves null when nothing was written: the person kept the file as it is,
+ * or an automatic save met a conflict. `write` must not take the lock itself.
+ */
+export async function overwriteDocument<T>(
+  path: string,
+  guard: OverwriteGuard,
+  write: () => Promise<T>,
+): Promise<{ value: T } | null> {
+  let settled = await fileStamp(path)
+  let conflict = await guard.conflicted()
+  for (;;) {
+    if (conflict && !(await guard.ask?.())) return null
+    const written = await withDocumentWriteLock(path, async () => {
+      if ((await fileStamp(path)) !== settled && (await guard.changed())) return null
+      return { value: await write() }
+    })
+    if (written) return written
+    settled = await fileStamp(path)
+    conflict = true
+  }
+}
 
 /** Transient Windows codes: antivirus/indexer briefly locks the rename target. */
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
@@ -270,11 +343,13 @@ export async function atomicMoveFile(tempPath: string, filePath: string): Promis
 export async function atomicWriteVia(
   filePath: string,
   write: (tempPath: string) => Promise<void>,
+  options?: { beforeReplace?: () => Promise<void>; requireRename?: boolean },
 ): Promise<void> {
   const tmp = tempPathBeside(filePath)
   try {
     await write(tmp)
     await syncFileBestEffort(tmp)
+    await options?.beforeReplace?.()
   } catch (error) {
     await unlink(tmp).catch(() => {})
     throw error
@@ -283,7 +358,11 @@ export async function atomicWriteVia(
     await renameWithRetry(tmp, filePath)
     await clearRescueCopy(filePath)
     return
-  } catch {
+  } catch (error) {
+    if (options?.requireRename) {
+      await unlink(tmp).catch(() => {})
+      throw error
+    }
     // fall through to the in-place copy
   }
   // Keep the completed temp until the fallback lands, as atomicWriteFile does.

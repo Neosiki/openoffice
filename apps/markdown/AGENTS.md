@@ -8,6 +8,7 @@ Markdown 에디터다. 일반 `.md` 파일 위에서 TipTap 블록 편집기를 
 - 메인 프로세스(`src/main/markdown-main.ts`와 주변): 열기·저장, 문서가 소유한 자산 폴더 관리(`asset-lifecycle.ts`), 이미지 호스트 업로드(`image-host.ts`), 이미지 내보내기 세션(`image-export.ts`), PDF 인쇄(`print-pdf.ts`), 변환 임시 세션(`conversion-lifecycle.ts`), ODT 내보내기(`odt-export.ts`), PDF 편집기의 "노트에 넣기"를 받는 대기열(`note-append.ts`, 화면 쪽은 `src/renderer/note-append.ts`).
 - 공유 계약 `src/shared/`: IPC(`ipc.ts`의 `MARKDOWN_CHANNELS`), 열기 방식 판정(`text-mode.ts`), 원문 형식 보존(`source-text.ts`).
 - Markdown의 AI: 패널(`src/renderer/ai/AiPanel.tsx`), skill과 도구(`markdown-skill.ts`, `tools.ts`, `doc-writer.ts`, `search-skill.ts`), 막힌 실행과 이미지 도구 판정(`ai-connection.ts`), 연결 상태(`subscription-client.ts`), 가림 표시(`src/renderer/editor/redact.ts`).
+- 창 나누기(결정 0228): 도구 모음의 **분할**과 껍데기의 같은 문서 나누기 요청이 보이는 대로 편집 화면(`.editor-panes` 안의 `.editor-scroll`)에 `@genoffice/ui`의 `LiveSplit`을 연다. 원문 보기(옆 원문 창, `.txt`·`.json`)와는 함께 쓰지 않는다.
 
 ## 맡지 않는 것 (경계)
 
@@ -32,8 +33,11 @@ Markdown 에디터다. 일반 `.md` 파일 위에서 TipTap 블록 편집기를 
 - **"노트에 넣기"(결정 0043)는 노트 파일에 쓰지 않는다.** 셸이 노트 탭의 webContents에 글을 맡기면(`queueMarkdownNoteAppendFor`, 알림 `markdown:note-append-ready`), 그 탭의 화면이 `markdown:note-append-take`로 한 번만 가져가 블록 편집기의 문서 **끝에** 되돌릴 수 있는 편집으로 넣고 "바뀜" 상태로 만든다. 저장은 사람이 그 탭에서 한다. 이 편집기는 바깥에서 바뀐 파일을 다시 읽지 않으므로, 파일에 직접 쓰면 열린 탭과 디스크가 어긋난다. 맡긴 글은 그 노트 파일을 보여 주는 탭만 가져간다. 제목 없는 탭, 다른 파일을 보여 주는 탭, 원문 편집기로 연 파일, 가져간 뒤 다시 불러온 탭, 먼저 닫힌 탭은 아무것도 받지 않는다.
 - 미리 보기와 내보내기의 문서 스타일은 문서 내용이다. 크롬 색 토큰은 리본·패널 같은 UI에만 쓴다.
 - **AI 끄기(설정 › 편집기와 AI, 결정 0143).** preload는 선택의 읽기·구독(`get`, `onChange`)만 내보내고 바꾸기·모두 멈추기는 내보내지 않는다. 화면은 `renderer/ai-visibility.tsx`(`aiVisible(useAppChoice(...))`)로 AI 창과 리본의 AI 입구를 그리지 않는다. 대화는 공용 `ai:stream`이 거절·작업 등록을 맡고, 이 뒷단의 그림 생성·미디어 분석은 AI가 꺼져 있으면 거절하고 도는 동안 `registerAiJob`으로 올린다(`markdown-main.ts`).
+- **문서 묶음(결정 0287)이 이 편집기에 기대는 것.** 저장에 성공할 때마다 `noteDocumentWritten`(`@genoffice/electron-utils/document-saved`)을 부른다(자동 저장은 `auto`). 있는 파일 위에 쓸 때는 `overwriteDocument`로 잠금 안에서 파일을 다시 본다. AI 작업은 `owner`와 함께 등록한다. AI 창은 가린 자리가 있는지를 `hidesSomething`으로 답한다. 소스로 고치는 `.txt`·`.json`은 문서 쪽(`redacted()`)에 묻고, 알 수 없으면 있다고 답한다.
 
 ## 이 모듈의 방식
+
+- 목록 항목 안에서 코드 블록 뒤에 이어지는 글도 같은 항목의 문단으로 연다. `StyledListItem`은 Marked가 촘촘한 목록에서 만든 블록 위치의 `text` 토큰을 문단 토큰으로 바꾼다.
 
 - **발표 모드는 문서만 남긴다.** F5는 HTML 전체화면으로 열고 리본·AI 창·개요/백링크 패널·상태 표시줄을 숨긴다. 원문 보기(`sourceViewOpen`)가 열려 있었으면 닫았다가 발표가 끝날 때 다시 연다. 발표 중에는 편집기를 읽기 전용으로 둔다(`editor.setEditable(false)`). Esc·F5로 끝나며, OS에서 전체화면이 풀려도 같은 복원을 한다. `.txt`·`.json`처럼 블록 편집기가 없는 파일은 발표하지 않는다. 키 판정은 `@genoffice/ui`의 `presentationKeyOf` 하나다.
 - 링크는 `window.open`으로 열고, 그 창구는 메인이 `shell.openExternal`로 넘긴다. 편집 중에는 Ctrl/Cmd+클릭, 발표(F5)처럼 읽기 전용일 때는 그냥 클릭이다(`linkOpen.ts`의 `externalLinkTarget`이 http·https·mailto만 통과시킨다). 앵커의 기본 이동은 막는다. 편집 중에 링크를 그냥 처음 클릭하면 Ctrl/⌘+클릭 안내를 한 번 띄운다(`linkOpenHint`).
@@ -44,6 +48,7 @@ Markdown 에디터다. 일반 `.md` 파일 위에서 TipTap 블록 편집기를 
 - TipTap 패키지는 `electron.vite.config.ts`의 `dedupe`로 이 앱의 사본 하나에 고정한다. 문서 에디터가 다른 버전을 쓰고 npm이 일부를 저장소 루트로 올리기 때문에, 고정하지 않으면 번들에 코어가 둘 들어간다. TipTap 확장을 추가하면 이 목록에도 넣는다.
 - 패널은 다른 에디터와 같은 부품으로 조립한다(`AiConnectPrompt`, `AiFirstConnectionNotice`, `AiBlockedNotice`, `aiRunErrorText`). 막힌 실행의 원인은 전송이 기록한 마지막 실패가 그 메시지의 실패일 때만 쓴다.
 - **AI가 바꾼 곳과 되돌리기.** 문서를 바꾼 실행의 마지막 답 아래에 공용 `AiChangesCard`가 하나 붙는다(옛 "버전 스냅샷" 띠는 없앴다). 되돌리기는 그대로 스냅샷 복원이다. 실행의 첫 변경 직전에 찍은 본문·속성 블록으로 돌아가므로 그 뒤의 실행(과 그 사이 사람이 고친 것)도 함께 사라지고, 그 카드들도 '되돌림'이 된다(`revertsLater`). 스냅샷은 실행 20개까지 두고, 밀려난 실행의 카드는 'expired'다. 개수는 표시가 걸린 최상위 블록 수이고, 표시 없는 변경(지우기, 속성 블록)이 섞이면 뺀다. 표시(`editor/aiHighlight.ts`, 공용 `.ai-changed-mark`)는 실행이 끝나도 남고 다음 실행 시작, "표시 지우기", 되돌리기, 새 대화에서 걷힌다. 화면 장식이라 Markdown·클립보드·모델에 가지 않고, 인쇄·PDF·쪽 그림·HTML 사본은 `buildPrintHtml`이 그 span을 벗겨 낸다. 카드는 대화 기록에 저장하지 않는다.
+- **맞추기가 고친 자리(결정 0287)는 따로 표시한다.** 문서를 다 읽은 뒤 공용 `useAlignMarks`(`@genoffice/ui`)가 뒷단에 묻고, 블록 편집기는 `editor/alignMarks.ts`, `.txt`·`.json`의 소스 편집기는 `source/align-highlight.ts`가 같은 `.ai-changed-mark` 장식을 얹는다. AI 창의 표시와 플러그인을 나눠서, AI를 꺼 창이 사라져도 남고 고친 블록 수에 세지 않는다. [확인함]·[되돌리기]와 AI에게 보내는 새 요청에 사라지고 다시 열면 또 보인다. 속성 블록과 소스 보기 창에는 표시하지 않는다.
 - `odt-export.ts`는 HTML 편집기의 같은 이름 파일과 내용이 같다. 한쪽을 고치면 다른 쪽도 고친다.
 - 복구 사본: 저장하지 않은 변경이 있으면 화면이 약 30초마다 저장할 때 쓸 글자 그대로를 뒷단에 넘기고(`src/renderer/recovery-copy.ts`, 자동 저장 스위치와 무관), 뒷단이 공용 저장소로 `<userData>/markdown-autosave`에 둔다(`src/main/recovery.ts`). 원본 파일과 사용자 폴더에는 쓰지 않는다(제목 없는 문서 포함). 저장(자동 저장·다른 이름·MCP 포함)은 사본을 지우고, "저장 안 함"과 MCP의 저장 없이 닫기는 `dontSave`로, 깨끗하게 닫힌 탭은 자기가 쓴 사본만 지운다. 화면이 죽은 탭과 앱이 끝나는 중의 닫기는 지우지 않는다. 사본이 있는 파일을 열면 내용을 읽기 전에 `recoveryOpen`이 공용 물음(Esc는 되살리기)을 거치고, 되살린 글은 원래 경로를 저장 대상으로 둔 채 "바뀜" 상태로 열린다. 껍데기 앱은 `markdownRecoveryEditor`(약속), `markdownRecoveryIdentity`, `setMarkdownRecoveryTitleSource`를 쓴다. `recovery.ts`와 `recovery-copy.ts`는 HTML 편집기의 같은 이름 파일과 내용이 같다.
 - 문자열은 `src/renderer/i18n/strings.ts` 한 파일에 22개 언어가 있고 `zh`가 키 집합을 정한다. 구독 연결 문장과 AI 진입 이름은 `@genoffice/ui`의 것을 쓴다.
@@ -52,7 +57,7 @@ Markdown 에디터다. 일반 `.md` 파일 위에서 TipTap 블록 편집기를 
 - 제목 개요 창(`OutlinePane.tsx`)은 열림 여부를 `mdapp.showOutline`에 기억한다. 제목이 없는 문서에서도 열 수 있고(빈 상태 안내), Ctrl+Shift+O로 여닫는다. 파일을 열 때 `collectOutline`으로 한 번 채워 두어 첫 편집 전에도 제목 목록이 보인다.
 - 리본 오른쪽의 보기 도구(원문 보기부터 맞춤법 검사까지)는 창이 좁아 띠에 다 들어가지 않으면 끝에서부터 "더 보기"(⋯) 단추 뒤로 들어간다(`ribbon-overflow.ts`의 `useRibbonFold`). AI 가리기 단추는 접지 않고 맨 끝에 둔다. 켜져 있는지에 따라 모델에 보내는 글이 달라지므로 어느 폭에서나 상태가 보여야 한다. 몇 개를 넣을지는 지금 폭만으로 정한다(슬라이드 리본의 그룹 접기와 같은 방식, 펼칠 때는 8px 여유를 더 요구해 경계에서 깜빡이지 않는다). 기능을 빼지 않고 자리만 옮긴다. 보기 도구를 다 넣어도 넘치면(독일어·러시아어·아랍어처럼 AI 단추 이름이 긴 언어) AI 단추가 끝에서부터 이름을 감추고 그림만 남긴다. 이름 글자는 지우지 않고 폭 0으로 잘라 두므로 단추의 이름(접근성)과 풍선 도움말은 그대로다. 이 단계도 같은 계산에 이어 붙인 것이고(`foldCount`의 `labelSavings`), 폭은 그려진 대로 재므로 화면 언어가 바뀌면 처음부터 다시 잰다. 그래도 넘치면 띠와 그룹의 안쪽 여백을 줄이고(`tight`), 다음에 문단 스타일 상자를 72px로 좁힌다(잘린 이름은 풍선 도움말이 다 읽어 준다). 마지막으로 AI 미리 만든 단추(요약·다듬기·서식 정리·마인드맵)가 끝에서부터 "더 보기" 안으로 들어가 보기 도구 앞에 선다. AI 도우미 단추와 AI 가리기 단추는 들어가지 않는다. 단계의 차례는 `ribbon-overflow.ts`의 `RUNGS` 하나가 정하고, 각 단계가 돌려주는 폭은 두 상태에서 그려진 대로 잰다. 껍데기 창의 최소 폭(720px)에서 22개 언어 모두 띠가 넘치지 않는다. 이보다 좁으면 예전처럼 띠가 가로로 넘어간다. 더 보기·테마 메뉴는 Esc로 닫히고(겹쳐 열렸으면 나중에 연 것부터), 단추에 `aria-expanded`가 있다. 리본 안의 펼침 메뉴는 `position: fixed`와 앵커로 띄운다. `.ribbon-body`가 두 방향 모두 잘라 `absolute` 메뉴는 띠 아래에서 잘린다.
 - 편집 화면 글꼴(리본의 글꼴 상자)은 이 PC의 보기 설정이고 `.md` 파일에 쓰지 않는다. `mdapp.editorFont`(localStorage, 없으면 기본 글꼴)에 기억하고, `main.tsx`가 첫 그림 전에 문서 뿌리에 `data-md-font`와 `--md-editor-font`로 건다(`editor-font.ts`). 본문·제목·목록이 따르고 문서 테마의 글꼴보다 앞선다. 코드 블록·수식·다이어그램, 원문 보기, 인쇄·PDF·내보내기는 따르지 않는다. 목록은 다른 편집기와 같은 후보(`fontFamiliesFor`)와 PC 글꼴이다.
-- **고급 인쇄(결정 0141).** 인쇄 창에 공용 쪽 배치 칸(용지·맞춤은 마크다운 칸을 쓰므로 숨긴다)과 "선택 영역" 범위를 붙였다. 선택은 편집 화면에서 잘라(`print-content.ts`) 같은 인쇄 HTML로 첫 쪽부터 찍는다. 쪽 배치에서 아무것도 고르지 않으면 지금 인쇄 경로가 그대로다. 고르면 같은 HTML을 `printMarkdownPdf`(범위는 `pageRanges`)로 PDF로 만들어 `markdown:print-layout-*`로 보낸다.
+- **고급 인쇄(결정 0141).** 인쇄 창에 공용 쪽 배치 칸(용지·맞춤은 마크다운 칸을 쓰므로 숨긴다)과 "선택 영역" 범위를 붙였다. 선택은 편집 화면에서 잘라(`print-content.ts`) 같은 인쇄 HTML로 첫 쪽부터 찍는다. 쪽 배치에서 아무것도 고르지 않으면 지금 인쇄 경로가 그대로다. 고르면 같은 HTML을 `printMarkdownPdf`(범위는 `pageRanges`)로 PDF로 만들어 `markdown:print-layout-*`로 보낸다. 선택지가 모두 기본값이면 앱 안 프린터로도 쪽 그림을 만들지 않고 인쇄 문서를 그대로 보낸다(`writePlainPages`, 결정 0163 보완). 이 창은 스크립트를 끈다. `webContents.print`의 쪽 범위는 0부터 센다(`printerPageRange`).
 
 ## 테스트
 

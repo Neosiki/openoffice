@@ -69,6 +69,9 @@ import {
   MAX_REMOTE_IMAGE_BYTES,
   readBodyCapped,
   writeJsonAtomic,
+  recentFileRecordingEnabled,
+  isBesideDocument,
+  sharedPathGrants,
   assertFileSaved,
   createRecoveryStore,
   registerRecoveryEditor,
@@ -76,9 +79,8 @@ import {
   type RecoveryIdentity,
   readHwpDefaultFormat,
 } from '@genoffice/electron-utils'
-import { aiCreateRefusal, withOffDocumentKinds } from '@genoffice/electron-utils/ai-create-guard'
+import { aiCreateRefusal } from '@genoffice/electron-utils/ai-create-guard'
 import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
-import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { AI_OFF_ERROR, aiMediaCall } from './ai-off'
 import {
@@ -111,18 +113,15 @@ import {
   diagramPictureExtOfName,
   rhwpWasmPath,
 } from '@genoffice/file-parse'
-import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
-import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
-import { isFileUrlOf } from '../../../../packages/html2docx/src/drivers/file-url'
+import type { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
   AI_MEDIA_PROVIDERS,
   AI_SEARCH_PROVIDERS,
-  activeCustomEndpoint,
+  closeAcpPanelSessions,
   inspectLocalModelForIpc,
   isAiOverloadedError,
   chatForProvider,
   listLocalModelsForIpc,
-  localEndpointTimeoutMs,
   normalizeAiSettings,
   testLocalModelForIpc,
   cancelLocalTestForIpc,
@@ -130,13 +129,11 @@ import {
   type AiMediaProviderConfig,
   type AiMediaProviderId,
   type AiSearchProviderId,
-  maxOutputTokensOf,
   sanitizeAiSettings,
   sanitizeCliPath,
   setAiUserAgent,
   setCodexImageGenerationAvailable,
   setRescueFetch,
-  streamForProvider,
   subscriptionOffIn,
   withStoredUnknownFields,
   type AiChatRequest,
@@ -150,6 +147,10 @@ import {
   withMigratedSubscriptionNoticeVersion,
 } from '@genoffice/ai-provider'
 import { listCodexModels, shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
+import {
+  ACP_TOOL_RESULT_CHANNEL,
+  createAcpToolBroker,
+} from '@genoffice/electron-utils/acp-tool-channels'
 import { listCustomModelsForIpc } from '@genoffice/ai-provider/custom-models'
 import { createKeyModelRefresher, withStoredMainFields } from '@genoffice/ai-provider/key-models'
 import {
@@ -164,9 +165,13 @@ import {
 } from '@genoffice/ai-provider/subscription'
 import {
   abortMediaCalls,
+  abortToolCall,
   aiToolCapabilities,
+  createAntigravityImageGenerator,
   createCodexImageGenerator,
   generateImageTool,
+  registerAntigravityImageGenerator,
+  registerSubscriptionStatusSettler,
   registerCodexImageGenerator,
   testSearchProvider,
   webSearchTool,
@@ -175,6 +180,7 @@ import {
   analyzeMediaTool,
   documentMediaRoots,
   withMediaCallSignal,
+  withToolCallSignal,
   type AiToolCallContext,
   type AiToolCapabilities,
 } from '@genoffice/ai-search'
@@ -206,21 +212,25 @@ import { ClickClaims } from '../shared/context-menu-claims'
 import { findDocxPath } from '../shared/open-file'
 import {
   aiChatFailure,
-  aiStreamErrorChunk,
   resolveAiRun,
-  subscriptionStreamCallbacks,
   withMeteredAccepted,
+  withFreePartnerDataConsent,
+  withoutFreePartnerWithdrawal,
+  withFreePartnerOn,
   withSubscriptionOff,
   type AiRunTexts,
 } from './ai-run'
-import { createChunkCoalescer } from './stream-coalesce'
-import { startFirstChunkKeepalive } from './ai-keepalive'
+import { cancelAiTurn, runAiTurn } from './ai-turn'
+import { overwriteDocument, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentMade, noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
 import { Worker } from 'node:worker_threads'
 import hwpExportWorkerPath from './hwp-export-worker?modulePath'
 import type { HwpConversion, HwpFormat, HwpLook, Loss } from '@genoffice/docx2hwp'
 import { convertInWorker, exportHwp, hwpLossMessageBox } from './hwp-export'
+import { noteAiChanged } from './ai-changes'
 import { createDocsRecovery } from './docs-recovery'
+import { bareFileName } from './file-name'
 import {
   adoptLazyMediaHashes,
   forgetLazyMediaOwner,
@@ -277,6 +287,7 @@ import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
 import { printOutcome } from '@genoffice/electron-utils/print-job'
 import {
   ensurePrintLayoutIpc,
+  imageSaveDialogSpec,
   LABEL_SPEC_FILE_NAME,
   registerPrintLayoutIpc,
 } from '@genoffice/electron-utils/print-arranged'
@@ -289,6 +300,7 @@ import {
   validSectPrXml,
 } from './print-job-pdf'
 import { addPdfInternalLinks } from './pdf-links'
+import { printDocsPdf } from './pdf-bold'
 import {
   assignStarredGroup,
   dropStarredItems,
@@ -300,6 +312,7 @@ import {
   writeStarredItems,
 } from './starred-files'
 import { registerFreeAiIpc } from './free-ai-ipc'
+import { registerFreeSolarIpc } from './free-solar-ipc'
 import {
   aiGatedDetect,
   aiGatedKeyModelRefresher,
@@ -311,9 +324,6 @@ import {
 import { normalizeReadUrlRequest, unexpectedReadUrlFailure } from './read-url-ipc'
 import { initDocsAutoUpdater } from './updater'
 import { registerZoteroIpc, teardownZoteroIpc } from './zotero-ipc'
-
-/** how long a chat turn still counts as running between two model calls (tunable) */
-const CHAT_TURN_LINGER_MS = 3_000
 
 /**
  * Docs main-process logic as an embeddable module: no top-level side effects.
@@ -3390,10 +3400,16 @@ const tMain = createI18n({
  * and the same message box as this editor's own export.
  */
 export const hwpCopy = {
-  convert: (docx: Uint8Array, format: HwpFormat, look: HwpLook): Promise<HwpConversion> =>
+  convert: (
+    docx: Uint8Array,
+    format: HwpFormat,
+    look: HwpLook,
+    signal?: AbortSignal,
+  ): Promise<HwpConversion> =>
     convertInWorker(
       { docx, format, wasmPath: rhwpWasmPath(), look },
       () => new Worker(hwpExportWorkerPath),
+      signal,
     ),
   /** asked only when something is lost; false = cancel */
   confirm: async (parent: BrowserWindow | undefined, losses: readonly Loss[]): Promise<boolean> => {
@@ -3532,12 +3548,18 @@ export function defaultSaveDir(): string {
   return configuredDefaultSaveDir(app)
 }
 
-/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext… */
+/** first free path for fileName inside dir: name.ext, name-2.ext, name-3.ext…
+ *  fileName arrives from renderers and MCP callers as a *suggestion*, so it is
+ *  reduced to its bare name first (file-name.ts): a `..` segment or an
+ *  absolute path must not steer the write out of dir — docs:save-new's
+ *  suggested name had no dialog or grant behind it, and every new-file write
+ *  funnels through here. */
 export function uniquePathIn(dir: string, fileName: string): string {
-  const dot = fileName.lastIndexOf('.')
-  const base = dot > 0 ? fileName.slice(0, dot) : fileName
-  const ext = dot > 0 ? fileName.slice(dot) : ''
-  let candidate = join(dir, fileName)
+  const bare = bareFileName(fileName)
+  const dot = bare.lastIndexOf('.')
+  const base = dot > 0 ? bare.slice(0, dot) : bare
+  const ext = dot > 0 ? bare.slice(dot) : ''
+  let candidate = join(dir, bare)
   for (let i = 2; existsSync(candidate); i++) candidate = join(dir, `${base}-${i}${ext}`)
   return candidate
 }
@@ -3604,6 +3626,7 @@ const RECENT_PATH = () => userDataPath('recent.json')
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
+  if (!recentFileRecordingEnabled()) return
   const recent = readJson<string[]>(RECENT_PATH(), [])
   // Every save lands here (autosave = every 30s): skip the write and the menu
   // rebuild when the file is already at the head of the list
@@ -3622,11 +3645,16 @@ function pushRecent(filePath: string): void {
  *  No existence filter: a transiently unavailable path (disconnected drive,
  *  pending mount) must stay listed — the stat layer flags it instead (r158) */
 export function readRecentFiles(): string[] {
-  return readJson<string[]>(RECENT_PATH(), [])
+  return recentFileRecordingEnabled() ? readJson<string[]>(RECENT_PATH(), []) : []
 }
 
 export function recordRecentFile(filePath: string): void {
   pushRecent(filePath)
+}
+
+export function clearRecentFiles(): void {
+  writeJsonAtomic(RECENT_PATH(), [])
+  buildDocsMenu()
 }
 
 export function removeRecentFiles(filePaths: string[]): void {
@@ -3662,11 +3690,13 @@ export function docsFileRenamed(wc: WebContents, oldPath: string, newPath: strin
 
 /** keep a renamed file at its old position in the recent/starred lists */
 export function replaceRecentFile(oldPath: string, newPath: string): void {
-  const recent = readJson<string[]>(RECENT_PATH(), [])
-  writeJsonAtomic(
-    RECENT_PATH(),
-    recent.map((p) => (p === oldPath ? newPath : p)),
-  )
+  if (recentFileRecordingEnabled()) {
+    const recent = readRecentFiles()
+    writeJsonAtomic(
+      RECENT_PATH(),
+      recent.map((p) => (p === oldPath ? newPath : p)),
+    )
+  }
   const renamed = renameStarredItem(readStarredItems(STARRED_PATH()), oldPath, newPath)
   if (renamed) writeStarredItems(STARRED_PATH(), renamed)
   buildDocsMenu()
@@ -3770,6 +3800,19 @@ const tornDownWcIds = new Set<number>()
 
 // per renderer, kept current on open/save/save-as/rename; only the local-media allowlist reads it
 const openDocByWc = new Map<number, string>()
+
+// the encrypted document a password prompt is open for, per renderer: the
+// decrypt retry's path must be the one main itself flagged as needing a
+// password, not any path the renderer names
+const pendingDecryptByWc = new Map<number, string>()
+
+/** Attachment reads verify against what this view's user put in front of the
+ *  app: dialog picks, OS drops, clipboard file pastes and shell attachment
+ *  pickers land in the shared grant ledger, and files sitting beside the open
+ *  document are its own neighbors. Everything else is refused. */
+function canReadAttachment(wcId: number, filePath: string): boolean {
+  return sharedPathGrants().has(wcId, filePath) || isBesideDocument(openDocByWc.get(wcId), filePath)
+}
 
 function rememberOpenDoc(wcId: number, filePath: string): void {
   openDocByWc.set(wcId, filePath)
@@ -3875,6 +3918,17 @@ async function rememberDiskState(wcId: number, filePath: string, hash: string): 
   } catch {
     /* unstatable target: skip tracking; the next save simply won't flag a conflict */
   }
+}
+
+/**
+ * A save's write as one turn of the file's write lock, the record of what is on
+ * disk now included: it must be of these bytes, not of the next writer's.
+ */
+async function writeDocFile(wcId: number, filePath: string, bytes: Buffer): Promise<void> {
+  await withDocumentWriteLock(filePath, async () => {
+    await atomicWriteFile(filePath, bytes)
+    if (!tornDownWcIds.has(wcId)) await rememberDiskState(wcId, filePath, sha256Hex(bytes))
+  })
 }
 
 async function diskChangedExternally(wcId: number, filePath: string): Promise<boolean> {
@@ -4158,7 +4212,10 @@ async function loadDocx(
   const encrypted = format === 'docx' && isEncryptedDocx(original)
   if (encrypted) {
     const pwd = password ?? docPasswordFor(wcId, filePath)
-    if (!pwd) return { needsPassword: true, path: filePath, name: basename(filePath) }
+    if (!pwd) {
+      pendingDecryptByWc.set(wcId, filePath)
+      return { needsPassword: true, path: filePath, name: basename(filePath) }
+    }
     plainBytes = await decryptDocx(original, pwd) // throws DocxDecryptError
     rememberDocPassword(wcId, filePath, pwd)
   } else {
@@ -4361,16 +4418,12 @@ const KEY_MODEL_FIRST_LIST_DELAY_MS = 5000
  */
 const KEY_MODEL_RELIST_CHECK_MS = 60 * 60 * 1000
 
-const activeAiStreams = new Map<string, AbortController>()
-
-/** AI requests in flight across every editor (the shell's memory record reads it) */
-export function activeAiStreamCount(): number {
-  return activeAiStreams.size
-}
+export { activeAiStreamCount } from './ai-turn'
 
 /** every renderer (tabs, home) re-reads ai-settings.json — the composer chip and
  *  the settings page edit the same file from different windows */
 function broadcastAiSettingsChanged(): void {
+  noteAiChanged()
   for (const wc of webContents.getAllWebContents())
     if (!wc.isDestroyed()) wc.send('ai:settings-changed')
 }
@@ -4403,7 +4456,8 @@ function screenToolContext(): AiToolCallContext {
   return { path: 'screen', statuses: sharedSubscriptionStatuses() }
 }
 
-const AI_RUN_TEXTS: AiRunTexts = {
+/** For turns the shell runs without a window too */
+export const AI_RUN_TEXTS: AiRunTexts = {
   noApiKey: (provider) => tm('errNoApiKey', { provider }),
   noModel: () => tm('errNoModel'),
 }
@@ -4478,6 +4532,10 @@ function registerCodexImageBackend(): void {
     }),
   )
   setCodexImageGenerationAvailable(true)
+  // the same for a connected Antigravity plan, for people asking in the app only (decision 0248)
+  registerAntigravityImageGenerator(
+    createAntigravityImageGenerator({ settingsPath: SETTINGS_PATH }),
+  )
 }
 
 /** a tab's picture or media call: refused while AI is off, else one running AI job its Stop ends */
@@ -4485,7 +4543,7 @@ function screenMediaCall<T>(
   senderId: number,
   run: () => Promise<T>,
 ): Promise<T | { error: string }> {
-  return aiMediaCall(() => abortMediaCalls(senderId), run)
+  return aiMediaCall(senderId, () => abortMediaCalls(senderId), run)
 }
 
 export function registerAiIpc(): void {
@@ -4508,11 +4566,13 @@ export function registerAiIpc(): void {
       broadcastAiSettingsChanged()
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     // every check and model listing, the ones the service starts itself after a login ends
     // included, asks no program while AI features are off (editor choice spec 8.3, 9)
     detect: aiGatedDetect(detectSubscriptionLogin, aiFeaturesOn),
     listModels: aiGatedModelLister(listSubscriptionModels, aiFeaturesOn),
     broadcast: (channel, statuses) => {
+      noteAiChanged()
       for (const wc of webContents.getAllWebContents())
         if (!wc.isDestroyed()) wc.send(channel, statuses)
     },
@@ -4535,6 +4595,14 @@ export function registerAiIpc(): void {
   const subscriptionDeps = ensureSubscriptionIpc(ipcMain, subscriptionSetup, (setup) =>
     aiGatedSubscriptionDeps(createSubscriptionIpcDeps(setup), aiFeaturesOn),
   )
+  // a picture asked for while the programs are still checked waits for their answer; only
+  // the ones that have not answered are asked, and a check under way is shared
+  registerSubscriptionStatusSettler(async (providers) => {
+    const known = subscriptionDeps.service.getStatuses()
+    const open = providers.filter((id) => known[id].state === 'checking' || known[id].rechecking)
+    if (open.length > 0) await subscriptionDeps.service.check(open)
+    return sharedSubscriptionStatuses()
+  })
   onAiFeaturesBack(() => {
     void subscriptionDeps.service.check().catch(() => undefined)
     keyModelRefresher.refreshChanged()
@@ -4560,6 +4628,31 @@ export function registerAiIpc(): void {
     readSettings: storedAiSettings,
     writeSettings: writeRendererAiSettings,
     windowFor: hostWindowFor,
+  })
+
+  // free Solar: the install token stays in this process (free-solar-ipc.ts)
+  registerFreeSolarIpc({
+    dataDir: app.getPath('userData'),
+    readSettings: storedAiSettings,
+    setOn: (on) => {
+      writeAiSettingsFile(withFreePartnerOn(readJson<unknown>(SETTINGS_PATH(), {}), on))
+      broadcastAiSettingsChanged()
+    },
+    setDataConsent: (consent) => {
+      const next = withFreePartnerDataConsent(
+        readJson<unknown>(SETTINGS_PATH(), {}),
+        consent,
+        new Date().toISOString(),
+      )
+      writeAiSettingsFile(next)
+      broadcastAiSettingsChanged()
+      return next.freePartnerDataConsent
+    },
+    clearWithdrawalPending: () => {
+      writeAiSettingsFile(withoutFreePartnerWithdrawal(readJson<unknown>(SETTINGS_PATH(), {})))
+      broadcastAiSettingsChanged()
+    },
+    writeSettings: writeRendererAiSettings,
   })
 
   // the first listing waits for the windows: a key provider's list is not needed to show them
@@ -4607,124 +4700,49 @@ export function registerAiIpc(): void {
     cancelLocalTestForIpc(input, event.sender.id),
   )
 
+  const acpToolBroker = createAcpToolBroker()
+  ipcMain.handle(ACP_TOOL_RESULT_CHANNEL, (event, raw: unknown) => {
+    acpToolBroker.resolve(event.sender.id, raw)
+  })
+
   ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
-    // per-request settings get the same schema check as the persisted ones: a
-    // compromised renderer could otherwise hand cliPath/baseUrl straight to
-    // the provider layer without ever touching the settings file
-    const { requestId, system, messages } = request
+    const { requestId } = request
+    const { sender } = event
     const send = (chunk: AiStreamChunk) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
-    }
-    // the selection decides, and nothing stands in for a provider that cannot run:
-    // the refusal names its cause so the renderer shows how to connect instead
-    const target = resolveAiRun(request.settings, sharedSubscriptionStatuses(), AI_RUN_TEXTS)
-    if (!target.ok) {
-      send({ requestId, type: 'error', ...target.refusal })
-      return
-    }
-    const { settings, provider, config } = target
-    const refusal = aiRunRefusal({ senderId: event.sender.id, provider, model: config.model })
-    if (refusal) {
-      send({ requestId, type: 'error', error: refusal })
-      return
-    }
-    // the create tool names the document types whose editor is off now (spec 7.4)
-    const tools = withOffDocumentKinds(request.tools ?? [])
-    const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
-    // A local server loads the model on its first request, so this endpoint's
-    // own first-response limit (default 300s) replaces the protocol default,
-    // and a timer keeps the renderer informed while nothing has arrived yet.
-    // Other providers get neither: their watchdog and silence budget stay as
-    // they were.
-    const localEndpoint = provider === 'custom' ? activeCustomEndpoint(settings) : undefined
-    const localTimeoutMs =
-      localEndpoint?.kind === 'local' ? localEndpointTimeoutMs(localEndpoint) : undefined
-    const controller = new AbortController()
-    activeAiStreams.set(requestId, controller)
-    const unwatchSender = abortOnDestroyed(event.sender, controller)
-    // one running AI job while this reply streams (every editor's chat goes
-    // through here): turning AI off stops it the way the screen's Stop does,
-    // and the subscription program ends with the signal
-    const endJob = registerAiJob({
-      kind: 'chat',
-      stop: () => controller.abort(),
-      // one tab's turn is one job, its parallel calls and the pause between them included
-      group: `tab:${event.sender.id}`,
-      lingerMs: CHAT_TURN_LINGER_MS,
-    })
-    // deltas go out in short batches, everything else in order behind them
-    const out = createChunkCoalescer<AiStreamChunk>(send)
-    // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
-    let lastPing = 0
-    const ping = () => {
-      const now = Date.now()
-      if (now - lastPing < 5_000) return
-      lastPing = now
-      out.push({ requestId, type: 'ping' })
-    }
-    const keepalive = localTimeoutMs === undefined ? undefined : startFirstChunkKeepalive(ping)
-    let answerSeen = false
-    const answerStarted = () => {
-      if (answerSeen) return
-      answerSeen = true
-      keepalive?.firstChunk()
+      if (!sender.isDestroyed()) sender.send('ai:stream-chunk', chunk)
     }
     try {
-      let stopReason: string | undefined
-      await streamForProvider(
-        provider,
-        config,
-        system,
-        messages,
-        tools,
-        maxTokens,
-        {
-          ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-          signal: controller.signal,
-          onDelta: (text) => {
-            answerStarted()
-            out.push({ requestId, type: 'delta', text })
-          },
-          onReasoningDelta: (text) => {
-            answerStarted()
-            out.push({ requestId, type: 'reasoning', text })
-          },
-          onToolCall: (toolCall) => {
-            answerStarted()
-            out.push({ requestId, type: 'tool-call', toolCall })
-          },
-          onActivity: () => {
-            // Headers are not an answer: a local server may send them while it is
-            // still loading the model. Keep pinging until the first real chunk.
-            if (!answerSeen) ping()
-          },
-          onStopReason: (reason) => {
-            stopReason = reason
-          },
-          onUsage: (usage) => out.push({ requestId, type: 'usage', usage }),
-          ...subscriptionStreamCallbacks(requestId, out.push),
+      await runAiTurn(request, {
+        owner: { senderId: sender.id },
+        send,
+        texts: AI_RUN_TEXTS,
+        watch: (controller) => abortOnDestroyed(sender, controller),
+        // the tool runs in the screen that asked, and only that screen can answer
+        runAcpTool: async (toolCall, signal) => {
+          const callId = globalThis.crypto.randomUUID()
+          const pending = acpToolBroker.waitForResult({
+            senderId: sender.id,
+            requestId,
+            callId,
+            signal,
+          })
+          send({ requestId, type: 'acp-tool-call', callId, toolCall })
+          const result = await pending
+          return {
+            id: toolCall.id,
+            name: toolCall.name,
+            output: result.output,
+            ...(result.isError ? { isError: true } : {}),
+          }
         },
-        localTimeoutMs === undefined ? undefined : { timeoutMs: localTimeoutMs },
-      )
-      out.push({ requestId, type: 'done', stopReason })
-    } catch (err) {
-      if (controller.signal.aborted) {
-        out.push({ requestId, type: 'done' })
-      } else {
-        out.push(aiStreamErrorChunk(requestId, err))
-      }
+      })
     } finally {
-      // success, error and cancel all leave through here: the timer never survives the turn
-      keepalive?.stop()
-      out.flush()
-      unwatchSender()
-      activeAiStreams.delete(requestId)
-      endJob()
+      acpToolBroker.cancelRequest(requestId)
     }
   })
 
   ipcMain.handle('ai:stream-cancel', (event, requestId: string, scope?: unknown) => {
-    activeAiStreams.get(requestId)?.abort()
+    cancelAiTurn(requestId)
     // a call that runs no tool (a PDF document job) ends only its own stream
     if (scope === 'request') return
     // Stop while a tool runs names a turn that already ended: end the tab's media calls too
@@ -4732,18 +4750,30 @@ export function registerAiIpc(): void {
     abortMediaCalls(event.sender.id)
   })
 
-  // shared search tools (content + images): Serper with DuckDuckGo fallback (same source as slides/sheets)
-  ipcMain.handle('ai:web-search', async (_event, query: string, maxResults?: number) => {
-    try {
-      return await webSearchTool(
-        SETTINGS_PATH(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 6,
-      )
-    } catch (err) {
-      return { results: [], method: 'error', error: String(err) }
-    }
+  ipcMain.handle('ai:tool-cancel', (event, callId: unknown) => {
+    if (typeof callId !== 'string' || callId.trim() === '') return
+    abortToolCall(event.sender.id, callId)
   })
+
+  // shared search tools (content + images): Serper with DuckDuckGo fallback (same source as slides/sheets)
+  ipcMain.handle(
+    'ai:web-search',
+    async (event, query: string, maxResults?: number, callId?: unknown) => {
+      const id = typeof callId === 'string' && callId.trim() !== '' ? callId.trim() : undefined
+      try {
+        return await withToolCallSignal(event.sender, id, (signal) =>
+          webSearchTool(
+            SETTINGS_PATH(),
+            String(query),
+            typeof maxResults === 'number' ? maxResults : 6,
+            { signal },
+          ),
+        )
+      } catch (err) {
+        return { results: [], method: 'error', error: String(err) }
+      }
+    },
+  )
   ipcMain.handle('ai:image-search', async (_event, query: string, maxResults?: number) => {
     try {
       return await imageSearchTool(
@@ -4758,12 +4788,14 @@ export function registerAiIpc(): void {
 
   // reads one web page as text for the model (article, document, a skill's SKILL.md);
   // the settings file is only opened for its GitHub read token. The read counts as a
-  // media call, so Stop (ai:stream-cancel → abortMediaCalls) or a closed tab cuts the download.
-  ipcMain.handle('ai:read-url', async (event, url: unknown, offset?: unknown) => {
+  // media call, so Stop (ai:stream-cancel → abortMediaCalls), a per-call cancel
+  // (ai:tool-cancel), or a closed tab cuts the download.
+  ipcMain.handle('ai:read-url', async (event, url: unknown, offset?: unknown, callId?: unknown) => {
     const request = normalizeReadUrlRequest(url, offset)
     if (!request.ok) return request
+    const id = typeof callId === 'string' && callId.trim() !== '' ? callId.trim() : undefined
     try {
-      return await withMediaCallSignal(event.sender, (signal) =>
+      return await withToolCallSignal(event.sender, id, (signal) =>
         readUrlTool(SETTINGS_PATH(), request.url, request.offset, { signal }),
       )
     } catch {
@@ -4792,7 +4824,12 @@ export function registerAiIpc(): void {
             mediaUrls: resolved,
             requirements: String(op.requirements ?? ''),
           },
-          { mediaRoots: docsMediaRoots(event.sender.id), context: screenToolContext(), signal },
+          {
+            mediaRoots: docsMediaRoots(event.sender.id),
+            context: screenToolContext(),
+            owner: { senderId: event.sender.id },
+            signal,
+          },
         )
       }),
     ),
@@ -4839,7 +4876,12 @@ export function registerAiIpc(): void {
               aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
               ...(model ? { model } : {}),
             },
-            { mediaRoots: docsMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: docsMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         ),
       )
@@ -5209,7 +5251,18 @@ export function registerDocsIpc(): void {
     return loadDocx(result.filePaths[0], event.sender.id)
   })
 
-  ipcMain.handle('docs:open-path', (event, filePath: string) => loadDocx(filePath, event.sender.id))
+  ipcMain.handle('docs:open-path', (event, filePath: string) => {
+    // renderer-facing open channel: File > Open Recent echoes paths main itself
+    // handed out (recent.json), and the shared ledger carries anything this
+    // view's user picked or dropped. e2e drives fixture paths.
+    if (
+      process.env.GENOFFICE_E2E !== '1' &&
+      !readRecentFiles().includes(filePath) &&
+      !sharedPathGrants().has(event.sender.id, filePath)
+    )
+      return null
+    return loadDocx(filePath, event.sender.id)
+  })
 
   // w:altChunk HTML: the same html2docx chain as the HTML app's export, in a
   // hidden window; the renderer parses the result and shows its blocks
@@ -5225,6 +5278,13 @@ export function registerDocsIpc(): void {
       // scripts and fetches nothing (CSP), and its window may load this one
       // file and nothing else: not the chunk's neighbours on disk, not the network.
       await writeFile(htmlPath, altChunkDocument(html), 'utf8')
+      const [{ convertHtmlToDocx }, { ElectronBrowserDriver }, { isFileUrlOf }] = await Promise.all(
+        [
+          import('../../../../packages/html2docx/src'),
+          import('../../../../packages/html2docx/src/drivers/electron'),
+          import('../../../../packages/html2docx/src/drivers/file-url'),
+        ],
+      )
       driver = await ElectronBrowserDriver.create(ALT_CHUNK_VIEWPORT, {
         allowRequest: (url) => isFileUrlOf(url, htmlPath),
       })
@@ -5302,6 +5362,11 @@ export function registerDocsIpc(): void {
     async (event, filePath: string, password: string): Promise<DecryptOpenResult> => {
       if (typeof filePath !== 'string' || typeof password !== 'string' || password.length === 0) {
         return { ok: false, reason: 'error', error: 'invalid arguments' }
+      }
+      // the retry's path must be the one main itself flagged as needing a
+      // password for this view — not any path the renderer names
+      if (pendingDecryptByWc.get(event.sender.id) !== filePath) {
+        return { ok: false, reason: 'error', error: 'docs: path not pending decrypt' }
       }
       try {
         const result = await loadDocx(filePath, event.sender.id, password)
@@ -5415,10 +5480,9 @@ export function registerDocsIpc(): void {
         if (typeof filePath !== 'string' || !canDocWrite(event.sender.id, filePath)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        if (await diskChangedExternally(event.sender.id, filePath)) {
-          // autosave must never clobber another program's edits silently; the
-          // renderer stays dirty and the next manual save raises the dialog
-          if (auto === true) return { ok: false, reason: 'external-modified' }
+        const wcId = event.sender.id
+        const changed = () => diskChangedExternally(wcId, filePath)
+        const askToOverwrite = async () => {
           const options = {
             type: 'warning' as const,
             message: tm('extModifiedMsg'),
@@ -5433,32 +5497,36 @@ export function registerDocsIpc(): void {
             parent && !parent.isDestroyed()
               ? await dialog.showMessageBox(parent, options)
               : await dialog.showMessageBox(options)
-          if (response !== 0) return { ok: false, reason: 'external-modified' }
+          return response === 0
         }
-        // The tab may have been closed while the external-change check or the
-        // overwrite prompt was pending: a Don't Save close revoked this tab's
-        // grants, and landing the write now would persist discarded edits.
-        if (tornDownWcIds.has(event.sender.id) || !canDocWrite(event.sender.id, filePath)) {
-          return { ok: false, error: 'save target is not an opened document' }
-        }
-        // Snapshot desired state: the disk password remains unchanged until the
-        // atomic write succeeds, and a newer ribbon intent survives this save.
-        const { bytes, plain, hashes, encrypted, passwordState } = await prepareDocSave(
-          event.sender.id,
+        const written = await overwriteDocument(
           filePath,
-          data,
-          filePath,
+          // autosave must never clobber another program's edits silently; the
+          // renderer stays dirty and the next manual save raises the dialog
+          { conflicted: changed, changed, ask: auto === true ? null : askToOverwrite },
+          async () => {
+            // The tab may have been closed while the external-change check or the
+            // overwrite prompt was pending: a Don't Save close revoked this tab's
+            // grants, and landing the write now would persist discarded edits.
+            if (tornDownWcIds.has(wcId) || !canDocWrite(wcId, filePath)) return null
+            // Snapshot desired state: the disk password remains unchanged until the
+            // atomic write succeeds, and a newer ribbon intent survives this save.
+            // Lazily served pictures are read back from the very file being
+            // replaced, so this too needs the lock.
+            const prepared = await prepareDocSave(wcId, filePath, data, filePath)
+            await atomicWriteFile(filePath, prepared.bytes)
+            // Teardown may have cleared all in-memory secrets while the atomic
+            // write was pending. Never resurrect state for an orphaned renderer.
+            if (tornDownWcIds.has(wcId)) return null
+            await rememberDiskState(wcId, filePath, sha256Hex(prepared.bytes))
+            return tornDownWcIds.has(wcId) ? null : prepared
+          },
         )
-        await atomicWriteFile(filePath, bytes)
-        // Teardown may have cleared all in-memory secrets while the atomic
-        // write was pending. Never resurrect state for an orphaned renderer.
-        if (tornDownWcIds.has(event.sender.id)) {
+        if (!written) return { ok: false, reason: 'external-modified' }
+        if (!written.value) {
           return { ok: false, error: 'save target is not an opened document' }
         }
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
-        if (tornDownWcIds.has(event.sender.id)) {
-          return { ok: false, error: 'save target is not an opened document' }
-        }
+        const { plain, hashes, encrypted, passwordState } = written.value
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         // Commit immediately after the final await: intents received during
         // post-write bookkeeping are included, with no later async race.
@@ -5467,6 +5535,7 @@ export function registerDocsIpc(): void {
         // write that crossed the document's first save) are stale now
         docsRecovery.noteSaved(event.sender.id, [filePath])
         pushRecent(filePath)
+        noteDocumentWritten({ path: filePath, webContentsId: wcId, auto: auto === true })
         return {
           ok: true,
           passwordIntentPending,
@@ -5743,11 +5812,10 @@ export function registerDocsIpc(): void {
         // the tab may have been closed while the dialog was open; checked before the
         // write because Save As may overwrite an existing file (no safe rollback)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        await atomicWriteFile(filePath, bytes)
+        await writeDocFile(event.sender.id, filePath, bytes)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         allowDocWrite(event.sender.id, filePath)
         rememberOpenDoc(event.sender.id, filePath)
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         const passwordIntentPending = commitSavePassword(event.sender.id, passwordState, filePath)
@@ -5759,6 +5827,7 @@ export function registerDocsIpc(): void {
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: savedPath,
@@ -5817,7 +5886,7 @@ export function registerDocsIpc(): void {
         data,
         null,
       )
-      await atomicWriteFile(filePath, bytes)
+      await writeDocFile(event.sender.id, filePath, bytes)
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -5826,7 +5895,6 @@ export function registerDocsIpc(): void {
       }
       allowDocWrite(event.sender.id, filePath)
       rememberOpenDoc(event.sender.id, filePath)
-      await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
       pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
       if (tornDownWcIds.has(event.sender.id)) {
         await unlink(filePath).catch(() => {})
@@ -5837,6 +5905,7 @@ export function registerDocsIpc(): void {
       docsRecovery.noteSaved(event.sender.id, [filePath])
       pushRecent(filePath)
       const savedPath = notifyFileSaved(event.sender, filePath)
+      noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
       return {
         ok: true,
         path: savedPath,
@@ -5895,6 +5964,7 @@ export function registerDocsIpc(): void {
         docsRecovery.noteSaved(wcId, [filePath])
         pushRecent(filePath)
         const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: savedPath,
@@ -5947,7 +6017,7 @@ export function registerDocsIpc(): void {
           data,
           null,
         )
-        await atomicWriteFile(filePath, bytes)
+        await writeDocFile(event.sender.id, filePath, bytes)
         // teardown may have happened while the write was in flight — only a file
         // this handler created is safe to roll back; an overwritten one stays
         const rollback = async (): Promise<{ ok: false }> => {
@@ -5955,7 +6025,6 @@ export function registerDocsIpc(): void {
           return { ok: false }
         }
         if (tornDownWcIds.has(event.sender.id)) return rollback()
-        await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
         pointLazyMediaAt(hashes, filePath, event.sender.id, encrypted ? plain : undefined)
         if (tornDownWcIds.has(event.sender.id)) return rollback()
         const passwordIntentPending = commitSavePassword(event.sender.id, passwordState, filePath)
@@ -5968,7 +6037,8 @@ export function registerDocsIpc(): void {
         )
         pushRecent(filePath)
         rememberOpenDoc(event.sender.id, filePath)
-        notifyFileSaved(event.sender, filePath)
+        const savedPath = notifyFileSaved(event.sender, filePath)
+        noteDocumentWritten({ path: savedPath, webContentsId: event.sender.id, auto: false })
         return {
           ok: true,
           path: filePath,
@@ -5981,7 +6051,7 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('docs:recent', () => readJson<string[]>(RECENT_PATH(), []))
+  ipcMain.handle('docs:recent', () => readRecentFiles())
 
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
@@ -6073,19 +6143,27 @@ export function registerDocsIpc(): void {
       properties: ['openFile', 'multiSelections'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
+    sharedPathGrants().grant(event.sender.id, result.filePaths)
     return collectAttachments(result.filePaths)
   })
 
-  ipcMain.handle('files:add', (_event, paths: string[]) => collectAttachments(paths))
+  ipcMain.handle('files:add', (_event, paths: string[]) => {
+    // panel drops and clipboard file pastes are recorded by the preload bridge
+    // before this runs; minting a grant for renderer-named paths here would
+    // let a compromised renderer read whatever it names
+    return collectAttachments(paths)
+  })
 
   ipcMain.handle(
     'files:read',
     async (
-      _event,
+      event,
       filePath: string,
       offset: number,
       maxChars: number,
     ): Promise<AttachmentReadResult> => {
+      if (!canReadAttachment(event.sender.id, filePath))
+        return { ok: false, error: 'docs: path not granted to this view' }
       const name = basename(filePath)
       const ext = diagramPictureExtOf(filePath) ?? name.split('.').pop()?.toLowerCase() ?? ''
       if (!ATTACHABLE_EXTS.has(ext)) return { ok: false, error: tm('errUnsupportedExt', { ext }) }
@@ -6110,7 +6188,9 @@ export function registerDocsIpc(): void {
   )
 
   // image attachments read raw bytes → base64; AiPanel puts them into the user message's images for multimodal
-  ipcMain.handle('files:read-image', (_event, filePath: string): AttachmentImageResult => {
+  ipcMain.handle('files:read-image', (event, filePath: string): AttachmentImageResult => {
+    if (!canReadAttachment(event.sender.id, filePath))
+      return { ok: false, error: 'docs: path not granted to this view' }
     const name = basename(filePath)
     const ext = name.split('.').pop()?.toLowerCase() ?? ''
     const mime = ATTACHMENT_IMAGE_MIME[ext]
@@ -6129,8 +6209,9 @@ export function registerDocsIpc(): void {
   // clipboard-pasted images (screenshots and other bitmaps with no local path): saved to a temp file then use the regular attachment path
   ipcMain.handle(
     'files:add-pasted-image',
-    (_event, data: unknown, ext: unknown): AttachmentAddResult => {
+    (event, data: unknown, ext: unknown): AttachmentAddResult => {
       const filePath = savePastedImage(data, ext)
+      if (filePath) sharedPathGrants().grant(event.sender.id, [filePath])
       return filePath
         ? collectAttachments([filePath])
         : { accepted: [], rejected: [tm('errNotImage')] }
@@ -6233,6 +6314,18 @@ export function registerDocsIpc(): void {
       })
       return result.canceled || !result.filePath ? null : result.filePath
     },
+    pickImageSavePath: async (event, editor, image) => {
+      const name =
+        typeof editor === 'object' && editor !== null
+          ? (editor as { name?: unknown }).name
+          : undefined
+      const spec = imageSaveDialogSpec(printPdfDefaultName(name).replace(/\.pdf$/i, ''), image)
+      const result = await saveDialog(event as IpcMainInvokeEvent, {
+        defaultPath: spec.defaultFileName,
+        filters: spec.filters,
+      })
+      return result.canceled || !result.filePath ? null : result.filePath
+    },
   })
 
   // Print selection: the selected content as a .docx of its own, laid out in a
@@ -6308,6 +6401,7 @@ export function registerDocsIpc(): void {
       outPath?: string,
       scale?: number,
       links?: unknown,
+      boldMarks?: unknown,
     ) => {
       // Renderer-supplied page geometry reaches Chromium printToPDF verbatim:
       // reject non-finite/out-of-range sizes (0.1in..50in) and scales (0.1..5),
@@ -6332,19 +6426,26 @@ export function registerDocsIpc(): void {
         allowPdfWrite(event.sender.id, filePath)
       }
       try {
-        const printed = await event.sender.printToPDF({
-          printBackground: true,
-          // custom pageSize is in inches; the docx page padding provides the margins
-          pageSize: {
-            width: pageWidthTwips / TWIPS_PER_INCH,
-            height: pageHeightTwips / TWIPS_PER_INCH,
+        const printed = await printDocsPdf(
+          event.sender,
+          {
+            printBackground: true,
+            // custom pageSize is in inches; the docx page padding provides the margins
+            pageSize: {
+              width: pageWidthTwips / TWIPS_PER_INCH,
+              height: pageHeightTwips / TWIPS_PER_INCH,
+            },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            ...pdfScale(scale),
           },
-          margins: { top: 0, bottom: 0, left: 0, right: 0 },
-          ...pdfScale(scale),
-        })
+          boldMarks,
+        )
         const data = await withInternalLinks(printed, links)
         await atomicWriteFile(filePath, data)
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath)) {
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         // path is already authorized, so the renderer can retry chunked to the same target
@@ -6411,6 +6512,7 @@ export function registerDocsIpc(): void {
       try {
         const filePath = join(dir, fileName)
         await atomicWriteFile(filePath, Buffer.from(String(pngBase64), 'base64'))
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6441,6 +6543,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(await inlineLazyMediaInHtml(html, readLazyMedia), 'utf8'),
         )
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         openGeneratedFile(filePath)
         return { ok: true, path: filePath }
       } catch (err) {
@@ -6501,7 +6604,10 @@ export function registerDocsIpc(): void {
           },
           stillOpen: () => !tornDownWcIds.has(wcId),
           write: (path, bytes) => atomicWriteFile(path, Buffer.from(bytes)),
-          open: openGeneratedFile,
+          open: (path) => {
+            noteDocumentMade({ path, webContentsId: wcId })
+            openGeneratedFile(path)
+          },
         },
         {
           docx: new Uint8Array(docx),
@@ -6547,6 +6653,7 @@ export function registerDocsIpc(): void {
           filePath,
           Buffer.from(markdown.split(`${MARKDOWN_MEDIA_DIR_TOKEN}/`).join(`${mediaDir}/`), 'utf8'),
         )
+        noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
         openGeneratedFile(filePath)
         return { ok: true, path: filePath, imagesDropped: images.length - written }
       } catch (err) {
@@ -6558,22 +6665,32 @@ export function registerDocsIpc(): void {
   // mixed paper-size export: the renderer prints group by group per size (other pages hidden via CSS); this produces one group's bytes
   ipcMain.handle(
     'docs:print-pdf-buffer',
-    async (event, pageWidthTwips: number, pageHeightTwips: number, scale?: number) => {
+    async (
+      event,
+      pageWidthTwips: number,
+      pageHeightTwips: number,
+      scale?: number,
+      boldMarks?: unknown,
+    ) => {
       // Renderer-supplied page geometry reaches Chromium printToPDF verbatim:
       // reject non-finite/out-of-range sizes (0.5in..50in) and scales (0.1..5).
       if (!validPrintGeometry(pageWidthTwips, pageHeightTwips, scale)) {
         return { ok: false, error: 'invalid page size or scale' }
       }
       try {
-        const data = await event.sender.printToPDF({
-          printBackground: true,
-          pageSize: {
-            width: pageWidthTwips / TWIPS_PER_INCH,
-            height: pageHeightTwips / TWIPS_PER_INCH,
+        const data = await printDocsPdf(
+          event.sender,
+          {
+            printBackground: true,
+            pageSize: {
+              width: pageWidthTwips / TWIPS_PER_INCH,
+              height: pageHeightTwips / TWIPS_PER_INCH,
+            },
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+            ...pdfScale(scale),
           },
-          margins: { top: 0, bottom: 0, left: 0, right: 0 },
-          ...pdfScale(scale),
-        })
+          boldMarks,
+        )
         return { ok: true, base64: data.toString('base64') }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6615,7 +6732,10 @@ export function registerDocsIpc(): void {
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
-        if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
+        if (!isImageExportTemp(event.sender.id, filePath)) {
+          noteDocumentMade({ path: filePath, webContentsId: event.sender.id })
+          openGeneratedFile(filePath)
+        }
         return { ok: true, path: filePath }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -6623,7 +6743,14 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('win:new', (_event, openPath: string | null) => {
+  ipcMain.handle('win:new', (event, openPath: string | null) => {
+    // the only legitimate argument is this view's own open document
+    if (
+      openPath !== null &&
+      openPath !== undefined &&
+      openDocByWc.get(event.sender.id) !== openPath
+    )
+      return
     // A pathless new tab/window starts as a blank document, not the start screen
     const path = openPath ?? undefined
     if (shellHooks) shellHooks.openTab(path, path ? undefined : { newBlank: true })
@@ -6793,6 +6920,7 @@ export async function createAiDocument(
       const placed = await placeAiDocument(ownerWebContentsId, `${title}.pdf`, bytes)
       const filePath = placed ?? uniquePathIn(defaultSaveDir(), `${title}.pdf`)
       if (!placed) await writeFile(filePath, bytes)
+      noteAiDocument(ownerWebContentsId, filePath)
       openGeneratedFile(filePath)
       return { ok: true, path: filePath }
     }
@@ -6801,6 +6929,7 @@ export async function createAiDocument(
       const placed = await placeAiDocument(ownerWebContentsId, fileName, Buffer.from(content))
       const filePath = placed ?? uniquePathIn(defaultSaveDir(), fileName)
       if (!placed) await writeFile(filePath, content, 'utf8')
+      noteAiDocument(ownerWebContentsId, filePath)
       openGeneratedFile(filePath)
       return { ok: true, path: filePath }
     }
@@ -6808,6 +6937,11 @@ export async function createAiDocument(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
+}
+
+function noteAiDocument(ownerWebContentsId: number | undefined, path: string): void {
+  if (ownerWebContentsId === undefined) return
+  noteDocumentMade({ path, webContentsId: ownerWebContentsId, byAi: true })
 }
 
 /** A made document into the asking view's project folder (spec 6); null without a project */
@@ -6897,7 +7031,7 @@ export function buildDocsMenu(): void {
   if (docsMenuGate && !docsMenuGate()) return
   const isMac = process.platform === 'darwin'
   // Opening a menu must not trigger an automount; validate when the user opens a file.
-  const recent = readJson<string[]>(RECENT_PATH(), []).slice(0, 10)
+  const recent = readRecentFiles().slice(0, 10)
 
   const recentSubmenu: MenuItemConstructorOptions[] =
     recent.length > 0
@@ -7738,6 +7872,9 @@ export function startDocsStandalone(): void {
   // No subscription CLI this app started outlives it. app.exit() and
   // process.exit() skip will-quit, and 'exit' is the one event every such way
   // out still emits (the shell hooks the same two for its own process).
-  app.on('will-quit', () => shutdownSubscriptionChildren())
+  app.on('will-quit', () => {
+    void closeAcpPanelSessions()
+    shutdownSubscriptionChildren()
+  })
   process.on('exit', () => shutdownSubscriptionChildren())
 }

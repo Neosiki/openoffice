@@ -1,3 +1,4 @@
+import { FREE_PARTNER_ID, FREE_PARTNER_MODEL_ID, FREE_SOLAR_NAME } from './free-partner'
 import { openAiSecrets } from './settings-secrets'
 import { resolveCustomEndpoints } from './custom-endpoints'
 import { aiModelEffortsOf } from './effort'
@@ -56,6 +57,26 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     label: 'Codex CLI',
     // Populated at runtime from codex app-server model/list. Empty also lets
     // the CLI select the account's current default without a stale hardcode.
+    models: [],
+    defaultModel: '',
+    keyPlaceholder: '',
+    needsCliPath: true,
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    // Populated at runtime from `agy acp` session/new metadata. Empty leaves
+    // the choice to the CLI's own default model.
+    models: [],
+    defaultModel: '',
+    keyPlaceholder: '',
+    needsCliPath: true,
+  },
+  {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    // Populated at runtime from the program's `models.list`. Empty leaves the
+    // choice to Copilot, which is all a free or student plan offers.
     models: [],
     defaultModel: '',
     keyPlaceholder: '',
@@ -267,10 +288,15 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
   },
   {
     id: 'upstage',
-    label: 'Solar',
-    // GET api.upstage.ai/v1/models (2026-10-21); every id here answered a
+    label: 'Upstage Solar',
+    // GET api.upstage.ai/v1/models (2026-10-21); every id there answered a
     // tool call. Pro4 is the flagship, Mini4 the fast, cheap tier.
-    models: ['solar-pro4', 'solar-pro3', 'solar-mini4'],
+    // Mini 4.5 Preview (released 2026-11-23) is missing from that list, so it
+    // is named here: Upstage's model page lists tool calling, and it answered
+    // a chat in the app when typed in by hand (2026-11-26). From 2026-12-03
+    // Upstage routes the preview id to `solar-mini-4-5`, listed here under
+    // that id (see RETIRED_MODELS).
+    models: ['solar-pro4', 'solar-pro3', 'solar-mini-4-5', 'solar-mini4'],
     defaultModel: 'solar-pro4',
     keyPlaceholder: 'up_...',
   },
@@ -548,6 +574,35 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     keyPlaceholder: 'CMD API key',
   },
   {
+    id: 'vercel',
+    label: 'Vercel AI Gateway',
+    // One key for every lab (vercel.com/docs/ai-gateway). The ids listed here are
+    // the ones the Token Pass subscription ($5 or $20 a month, usable from any
+    // app) covers, as its docs list them (2026-12-25); any other id is billed to
+    // the account's gateway credits, and so is a covered one past the allowance
+    // unless the key is restricted to Token Pass.
+    models: [
+      'deepseek/deepseek-v4.1-flash',
+      'zai/glm-5.3-flash',
+      'zai/glm-5.3',
+      'moonshotai/kimi-k3',
+      'moonshotai/kimi-k3.1-pro',
+      'amazon/ergo-1.0',
+    ],
+    defaultModel: 'deepseek/deepseek-v4.1-flash',
+    keyPlaceholder: 'API Key',
+  },
+  {
+    id: FREE_PARTNER_ID,
+    label: FREE_SOLAR_NAME,
+    // Upstage's free Solar with no sign-in: one fixed model name, which the service
+    // maps to its real model. No key is typed: the install token is the
+    // app's own and stays in the main process (free-partner.ts).
+    models: [FREE_PARTNER_MODEL_ID],
+    defaultModel: FREE_PARTNER_MODEL_ID,
+    keyPlaceholder: '',
+  },
+  {
     id: 'custom',
     label: 'Custom',
     models: [],
@@ -653,18 +708,46 @@ export function headlessSubscriptionOn(
 }
 
 /**
- * Providers that run on the user's subscription, in the order `auto` tries
- * them. ChatGPT reached directly comes before Codex: both draw on the same
- * ChatGPT plan, and the direct one starts no program and has no shell tool.
+ * Providers that run on the user's subscription, in `auto` preference order
+ * for interactive surfaces (Basic AI Panel and Agent Mode).
+ * `AI_BRAIN_SUBSCRIPTION_PROVIDERS` (= `AI_BATCH_SUBSCRIPTION_PROVIDERS`) is
+ * the subset allowed for non-interactive batch jobs (PDF/EPUB document jobs)
+ * and headless CLI commands; Antigravity and Copilot run strictly interactively via ACP.
  */
 export const AI_SUBSCRIPTION_PROVIDERS: readonly AiSubscriptionProviderId[] = [
   'claude-code',
   'chatgpt',
   'codex',
+  'antigravity',
+  'copilot',
 ]
 
+/**
+ * What `auto` chooses from. Copilot is left out while it is a trial: it signs in
+ * with the GitHub CLI's login by itself, so it can be ready on a PC whose owner
+ * never meant to spend its allowance here.
+ */
+export const AI_AUTO_SUBSCRIPTION_PROVIDERS: readonly Exclude<
+  AiSubscriptionProviderId,
+  'copilot'
+>[] = ['claude-code', 'chatgpt', 'codex', 'antigravity']
+
+/** Subscription providers eligible for batch jobs and headless single-turn calls */
+export const AI_BRAIN_SUBSCRIPTION_PROVIDERS: readonly AiSubscriptionProviderId[] = [
+  'claude-code',
+  'chatgpt',
+  'codex',
+]
+
+export const AI_BATCH_SUBSCRIPTION_PROVIDERS = AI_BRAIN_SUBSCRIPTION_PROVIDERS
+
 /** The subscription providers behind a vendor CLI */
-export const AI_SUBSCRIPTION_CLIS: readonly AiSubscriptionCliId[] = ['claude-code', 'codex']
+export const AI_SUBSCRIPTION_CLIS: readonly AiSubscriptionCliId[] = [
+  'claude-code',
+  'codex',
+  'antigravity',
+  'copilot',
+]
 
 /** A subscription provider behind a vendor CLI (found, installed, updated and signed in through the program) */
 export function isSubscriptionCli(id: unknown): id is AiSubscriptionCliId {
@@ -678,7 +761,12 @@ export function isSubscriptionCli(id: unknown): id is AiSubscriptionCliId {
  */
 export function sanitizeMeteredAccepted(stored: unknown): Record<AiSubscriptionCliId, boolean> {
   const raw = isRecord(stored) ? stored : {}
-  return { 'claude-code': raw['claude-code'] === true, codex: raw.codex === true }
+  return {
+    'claude-code': raw['claude-code'] === true,
+    codex: raw.codex === true,
+    antigravity: raw.antigravity === true,
+    copilot: raw.copilot === true,
+  }
 }
 
 /**
@@ -708,6 +796,46 @@ export function withStoredSubscriptionOff(next: AiSettings, stored: AiSettings):
     : settings
 }
 
+/**
+ * The Solar Free consent boxes as a settings file may hold them: only real
+ * booleans, and an ISO-like time of at most 40 characters. Undefined when the
+ * value is not an object (absent = both off).
+ */
+export function sanitizeFreePartnerDataConsent(raw: unknown): AiSettings['freePartnerDataConsent'] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const value = raw as Record<string, unknown>
+  const text = (name: string): Record<string, string> => {
+    const v = value[name]
+    return typeof v === 'string' && v.length > 0 && v.length <= 40 ? { [name]: v } : {}
+  }
+  return {
+    personal: value.personal === true,
+    use: value.use === true,
+    ...text('at'),
+    ...text('version'),
+    ...text('agreedAt'),
+    ...text('withdrawnAt'),
+    ...(value.withdrawalPending === true ? { withdrawalPending: true as const } : {}),
+  }
+}
+
+/**
+ * `next` with the free AI's switch as `stored` has it. Only the main process
+ * turns it on (after the install token was had) or off: a window that saves a
+ * copy it read earlier changes neither.
+ */
+export function withStoredFreePartnerOn(next: AiSettings, stored: AiSettings): AiSettings {
+  const { freePartnerOn: _sent, freePartnerDataConsent: _sentConsent, ...settings } = next
+  return {
+    ...settings,
+    ...(stored.freePartnerOn === true ? { freePartnerOn: true as const } : {}),
+    // the consent boxes, too, change only through their own IPC in the main process
+    ...(stored.freePartnerDataConsent
+      ? { freePartnerDataConsent: stored.freePartnerDataConsent }
+      : {}),
+  }
+}
+
 /** Every top-level field this build reads, with the pre-provider ones it migrates */
 const KNOWN_SETTINGS_FIELDS: Record<keyof AiSettings | keyof LegacyAiSettings, true> = {
   provider: true,
@@ -720,12 +848,15 @@ const KNOWN_SETTINGS_FIELDS: Record<keyof AiSettings | keyof LegacyAiSettings, t
   maxOutputTokens: true,
   meteredAccepted: true,
   subscriptionOff: true,
+  freePartnerOn: true,
+  freePartnerDataConsent: true,
   headlessSubscriptionEnabled: true,
   headlessSubscriptionConsentVersion: true,
   subscriptionNoticeSeen: true,
   subscriptionNoticeVersion: true,
   pdfSendNoticeSeen: true,
   internetTools: true,
+  skipAddressCheck: true,
   apiKey: true,
   model: true,
   baseUrl: true,
@@ -818,6 +949,8 @@ const RETIRED_MODELS: Partial<Record<AiProviderId, Record<string, string>>> = {
   openrouter: {
     'nvidia/nemotron-3-super-120b-a12b:free': 'nvidia/nemotron-3-ultra-550b-a55b:free',
   },
+  // the preview id Upstage has routed to the released model since 2026-12-03
+  upstage: { 'solar-mini-4-5-preview': 'solar-mini-4-5' },
 }
 
 /**
@@ -947,6 +1080,7 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
   const subscriptionOff = sanitizeSubscriptionOff(
     settings.subscriptionOff ?? defaults.subscriptionOff,
   )
+  const dataConsent = sanitizeFreePartnerDataConsent(settings.freePartnerDataConsent)
   const storedProviders = isRecord(settings.providers) ? settings.providers : undefined
   if (!storedProviders) {
     if (settings.apiKey) {
@@ -977,6 +1111,8 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
     search: resolveAiSearchSettings(settings.search ?? defaults.search),
     meteredAccepted: sanitizeMeteredAccepted(settings.meteredAccepted ?? defaults.meteredAccepted),
     ...(subscriptionOff ? { subscriptionOff } : {}),
+    ...(settings.freePartnerOn === true ? { freePartnerOn: true as const } : {}),
+    ...(dataConsent ? { freePartnerDataConsent: dataConsent } : {}),
     headlessSubscriptionEnabled: headlessSubscriptionOn({
       headlessSubscriptionEnabled:
         settings.headlessSubscriptionEnabled ?? defaults.headlessSubscriptionEnabled,
@@ -1000,6 +1136,9 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
         : 0,
     ...((settings.internetTools ?? defaults.internetTools) === false
       ? { internetTools: false }
+      : {}),
+    ...((settings.skipAddressCheck ?? defaults.skipAddressCheck) === true
+      ? { skipAddressCheck: true }
       : {}),
     // clamped on read: a hand-edited settings file with an absurd cap must not be
     // forwarded to the endpoint verbatim

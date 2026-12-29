@@ -7,7 +7,15 @@
  * else behaves exactly as before, and neither asking nor standing down may leave
  * the .bak backup or touch the file.
  */
-import { constants, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  constants,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { copyFile, open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -55,7 +63,11 @@ function failPlatformCopyLikeLibuv(code: string): void {
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 const handlers = new Map<string, Handler>()
 const showMessageBox = vi.fn(async (..._args: unknown[]) => ({ response: 1 }))
-const showSaveDialog = vi.fn(async () => ({ canceled: true, filePath: undefined }))
+const showSaveDialog = vi.fn(
+  async (..._args: unknown[]): Promise<{ canceled: boolean; filePath?: string }> => ({
+    canceled: true,
+  }),
+)
 
 interface FakeContents {
   id: number
@@ -127,7 +139,8 @@ vi.mock('@genoffice/file-parse', () => ({
 }))
 
 import { setOpenPathProbe } from '@genoffice/electron-utils'
-import { createHwpView } from '../src/main/hwp-main'
+import { onDocumentWritten, type DocumentWritten } from '@genoffice/electron-utils/document-saved'
+import { createHwpView, hwpFileRenamed, setHwpFileSavedHook } from '../src/main/hwp-main'
 import { HWP_CHANNELS } from '../src/shared/ipc'
 import type { BeginSaveResult, CommitSaveResult } from '../src/shared/ipc'
 
@@ -307,5 +320,70 @@ describe('the .bak backup on a mount that refuses the platform copy', () => {
     expect(result.ok).toBe(false)
     expect(readFileSync(docPath, 'utf8')).toBe('v1')
     expect(readFileSync(`${docPath}.bak`, 'utf8')).toBe('v0-older-backup')
+  })
+})
+
+describe('telling the rest of the app of a save', () => {
+  const written: DocumentWritten[] = []
+  let off = () => {}
+  /** a note reaches its listeners only after the save has answered */
+  const told = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+    return written.splice(0)
+  }
+  beforeEach(() => {
+    off = onDocumentWritten((each) => written.push(each))
+  })
+  afterEach(() => {
+    off()
+    setHwpFileSavedHook(() => {})
+  })
+
+  const saveUnder = async (contents: FakeContents, mode: string, filePath: string) => {
+    showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath })
+    await call(HWP_CHANNELS.beginSave, contents, mode)
+    return call<Promise<CommitSaveResult>>(HWP_CHANNELS.commitSave, contents, SAVED_BYTES, [], {})
+  }
+
+  it('an ordinary save and an automatic one, each as what it was', async () => {
+    writeFileSync(docPath, 'v1')
+    const contents = await openView(docPath)
+    await saveThrough(contents, SAVED_BYTES)
+    expect(await told()).toEqual([{ path: docPath, webContentsId: contents.id, auto: false }])
+    await saveThrough(contents, SAVED_BYTES, true)
+    expect(await told()).toEqual([{ path: docPath, webContentsId: contents.id, auto: true }])
+  })
+
+  it('Save As, under the new path', async () => {
+    writeFileSync(docPath, 'v1')
+    const contents = await openView(docPath)
+    const path = join(dir, 'copy.hwpx')
+    expect(await saveUnder(contents, 'saveAs', path)).toMatchObject({ ok: true })
+    expect(await told()).toEqual([{ path, webContentsId: contents.id, auto: false }])
+  })
+
+  it('a first save, where the shell moved the new file to', async () => {
+    const contents = createHwpView().webContents as unknown as FakeContents
+    const moved = join(dir, 'moved.hwpx')
+    setHwpFileSavedHook((wc, saved) => {
+      renameSync(saved, moved)
+      hwpFileRenamed(wc, saved, moved)
+    })
+    expect(await saveUnder(contents, 'save', join(dir, 'new.hwpx'))).toMatchObject({ ok: true })
+    expect(await told()).toEqual([{ path: moved, webContentsId: contents.id, auto: false }])
+  })
+
+  it('nothing for a save that was cancelled, declined or failed', async () => {
+    writeFileSync(docPath, 'v1')
+    const contents = await openView(docPath)
+    await call(HWP_CHANNELS.beginSave, contents, 'saveAs')
+    writeFileSync(docPath, 'v2-sibling')
+    setOpenPathProbe((path) => path === docPath)
+    await saveThrough(contents, SAVED_BYTES)
+    await saveThrough(contents, SAVED_BYTES, true)
+    setOpenPathProbe(null)
+    rmSync(dir, { recursive: true, force: true })
+    expect((await saveThrough(contents, SAVED_BYTES)).ok).toBe(false)
+    expect(await told()).toEqual([])
   })
 })

@@ -144,6 +144,23 @@ describe('sorting rows that carry formulas', () => {
     expect(wb.formulas()).toEqual(['=B1*C1', '=B2*C2+$C$1', '=B3*C3', '=B4*C4'])
   })
 
+  it('leaves a reference with a sheet name to its row, as Excel does', async () => {
+    const wb = workbook({
+      0: { f: '=Rates!B1*C1' },
+      1: { f: '=Rates!B2*C2' },
+      2: { f: '=Data!B3+[1]Data!B3+C3' },
+      3: { f: '=Rates!B4*C4' },
+    })
+    const before = wb.formulas()
+    await wb.sort()
+    const sorted = ['=Rates!B2*C1', '=Data!B3+[1]Data!B3+C2', '=Rates!B1*C3', '=Rates!B4*C4']
+    expect(wb.labels()).toEqual(['r2', 'r3', 'r1', 'r4'])
+    expect(wb.formulas()).toEqual(sorted)
+    expect(wb.saved()).toEqual(sorted)
+    await wb.undo()
+    expect(wb.formulas()).toEqual(before)
+  })
+
   it('keeps a shared-formula group pointing at each row after its master moves', async () => {
     const wb = workbook({
       0: { f: '=B1*C1', si: 'g' },

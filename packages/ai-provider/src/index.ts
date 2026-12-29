@@ -44,16 +44,25 @@ export type {
   AiVideoAnalysisProviderSelection,
 } from './types'
 export {
+  AI_BATCH_SUBSCRIPTION_PROVIDERS,
+  AI_BRAIN_SUBSCRIPTION_PROVIDERS,
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   isKeyProviderConfigured,
   isSubscriptionProvider,
   providerSelectionOf,
+  chatOnlyProviderSelected,
+  isChatOnlyProvider,
   selectAiProvider,
   subscriptionConnection,
   subscriptionOffIn,
   subscriptionStateOf,
 } from './provider-selection'
-export type { AiNotConnectedReason, AiProviderChoice } from './provider-selection'
+export type {
+  AiNotConnectedReason,
+  AiProviderChoice,
+  SelectAiProviderOptions,
+} from './provider-selection'
 export {
   DEFAULT_AI_ANALYSIS_PROVIDER,
   DEFAULT_AI_IMAGE_PROVIDER,
@@ -90,6 +99,8 @@ export {
   listCodexModels,
 } from './codex-image'
 export type { CodexImageCall, CodexImageOutcome, CodexImageReference } from './codex-image'
+export { generateAntigravityImage } from './antigravity-image'
+export type { AntigravityImageCall, AntigravityImageOutcome } from './antigravity-image'
 export {
   AI_EFFORTS,
   CLAUDE_EFFORTS,
@@ -270,14 +281,24 @@ export type {
 } from './registry'
 export { sanitizeAiSettings, sanitizeCliPath, validCliPath } from './ai-settings-guard'
 export { chatForProvider } from './chat'
-export { setAiUserAgent, setRescueFetch } from './fetch'
-export { isAiNetworkError } from './network-error'
+export { setAiProxyRouteResolver, setAiUserAgent, setRescueFetch } from './fetch'
+export type { AiProxyRoute, AiProxyRouteResolver } from './fetch'
+export { classifyAiNetworkError, isAiNetworkError } from './network-error'
+export type { AiNetworkErrorKind } from './network-error'
 export { isAiOverloadedError } from './overload-error'
 export { freeLimitOf, isOpenRouterFreeModel } from './free-ai'
 export type { FreeAiConnectResult, FreeAiProviderId, FreeAiQuota } from './free-ai'
 export { parseOutputCapRejection } from './output-cap'
 export { AiCreditsError, sseLines, streamForProvider } from './stream'
 export type { StreamCallbacks, StreamForProviderOptions } from './stream'
+export {
+  PANEL_MCP_SERVER_NAME,
+  closeAllAntigravityPanelSessions,
+  matchPanelMcpTool,
+  streamAntigravityPanel,
+} from './antigravity-panel'
+export { closeAcpPanelSessions } from './acp-panel'
+export { streamCopilotPanel } from './copilot-panel'
 export {
   AI_CHAT_RESPONSE_TIMEOUT_MS,
   AI_CONNECT_TIMEOUT_MS,
@@ -287,3 +308,16 @@ export {
 } from './watchdog'
 export type { StreamWatchdog } from './watchdog'
 export * from './user-skills'
+export {
+  FREE_PARTNER_ID,
+  freePartnerDataAllowed,
+  freePartnerDataConsentInForce,
+  freePartnerOn,
+  nextFreePartnerDataConsent,
+} from './free-partner'
+export type {
+  FreePartnerDataConsent,
+  FreePartnerEnableResult,
+  FreePartnerStatus,
+  FreePartnerStopCode,
+} from './free-partner'

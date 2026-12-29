@@ -26,6 +26,7 @@ import {
   COLOR_BY_INDEX,
   characterFormattingOf,
   shadingFillOf,
+  type CharacterFormatting,
   type FormattedParagraph,
   type Shading,
   type FormattedRun,
@@ -35,13 +36,17 @@ import {
 } from './formatting'
 import type { HeaderFooterStory, SectionHeaderFooter } from './headers'
 import { fontNamesFor } from './fonts'
+import { legacyStyleId } from './styles'
+import type { LegacyStyleDef } from './resolve'
 import type { LegacyNote, NoteKind } from './notes'
 import { EMU_PER_TWIP, type ImageBlock } from './images'
 import {
   PICTURE_EXTENSIONS,
   type FloatingShape,
   type FloatingTextBox,
+  type FloatingWordArt,
   type PictureCrop,
+  type PictureEffects,
   type PictureMediaType,
 } from './drawings'
 import {
@@ -113,18 +118,22 @@ const UNDERLINE_KINDS = new Set([
 ])
 
 /**
- * Map one stage-2 run to a docx-engine Run. Explicit "off" toggles are dropped
- * because the blank template's defaults are already off and docx-engine writes
- * w:b/w:i/w:u only when the value is true (styles that might turn them back on
- * arrive in stage 3b).
+ * Map one stage-2 run to a docx-engine Run. Bold/italic/strike keep an explicit
+ * "off": a paragraph riding a template style that turns the toggle on (the
+ * headings are bold) must be able to state its own off, or the template's on
+ * leaks in. Underline still maps only the underlined kinds — "none" is the
+ * absence the template also has.
  */
 export function toDocxRun(run: FormattedRun): Run {
   const formatting = run.formatting
   const out: Run = { text: run.text }
-  if (formatting.bold) out.bold = true
-  if (formatting.italic) out.italic = true
+  // the run's character style (w:rStyle) — the resolver stamped the id only
+  // when the style exists and is not the null "Default Paragraph Font"
+  if (formatting.styleId) out.styleId = formatting.styleId
+  if (formatting.bold !== undefined) out.bold = formatting.bold
+  if (formatting.italic !== undefined) out.italic = formatting.italic
   if (formatting.rtl) out.rtl = true
-  if (formatting.strike) out.strike = true
+  if (formatting.strike !== undefined) out.strike = formatting.strike
   if (formatting.underline !== undefined && UNDERLINE_KINDS.has(formatting.underline))
     out.underline = true
   if (formatting.fontSizeHalfPoints !== undefined)
@@ -145,9 +154,10 @@ export function toDocxRun(run: FormattedRun): Run {
     if (color !== undefined) out.color = color
   }
   if (formatting.colorRgb !== undefined) out.color = formatting.colorRgb
-  if (formatting.hidden) out.vanishOwn = true
-  if (formatting.caps) out.caps = 'all'
-  else if (formatting.smallCaps) out.caps = 'small'
+  if (formatting.hidden !== undefined) out.vanishOwn = formatting.hidden
+  if (formatting.caps === true) out.caps = 'all'
+  else if (formatting.smallCaps === true) out.caps = 'small'
+  else if (formatting.caps === false || formatting.smallCaps === false) out.caps = 'none'
   const fonts = formatting.fontNames
   if (fonts) {
     const primary = fonts.eastAsia ?? fonts.ascii
@@ -345,13 +355,15 @@ export function toParaFormat(formatting: ParagraphFormatting): ParaFormat | unde
     out.indentFirstLine = formatting.indentFirstLineTwips
   if (formatting.spacingBeforeTwips !== undefined) out.spaceBefore = formatting.spacingBeforeTwips
   if (formatting.spacingAfterTwips !== undefined) out.spaceAfter = formatting.spacingAfterTwips
-  if (formatting.keepNext) out.keepNext = true
-  if (formatting.keepLines) out.keepLines = true
+  if (formatting.keepNext !== undefined) out.keepNext = formatting.keepNext
+  if (formatting.keepLines !== undefined) out.keepLines = formatting.keepLines
+  if (formatting.contextualSpacing !== undefined)
+    out.contextualSpacing = formatting.contextualSpacing
   if (formatting.shading) {
     const fill = shadingFillOf(formatting.shading)
     if (fill !== undefined) out.shadingFill = fill
   }
-  if (formatting.pageBreakBefore) out.pageBreakBefore = true
+  if (formatting.pageBreakBefore !== undefined) out.pageBreakBefore = formatting.pageBreakBefore
   if (formatting.lineSpacing !== undefined) {
     if (formatting.lineSpacing.multiple) {
       // Word's single line spacing is 240 twips, so dyaLine/240 is the multiplier
@@ -404,7 +416,10 @@ function paragraphBlock(entry: {
     runs: paragraph.runs.map(toDocxRun),
   }
   if (entry.list) block.list = { ...entry.list }
-  if (entry.styleId) block.styleId = entry.styleId
+  // the notes pass their own dedicated style; a body paragraph references the
+  // legacy stylesheet entry the resolver stamped onto its formatting
+  const styleId = entry.styleId ?? paragraph.formatting.styleId
+  if (styleId) block.styleId = styleId
   const format = toParaFormat(paragraph.formatting)
   if (format) block.format = format
   return block
@@ -554,7 +569,8 @@ const STORY_NAMESPACES =
   `xmlns:w="${W_NAMESPACE}" xmlns:r="${WORD_REL_NAMESPACE}"` +
   ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"' +
   ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"' +
-  ` xmlns:pic="${DRAWING_URI}" xmlns:wps="${WPS_NAMESPACE}"`
+  ` xmlns:pic="${DRAWING_URI}" xmlns:wps="${WPS_NAMESPACE}"` +
+  ' xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"'
 
 /** the paragraphs of a header/footer or text box story (plain text when the story has no formatted read) */
 function storyParagraphsXml(
@@ -1063,14 +1079,36 @@ function srcRectXml(crop: PictureCrop | undefined): string {
   return sides === '' ? '' : `<a:srcRect${sides}/>`
 }
 
+/** DrawingML blip children for picture brightness/contrast/grayscale/bilevel/opacity */
+function blipEffectsXml(effects: PictureEffects | undefined): string {
+  if (!effects) return ''
+  let out = ''
+  if (effects.grayscale) out += '<a:grayscl/>'
+  if (effects.biLevel) out += '<a:biLevel thresh="50000"/>'
+  if (effects.bright || effects.contrast) {
+    out +=
+      '<a:lum' +
+      (effects.bright ? ` bright="${effects.bright}"` : '') +
+      (effects.contrast ? ` contrast="${effects.contrast}"` : '') +
+      '/>'
+  }
+  if (effects.alpha !== undefined) out += `<a:alphaModFix amt="${effects.alpha}"/>`
+  return out
+}
+
 function pictureGraphicXml(
   rId: string,
   docPrId: number,
   cx: number,
   cy: number,
   crop?: PictureCrop,
+  effects?: PictureEffects,
+  rotationDeg?: number,
 ): string {
   const name = 'Picture ' + docPrId
+  const fx = blipEffectsXml(effects)
+  const blip = fx ? `<a:blip r:embed="${rId}">${fx}</a:blip>` : `<a:blip r:embed="${rId}"/>`
+  const rotAttr = rotationDeg ? ` rot="${Math.round(rotationDeg * 60000)}"` : ''
   return (
     '<wp:docPr id="' +
     docPrId +
@@ -1086,12 +1124,13 @@ function pictureGraphicXml(
     name +
     '"/>' +
     '<pic:cNvPicPr/></pic:nvPicPr>' +
-    '<pic:blipFill><a:blip r:embed="' +
-    rId +
-    '"/>' +
+    '<pic:blipFill>' +
+    blip +
     srcRectXml(crop) +
     '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' +
+    '<pic:spPr><a:xfrm' +
+    rotAttr +
+    '><a:off x="0" y="0"/><a:ext cx="' +
     cx +
     '" cy="' +
     cy +
@@ -1128,17 +1167,20 @@ function textBoxGraphicXml(
 ): string {
   const name = 'Text Box ' + docPrId
   const fill = box.fill
-    ? `<a:solidFill><a:srgbClr val="${box.fill}"/></a:solidFill>`
+    ? box.fillAlpha !== undefined
+      ? `<a:solidFill><a:srgbClr val="${box.fill}"><a:alpha val="${box.fillAlpha}"/></a:srgbClr></a:solidFill>`
+      : `<a:solidFill><a:srgbClr val="${box.fill}"/></a:solidFill>`
     : '<a:noFill/>'
   const line = box.line
     ? `<a:ln w="${box.line.widthEmu}"><a:solidFill><a:srgbClr val="${box.line.color}"/></a:solidFill></a:ln>`
     : '<a:ln><a:noFill/></a:ln>'
   const [left, top, right, bottom] = box.insetsEmu
+  const rotAttr = box.rotationDeg ? ` rot="${Math.round(box.rotationDeg * 60000)}"` : ''
   return (
     `<wp:docPr id="${docPrId}" name="${name}"/><wp:cNvGraphicFramePr/>` +
     `<a:graphic><a:graphicData uri="${WPS_NAMESPACE}"><wps:wsp>` +
     `<wps:cNvPr id="${docPrId}" name="${name}"/><wps:cNvSpPr txBox="1"/>` +
-    `<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<wps:spPr><a:xfrm${rotAttr}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
     `<a:prstGeom prst="${box.geometry}"><a:avLst/></a:prstGeom>${fill}${line}</wps:spPr>` +
     `<wps:txbx><w:txbxContent>${storyParagraphsXml(box.content, pictures, story)}</w:txbxContent></wps:txbx>` +
     `<wps:bodyPr rot="0" vert="${box.textDirection ?? 'horz'}" wrap="square" lIns="${left}" tIns="${top}" rIns="${right}" bIns="${bottom}"` +
@@ -1148,15 +1190,60 @@ function textBoxGraphicXml(
   )
 }
 
+/** a legacy OfficeArt WordArt shape (e.g. text watermark) as VML v:textpath */
+function wordArtRunXml(
+  art: FloatingWordArt,
+  docPrId: number,
+  story: 'body' | 'header' | 'footer',
+): string {
+  const widthPt = Math.round((art.widthTwips / 20) * 100) / 100
+  const heightPt = Math.round((art.heightTwips / 20) * 100) / 100
+  const posH = art.horizontalAlign
+    ? `mso-position-horizontal:${art.horizontalAlign};mso-position-horizontal-relative:${art.horizontalRelative}`
+    : `margin-left:${Math.round((art.leftTwips / 20) * 100) / 100}pt;mso-position-horizontal-relative:${art.horizontalRelative}`
+  const vRel =
+    story === 'header' && art.verticalRelative === 'paragraph' ? 'page' : art.verticalRelative
+  const posV = art.verticalAlign
+    ? `mso-position-vertical:${art.verticalAlign};mso-position-vertical-relative:${vRel}`
+    : `margin-top:${Math.round((art.topTwips / 20) * 100) / 100}pt;mso-position-vertical-relative:${vRel}`
+  const rot = art.rotationDeg ? `rotation:${art.rotationDeg};` : ''
+  const zIndex = art.behindText ? 'z-index:-251656192;' : ''
+  const fill = art.colorHex ? `#${art.colorHex}` : 'silver'
+  const opacity = art.opacity !== undefined ? Math.round(art.opacity * 1000) / 1000 : 1
+  const tpStyle = [
+    art.fontFamily ? `font-family:&quot;${escapeXmlText(art.fontFamily)}&quot;` : '',
+    'font-size:1pt',
+    art.bold ? 'font-weight:bold' : '',
+    art.italic ? 'font-style:italic' : '',
+  ]
+    .filter(Boolean)
+    .join(';')
+  const pictOpen =
+    story === 'body'
+      ? '<w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">'
+      : '<w:pict>'
+  return (
+    `<w:r>${pictOpen}` +
+    `<v:shape id="PowerPlusWaterMarkObject${docPrId}" type="#_x0000_t136"` +
+    ` style="position:absolute;width:${widthPt}pt;height:${heightPt}pt;${rot}${zIndex}${posH};${posV}"` +
+    ` fillcolor="${fill}" stroked="f">` +
+    `<v:fill opacity="${opacity}"/>` +
+    `<v:textpath style="${tpStyle}" string="${escapeXmlText(art.text)}"/>` +
+    '</v:shape></w:pict></w:r>'
+  )
+}
+
 /** Word's base z-order for anchored drawings */
 const ANCHOR_RELATIVE_HEIGHT = 251658240
 
-/** a floating picture or text box run: wp:anchor positioned from the FSPA rectangle */
+/** a floating picture, text box, or WordArt run: wp:anchor positioned from the FSPA rectangle */
 function anchoredShapeRunXml(
   picture: FloatingShape,
   pictures: PictureRefs,
   story: 'body' | 'header' | 'footer' = 'body',
 ): string {
+  const docPrId = pictures.nextDocPrId()
+  if (picture.kind === 'wordArt') return wordArtRunXml(picture, docPrId, story)
   // Word positions a header shape's "text"-relative top from the page top
   const verticalRelative =
     story === 'header' && picture.verticalRelative === 'paragraph'
@@ -1164,13 +1251,18 @@ function anchoredShapeRunXml(
       : picture.verticalRelative
   const cx = picture.widthTwips * EMU_PER_TWIP
   const cy = picture.heightTwips * EMU_PER_TWIP
-  const docPrId = pictures.nextDocPrId()
   const wrap =
     picture.wrap === 'topAndBottom'
       ? '<wp:wrapTopAndBottom/>'
       : picture.wrap === 'none'
         ? '<wp:wrapNone/>'
         : '<wp:wrapSquare wrapText="bothSides"/>'
+  const posH = picture.horizontalAlign
+    ? `<wp:align>${picture.horizontalAlign}</wp:align>`
+    : `<wp:posOffset>${picture.leftTwips * EMU_PER_TWIP}</wp:posOffset>`
+  const posV = picture.verticalAlign
+    ? `<wp:align>${picture.verticalAlign}</wp:align>`
+    : `<wp:posOffset>${picture.topTwips * EMU_PER_TWIP}</wp:posOffset>`
   return (
     '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="' +
     (ANCHOR_RELATIVE_HEIGHT + docPrId) +
@@ -1180,14 +1272,14 @@ function anchoredShapeRunXml(
     '<wp:simplePos x="0" y="0"/>' +
     '<wp:positionH relativeFrom="' +
     picture.horizontalRelative +
-    '"><wp:posOffset>' +
-    picture.leftTwips * EMU_PER_TWIP +
-    '</wp:posOffset></wp:positionH>' +
+    '">' +
+    posH +
+    '</wp:positionH>' +
     '<wp:positionV relativeFrom="' +
     verticalRelative +
-    '"><wp:posOffset>' +
-    picture.topTwips * EMU_PER_TWIP +
-    '</wp:posOffset></wp:positionV>' +
+    '">' +
+    posV +
+    '</wp:positionV>' +
     '<wp:extent cx="' +
     cx +
     '" cy="' +
@@ -1195,7 +1287,15 @@ function anchoredShapeRunXml(
     '"/><wp:effectExtent l="0" t="0" r="0" b="0"/>' +
     wrap +
     (picture.kind === 'picture'
-      ? pictureGraphicXml(pictures.relIdFor(picture.media), docPrId, cx, cy, picture.crop)
+      ? pictureGraphicXml(
+          pictures.relIdFor(picture.media),
+          docPrId,
+          cx,
+          cy,
+          picture.crop,
+          picture.effects,
+          picture.rotationDeg,
+        )
       : textBoxGraphicXml(picture, pictures, docPrId, cx, cy, story)) +
     '</wp:anchor></w:drawing></w:r>'
   )
@@ -1519,6 +1619,52 @@ function settingsXml(
   )
 }
 
+/** The pPr of a style definition: the chain-resolved formatting serialized
+    through the same paragraph formatter the body uses (a synthetic empty
+    paragraph, keeping element order and attribute spellings identical). */
+function stylePPrXml(formatting: ParagraphFormatting): string | undefined {
+  const format = toParaFormat(formatting)
+  if (!format) return undefined
+  const xml = generateParagraphXml({ type: 'paragraph', runs: [], format }, GENERATE_CONTEXT)
+  return /<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(xml)?.[1]
+}
+
+/** The rPr element of a style definition (paragraph styles' CHPX layer, or a
+    character style's whole chain): the same run-model merge the paragraph mark
+    uses. Returns the complete <w:rPr> element, or undefined when empty. */
+function styleRPrXml(formatting: CharacterFormatting | undefined): string | undefined {
+  if (!formatting) return undefined
+  const rPr = mergeRPrModel('', toDocxRun({ text: '', formatting }), false)
+  return rPr === '' ? undefined : rPr
+}
+
+/** w:style definitions for the legacy stylesheet entries. Ids are w97-<istd>
+    (styles.ts legacyStyleId), names are the source document's own, and
+    basedOn links only point at bases that are emitted too (Normal is the
+    template's own and the null character style is never a base reference); a
+    base the template already defines under the same name links at the
+    template's id instead (its own def is not emitted beside it). */
+function styleDefsXml(defs: LegacyStyleDef[]): string {
+  const emitted = new Set(defs.map((def) => def.istd))
+  return defs
+    .map((def) => {
+      const parts = [`<w:style w:type="${def.kind}" w:styleId="${legacyStyleId(def.istd)}">`]
+      parts.push(`<w:name w:val="${escapeXmlText(def.name)}"/>`)
+      if (def.basedOnTemplate) parts.push(`<w:basedOn w:val="${def.basedOnTemplate}"/>`)
+      else if (def.basedOn !== undefined && emitted.has(def.basedOn))
+        parts.push(`<w:basedOn w:val="${legacyStyleId(def.basedOn)}"/>`)
+      if (def.kind === 'paragraph') {
+        const pPr = def.paragraph ? stylePPrXml(def.paragraph) : undefined
+        if (pPr) parts.push(`<w:pPr>${pPr}</w:pPr>`)
+      }
+      const rPr = styleRPrXml(def.character)
+      if (rPr) parts.push(rPr)
+      parts.push('</w:style>')
+      return parts.join('')
+    })
+    .join('')
+}
+
 /**
  * The blank template's docDefaults are docx-engine's authoring defaults; a
  * converted .doc gets Word 97's (10pt, no space after, single spacing) plus
@@ -1528,6 +1674,7 @@ function convertedStylesXml(
   styles: string,
   languages: { latin?: string; eastAsia?: string },
   noteKinds: NoteKind[] = [],
+  styleDefs: LegacyStyleDef[] = [],
 ): string {
   let out = styles
     .replace(
@@ -1546,8 +1693,9 @@ function convertedStylesXml(
       '/>'
     out = out.replace('</w:rPr></w:rPrDefault>', lang + '</w:rPr></w:rPrDefault>')
   }
-  if (noteKinds.length > 0)
-    out = out.replace('</w:styles>', noteKinds.map(noteStylesXml).join('') + '</w:styles>')
+  const extra =
+    noteKinds.map(noteStylesXml).join('') + (styleDefs.length > 0 ? styleDefsXml(styleDefs) : '')
+  if (extra !== '') out = out.replace('</w:styles>', extra + '</w:styles>')
   return out
 }
 
@@ -1738,6 +1886,7 @@ export async function writeLegacyDocx(
   model: LegacyDocModel,
   layout?: LegacyDocLayout,
   body?: LegacyDocBody,
+  styleDefs: LegacyStyleDef[] = [],
 ): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(await buildBlankDocx())
   const documentFile = zip.file(DOCUMENT_PATH)
@@ -1917,6 +2066,7 @@ export async function writeLegacyDocx(
         await stylesFile.async('string'),
         dominantLanguages(model.paragraphs),
         noteKinds,
+        styleDefs,
       ),
     )
 
@@ -2107,10 +2257,14 @@ export function conversionWarnings(
 
 /**
  * Read a legacy .doc and convert it into a .docx. Documents with a stylesheet
- * are read through the style resolver (stage 3b), so style-based formatting is
- * written as direct formatting; styles themselves are not emitted as .docx
- * styles yet. Every section's geometry and header/footer stories are written;
- * the sectPr of all but the last section sits in its last paragraph.
+ * are read through the style resolver (stage 3b): style-based formatting is
+ * written as direct formatting, and every defined stylesheet entry is emitted
+ * as a real w:style the paragraphs and runs reference through w:pStyle /
+ * w:rStyle (the direct formatting carries the same properties the style
+ * contributes, so the rendering is unchanged while the styles gallery and
+ * style edits work on the converted file). Every section's geometry and
+ * header/footer stories are written; the sectPr of all but the last section
+ * sits in its last paragraph.
  */
 export async function convertLegacyDocToDocx(
   bytes: Uint8Array,
@@ -2119,9 +2273,9 @@ export async function convertLegacyDocToDocx(
     return { docx: bytes, warnings: ['the file is already Office Open XML; it was kept as is'] }
   // dynamic import keeps the module graph acyclic: index.ts re-exports this file
   const { readLegacyDoc } = await import('./index')
-  const { model, layout, body, stylesResolved } = readLegacyDoc(bytes)
+  const { model, layout, body, stylesResolved, styleDefs } = readLegacyDoc(bytes)
   const tablesHandled = body.blocks.some((block) => block.type === 'table')
-  const docx = await writeLegacyDocx(model, layout, body)
+  const docx = await writeLegacyDocx(model, layout, body, styleDefs)
   const warnings = conversionWarnings(model, { stylesResolved, layout, tablesHandled })
   for (const warning of body.warnings) if (!warnings.includes(warning)) warnings.push(warning)
   return { docx, warnings }

@@ -31,6 +31,7 @@ import {
   type SubscriptionChildRegistry,
   type SubscriptionSpawn,
 } from '../subscription/process'
+import { agentCommandSpawnEnv } from './command-env'
 import { agentPolicyVerdict, webHostOf } from './policy'
 import { DECLINED_BY_PERSON, denyMessage } from './messages'
 import type {
@@ -423,6 +424,7 @@ export async function startClaudeAgentSession(
     child = spawnSubscriptionProgram(program, args, {
       cwd: options.projectRoot,
       baseEnv: deps.baseEnv,
+      ...agentCommandSpawnEnv(options.commandEnv),
       spawn: deps.spawn,
       registry: deps.registry,
       platform,
@@ -526,15 +528,7 @@ export async function startClaudeAgentSession(
       action.reason = request.decision_reason
     }
     const toolUseId = typeof request.tool_use_id === 'string' ? request.tool_use_id : undefined
-    const verdict = agentPolicyVerdict(action, {
-      mode: options.mode,
-      projectRoot: options.projectRoot,
-      openDocuments,
-      protectedPaths: options.protectedPaths,
-      skillBundleDir: options.skillBundleDir,
-      allowances,
-      platform,
-    })
+    const verdict = policyFor(action)
     if (verdict.decision === 'allow') {
       allow(requestId, request.input)
       return
@@ -548,6 +542,17 @@ export async function startClaudeAgentSession(
     if (toolUseId) toolUses.set(toolUseId, action)
     emit({ type: 'permission', request: { ...action, id: requestId, provider: PROVIDER } })
   }
+
+  const policyFor = (action: AgentAction) =>
+    agentPolicyVerdict(action, {
+      mode: options.mode,
+      projectRoot: options.projectRoot,
+      openDocuments: options.getOpenDocuments?.() ?? openDocuments,
+      protectedPaths: options.protectedPaths,
+      skillBundleDir: options.skillBundleDir,
+      allowances,
+      platform,
+    })
 
   const onAssistant = (event: Record<string, unknown>): void => {
     const content = isPlainObject(event.message) ? event.message.content : undefined
@@ -748,6 +753,12 @@ export async function startClaudeAgentSession(
       const request = pending.get(id)
       if (!request) return
       pending.delete(id)
+      const verdict = answer.allow ? policyFor(request.action) : undefined
+      if (verdict?.decision === 'deny') {
+        if (request.toolUseId) denied.add(request.toolUseId)
+        deny(id, denyMessage(verdict.reason))
+        return
+      }
       if (answer.allow) {
         if (answer.scope === 'session') {
           if (request.action.kind === 'web-search') allowances.webSearch = true

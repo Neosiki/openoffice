@@ -39,7 +39,8 @@ test('the presenter view notes column is resized from its splitter and remembere
       const presenterButton = page.getByRole('button', { name: 'Presenter View', exact: true })
       // the Slide Show tab stays selected after the first visit
       if (!(await presenterButton.isVisible())) {
-        await page.getByRole('button', { name: 'Slide Show', exact: true }).click()
+        // the Home tab's folded Slide Show group has the same name as the tab
+        await page.locator('.ribbon-tab', { hasText: 'Slide Show' }).click()
       }
       await presenterButton.click()
       await expect(page.locator('.presenter:not(.pv-uncovered)')).toBeVisible({

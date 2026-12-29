@@ -27,7 +27,9 @@ export const es = {
   itemHtml: 'HTML',
   itemMindmap: 'Mapa mental',
   itemDiagram: 'Diagrama',
-  itemWhiteboard: "Pizarra",
+  itemWhiteboard: 'Pizarra',
   itemHwp: 'HWP (Hangul)',
   itemEpub: 'Libro electrónico (EPUB)',
+  itemImage: 'Imagen',
+  itemVoice: 'Nota de voz',
 } satisfies Record<keyof typeof zh, string>

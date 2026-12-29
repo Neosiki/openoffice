@@ -13,8 +13,10 @@ export const en = {
   trFormatEpub: 'Translated EPUB',
   trBilingual:
     'Bilingual: Markdown and EPUB put each translation after its source paragraph; the PDF puts each translated page beside its source page',
-  trPdfEncrypted:
-    'This document is encrypted, so a translated PDF cannot be written into it. Markdown and EPUB still work.',
+  trPdfKeepsLock:
+    'The translated PDF keeps the password and restrictions of the original. Markdown and EPUB files have no password.',
+  trPdfCannotLock:
+    'The protection on this document cannot be put back on the result, so no translated PDF is made. Markdown and EPUB still work.',
   trPdfScript:
     'A translated PDF cannot be written in {language}: the PDF writer cannot lay out this script. Markdown and EPUB still work.',
   trFormatRequired: 'Choose at least one format.',

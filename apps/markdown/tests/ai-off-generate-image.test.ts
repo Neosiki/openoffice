@@ -74,7 +74,11 @@ vi.mock('@genoffice/ai-provider/subscription', () => ({
   sharedSubscriptionStatuses: vi.fn(() => ({})),
 }))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { createMarkdownView } from '../src/main/markdown-main'
 import { MARKDOWN_CHANNELS } from '../src/shared/ipc'
@@ -91,8 +95,9 @@ afterEach(async () => {
 })
 
 /** a new tab asks (its creation also registers the channels) */
-const call = () => {
-  const sender = createMarkdownView(null).webContents as never
+const newTab = () => createMarkdownView(null).webContents as unknown as { id: number }
+
+const call = (sender = newTab()) => {
   return handlers.get(MARKDOWN_CHANNELS.aiGenerateImage)!(
     { sender },
     { prompt: 'a lighthouse at dusk' },
@@ -115,9 +120,11 @@ describe('markdown:ai-generate-image and the AI switch', () => {
           answer = resolve
         }),
     )
-    const result = call()
+    const tab = newTab()
+    const result = call(tab)
     await vi.waitFor(() => expect(generateImageTool).toHaveBeenCalled())
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(tab.id)).toBe(true)
     const { signal } = generateImageTool.mock.calls.at(-1)![2] as { signal: AbortSignal }
     const stopping = stopAllAiJobs()
     expect(signal.aborted).toBe(true)

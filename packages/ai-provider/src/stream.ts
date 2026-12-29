@@ -7,9 +7,13 @@ import { streamOpenAiResponses } from './protocols/openai-responses'
 import { streamCodexAppServer } from './codex-app-server'
 import { streamClaudeCodeCli } from './claude-code-cli'
 import { streamChatGpt } from './chatgpt/responses'
+import { streamAntigravityPanel } from './antigravity-panel'
+import { streamCopilotPanel } from './copilot-panel'
+import { streamFreePartner } from './free-partner/stream'
 import type { StreamCallbacks } from './protocols/shared'
 import { keyEffortBody } from './key-effort'
 import { getProviderAdapter, type AiProtocol } from './registry'
+import { AiRunError } from './run-error'
 import type { AiProviderConfig, AiProviderSelection } from './types'
 
 export { streamAnthropic } from './protocols/anthropic'
@@ -56,9 +60,42 @@ export async function streamForProvider(
   if (endpoint.protocol === 'chatgpt-responses') {
     return streamChatGpt(config, system, messages, tools, maxTokens, cb)
   }
+  if (endpoint.protocol === 'antigravity-acp') {
+    // Google Antigravity runs strictly as an official ACP client (decision 0170):
+    // the main-process handlers pass `onAcpNativeDone` / `onAcpToolCall` only
+    // for a turn of the person's conversation (`request.interactive`). One-off
+    // text requests are refused: Google's terms do not let the harness act as a
+    // raw model proxy (decision 0192).
+    if (!cb.onAcpNativeDone && !cb.onAcpToolCall) {
+      throw new AiRunError(
+        'chat-only',
+        'Antigravity runs via ACP and is not used as a brain-only stream provider',
+        { provider: 'antigravity' },
+      )
+    }
+    return streamAntigravityPanel(config, system, messages, tools, cb)
+  }
+  if (endpoint.protocol === 'copilot-acp') {
+    // the same rule as Antigravity's: a turn of the person's conversation only
+    // (decision 0267), which also keeps the app's own requests off a small allowance
+    if (!cb.onAcpNativeDone && !cb.onAcpToolCall) {
+      throw new AiRunError('chat-only', 'GitHub Copilot runs only in a conversation via ACP', {
+        provider: 'copilot',
+      })
+    }
+    return streamCopilotPanel(config, system, messages, tools, cb)
+  }
+  if (endpoint.protocol === 'upstage-free') {
+    return streamFreePartner(config, system, messages, tools, maxTokens, cb)
+  }
   const protocol: Exclude<
     AiProtocol,
-    'codex-app-server' | 'claude-code-cli' | 'chatgpt-responses'
+    | 'codex-app-server'
+    | 'claude-code-cli'
+    | 'chatgpt-responses'
+    | 'antigravity-acp'
+    | 'copilot-acp'
+    | 'upstage-free'
   > = endpoint.protocol
   return withOutputCapFallback(baseUrl, config.model, maxTokens, (cap) => {
     switch (protocol) {

@@ -2,6 +2,8 @@
 
 GenOffice adalah rangkaian perkantoran yang berjalan di komputer Anda: satu jendela, satu deret tab, dengan delapan editor — Docs (pemrosesan kata), Sheets (spreadsheet), Slides (presentasi), PDF, Markdown dan teks biasa, HTML, HWP/HWPX (dokumen Hangul), dan peta pikiran (.xmind). Setiap editor membuka dan menyimpan file dalam formatnya sendiri: .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx, dan .xmind. Menyunting tidak memerlukan jaringan; fitur AI memerlukannya. Editor peta pikiran juga mengimpor file FreeMind dan Freeplane (.mm) sebagai peta baru, yang disimpan sebagai .xmind.
 
+- **Salin sebagai gambar** (`Ctrl+Shift+C` / `⌘⇧C`) Di peta pikiran, salin pilihan atau seluruh lembar aktif ke papan klip sebagai PNG.
+
 ## Sekilas antarmuka
 
 Jendela ini terdiri dari tiga bagian:
@@ -14,7 +16,7 @@ Jendela ini terdiri dari tiga bagian:
 
 Pilih salah satu:
 
-- Klik salah satu kartu pembuatan cepat di bagian [Mulai cepat](help://getting-started) pada **Beranda** (AI Docs, AI Sheets, AI Slides, ...).
+- Klik salah satu ubin di bawah **Buat baru** pada [Beranda](help://home-screen) (Docs, Sheets, Slides, ...).
 - Menu **File ▸ Baru**: Docs (⌘N/ctrl+N), Sheets, Slides, Markdown, HTML, atau PDF.
 - Seret sebuah file ke jendela, atau klik dua kali di aplikasi file Anda (jika GenOffice adalah aplikasi default).
 

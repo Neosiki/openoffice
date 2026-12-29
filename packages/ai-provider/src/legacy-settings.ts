@@ -75,7 +75,10 @@ function normalizeMedia(media: AiMediaSettings): AiMediaSettings {
   const video: unknown = media.videoAnalysisProvider
   return {
     imageProvider:
-      image === 'codex' || image === 'none' || mediaKeyProvider(image, 'image')
+      image === 'codex' ||
+      image === 'antigravity' ||
+      image === 'none' ||
+      mediaKeyProvider(image, 'image')
         ? (image as AiImageProviderSelection)
         : DEFAULT_AI_IMAGE_PROVIDER,
     analysisProvider:
@@ -156,5 +159,6 @@ export function normalizeAiSettings(
         ? resolved.pdfSendNoticeSeen
         : 0,
     ...(resolved.internetTools === false ? { internetTools: false } : {}),
+    ...(resolved.skipAddressCheck === true ? { skipAddressCheck: true } : {}),
   }
 }

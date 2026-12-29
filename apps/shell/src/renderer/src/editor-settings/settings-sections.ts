@@ -4,10 +4,11 @@
 // section opens Editors and AI, where the switch that brings them back is.
 // Pure, no React.
 
-/** every section, in the order the navigation lists them ('aiMedia' is a target inside the AI entry) */
+/** every section, in the order the navigation lists them ('aiApiKey' and 'aiMedia' are targets inside the AI entry) */
 export const SETTINGS_SECTION_IDS = [
   'account',
   'aiModel',
+  'aiApiKey',
   'aiMedia',
   'skills',
   'general',
@@ -22,6 +23,7 @@ export type SectionId = (typeof SETTINGS_SECTION_IDS)[number]
 export const AI_ONLY_SECTIONS: ReadonlySet<SectionId> = new Set<SectionId>([
   'account',
   'aiModel',
+  'aiApiKey',
   'aiMedia',
   'skills',
 ])
@@ -55,5 +57,5 @@ export function settingsSectionFor(requested: string | null | undefined, aiOn: b
 
 /** the navigation entry lit for a section: the media area is part of the AI entry */
 export function navSectionOf(section: SectionId): SectionId {
-  return section === 'aiMedia' ? 'aiModel' : section
+  return section === 'aiMedia' || section === 'aiApiKey' ? 'aiModel' : section
 }

@@ -91,7 +91,7 @@ describe('sheets wiring for the .ods notice', () => {
   })
 
   it('renders the notice once, in the footer status bar', () => {
-    const footer = shell.slice(shell.indexOf('<footer className="status-bar"'))
+    const footer = shell.slice(shell.indexOf('className="status-bar"'))
     expect(footer).toContain('odsNoticeText')
     // the ribbon row's own status echo stays the transient message only
     const ribbonStatus = shell.slice(

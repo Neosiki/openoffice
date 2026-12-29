@@ -13,37 +13,38 @@ import {
   spreadRows,
   spreadSwitchAnchor,
 } from '../src/renderer/spread'
-import type { SpreadSwitch } from '../src/renderer/spread'
+import type { SpreadLayout, SpreadSwitch } from '../src/renderer/spread'
 
 const GAP = 16
 const PAGE_H = 1000
 const PAGES = 300
 
 /** on-screen row heights and row tops for equal pages, as App.tsx lays them out */
-function layout(spread: 1 | 2, pageCount = PAGES) {
+function layout(spread: SpreadLayout, pageCount = PAGES) {
   const visList = Array.from({ length: pageCount }, (_, i) => i)
-  const heights = spreadRows(visList, spread).map(() => PAGE_H)
+  const rows = spreadRows(visList, spread)
+  const heights = rows.map(() => PAGE_H)
   const rowTop = (r: number) => GAP + r * (PAGE_H + GAP)
-  return { heights, rowTop }
+  return { heights, rowTop, rows }
 }
 
 /** scrollTop that scrollToPage gives a 1-based page */
-const jumpTo = (page: number, spread: 1 | 2) =>
+const jumpTo = (page: number, spread: SpreadLayout) =>
   layout(spread).rowTop(rowOfVisIdx(page - 1, spread)) - GAP / 2
 
 /** visible 1-based page of the row at the viewport top, as the page counter reads it */
-function pageAtTop(scrollTop: number, spread: 1 | 2): number {
-  const { heights, rowTop } = layout(spread)
+function pageAtTop(scrollTop: number, spread: SpreadLayout): number {
+  const { heights, rowTop, rows } = layout(spread)
   let row = 0
   for (let r = 0; r < heights.length; r++) if (rowTop(r) - GAP <= scrollTop) row = r
-  return row * spread + 1
+  return rows[row]![0]! + 1
 }
 
 /** one button press as App.tsx does it; `maxScrollTop` stands in for the browser clamp */
 function switchView(
   scrollTop: number,
-  from: 1 | 2,
-  to: 1 | 2,
+  from: SpreadLayout,
+  to: SpreadLayout,
   last: SpreadSwitch | null = null,
   maxScrollTop = Infinity,
 ) {
@@ -128,6 +129,34 @@ describe('single ↔ two-page switch keeps the page (issue #404)', () => {
   })
 })
 
+describe('cover mode switches', () => {
+  it('returns from a cover pair to its original second page and offset', () => {
+    const y = layout(1).rowTop(100) + 250
+    const there = switchView(y, 1, 'cover')
+    expect(there.scrollTop).toBe(layout('cover').rowTop(50) + 250)
+    expect(pageAtTop(there.scrollTop, 'cover')).toBe(100)
+    const back = switchView(there.scrollTop, 'cover', 1, there.last)
+    expect(back.scrollTop).toBe(y)
+  })
+
+  it('preserves the gap at the cover and after jumping to another row', () => {
+    const there = switchView(0, 2, 'cover')
+    expect(there.scrollTop).toBe(0)
+    const regrouped = switchView(jumpTo(4, 'cover'), 'cover', 2, there.last)
+    expect(regrouped.anchor).toEqual({ visIdx: 3, frac: 0, lead: GAP / 2 })
+    expect(regrouped.scrollTop).toBe(jumpTo(4, 2))
+    expect(switchView(regrouped.scrollTop, 2, 'cover', regrouped.last).scrollTop).toBe(
+      jumpTo(4, 'cover'),
+    )
+  })
+
+  it('returns to a trailing single page even when the cover view clamps the scroll', () => {
+    const there = switchView(jumpTo(300, 1), 1, 'cover', null, jumpTo(298, 'cover'))
+    expect(pageAtTop(there.scrollTop, 'cover')).toBe(298)
+    expect(switchView(there.scrollTop, 'cover', 1, there.last).scrollTop).toBe(jumpTo(300, 1))
+  })
+})
+
 describe('App.tsx wiring', () => {
   const src = readFileSync(join(process.cwd(), 'src/renderer/App.tsx'), 'utf8')
 
@@ -136,5 +165,6 @@ describe('App.tsx wiring', () => {
     expect(src.match(/\bsetSpread\(/g)).toHaveLength(1)
     expect(src).toMatch(/applyViewMode\(toggleSpread\(/)
     expect(src).toMatch(/applyViewMode\(toggleBilingual\(/)
+    expect(src).toContain('applyViewMode({ spread, bilingual: bilingualOn }, !separateCover)')
   })
 })

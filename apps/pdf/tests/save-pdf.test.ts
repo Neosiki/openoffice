@@ -88,10 +88,76 @@ describe('extractPagesBytes', () => {
     expect(out.getPage(1).getWidth()).toBe(100)
   })
 
+  it('copies a repeated page index only once', async () => {
+    const bytes = await makePdf([
+      [100, 100],
+      [200, 200],
+    ])
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0, 0, 1]))
+    expect(out.getPageCount()).toBe(2)
+    expect(out.getPage(0).getWidth()).toBe(100)
+    expect(out.getPage(1).getWidth()).toBe(200)
+  })
+
   it('silently drops out-of-range page indices', async () => {
     const bytes = await makePdf([[100, 100]])
     const out = await PDFDocument.load(await extractPagesBytes(bytes, [-1, 0, 5]))
     expect(out.getPageCount()).toBe(1)
+  })
+
+  it('counts the seat of a page that is missing from the file', async () => {
+    const doc = await PDFDocument.load(
+      await makePdf([
+        [100, 100],
+        [200, 200],
+        [300, 300],
+      ]),
+    )
+    doc.context.delete(doc.getPage(1).ref)
+    const bytes = await doc.save()
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0, 2]))
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([100, 300])
+    // never the next page in its place
+    await expect(extractPagesBytes(bytes, [1])).rejects.toThrow('could not load page 2')
+    await expect(extractPagesBytes(bytes, [0, 1])).rejects.toThrow('could not load page 2')
+  })
+
+  it('needs no count in the page list', async () => {
+    const doc = await PDFDocument.load(await makePdf([[100, 100]]))
+    doc.catalog.Pages().delete(PDFName.of('Count'))
+    const bytes = await doc.save()
+    const out = await PDFDocument.load(await extractPagesBytes(bytes, [0]))
+    expect(out.getPageCount()).toBe(1)
+  })
+})
+
+describe('page work on a PDF that has lost page 2 of 4', () => {
+  const lostPage = async () => {
+    const doc = await PDFDocument.load(
+      await makePdf([
+        [100, 100],
+        [200, 200],
+        [300, 300],
+        [400, 400],
+      ]),
+    )
+    doc.context.delete(doc.getPage(1).ref)
+    return doc.save()
+  }
+
+  it('crops the chosen pages and no others', async () => {
+    const half = { l: 0, t: 0, r: 0.5, b: 1 }
+    const out = await PDFDocument.load(await cropPagesBytes(await lostPage(), [1, 2], half))
+    expect(out.getPages().map((p) => p.getCropBox().width)).toEqual([100, 150, 400])
+  })
+
+  it('puts the other pages where the chosen one was', async () => {
+    const other = await makePdf([[50, 50]])
+    const { merged, removed } = await replacePagesBytes(await lostPage(), other, [2])
+    const out = await PDFDocument.load(merged)
+    expect(removed).toBe(1)
+    expect(out.getPages().map((p) => p.getWidth())).toEqual([100, 50, 400])
+    await expect(replacePagesBytes(await lostPage(), other, [1])).rejects.toThrow('no valid pages')
   })
 })
 
@@ -883,6 +949,31 @@ describe('applySaveRequest', () => {
     const out = await PDFDocument.load(saved)
     expect(out.getPageCount()).toBe(2)
     expect(out.getPages().map((p) => p.getWidth())).toEqual([300, 100])
+  })
+
+  it('rejects a pageOrder that duplicates an index instead of dropping a real page', async () => {
+    // issue #2784: with only the length checked, [0, 0] passed as a two-page
+    // order rebuilt the tree with page 0 twice — the original 200 pt page was
+    // gone and the call returned bytes with no failure indication
+    const bytes = await makePdf([
+      [100, 400],
+      [200, 400],
+    ])
+    await expect(apply(bytes, request({ pageOrder: [0, 0] }))).rejects.toThrow(
+      /permutation of the surviving pages/,
+    )
+  })
+
+  it('rejects a pageOrder with an out-of-range or missing index', async () => {
+    const bytes = await makePdf([
+      [100, 400],
+      [200, 400],
+      [300, 400],
+    ])
+    await expect(apply(bytes, request({ pageOrder: [0, 9] }))).rejects.toThrow(/permutation/)
+    // an omitted page: not a permutation either — the request names a reorder
+    // it cannot express, and silently keeping the old order would hide that
+    await expect(apply(bytes, request({ pageOrder: [0, 1] }))).rejects.toThrow(/permutation/)
   })
 
   it('skips the reorder when deleting every page leaves the guarded last page', async () => {

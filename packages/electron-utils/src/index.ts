@@ -79,6 +79,12 @@ export {
   type HwpDefaultFormat,
   type SettingsPathProvider,
 } from './hwp-default-format'
+export {
+  HWP_BACKUP_DIR_KEY,
+  isExistingWritableBackupDir,
+  normalizeHwpBackupDir,
+  readHwpBackupDir,
+} from './hwp-backup-dir'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -90,12 +96,20 @@ export {
 } from './console-output'
 export {
   DROP_OPEN_CHANNEL,
+  USER_FILE_PATHS_SEEN_CHANNEL,
   droppableFilePaths,
   installDropOpenBridge,
   KNOWN_UNSUPPORTED_DOC_RE,
   OPENABLE_DOC_RE,
   partitionDropPayload,
+  seenFilePaths,
 } from './drop-open'
+export {
+  createPathGrants,
+  isBesideDocument,
+  sharedPathGrants,
+  type PathGrants,
+} from './path-grants'
 export { safeExternalUrl, type SafeExternalUrlOptions } from './safe-external-url'
 export {
   fetchWithSsrfGuard,
@@ -111,7 +125,12 @@ export {
   readBodyCapped,
   remoteImageHeaders,
 } from './remote-image'
-export { GENERATED_IMAGE_DIR, readGeneratedImage, storeGeneratedImage } from './generated-images'
+export {
+  GENERATED_IMAGE_DIR,
+  MAX_GENERATED_IMAGE_BYTES,
+  readGeneratedImage,
+  storeGeneratedImage,
+} from './generated-images'
 export {
   buildPrintableHtml,
   printHtmlToPdf,
@@ -134,6 +153,7 @@ export {
   DIAGRAM_FILE_TARGETS,
   HEADLESS_EXIT,
   HEADLESS_EXPORT_FLAG,
+  HEADLESS_PDF_EXTENSIONS,
   HEADLESS_SUPPORTED_EXTENSIONS,
   HEADLESS_TARGETS,
   formatHeadlessEnvelope,
@@ -165,6 +185,11 @@ export {
 export { installRendererProtocol, registerRendererScheme } from './renderer-protocol'
 export { atomicWriteFile, atomicWriteVia, writeJsonAtomic } from './atomic-write'
 export {
+  recentFileRecordingEnabled,
+  setRecentFileRecordingSource,
+  withRecentFileDialogPolicy,
+} from './recent-file-policy'
+export {
   PRINT_READY_SCRIPT,
   printHtmlDocument,
   type PrintDialogOutcome,
@@ -178,6 +203,7 @@ export {
   templateFontsDir,
   type TemplateFontsHost,
 } from './template-fonts-dir'
+export { UI_FONTS_DIR_NAME, UI_FONTS_REPO_DIR, uiFontsDir } from './ui-fonts-dir'
 export {
   RECOVERY_COPY_MAX_AGE_MS,
   RECOVERY_EDITOR_KINDS,
@@ -237,6 +263,30 @@ export {
   recordDiskState,
   setOpenPathProbe,
   shouldDeferAutoSave,
+  splitCopyGuard,
   type SaveConflictOptions,
   type SaveDiskState,
 } from './save-conflict'
+
+export {
+  MAX_PROMPT_SUMMARY_CHARS,
+  MAX_SINGLE_SNAPSHOT_BYTES,
+  MAX_TIMELINE_TOTAL_BYTES,
+  MAX_VERSIONS_PER_DOC,
+  VersionTimelineStore,
+  docKeyFromPath,
+  isValidDocKey,
+} from './version-timeline-store'
+export type { VersionTimelineStoreOptions } from './version-timeline-store'
+export { VERSION_TIMELINE_BRIDGE_KEY, VERSION_TIMELINE_CHANNELS } from './version-timeline-channels'
+export type {
+  RecordVersionInput,
+  RecordVersionResult,
+  TimelineEditorKind,
+  VersionEntry,
+  VersionSource,
+  VersionTimelineBridge,
+  VersionTimelineStats,
+} from './version-timeline-channels'
+export { GENERATE_EDITOR_CHANNELS } from './generate-editor-channels'
+export type { GenerateEditorBridge, GenerateEditorOpenResult } from './generate-editor-channels'

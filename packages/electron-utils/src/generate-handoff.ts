@@ -29,6 +29,7 @@
  */
 import { resolve } from 'node:path'
 import type { HandoffEditor } from './handoff-editors'
+import { sharedPathGrants } from './path-grants'
 
 export {
   HANDOFF_EDITORS,
@@ -89,6 +90,8 @@ export interface GenerateHandoff {
   defaultText: boolean
   /** when "make" was pressed, ms since epoch */
   createdAt: number
+  /** optional slides-only toggle (default off): keep slide text brief and put details in speaker notes */
+  speakerNotesSeparate?: boolean
 }
 
 /** one "a run started with handed-over material" record */
@@ -110,10 +113,7 @@ export interface GenerateRunStarted {
 
 /** the conversions without AI (8.6): one source of a fixed type to one new document */
 export type GenerateConvertKind =
-  | 'mindmap-to-markdown'
-  | 'mindmap-to-slides'
-  | 'markdown-to-mindmap'
-  | 'whiteboard-to-markdown'
+  'mindmap-to-markdown' | 'mindmap-to-slides' | 'markdown-to-mindmap' | 'whiteboard-to-markdown'
 
 /** the editor a conversion's result opens in, as a new unsaved tab */
 export type GenerateConvertTarget = 'markdown' | 'slides' | 'mindmap'
@@ -261,6 +261,12 @@ export function takeGenerateHandoff(
   if (!handoff || handoff.target !== target) return null
   s.queued.delete(webContentsId)
   s.taken.set(webContentsId, handoff)
+  if (handoff.materials.length > 0) {
+    sharedPathGrants().grant(
+      webContentsId,
+      handoff.materials.map((m) => m.path),
+    )
+  }
   return handoff
 }
 
@@ -304,6 +310,9 @@ export function takeSkillHandoff(
   const handoff = slots.get(webContentsId)
   if (!handoff || handoff.target !== target) return null
   slots.delete(webContentsId)
+  if (handoff.attach && handoff.attach.length > 0) {
+    sharedPathGrants().grant(webContentsId, handoff.attach)
+  }
   return handoff
 }
 

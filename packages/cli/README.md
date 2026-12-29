@@ -37,19 +37,20 @@ ieumoffice render deck.pptx --out shots/ --el e_12 [--pad 16]   # plus the page 
 ieumoffice render deck.pptx --out shots/ --grid [--cols 4] [--tile 320]   # plus <stem>-grid.png: every page on one contact sheet
 ieumoffice create --type xlsx --from table.json --out book.xlsx   # 2-D array or {sheets:[{name,rows}]}; "=..." cells are formulas
 ieumoffice create --type xlsx --from data.csv --out data.xlsx [--header] [--decimal ,]   # ISO dates become real dates; sep= lines are honoured
-ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] --json   # values, formulas, sheet features; --formats adds styles, widths, heights
+ieumoffice sheet read book.xlsx [--sheet Data] [--range A1:D20] [--formats] [--notes] --json   # values, formulas, sheet features; --formats adds styles, widths, heights; --notes lists the sheet's notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done)
 ieumoffice sheet apply book.xlsx --cells cells.json    # [{cell:"B2", value|formula, style?, sheet?}]
 ieumoffice sheet apply book.xlsx --ops ops.json [--dry-run]   # workbook DSL: cells, formats, charts, tables, filters, conditional formats, validation, links, notes, panes, page setup, sheets (`ieumoffice guide sheets`)
 ieumoffice sheet check book.xlsx --json                # formula errors, missing-sheet references, broken defined names, chart ranges off the data, ### columns (suggest: set_col_width), placeholder text, existing rules; exit 0
 ieumoffice sheet links book.xlsx                       # external [n] links: stored path, resolved path, reachable, source sheets
 ieumoffice sheet links book.xlsx --update              # re-read reachable sources and write the computed values as the formulas' cached <v> (formulas untouched; unreachable links keep their cache)
 ieumoffice sheet links book.xlsx --break 1,2           # break links: formulas become their cached values, the links' parts are removed and surviving links renumber
+ieumoffice sheet recalc book.xlsx --json               # recalculate every formula and write the results as their cached <v> (formulas untouched): what a workbook written by a library without values needs; reports the errors the formulas compute, and any formula the engine could not compute
 ieumoffice create --type docx --from report.md --out report.docx      # or --from fragment.html (restricted HTML)
 ieumoffice convert notes.md --to docx|html
 ieumoffice convert report.docx --to html               # the Word editor's standalone-HTML export
 ieumoffice convert page.html --to docx                 # html2docx, same as the HTML app's Export as Word
 ieumoffice convert report.docx --to md                 # GFM via the markdown editor's serializer; nested tables become cell text with a nested_tables_flattened warning
-ieumoffice convert book.xlsx --to csv [--sheet Data]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF
+ieumoffice convert book.xlsx --to csv [--sheet Data] [--neutralize-formulas]   # one sheet, cell text as displayed, UTF-8 BOM, CRLF; --neutralize-formulas prefixes formula-like cells (=, @/+/- function calls, DDE) with an apostrophe — off by default so ordinary data keeps its bytes
 ieumoffice convert book.xlsx --to ods                  # a complete ODS package (also .xlsm→ods); detail.dropped and warnings list the features ODS cannot hold
 ieumoffice convert form.odt --to docx|pdf|md|html      # through the ODT bridge docx (pdf/html: a temporary docx the app exports, always deleted)
 ieumoffice convert letter.doc --to docx                # Word 97-2003 .doc/.dot through the in-process doc2docx importer
@@ -79,8 +80,8 @@ ieumoffice epub translate novel.epub --to ko --json            # estimate only: 
 ieumoffice epub translate novel.epub --to ko --chapters 1-5,8 --kind translated,bilingual --out out/novel --partial --restart --yes --allow-paid --force   # out/novel.epub + out/novel.bilingual.epub (default: novel.ko.epub, novel.ko.bilingual.epub beside the source); progress on stderr
 ieumoffice epub status novel.epub --json                       # translations the result store holds for the book, each with its job
 ieumoffice hwp read notice.hwp [--offset 20000] [--full] --json           # text of a Hangul (HWP / HWPX) document, tables as "a | b" rows (first 20000 characters by default); no app process
-ieumoffice hwp apply form.hwp --ops ops.json [--out filled.hwpx] [--dry-run] [--force] --json   # the in-app AI's tools as ops (replace_text, insert_paragraphs, fill_cells, fill_field ...; `guide hwp`); written back in its own format, the replaced file kept as form.hwp.bak
-ieumoffice create --type hwp --ops ops.json --out minutes.hwp             # a new Hangul document: the same ops on a blank A4 page (--type hwpx for .hwpx)
+ieumoffice hwp apply form.hwp --ops ops.json [--bibliography refs.json] [--out filled.hwpx] [--dry-run] [--force] --json   # the in-app AI's tools as ops (replace_text, insert_paragraphs, fill_cells, fill_field, insert_citation, insert_bibliography ...; `guide hwp`); written back in its own format, the replaced file kept as form.hwp.bak
+ieumoffice create --type hwp --ops ops.json [--bibliography refs.json] --out minutes.hwp             # a new Hangul document: the same ops on a blank A4 page (--type hwpx for .hwpx)
 ieumoffice guide hwp                                                    # the hwp apply ops, built from the in-app AI's tool definitions
 ieumoffice convert notice.hwp --to pdf                                  # .hwp/.hwpx → PDF: the Hangul editor's own PDF export in a hidden app, pages as the editor draws them, with a text layer
 ieumoffice convert letter.docx --to hwpx                               # .docx → .hwp/.hwpx with the Word editor's "Export as HWP Document" converter, no app process; warnings[] hwp_dropped / hwp_changed + detail.hwp_report; a .hwp that reads back with other pages is exit 3, detail.reason hwp-readback
@@ -116,6 +117,8 @@ Workbook writes go through `@genoffice/xlsx-gateway` (the app's save path). The 
 
 `create`/`slides apply` take the same ops the in-app AI uses (`@genoffice/pptx-ops`), as a JSON array or `{ "ops": [...] }`; `--ops -` reads stdin. Image ops accept a local file path in their `bytes` field. A rejected op comes back with the guided error and its usage line so the caller can fix and retry; atomic transactions leave the file untouched.
 
+Ops and merge data read from stdin accept UTF-8 or BOM-declared UTF-16LE/BE; UTF-32 is unsupported. Map outlines, diagram Mermaid source, and whiteboard templates read from stdin follow the same encoding rule. Input size limits count raw bytes before decoding.
+
 `create --type pptx --spec` is the CLI end of the app's deck generation pipeline (`@genoffice/pipelines`): the caller's agent does the design work following `ieumoffice guide slides design`, writing the style sheet, the outline and one page spec file per slide (`ieumoffice guide slides spec`), and the same page builder the app uses turns them into a pptx, measuring every text box and growing it to its content. Where the app separates the stages into model calls, the CLI separates them into files: `slides check` validates the outline against the planning rules and builds and audits a single page file, then checks it against its outline entry and the style sheet's palette (both found beside the page files), `create --spec <dir>` runs the same checks on every file and refuses to assemble a deck with pages missing or disagreeing with the outline, and `slides replace` rebuilds one slide from its file. `slides audit` runs the app's deterministic layout audit; `slides render` gives the agent PNGs to look at. No model call happens inside ieumoffice.
 
 In Windows PowerShell 5.1, `>` writes UTF-16, and `slides check` then finds no palette in the saved style sheet. Save it with `ieumoffice guide slides templates coral | Out-File -Encoding utf8 deck/style.md` there, or run the command in a shell that writes UTF-8.
@@ -137,8 +140,9 @@ ranges, available ids, sheet names, usage lines) come back as fields in
 
 `ieumoffice merge <template> --data <values> --out <file>` fills `{{key}}`
 placeholders in a `.docx`, `.pptx` or `.xlsx` template from a JSON object
-(a file, inline JSON or `-` for stdin). UTF-8 files and stdin may carry one
-leading BOM; characters inside the JSON values are not removed. Nested objects flatten to dotted keys
+(a file, inline JSON or `-` for stdin). JSON files and stdin accept UTF-8 or
+BOM-declared UTF-16LE/BE. One leading UTF-8 BOM is allowed; characters inside
+the JSON values are not removed. Nested objects flatten to dotted keys
 (`{{a.b}}`); keys may be in any script (`{{이름}}`), made of letters, digits, `_`, `.` and `-`;
 arrays are not expanded and come back in `detail.ignored_keys`;
 whitespace inside the braces is tolerated. The fill runs on the engines' own
@@ -201,6 +205,15 @@ agent; `mcp uninstall <agent|all>` removes the entry; `mcp list` shows every
 agent, detected or not, with its config path and state (`--json` for the
 structured rows).
 
+The stdio launcher and loopback HTTP endpoint accept both MCP `2026-07-28`
+(`server/discover`) and legacy revisions (`initialize`). Clients that implement
+the extension can discover `ieumoffice-hwpx` and `ieumoffice-pptx` with
+`skills/list` or `skills/get`. Fetch their `SKILL.md` with `resources/read`
+and check the advertised SHA-256 digest and UTF-8 byte count. Clients without
+the extension can use the installed `ieumoffice` skill and the same MCP tools.
+Check availability for your client version and transport. The VS Code GitHub
+Copilot extension and Copilot CLI have separate support. [MCP Skills](https://modelcontextprotocol.io/extensions/skills/overview) · [MCP client support matrix](https://modelcontextprotocol.io/extensions/client-matrix)
+
 The tool table is `src/mcp/tools.ts`: one tool per command verb
 (`docs_read`, `docs_apply`, `sheet_apply`, `slides_render`, `convert`, …),
 each parameter taken from the command's own option list, so the two surfaces
@@ -221,27 +234,45 @@ template id as a third positional, `guide("slides", "templates", "<id>")`.
 A new deck goes through `deck_start` (style sheet + outline, returns the
 design and spec guides), `deck_page` (one page per call, checked against its
 outline entry and the palette), `deck_build` and `deck_replace`
-(`src/mcp/deck.ts`). The deck directory is the state, laid out exactly as the
-command line's staged flow, so a deck started from either side can be finished
-from the other.
+(`src/mcp/deck.ts`).
+On stdio and legacy HTTP, `dir` is the deck directory, laid out like the
+command line's staged flow. On `2026-07-28` HTTP, pass a work label as
+`deck_start.dir` and use the returned `detail.deck` as `dir` on subsequent
+calls, including after reconnecting. Download the build's `output_url` or pass
+it to `slides_render`, `slides_audit` or `slides_read`.
 
 Behind a reverse proxy, set `GENOFFICE_TRUST_PROXY_HEADERS=1` so the download
 URLs the server hands out use the forwarded host and scheme; by default the
 `X-Forwarded-*` headers are ignored.
 
 `ieumoffice mcp --http <port> [--host <addr>] [--token <secret>]` serves the
-same tools over Streamable HTTP for clients on other machines (`src/mcp/http.ts`).
-Files travel with the calls: `PUT /files/<name>` uploads one and returns a URL,
-every path parameter also takes an http(s) URL (fetched into the session's
-scratch directory, `src/mcp/files.ts`), and a tool that writes a file returns
-`output_url` plus the bytes as an embedded resource when small or a
-`resource_link` otherwise (`src/mcp/remote.ts`). Each session has its own
-scratch directory, working directory and deck state; `open` and `selection`
-are not registered;
-with `GENOFFICE_ALLOWED_ROOTS` unset the tools are confined to the server's
-file store. A `--host` other than this machine (`127.0.0.1`,
-`localhost`, `::1`) is refused unless `--token` or `GENOFFICE_MCP_TOKEN` sets a
-token.
+tools over Streamable HTTP at `/mcp` (`src/mcp/http.ts`). On a loopback address
+(`127.0.0.1`, `localhost`, `::1`) the endpoint also accepts `2026-07-28`
+requests, which carry metadata on each request and use no MCP session ID.
+Legacy clients use an initialized session on the same endpoint. A bind to
+another address requires a token (`--token` or `GENOFFICE_MCP_TOKEN`) and
+uses the legacy revisions.
+
+`PUT /files/<name>` uploads a file and returns a URL. Path parameters accept
+HTTP(S) URLs the server can fetch. Tools that write files return `output_url`
+and attach the bytes as an embedded resource when small or a `resource_link`
+otherwise (`src/mcp/remote.ts`). Legacy sessions have separate scratch
+directories and deck state. Modern calls use per-call scratch space and
+staged deck handles. With `GENOFFICE_ALLOWED_ROOTS` unset, tools are confined
+to the server's file store. HTTP omits the local-app tools `open` and
+`selection`.
+
+On modern HTTP, `pdf_status` and `epub_status` can include
+`job.output_urls` entries shaped as `{ path, url }` for downloadable outputs
+of a job started on that server and queried with the same input.
+`job.outputs` still records the output paths.
+
+The Windows package smoke test runs directly against the packaged executable.
+Point it at a built `win-unpacked` directory from the repository root.
+
+```powershell
+node packages/cli/tests/mcp-bundled-protocol.smoke.mjs --app-dir F:/path/to/win-unpacked
+```
 
 ## Putting ieumoffice on the PATH
 

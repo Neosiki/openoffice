@@ -19,7 +19,7 @@ Tabs: **Home / Insert / Draw / Layout / Design / References / Review / View**, p
 - **Review**: **Editor** proofreads the whole document for spelling, grammar and punctuation; **Translate**; spell check; comments (**AI Resolve Comments** works through the open ones); track changes with All/Simple markup views, accept/reject, and **AI Revision Summary**; word count; **Compare** against another file; **Protect Document**.
 - **View**: five ways to look at the file — **Print Layout**, **Web Layout**, **Outline**, **Read Mode** and **Page Preview**; zoom out/in/100%/page width/one page; **AI Panel**; **Dark Mode**; ruler, gridlines and the navigation pane; **New Tab**, **Split** and **Switch Tabs**; the searchable **keyboard-shortcuts dialog**.
   - **Dark Mode** darkens the page and the canvas around it, never the ribbon — Word's split between a dark editing surface and a dark window. The choice is remembered, and it wins over the app theme either way.
-  - **Split** opens a second pane below that scrolls independently and mirrors the first; close it with the × on its edge.
+  - **Split** shows one document in two panes, one above the other. Each pane scrolls on its own, and an edit in one shows in the other at once. Click the other pane to keep editing there. Press **Split** again or push the line between the panes to the edge to close it.
 
 ## The navigation pane
 

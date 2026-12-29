@@ -34,14 +34,14 @@ Trong bảng AI của trình soạn thảo Docs, Sheets, Slides, Hangul, HTML v�
 - **Đính kèm từ tài liệu GenOffice**: nút này, nằm cạnh nút đính kèm, mở cùng danh sách đó trong một cửa sổ, nơi bạn có thể đánh dấu nhiều tài liệu và đính kèm một lượt.
 - Tài liệu có thay đổi chưa lưu và tài liệu mới chưa từng được lưu sẽ hiện mờ và không chọn được. Hãy lưu rồi chọn lại — AI đọc tệp đã lưu.
 - Khi hai tài liệu trùng tên nhưng nằm ở các thư mục khác nhau, tên thư mục ngay phía trên sẽ được thêm vào, như `@kế hoạch.docx(Học kỳ 2)`, và tên thư mục đó cũng được gửi cho AI.
-- Trình soạn thảo PDF và Markdown chưa có tính năng đính kèm, nên cả hai cách đều không dùng được ở đó.
+- Trong mọi trình soạn thảo, nhập `@` một lần rồi chọn tối đa 20 tài liệu bằng ô đánh dấu hoặc phím Tab. Nhấn Enter để đính kèm hoặc Esc để hủy.
 
 ## Dự án
 
-- Nhấp vào tên dự án ở bên trái, ngay dưới ô nhập, để chọn một dự án (một thư mục trên máy tính của bạn). Khi đó AI trả lời khi đã biết các tệp, chỉ dẫn và ghi nhớ của thư mục ấy, và cuộc trò chuyện được lưu trong thư mục để bạn tiếp tục ở trình soạn thảo khác. Xem [Dự án](help://projects).
+- Nhấp vào tên dự án ở bên trái, ngay dưới ô nhập, để chọn một dự án (một thư mục trên máy tính của bạn). Khi đó AI trả lời khi đã biết các tệp, chỉ dẫn và ghi nhớ của thư mục ấy, và cuộc trò chuyện được lưu trong thư mục để bạn tiếp tục ở trình soạn thảo khác. Nút biểu tượng nhỏ bên cạnh tên, **Mở dự án**, mở tab của dự án. Xem [Dự án](help://projects).
 - Khi đã chọn dự án, tiêu đề cuộc trò chuyện hiện tại hiện ở phía trên bảng. Nhấp vào đó để xem danh sách cuộc trò chuyện của dự án này và **Cuộc trò chuyện mới**.
 - Danh sách `@` trong ô nhập hiện mục "Tệp trong dự án này" sau các tài liệu đang mở.
-- Một yêu cầu có chọn dự án cũng gửi chỉ dẫn (kèm `AGENTS.md` và `CLAUDE.md` ở đầu thư mục, có thể tắt trong trang dự án), ghi nhớ và danh sách tên tệp của dự án đó, một đoạn trích ngắn của mỗi tệp AI tìm thấy khi tìm trong thư mục, cùng nội dung của bất kỳ tệp nào AI đọc, tới AI bạn đang dùng.
+- Một yêu cầu có chọn dự án cũng gửi chỉ dẫn (kèm `AGENTS.md` và `CLAUDE.md` ở đầu thư mục, có thể tắt trong phần cài đặt của dự án), ghi nhớ, nội dung dùng chung và danh sách tên tệp của dự án đó, một đoạn trích ngắn của mỗi tệp AI tìm thấy khi tìm trong thư mục, cùng nội dung của bất kỳ tệp nào AI đọc, tới AI bạn đang dùng.
 
 ## Quay lui và an toàn
 

@@ -22,15 +22,20 @@ import {
   type AiAttachmentAccess,
 } from './tools'
 import type { AiNotesAccess } from './note-ops'
+import { beginModelRun } from './keep-tokens'
 import type { AgentToolDef } from '../../shared/ipc'
 import { isOdtSession } from '../odt-gate'
 import { ODT_SYSTEM_NOTE, odtToolFilter } from './odt-tools'
 
 const IMAGE_GEN_OFF_NOTE =
-  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
+  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex or Google Antigravity subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
 
 const MEDIA_ANALYSIS_OFF_NOTE =
   '\n\nNote: analyze_media is currently unavailable (no media provider: no AI connection that can look at pictures and no media API key in Settings). You cannot see what a picture inside the document shows — tell the user that instead of guessing at its content.'
+
+/** the connection takes no second request for the text (Antigravity, decision 0192): the model writes through its own tools */
+const WRITER_OFF_NOTE =
+  '\n\nNote: write_document is unavailable on this connection, and the instructions above that send long content to it do not apply. Write long content yourself: insert_content section by section, one call per section in document order, each after the last block of the section before it (call get_document_context for the current block indexes). To rewrite everything, use replace_blocks on the existing blocks first.'
 
 /**
  * The docx capability as an AgentSkill: document skeleton context, the five
@@ -45,7 +50,8 @@ export function createDocsSkill(
   getHf?: () => AiHeaderFooterAccess | undefined,
   /** live predicate (the main process's tool capabilities: a subscription or a media key); false hides generate_image */
   imageGenAvailable?: () => boolean,
-  /** streaming long-form writer behind write_document (panel-owned: progress chip, partial keep/discard) */
+  /** streaming long-form writer behind write_document (panel-owned: progress chip, partial keep/discard);
+      undefined while the connection takes no one-off text request, which hides write_document */
   getWriter?: () => AiDocWriter | undefined,
   getPageSetup?: () => AiPageSetupAccess | undefined,
   /** styles.xml catalog + page watermark stores (define_style / applyStyle / set_watermark) */
@@ -67,6 +73,7 @@ export function createDocsSkill(
     if (mediaAnalysisAvailable?.() === false) hidden.add('analyze_media')
     return hidden
   }
+  const writerOff = (): boolean => getWriter !== undefined && getWriter() === undefined
   const mediaOffNote = (): string =>
     [...mediaToolsOff()]
       .map((name) => (name === 'generate_image' ? IMAGE_GEN_OFF_NOTE : MEDIA_ANALYSIS_OFF_NOTE))
@@ -88,10 +95,12 @@ export function createDocsSkill(
         getAttachments?.()?.names() ?? [],
         'call insert_image with attachment set to the name',
       )
-      return AGENT_SYSTEM_PROMPT + mediaOffNote() + attached + redact + odt
+      const writer = writerOff() ? WRITER_OFF_NOTE : ''
+      return AGENT_SYSTEM_PROMPT + writer + mediaOffNote() + attached + redact + odt
     },
     get tools() {
       const hidden = mediaToolsOff()
+      if (writerOff()) hidden.add('write_document')
       const tools = hidden.size === 0 ? AGENT_TOOLS : AGENT_TOOLS.filter((t) => !hidden.has(t.name))
       // an ODT document: tools for switched-off features are not offered
       return odtToolFilter(tools) as AgentToolDef[]
@@ -99,6 +108,7 @@ export function createDocsSkill(
     buildContext: () => {
       const editor = getEditor()
       markDocSeen(editor) // the context the model receives is the freshness baseline for index-addressed writes
+      beginModelRun(editor)
       frozen = { scope: getSelectionScope(editor), doc: editor.state.doc }
       return buildDocContext(
         editor,

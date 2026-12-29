@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildParseMap, type ParseMap } from '../src/renderer/document/parse-map'
 import { compileOps, type HtmlOp } from '../src/renderer/document/ops'
 import { applyPatches } from '../src/renderer/document/patch'
 import { buildProjection } from '../src/renderer/ai/redact'
 import {
+  AGENT_TOOLS,
+  createHtmlSkill,
   createHtmlSkillCore,
   expandAttachmentRefs,
   findTruncatedDataUrl,
@@ -181,34 +183,12 @@ describe('html skill tools', () => {
 })
 
 describe('generation flow tools', () => {
-  it('ask_clarification hands the card answers (or a skip) back to the model', async () => {
-    const doc = fakeAccess('')
-    let seen: unknown = null
-    doc.access.askClarification = async (questions) => {
-      seen = questions
-      return { answers: 'Audience: board\nTone: executive' }
-    }
-    const core = createHtmlSkillCore(doc.access)
-    const r = await core.executeTool(
-      call('ask_clarification', {
-        questions: [
-          { id: 'aud', label: 'Audience?', options: ['board', 'team', 'customers'] },
-          { label: 'no id', options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] },
-          { id: 'empty', label: 'no options', options: [] },
-        ],
-      }),
-    )
-    expect(r.isError).toBeFalsy()
-    expect(r.output).toContain('Audience: board')
-    const qs = seen as Array<{ id: string; options: string[] }>
-    expect(qs).toHaveLength(2)
-    expect(qs[1]!.id).toBe('q2')
-    expect(qs[1]!.options).toHaveLength(5)
-    doc.access.askClarification = async () => ({ answers: '', cancelled: true })
-    const skipped = await createHtmlSkillCore(doc.access).executeTool(
+  it('has no questionnaire tool of its own: the shared ask_questions card asks', async () => {
+    expect(AGENT_TOOLS.map((tool) => tool.name)).not.toContain('ask_clarification')
+    const r = await createHtmlSkillCore(fakeAccess('').access).executeTool(
       call('ask_clarification', { questions: [{ id: 'a', label: 'x', options: ['1'] }] }),
     )
-    expect(skipped.output).toMatch(/skipped/)
+    expect(r.isError).toBe(true)
   })
 
   it('plan_page drafts the brief through the writer and relays confirm / redo / dismiss decisions', async () => {
@@ -488,6 +468,95 @@ describe('generation flow tools', () => {
     expect(ctx).toContain('## Brief')
     expect(ctx).toContain('core hook: Ship faster')
     expect(ctx).toContain('sections: Why')
+  })
+})
+
+describe('write_page on a connection without a page writer (decision 0192)', () => {
+  const PAGE = '<!doctype html><html><head><title>New</title></head><body><p>Hi</p></body></html>'
+  const call = (html: string) => ({ id: 'w', name: 'write_page', input: { html } })
+
+  it('replaces the tools that start a second model request', () => {
+    const doc = fakeAccess('')
+    let writes = false
+    const skill = createHtmlSkill({ ...doc.access, modelWritesPage: () => writes }, 'base')
+    const names = () => skill.tools.map((tool) => tool.name)
+    expect(names()).toEqual(expect.arrayContaining(['plan_page', 'write_document']))
+    expect(names()).not.toContain('write_page')
+    writes = true
+    const plan = skill.tools.filter((tool) => tool.name === 'plan_page')
+    expect(plan).toHaveLength(1)
+    expect(plan[0]!.inputSchema.properties).toHaveProperty('brief')
+    expect(names()).not.toContain('write_document')
+    expect(names()).toContain('write_page')
+    expect(skill.systemPrompt).toContain('write_page with the complete HTML document')
+    expect(skill.buildContext!()).toContain('write_page creates it')
+  })
+
+  it('writes a complete page and refuses a fragment, a stale page and a page with withheld parts', async () => {
+    const doc = fakeAccess('')
+    const skill = createHtmlSkillCore({ ...doc.access, modelWritesPage: () => true })
+    skill.buildContext()
+    expect((await skill.executeTool(call('<p>part</p>'))).isError).toBe(true)
+    expect(doc.text).toBe('')
+    const written = await skill.executeTool(call(PAGE))
+    expect(written.isError).toBeFalsy()
+    expect(written.mutated).toBe(true)
+    expect(doc.text).toBe(PAGE)
+
+    doc.userTypes(PAGE.replace('Hi', 'Mine'))
+    expect((await skill.executeTool(call(PAGE))).isError).toBe(true)
+    expect(doc.text).toContain('Mine')
+
+    doc.userTypes(PAGE.replace('Hi', '<span data-gx-redact="NAME">Kim</span>'))
+    skill.buildContext()
+    expect(buildProjection(doc.text, doc.access.getMap()).empty).toBe(false)
+    const withheld = await skill.executeTool(call(PAGE))
+    expect(withheld.isError).toBe(true)
+    expect(doc.text).toContain('Kim')
+  })
+
+  it('shows the brief card for the brief the model drafted, and starts no request', async () => {
+    const doc = fakeAccess('')
+    const planBrief = vi.fn()
+    const writePage = vi.fn()
+    const confirmBrief = vi.fn(async (brief: Brief) => ({ kind: 'confirmed' as const, brief }))
+    const skill = createHtmlSkillCore({
+      ...doc.access,
+      planBrief,
+      writePage,
+      confirmBrief,
+      modelWritesPage: () => true,
+    })
+    const plan = (input: Record<string, unknown>) =>
+      skill.executeTool({ id: 'p', name: 'plan_page', input })
+    const format = await plan({ mode: 'new' })
+    expect(format.isError).toBeFalsy()
+    expect(format.output).toContain('## The brief')
+    expect(format.summary).not.toContain('{n}')
+    expect(confirmBrief).not.toHaveBeenCalled()
+
+    const confirmed = await plan({
+      mode: 'new',
+      brief: {
+        core_hook: 'Bees do the work',
+        style: { name: 'Warm', tone: 'warm', palette: { primary: '#aa5500' }, typography: {} },
+        sections: [{ title: 'Hero', type: 'hero', brief: 'what bees do', layout: 'hero_split' }],
+      },
+    })
+    expect(confirmed.isError).toBeFalsy()
+    expect(confirmBrief).toHaveBeenCalledOnce()
+    expect(confirmed.output).toContain('pass the document to write_page')
+    expect(confirmed.output).toContain('Bees do the work')
+    expect(planBrief).not.toHaveBeenCalled()
+    expect(writePage).not.toHaveBeenCalled()
+    expect(doc.text).toBe('')
+  })
+
+  it('is refused where the page writer runs', async () => {
+    const doc = fakeAccess('')
+    const result = await createHtmlSkillCore(doc.access).executeTool(call(PAGE))
+    expect(result.isError).toBe(true)
+    expect(doc.text).toBe('')
   })
 })
 

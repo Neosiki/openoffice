@@ -75,6 +75,46 @@ describe('paths', () => {
 })
 
 describe('writes', () => {
+  it.each(['trust-project', 'ask-commands', 'ask-writes'] as const)(
+    'refuses project metadata changes in %s mode',
+    (mode) => {
+      const policy = ctx({ mode })
+      for (const paths of [
+        ['.ieumoffice'],
+        ['nested\\Project\\.IEUMOFFICE\\memory.md'],
+        ['ordinary.md', 'nested\\.ieumoffice\\chats\\new.json'],
+      ]) {
+        expect(agentPolicyVerdict(action({ kind: 'write', paths }), policy)).toEqual({
+          decision: 'deny',
+          reason: 'protected-path',
+        })
+      }
+      expect(
+        agentPolicyVerdict(
+          action({ kind: 'command', command: 'save notes to nested/.ieumoffice/memory.md' }),
+          policy,
+        ),
+      ).toEqual({ decision: 'deny', reason: 'protected-path' })
+      expect(
+        agentPolicyVerdict(action({ kind: 'write', paths: ['nested/.ieumoffice-notes'] }), policy)
+          .decision,
+      ).toBe(mode === 'ask-writes' ? 'ask' : 'allow')
+    },
+  )
+
+  it('refuses moving a directory containing a protected file or folder', () => {
+    const policy = ctx({
+      openDocuments: ['docs\\open.md'],
+      protectedPaths: ['nested\\.ieumoffice'],
+    })
+    expect(
+      agentPolicyVerdict(action({ kind: 'write', paths: ['nested', 'renamed'] }), policy),
+    ).toEqual({ decision: 'deny', reason: 'protected-path' })
+    expect(
+      agentPolicyVerdict(action({ kind: 'write', paths: ['docs', 'renamed'] }), policy),
+    ).toEqual({ decision: 'deny', reason: 'open-document' })
+  })
+
   it('go ahead inside the project when only commands ask', () => {
     expect(
       agentPolicyVerdict(action({ kind: 'write', tool: 'Write', paths: ['sub\\new.md'] }), ctx()),

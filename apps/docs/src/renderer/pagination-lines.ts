@@ -650,12 +650,24 @@ export function fillLineBoxes(
         boundaries.unshift(y)
     }
     if (boundaries.length > 0) {
-      block.lineBoxes = tileBoxes(boundaries, textH)
+      const cs = getComputedStyle(block.el)
+      block.lineBoxes = tileBoxes(
+        boundaries,
+        textH,
+        parseFloat(cs.lineHeight),
+        // set by an exact rule only (direct, style or document level)
+        !!cs.getPropertyValue('--doc-lh-cap').trim(),
+      )
       changed = true
     }
   }
   return changed
 }
+
+/** a text area this close to n line heights is tiled as n strut-high lines:
+ *  a line any taller than its strut usually adds far more than this, and one
+ *  that adds less is placed within it */
+const UNIFORM_TILE_TOL_PX = 0.05
 
 function replacedSoleLine(el: HTMLElement): boolean {
   if (el.classList.contains('doc-protected-image') || el.classList.contains('doc-protected-chart'))
@@ -664,8 +676,33 @@ function replacedSoleLine(el: HTMLElement): boolean {
 }
 
 /** Boundary list (excluding 0) → line boxes tiling the block height (heights are adjacent-boundary diffs; the first box starts at 0) */
-function tileBoxes(boundaries: number[], blockHeight: number): LineBox[] {
+export function tileBoxes(
+  boundaries: number[],
+  blockHeight: number,
+  pitch?: number,
+  exact = false,
+): LineBox[] {
   const tops = [0, ...boundaries.filter((b) => b > 0.5 && b < blockHeight)]
+  // every line box holds the block's strut, so none is shorter than its line
+  // height: a text area exactly n line heights tall is n boxes of exactly that
+  // height. The boundaries are then the line tops themselves, not ink
+  // midpoints — Blink's glyph box sits off the line centre (Times New Roman
+  // 0.9px high in a 36.8px line), and a sub- or superscript stretches its
+  // line's ink, so the midpoints drift from the tops; the page-bottom fit then
+  // counts the lines above the cut short and keeps a line Word moves on
+  // on an exact line a larger run's ink reaches far above its line, so there the
+  // count of lines alone decides
+  const n = tops.length
+  if (
+    pitch !== undefined &&
+    pitch > 0 &&
+    n > 1 &&
+    Math.abs(blockHeight - n * pitch) <= UNIFORM_TILE_TOL_PX &&
+    (exact || tops.every((t, i) => Math.abs(t - i * pitch) < pitch / 2))
+  ) {
+    const step = blockHeight / n
+    return tops.map((_, i) => ({ offsetInBlock: i * step, height: step }))
+  }
   return tops.map((top, i) => ({
     offsetInBlock: top,
     height: (i + 1 < tops.length ? tops[i + 1] : blockHeight) - top,
@@ -832,6 +869,16 @@ export function forcedCutYs(
   return out
 }
 
+/**
+ * ProseMirror puts an empty `img.ProseMirror-separator` (with the trailing
+ * break) after an inline widget that ends a textblock, so an empty paragraph
+ * holding any widget (a bookmark, an editable-region mark) carries one. It is
+ * editor scaffolding, not a picture: an empty paragraph with only that stays a
+ * line of its own, as pagination-measure already reads it.
+ */
+const NOT_SEPARATOR = ':not(.ProseMirror-separator)'
+const CELL_PICTURE_SEL = `img${NOT_SEPARATOR}, svg, canvas`
+
 function rowCutYs(
   tr: Element,
   rowTop: number,
@@ -927,7 +974,7 @@ function rowCutYs(
         }
       }
     }
-    for (const obj of cell.querySelectorAll('img, svg, canvas')) {
+    for (const obj of cell.querySelectorAll(CELL_PICTURE_SEL)) {
       // in-cell gap decorations may carry header/footer images: not row content
       if (obj.closest('.page-gap, .page-float-host')) continue
       const r = obj.getBoundingClientRect()
@@ -942,7 +989,7 @@ function rowCutYs(
     const contentB = bands.reduce((m, [, b]) => Math.max(m, b), -Infinity)
     for (const para of cell.querySelectorAll(PARA_SELECTOR)) {
       if (byPara.has(para) || para.closest('.page-gap, .page-float-host')) continue
-      if (para.textContent?.trim() || para.querySelector('img, svg, canvas')) continue
+      if (para.textContent?.trim() || para.querySelector(CELL_PICTURE_SEL)) continue
       const r = para.getBoundingClientRect()
       if (r.height <= 0 || r.width <= 0) continue
       const band = toBand(r)
@@ -1351,7 +1398,7 @@ function cellContentBottom(cell: Element): number {
     )
       continue
     if ((child.textContent ?? '').trim() === '' && !child.querySelector('table, svg')) {
-      const imgs = Array.from(child.querySelectorAll('img'))
+      const imgs = Array.from(child.querySelectorAll(`img${NOT_SEPARATOR}`))
       const isStrut = (im: Element) => {
         const r = im.getBoundingClientRect()
         return r.width <= 2.5 || r.height <= 2.5

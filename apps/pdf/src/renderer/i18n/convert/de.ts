@@ -41,6 +41,7 @@ export const de = {
   cvClose: 'Schließen',
   cvWarnPageAsImage:
     'Als Bild eingefügte Seiten, weil ihr Text nicht gelesen werden konnte: {pages}',
+  cvWarnPageLost: 'Ausgelassene Seiten, weil sie in der PDF-Datei fehlen: {pages}',
   cvWarnScannedHint:
     'Gescannte Seiten werden zu Text, wenn Sie sie vorher mit der KI lesen lassen.',
   cvWarnAllPagesAsImages:

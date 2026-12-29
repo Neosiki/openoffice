@@ -34,6 +34,10 @@ export const ru = {
   appPageBreakPreviewOn: 'Страничный режим включён.',
   appPageBreakPreviewOff: 'Страничный режим выключен.',
   appPageWatermark: 'Страница {page}',
+  appPageBreakDragRow: 'Строка {row}',
+  appPageBreakDragCol: 'Столбец {col}',
+  appPageBreakMoved: 'разрыв страницы перемещён к {target}',
+  appPageBreakFitScale: 'масштаб изменён до {scale}% для размещения на странице',
   appUnprotectWorkbook: 'Снять защиту книги',
   appProtectWorkbookTitle: 'Заблокировать структуру книги (без пароля)',
   appWorkbookProtectionWillWrite:
@@ -127,7 +131,6 @@ export const ru = {
   appDeleteChart: 'Удалить диаграмму',
   appMoreSeries: 'ещё +{count} ряд(ов)…',
   appMoreItems: 'ещё +{count}…',
-  appTruncationNote: 'Первые {shown} из {total}',
   appGoToButtonTitle: 'Переход (⌘G)',
   appPivotChartHintIn: 'Создать сводную диаграмму из текущей сводной таблицы',
   appPivotChartHintOut:
@@ -291,6 +294,10 @@ export const ru = {
   appSaveSecondCanceled:
     'Вторая фаза сохранения отменена — структура сохранена; сводные таблицы/таблицы/определённые имена ещё не записаны.',
   appSavedTwoPhase: 'Сохранено.',
+  appFormulaKeptOldResult:
+    'Некоторые формулы не удалось пересчитать, и они всё ещё показывают прежние результаты ({cells}). Проверьте их, прежде чем печатать или отправлять файл.',
+  appSavedFormulasStale:
+    'Сохранено. Некоторые формулы не удалось пересчитать, в них остались прежние результаты; Excel пересчитает их при открытии файла.',
   appSaveSecondFailed:
     'Структура сохранена, но вторая фаза (сводные таблицы/таблицы/определённые имена) не удалась: {reason}',
   appReadyInitial: 'Готов к локальной детерминированной команде ИИ.',
@@ -332,6 +339,7 @@ export const ru = {
   appSortRangeTooLarge:
     'Этот диапазон слишком велик, чтобы отсортировать или переместить его за один раз — выделите меньше ячеек.',
   appDialogCancel: 'Отмена',
+  appArrayFormulaStays: 'Ячейки, входящие в формулу массива, нельзя переместить или отсортировать.',
   appPivotSheetNoMove:
     'Этот лист содержит сводную таблицу — перемещение диапазонов пока не поддерживается.',
   appMergeOverTable:
@@ -399,16 +407,18 @@ export const ru = {
   appPivotOnAddedSheet:
     'Сводные таблицы на листах, добавленных в этом сеансе, пока не поддерживаются — сначала сохраните.',
   appPivotSourceNeedsRows: 'Источнику сводной таблицы нужна строка заголовков плюс строки данных.',
-  appPivotSourceRowLimit: 'Источник сводной таблицы ограничен 10 000 строк данных.',
+  appPivotSourceRowLimit: 'Источник сводной таблицы ограничен 1 048 575 строк данных.',
+  appPivotNoRoom:
+    'Сводная таблица не помещается на листе в этом месте. Выберите ячейку выше или другой лист.',
   appPivotSourceColLimit: 'Источник сводной таблицы ограничен 200 столбцами.',
   appPivotHeaderBlank: 'Все ячейки исходных заголовков должны быть непустыми.',
   appPivotHeaderDuplicate: 'Имена исходных заголовков должны быть уникальными.',
   appPivotFieldNotHeader: 'Поле «{label}» не является исходным заголовком.',
-  appPivotTooManyRowItems: 'В сводной таблице более 10 000 элементов строк.',
+  appPivotTooManyRowItems: 'В сводной таблице более 1 048 575 элементов строк.',
   appPivotTooManyColItems: 'В сводной таблице более 1 000 элементов столбцов.',
   appPivotTooManyColLines: 'В сводной таблице более 1 000 линий макета столбцов.',
   appPivotNeedsValues: 'Сводной таблице нужно одно поле значений.',
-  appPivotTooManyRowLines: 'В сводной таблице более 20 000 линий макета строк.',
+  appPivotTooManyRowLines: 'В сводной таблице более 1 048 575 линий макета строк.',
   appPivotOverlapSource:
     'Область вывода сводной таблицы пересечётся с исходным диапазоном — выберите другую целевую ячейку.',
   appPivotOverlapExisting:
@@ -505,6 +515,7 @@ export const ru = {
   appAutofnSelectCells: 'Выделите ячейки для агрегирования — {fn} будет помещена в строку ниже.',
   appRowBelowStreaming: 'Строка ниже ещё загружается потоково — повторите попытку чуть позже.',
   appAutofnInserted: '{fn} вставлена под выделением.',
+  appAutofnNoRoom: 'Под данными нет пустой строки для результата.',
   appSortedCustom: 'Отсортировано по вашим настраиваемым уровням.',
   appDedupeNeedsFullLoad:
     'Удаление дубликатов требует режима полной загрузки — эта книга слишком велика и загружается потоково частично.',
@@ -555,6 +566,7 @@ export const ru = {
   appPdfNeedsFullLoad:
     'Экспорт в PDF требует полностью загруженной книги — дождитесь завершения загрузки.',
   appPdfRendering: 'Отрисовка PDF…',
+  appPdfPages: 'Создание PDF… страниц: {done} из {total}',
   appPdfCanceled: 'Экспорт в PDF отменён.',
   appPdfExported: 'Экспортировано: {path}.',
   appPdfExportFailed: 'Не удаётся экспортировать PDF.',
@@ -587,6 +599,13 @@ export const ru = {
   appSavingEdits: 'Сохранение изменений: {count}…',
   appSaveCanceled: 'Сохранение отменено.',
   appSaved: 'Сохранено.',
+  appEditWhileSaving: 'Идёт сохранение. Повторите попытку, когда оно закончится.',
+  appTypedWhileSaving: 'Ячейки, введённые во время сохранения, ещё не сохранены.',
+  appChangeWhileSavingLost:
+    'Изменение, сделанное во время сохранения, не удалось оставить. Внесите его ещё раз.',
+  appSaveOtherWorkbook:
+    'Это сохранение относилось к книге, которая больше не открыта, поэтому оно отменено.',
+  appPictureSheetGone: 'Лист, на который перетащили рисунок, больше не существует.',
   appSaveFailed: 'Не удаётся сохранить книгу.',
   appCfRuleUnsaveable:
     'Это правило условного форматирования нельзя сохранить в xlsx — выберите другой тип правила.',
@@ -606,6 +625,10 @@ export const ru = {
     'Файл на диске был изменён другой программой — сохранение прервано; откройте файл заново и повторите попытку.',
   appSaveErrTargetLocked:
     'Не удалось заменить файл — похоже, он заблокирован другой программой (открыт в Excel или сканируется/синхронизируется). Закройте его и сохраните снова.',
+  appSaveErrProcessEnded:
+    'Программа, записывающая книгу, завершилась раньше времени, возможно, из-за нехватки памяти. Файл не изменился: закройте другие программы и сохраните ещё раз.',
+  appSheetTooLargeToSave:
+    'Один из листов этой книги в распакованном виде больше {limit} МБ. Изменения на нём сохранить нельзя.',
   appSaveErrStylesheetLimited:
     'В таблице стилей этой книги нет базовой структуры, изменения стилей сохранить нельзя.',
   appSaveErrPackageGuard:
@@ -618,11 +641,13 @@ export const ru = {
     'Этот тип диаграммы не поддерживает такое изменение, сохранение прервано — отмените изменение диаграммы.',
   appSaveErrMoveOverlap:
     'Формула, форматированный диапазон, фигура или таблица пересекает перемещаемые строки, сохранение прервано — отмените перемещение.',
+  appSaveErrPushedOff:
+    'Вставленные строки или столбцы выталкивают используемые ячейки за конец листа, сохранение прервано — отмените вставку.',
   appFromTextCsvTitle: 'Импортировать CSV/текстовый файл в текущее выделение',
   appCsvImported: 'Импортировано {rows} строк × {columns} столбцов из файла в {cell}.',
   appCsvEmpty: 'В CSV-файле нет данных.',
   appCsvTooLarge:
-    'CSV слишком большой — если ячеек больше 50 000, откройте файл через «Открыть» как новую книгу.',
+    'CSV не помещается на этот лист. Откройте его как новую книгу командой «Открыть».',
   appCsvImportFailed: 'Не удалось импортировать CSV.',
   appNoNotesOnSheet: 'На текущем листе нет примечаний.',
   appNotePrevTitle: 'Перейти к предыдущему примечанию',
@@ -677,10 +702,12 @@ export const ru = {
   appCopyLoadingRange: 'Загрузка {range} для копирования…',
   appCopyValuesOnly:
     '{range} скопирован только как значения ({cells} ячеек): стили сохраняются только до {max} ячеек.',
+  appCopyPlainElsewhere:
+    'Скопировано ячеек: {cells}. В другие программы вставляются только значения без форматов. В этой книге вставляются также форматы и формулы.',
   appSheetStillIndexing: 'Лист ещё индексируется — повторите попытку чуть позже.',
   appPrintNothing: 'На листе нечего печатать.',
   appPrintTooLarge:
-    'Диапазон печати слишком велик — задайте меньшую область печати на вкладке «Разметка страницы».',
+    'Страниц слишком много для одной печати. Печатайте по диапазонам страниц или экспортируйте в PDF.',
   appPrintBadArea: 'Недопустимая область печати «{area}».',
   appPrintBadTitles: 'Недопустимые сквозные строки «{titles}».',
   appPrintTitlesLimit: 'Сквозные строки повторяют не более 21 строки.',
@@ -1184,6 +1211,11 @@ export const ru = {
   appCalcManualOn: 'Ручной пересчёт включён — обновляйте кнопкой «Пересчитать».',
   appCalcAutoOn: 'Автоматический пересчёт включён.',
   appRecalculated: 'Пересчитано.',
+  appCalculating: 'Идёт вычисление… осталось формул: {count}.',
+  appWaitsForLoad: 'Выполнится, как только книга загрузится целиком.',
+  appWaitsForResults: 'Выполнится, как только закончится вычисление.',
+  appFormulaNotHere:
+    'Эта книга слишком велика, чтобы целиком поместиться в памяти, поэтому эту формулу нельзя вычислить здесь. Excel вычислит её при открытии файла.',
   appCalculateNowTitle: 'Пересчитать всю книгу',
   appCalculateSheetTitle: 'Пересчитать только активный лист',
   appCalculateNow: 'Пересчитать',
@@ -1344,6 +1376,8 @@ export const ru = {
   appBorderBottom: 'Нижняя граница',
   appBorderLeft: 'Левая граница',
   appBorderRight: 'Правая граница',
+  appBorderDiagonalDown: '＼ Диагональ вниз',
+  appBorderDiagonalUp: '／ Диагональ вверх',
   appBorderNone: 'Нет границы',
   appBorderColor: 'Цвет границы',
   appGroupAlignment: 'Выравнивание',
@@ -1595,4 +1629,11 @@ export const ru = {
   // ── ODS import ──
   appOdsImportNotice: 'Файл ODS открыт как копия xlsx. При сохранении будет записан файл xlsx.',
   appOdsFormulasDropped: 'В {count} формулах остались только значения.',
+  appWorkbookLoadFailedTitle: 'Не удалось открыть новую книгу',
+  appWorkbookLoadFailedBody:
+    'Не удалось создать или загрузить файл книги. Редактирование приостановлено для предотвращения потери данных.',
+  appWorkbookLoadRetry: 'Повторить',
+  appChartFilterApplied: 'Фильтр применён: {value}',
+  appChartFilterCleared: 'Фильтр сброшен: {value}',
+  appChartFilterBroken: 'Связанная ячейка фильтра не найдена; фильтр по клику сброшен.',
 } satisfies Record<keyof typeof zh, string>

@@ -52,8 +52,8 @@ PDF를 다시 흐르는 글의 **문서 나무**로 바꾸고, 그 나무를 쓰
 - 읽기 도우미(결정 0043)의 항목은 같은 문서 폴더 아래 새 폴더에 있다(형과 모양 검사는 `reading.ts`). `passages/<카드 id>.json`(구절 카드), `highlights/<runId>/run.json`(분류 묶음·분류·고른 페이지·제공자), `highlights/<runId>/blocks/<페이지 지문>/<글 해시>.<순번>.json`(번역 블록과 같은 열쇠, 제안과 상태 `pending`·`accepted`·`dismissed`), `insights/<언어>.json`(개요와 보낸 페이지의 지문 목록). `runId`는 묶음 id와 분류 이름 목록(순서대로)의 해시다.
 - 노트 연결 기록은 문서 폴더 밖의 `pdf-store/note-links.json` 하나다(`note-links.ts`). 이 보관소에서 유일하게 파일 경로(PDF의 `path.resolve()` 경로, Windows에서는 소문자)를 열쇠로 쓴다. 저장할 때마다 바뀌는 해시로는 노트를 잃기 때문이다. 경로로 못 찾으면 같은 문서 해시의 가장 최근 항목을 쓰고, 노트 파일이 없으면 없는 것으로 본다. PDF 편집기 메인 프로세스만 읽고 쓴다.
 - 번역 블록의 선택 필드 `edited: true`는 사람이 고친 블록이다. `text`가 고친 서식 없는 글이고 `runs`는 없으며 상태는 `translated`다. 읽기·쓰기·옮기기가 이 필드를 보존한다. 작업 엔진은 고친 블록을 끝난 것으로 치고, 출력(`translate/result.ts`)은 `runs`가 있어도 고친 글을 쓴다. `deleteTranslationExceptEdited`는 고친 블록만 남기고 그 언어의 나머지 블록을 지운다(`pdf translate --restart`와 앱의 "고친 문단은 남기기").
-- 번역 블록의 선택 필드 `sourceSentenceEnds`·`sentenceEnds`는 문장 경계다(`sentence-ends.ts`). 앞은 원문 runs의 `runsText`, 뒤는 보관한 번역 runs의 글(`text`) 안의 위치이고, 둘은 같이 있거나 같이 없다. 번역 호출은 문장 짝이 맞았을 때만 넣고, 넣기 전에 `sentenceEndsPair`로 스스로 검사한다. 고친 블록과 실패한 블록에는 없다. 출력(번역 PDF, Markdown, EPUB)은 `text`·`runs`만 읽으므로 이 필드가 있어도 결과가 같다.
-- 문서 열쇠는 파일 바이트의 SHA-256, 번역 블록 열쇠는 시작 페이지의 지문 + 정규화한 원문 글의 해시 + 그 페이지 안에서 같은 해시의 순번이다(`keys.ts`). 페이지 범위를 바꿔도 글이 같으면 같은 블록이다.
+- 번역 블록의 선택 필드 `sourceSentenceEnds`·`sentenceEnds`는 문장 경계다(`sentence-ends.ts`). 앞은 원문 runs의 `storedText`(끊긴 낱말 자리에 빈칸이 있는 글), 뒤는 보관한 번역 runs의 글(`text`) 안의 위치이고, 둘은 같이 있거나 같이 없다. 번역 호출은 문장 짝이 맞았을 때만 넣고, 넣기 전에 `sentenceEndsPair`로 스스로 검사한다. 고친 블록과 실패한 블록에는 없다. 출력(번역 PDF, Markdown, EPUB)은 `text`·`runs`만 읽으므로 이 필드가 있어도 결과가 같다.
+- 문서 열쇠는 파일 바이트의 SHA-256, 번역 블록 열쇠는 시작 페이지의 지문 + 정규화한 원문 글(`storedText`)의 해시 + 그 페이지 안에서 같은 해시의 순번이다(`keys.ts`). 페이지 범위를 바꿔도 글이 같으면 같은 블록이다.
 - 작업 종류는 `JOB_KINDS`의 다섯이다(`ai-read`, `translate`, `translate-page`, `highlight`, `summary`). 기록은 `(종류, 열쇠)`로 찾고, 열쇠는 `translate`·`translate-page`·`summary`의 언어(`lang`), `highlight`의 `runId`(기록의 선택 필드), `ai-read`는 없음이다(`jobKeyField`, `jobKeyOf`). 읽기·쓰기·심장 박동·옮기기·목록(`listJobs`)·파일 이름 검사(`JOB_FILE`)가 모두 이 규칙을 쓴다.
 - 쉬운 풀이(`TranslationMode`의 `'easy'`, `job-keys.ts`)는 번역 옆의 `easy/<언어>/`에 둔다. 안쪽 배치와 항목 모양(`edited`, 문장 경계 필드 포함)은 `translations/<언어>/`와 같다. 번역 읽기·쓰기·지우기·목록과 작업 기록 함수가 선택 인자 `mode`를 받고, 빼면 늘 `'translate'`라 예전 호출은 그대로다. 쉬운 풀이의 작업 기록은 `translate`·`translate-page` 종류에만 있고(`MODE_JOB_KINDS`, `jobModeAllowed`), 파일은 `jobs/translate.<언어>.easy.json`·`jobs/translate-page.<언어>.easy.json`, 기록 안에 `mode: "easy"`가 있다. 일반 기록에는 `mode`가 없고, 읽을 때 파일 이름과 `mode`가 어긋나면 없는 것으로 본다. 작업 종류는 다섯 그대로다. `JOB_FILE`은 두 이름을 함께 받고, 예전 버전의 검사는 `.easy.json`을 거른다. 예전 버전은 `easy/`를 읽지 않는다. `listJobs`·`unfinishedJobs`는 쉬운 풀이의 기록도 `mode`와 함께 돌려준다. `countEditedTranslationBlocks`는 방식마다 세고, 지우기 확인은 둘을 더한다.
 - 작업 기록이 30초(`JOB_RUNNING_WINDOW_MS`) 안에 갱신되지 않은 `running`은 `stopped`/`interrupted`로 읽는다.
@@ -95,14 +95,14 @@ PDF를 다시 흐르는 글의 **문서 나무**로 바꾸고, 그 나무를 쓰
   4. 읽는 순서로 놓는다. 놓은 줄의 잉크와 넓힌 자리는 뒤 블록에게 장애물이다.
   5. 하한에서도 안 들어가는 블록은 원문 글자를 지우지 않고 보고의 `overflowed`에 넣는다.
 - 그림의 라벨은 그림마다 한 무리로 크기를 맞추고, 원래 자리를 가운데로 둔 채 좌우로, 그다음 아래로 넓힌다. 그림 영역 밖으로는 나가지 않는다. 폼(끼워 넣은 그림) 안에 있어 지울 수 없는 라벨은 라벨 상자를 둘레 바탕색으로 칠하고 그 위에 쓴다(넓히지 않는다).
-- 세로로 쓰였거나 돌아간 글자의 블록(논문 여백의 arXiv 도장 등)은 그 블록만 원문으로 두고 `vertical-text`로 알린다. 표는 칸마다 본다. 쪽 전체를 원본으로 두는 것은 원문 분석기가 세로쓰기 쪽으로 판정한 경우뿐이다.
+- 세로로 쓰였거나 돌아간 글자의 블록(논문 여백의 arXiv 도장 등)은 그 블록만 원문으로 두고 `vertical-text`로 알린다. 표는 칸마다 본다. 쪽 전체를 원본으로 두는 것은 원문 분석기가 세로쓰기 쪽으로 판정한 경우뿐이다. 바로 선 글자가 위에서 아래로 이어지는 쪽도 여기에 든다(결정 0278).
 - 스캔 페이지는 OCR 줄 상자를 바탕색으로 칠한 뒤 쓴다. 넓히지 않는다. OCR이 없거나 글자 편집이 안 되는 페이지는 원본 그대로 두고 보고에 넣는다.
-- 암호가 걸린 PDF는 `WritebackEncryptedError`로 거절한다.
+- `writeTranslatedPdf`는 풀린 바이트만 받는다. 암호가 걸린 PDF를 그대로 주면 `WritebackEncryptedError`로 거절한다. 암호 문서를 번역 PDF로 쓰는 호출자(셸의 `plugins.ts`, 명령어의 `pdf-outputs.ts`)는 `apps/pdf/src/main/protected-rewrite.ts`의 `rewriteKeepingProtection`으로 감싼다(결정 0276). 이 함수가 메모리에서 풀고, 이 패키지의 결과를 원본의 암호와 제한으로 다시 잠그고, 다시 열어 확인한다. 암호 처리를 이 패키지에 들이지 않는다.
 - `bilingual`을 주면 다 쓴 번역 PDF로 대역 PDF를 만든다(`bilingual.ts`, 결정 0057). 장마다 왼쪽에 원본 쪽, 오른쪽에 번역 쪽을 둔다. 쪽은 PDFium의 `FPDF_NewXObjectFromPage`로 통째로 넣는다. 이 폼 객체는 이미 회전(/Rotate)과 자르기 상자가 반영된 모습이라 위치만 옮긴다. 높이가 다른 쪽은 장의 위에 맞춘다. 링크·주석·책갈피는 옮기지 않는다.
 
 ## 맡지 않는 것 (경계)
 
-- PDF 분석 규칙(줄·문단·단·표·머리말 가려내기)은 `pdf2docx`의 것이다. 이 패키지는 IR을 읽기만 하고 `pdf2docx`를 고치지 않는다. IR에 없는 것(제목 단계, 캡션, 다단 이음, 그림 영역)만 IR 위에서 추론한다. 그림 영역은 PDFium의 쪽 객체와 글자를 읽기만 한다.
+- PDF 분석 규칙(줄·문단·단·표·머리말 가려내기)은 `pdf2docx`의 것이다. 이 패키지는 IR을 읽기만 한다. 분석이 틀렸으면 여기서 덧대지 않고 `pdf2docx`의 규칙대로 거기서 고친다(결정 0058, 0278). IR에 없는 것(제목 단계, 캡션, 다단 이음, 그림 영역)만 IR 위에서 추론한다. 그림 영역은 PDFium의 쪽 객체와 글자를 읽기만 한다.
 - PDFium wasm 초기화는 호출자가 한다. 초기화된 모듈을 받는다. OCR 엔진, 폰트 부분 집합 wasm, 페이지 그림 그리기도 호출자가 준다.
 - 모델 호출, 제공자 선택, 구독 프로그램 실행은 이 패키지의 일이 아니다. 앱은 `ai:stream`, 명령줄은 `ai-provider`의 `streamForProvider`로 부르고, 이 패키지는 그 함수를 받아 쓴다.
 - 파일 저장 창, 출력 파일 쓰기, 진행 표시, 시작 전 확인은 호출자(`apps/pdf`, 셸, `packages/cli`)의 일이다.
@@ -111,7 +111,8 @@ PDF를 다시 흐르는 글의 **문서 나무**로 바꾸고, 그 나무를 쓰
 
 ## 항상 지켜야 하는 것
 
-- `pdf2docx`와 문서 엔진 패키지의 파일을 고치지 않는다. 기존 워드·PPT·엑셀 변환 결과는 바이트 단위로 같아야 한다.
+- 이 패키지의 일로 `pdf2docx`와 문서 엔진 패키지의 파일을 고치지 않는다. 기존 워드·PPT·엑셀 변환 결과는 바이트 단위로 같아야 한다. 분석기의 결함을 고치는 일은 사람이 정하고 `packages/pdf2docx/AGENTS.md`의 "원본과 다른 점"에 적는다(결정 0058, 0278).
+- 분석이 바뀌어 원문 글이 달라져도 전에 저장한 번역·핵심 표시를 찾아야 한다. 열쇠와 문장 경계는 저장할 때의 글(`storedText`)로 센다. `pdf2docx`의 `wordMarks`를 켜지 않는다. 문단이 항목으로 나뉘어 열쇠를 잃는다.
 - 형제 패키지는 상대 경로(`../../../pdf2docx/src/...`, `../../../i18n/src/index`)로 import한다. Electron을 import하지 않는다.
 - Node 전용 코드(`node:fs` 등)는 `src/store` 안에만 둔다. 보관소는 패키지 루트에서 내보내지 않고 `@genoffice/pdf-structure/store`(`src/store/index.ts`)로만 내보낸다. 화면 코드가 루트를 가져와도 Node 모듈이 끌려 들어오지 않아야 한다. `keys.ts`는 순수 코드라 엔진이 직접 가져온다.
 - IR 객체를 바꾸지 않는다. 구조 판단은 작업용 사본(`draft.ts`)에만 적는다.
@@ -131,7 +132,9 @@ PDF를 다시 흐르는 글의 **문서 나무**로 바꾸고, 그 나무를 쓰
 - 페이지 범위는 pdf-lib로 고른 페이지만 복사해 분석한다. 암호가 걸린 문서는 pdf-lib가 복호화하지 못하므로 PDFium의 페이지 가져오기로 복사한다.
 - 진행은 페이지마다 알리고, 취소 신호를 받으면 다음 페이지 경계에서 바로 멈춘다. 분석은 동기라서 같은 스레드의 취소는 진행 콜백 안에서만 들어온다. 앱은 별도 프로세스를 끝내는 것으로 취소한다.
 - 보관소의 쓰기는 같은 폴더의 임시 파일에 쓰고 rename한다. Windows는 다른 프로세스가 열어 둔 파일 위로 rename하지 못하므로, 거절되면 예전 항목을 옆으로 옮기고 새 항목을 그 이름으로 옮긴다. 같은 항목을 쓰는 쪽끼리는 옆의 잠금 파일로 차례를 지킨다. 10초 넘은 잠금은 죽은 쓰기의 것으로 보고 넘겨받는다.
-- 한국어 줄 잇기: 다음 줄이 조사(은·는·을·를·의·에·에서·에게·으로·로·과·와·부터·까지·처럼·이나·라도·마저·조차·밖에·뿐 등)로 시작하면 앞 낱말에 붙인다(`tree/korean.ts`, `continuesWithParticle`). 조사는 앞말에 반드시 붙으므로 두 낱말을 합칠 위험이 없고, 부사 `보다`처럼 조사와 같은 모양의 낱말은 넣지 않는다. 한 음절 조각(편·운·스…)이나 어미 `다`로 끊긴 줄은 형태소 판단이 필요해 붙이지 않고 공백을 남긴다(알려진 한계).
+- 한국어 줄 잇기: 다음 줄이 조사(은·는·을·를·의·에·에서·에게·으로·로·과·와·부터·까지·처럼·이나·라도·마저·조차·밖에·뿐 등)로 시작하면 앞 낱말에 붙인다(`tree/korean.ts`, `continuesWithParticle`). 조사는 앞말에 반드시 붙으므로 두 낱말을 합칠 위험이 없고, 부사 `보다`처럼 조사와 같은 모양의 낱말은 넣지 않는다. 그 밖에 끊긴 낱말은 `pdf2docx`의 판정(`Line.continuesWord`, 쪽 이음매는 `wordGoesOn`)을 따라 붙이고, 붙인 자리를 `TextRun.wordWraps`에 남긴다. `text`를 자르거나 바꾸는 코드는 `wordWraps`를 함께 옮기거나 버린다. `runsText`의 자리와 `storedText`의 자리는 `toStoredEnds`·`fromStoredEnds`로 옮긴다(`tree/word-wraps.ts`). 시험 `tests/word-wraps.test.ts`, `apps/pdf/tests/bilingual-word-wraps.test.ts`.
+- 파일에 없는 쪽: 나무는 그 쪽의 번호와 자리를 지키고 블록 없이 상태 `lost`로 둔다. 지문은 정해 둔 값(`LOST_PAGE_FINGERPRINT`)이라, 이 상태인 쪽은 AI로 읽을 쪽에서 뺀다. 고른 쪽에 잃은 쪽이 있으면 PDFium으로 남은 쪽만 복사하고 그 자리에 빈 쪽을 끼운 뒤 `lostPages`로 알린다(`tree/page-seats.ts`의 `copyKeepingSeats`). Markdown·EPUB은 경고 `pageLost`를 내고(`pageWarnings`), AI에게 주는 글에는 `[page N is missing from the PDF file; it has no content]`를 적고, 두 언어 PDF에는 빈 장을 넣는다. 원본에는 있는 쪽이 번역본에만 없으면 우리가 쓴 파일이 잘못된 것이므로 오류다. 시험 `tests/lost-pages.test.ts`, `tests/writeback.test.ts`의 "is finished when the source has lost a page…".
+
 - 조정 가능한 값은 이름 붙은 상수로 둔다(`JOB_CONCURRENCY`, `TRANSLATION_BATCH_TOKENS`, `MIN_FONT_SCALE`, `SHRINK_STEP`, `EXPAND_BELOW`, `CLUSTER_GAP`, `ROW_GAP`, `LABEL_REACH`, `MIN_IMAGE_PX`, `AI_READ_REPETITION` 등). 값을 바꾸면 문서에 적힌 숫자도 고친다.
 
 ## 테스트

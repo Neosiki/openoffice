@@ -2,6 +2,8 @@
 
 El editor de pizarra abre archivos `.whiteboard` en una pestaña. Permite organizar notas adhesivas, texto, formas, conectores, tablas, pegatinas, imágenes, tarjetas de enlace y trazos a mano alzada en tableros infinitos o páginas fijas, importar páginas PDF como fondo, exportar a imagen o PDF y trabajar con el panel de IA. Todo funciona de forma local en tu PC.
 
+- **Copiar como imagen** (`Ctrl+Shift+C` / `⌘⇧C`) Copia los objetos seleccionados o toda la página actual al portapapeles como PNG.
+
 ## Abrir y crear
 
 - Una pizarra nueva comienza como un tablero libre infinito desde el mosaico **Pizarra** en Inicio o desde Nuevo en el menú Archivo.

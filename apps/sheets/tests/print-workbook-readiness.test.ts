@@ -125,7 +125,7 @@ describe('print and PDF workbook readiness coordination', () => {
       getActiveRange: () => null,
       getSheets: () => [worksheet],
       getSheetBySheetId: () => worksheet,
-      getSnapshot: () => ({ sheets: {} }),
+      getWorkbook: () => ({ getSnapshot: () => ({ sheets: {} }) }),
     }
     const runtime = {
       univerAPI: { getActiveWorkbook: () => workbook },
@@ -380,7 +380,7 @@ describe('headless export (outPath): every sheet, formulas settled', () => {
       getSheets: () => [sheet1, sheet2, hidden],
       getSheetBySheetId: (id: string) =>
         id === 'sheet-1' ? sheet1 : id === 'sheet-2' ? sheet2 : hidden,
-      getSnapshot: () => snapshot,
+      getWorkbook: () => ({ getSnapshot: () => snapshot }),
     }
     const runtime = {
       univerAPI: {
@@ -505,12 +505,7 @@ describe('headless export (outPath): every sheet, formulas settled', () => {
     const h = headlessContext()
     const state = h.ctx.lazyWorkbookRef.current!
     for (const id of ['sheet-1', 'sheet-2']) {
-      state.sheetProtections.set(id, {
-        protected: false,
-        hasPassword: false,
-        allow: {} as never,
-        password: null,
-      })
+      state.sheetPageBreaks.set(id, { rowBreaks: [], colBreaks: [] })
     }
     const readWorkbookRange = vi.fn()
     ;(window.desktopApi as unknown as Record<string, unknown>).readWorkbookRange = readWorkbookRange

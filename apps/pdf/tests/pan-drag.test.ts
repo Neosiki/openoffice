@@ -1,6 +1,7 @@
 /**
- * Dragging the document pane (pan-drag.ts): the middle button always pans, the
- * left button only with the hand tool on; fields keep their press, the
+ * Dragging the document pane (pan-drag.ts): the left button pans with the hand
+ * tool on, and the middle button is left to the shared autoscroll
+ * (packages/ui/tests/middle-autoscroll.test.ts); fields keep their press, the
  * scrollbars stay scrollbars, touch keeps native scrolling, and the click that
  * ends a real drag never reaches the page while a plain click still does.
  */
@@ -27,9 +28,10 @@ describe('pan decisions', () => {
     return host.querySelector(pick)
   }
 
-  it('starts on the middle button always and on the left button only with the hand tool', () => {
+  it('starts on the left button only with the hand tool, never on the middle button', () => {
     const span = el('<span>t</span>', 'span')
-    expect(startsPan(1, false, span)).toBe(true)
+    expect(startsPan(1, false, span)).toBe(false)
+    expect(startsPan(1, true, span)).toBe(false)
     expect(startsPan(0, false, span)).toBe(false)
     expect(startsPan(0, true, span)).toBe(true)
     expect(startsPan(2, true, span)).toBe(false)
@@ -47,7 +49,6 @@ describe('pan decisions', () => {
       host.innerHTML = html
       const inner = host.querySelector('b') ?? host.firstElementChild
       expect(startsPan(0, true, inner)).toBe(false)
-      expect(startsPan(1, false, inner)).toBe(false)
     }
   })
 
@@ -136,19 +137,12 @@ describe('usePanDrag', () => {
     return reached
   }
 
-  it('pans with the middle button without the hand tool and swallows the closing click', async () => {
-    const pane = await mount(false)
+  it('leaves the middle button to the shared autoscroll', async () => {
+    const pane = await mount(true)
     const text = document.getElementById('text')!
     const down = pointer('pointerdown', text, { button: 1, x: 100, y: 100 })
-    expect(down.defaultPrevented).toBe(true)
-    expect(pane.dataset.panning).toBe('')
-    pointer('pointermove', pane, { button: 1, x: 70, y: 40 })
-    expect([pane.scrollLeft, pane.scrollTop]).toEqual([230, 560])
-    pointer('pointerup', pane, { button: 1, x: 70, y: 40 })
+    expect(down.defaultPrevented).toBe(false)
     expect(pane.dataset.panning).toBeUndefined()
-    expect(click(text, 'auxclick')).toBe(false)
-    // only the one click after the drag is swallowed
-    expect(click(text, 'auxclick')).toBe(true)
   })
 
   it('leaves the left button to text selection while the hand tool is off', async () => {

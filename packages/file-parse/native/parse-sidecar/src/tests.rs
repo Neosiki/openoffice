@@ -140,6 +140,46 @@ fn fallback_result_never_serializes_text_or_tokens() {
 }
 
 #[test]
+fn docx_redaction_trace_delegates_without_text_or_tokens() {
+    let dir = tempdir().unwrap();
+    let body = "<w:document><w:body><w:p><w:r><w:t>visible</w:t></w:r></w:p></w:body></w:document>";
+    let marked = concat!(
+        "<w:p><w:r><w:rPr><go:redact w:label=\"private\"/></w:rPr>",
+        "<w:t>withheld</w:t></w:r></w:p>"
+    );
+    let malformed = "<w:p><w:r><go:redact><w:t>withheld</w:t></w:r></w:p>";
+    for (entry, xml) in [
+        ("word/document.xml", marked),
+        ("word/document.xml", malformed),
+        ("word/styles.xml", "<w:styles><w:style><w:rPr><go:redact/></w:rPr></w:style></w:styles>"),
+        ("word/footnotes.xml", marked),
+        ("word/endnotes.xml", marked),
+        ("word/related.xml", marked),
+    ] {
+        let rel = r#"<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="related.xml"/></Relationships>"#;
+        let mut entries = vec![TestZipEntry::deflate("word/_rels/document.xml.rels", rel.as_bytes())];
+        if entry != "word/document.xml" {
+            entries.push(TestZipEntry::deflate("word/document.xml", body.as_bytes()));
+        }
+        entries.push(TestZipEntry::deflate(entry, xml.as_bytes()));
+        let zip = build_test_zip(&entries);
+        for ext in ["docx", "doc"] {
+            let path = write_temp_file(dir.path(), &format!("marked.{ext}"), &zip);
+            let opts = ExtractOptions {
+                tokenize: true,
+                ..Default::default()
+            };
+            let result = extract_file(&path, ext, &opts, &AtomicBool::new(false)).unwrap();
+            assert_eq!(
+                serde_json::to_value(result).unwrap(),
+                serde_json::json!({"status": "fallback", "fallbackReason": "redaction_present"}),
+                "{entry} ({ext})"
+            );
+        }
+    }
+}
+
+#[test]
 fn rels_resolve_target_matches_opc_rules() {
     assert_eq!(rels::resolve_target("word/document.xml", "styles.xml"), "word/styles.xml");
     assert_eq!(
@@ -542,6 +582,25 @@ fn extract_xlsx_shared_strings_dates_formulas_and_empty_runs() {
                 "# Sales\n02139 | 2024-01-01 | =A1+1\nStart |  | =A2+1 | (9 empty) | Far"
             );
         }
+        other => panic!("expected Ok, got {other:?}"),
+    }
+}
+
+#[test]
+fn extract_xlsx_keeps_blank_booleans_apart_from_false() {
+    let dir = tempdir().unwrap();
+    let wb = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let sheet1 = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="b"><v>1</v></c><c r="B1" t="b"/><c r="C1" t="b"><v> </v></c><c r="D1" t="b"><v>0</v></c></row></sheetData></worksheet>"#;
+    let zip = build_test_zip(&[
+        TestZipEntry::deflate("xl/workbook.xml", wb.as_bytes()),
+        TestZipEntry::deflate("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+        TestZipEntry::deflate("xl/worksheets/sheet1.xml", sheet1.as_bytes()),
+    ]);
+    let path = write_temp_file(dir.path(), "flags.xlsx", &zip);
+    let res = extract_file(&path, "xlsx", &ExtractOptions::default(), &AtomicBool::new(false)).unwrap();
+    match res {
+        ExtractResult::Ok { text, .. } => assert_eq!(text, "# S\nTRUE |  |  | FALSE"),
         other => panic!("expected Ok, got {other:?}"),
     }
 }
@@ -2059,4 +2118,105 @@ fn extract_legacy_ppt_rejects_encrypted_pre97_zip_and_corrupt_inputs() {
             ..
         }
     ));
+}
+
+#[test]
+fn extract_legacy_doc_and_ppt_repair_misordered_cfb_directory_siblings() {
+    let corrupt_root_siblings = |bytes: &mut [u8]| {
+        let sector_size = 1usize << u16::from_le_bytes([bytes[30], bytes[31]]);
+        let first_dir = u32::from_le_bytes([bytes[48], bytes[49], bytes[50], bytes[51]]) as usize;
+        let dir_base = (first_dir + 1) * sector_size;
+        let root_child = u32::from_le_bytes([
+            bytes[dir_base + 76],
+            bytes[dir_base + 77],
+            bytes[dir_base + 78],
+            bytes[dir_base + 79],
+        ]) as usize;
+        let off = dir_base + root_child * 128;
+        let left = [
+            bytes[off + 68],
+            bytes[off + 69],
+            bytes[off + 70],
+            bytes[off + 71],
+        ];
+        let right = [
+            bytes[off + 72],
+            bytes[off + 73],
+            bytes[off + 74],
+            bytes[off + 75],
+        ];
+        // Swap left and right sibling pointers on the root child to break shortlex order.
+        bytes[off + 68..off + 72].copy_from_slice(&right);
+        bytes[off + 72..off + 76].copy_from_slice(&left);
+    };
+
+    let dir = tempdir().unwrap();
+
+    // 1. Legacy .ppt with misordered CFB sibling pointers
+    let mut ppt_bytes = build_synthetic_ppt_with_notes_and_incremental();
+    corrupt_root_siblings(&mut ppt_bytes);
+    let raw_err = cfb::CompoundFile::open(Cursor::new(ppt_bytes.as_slice()))
+        .err()
+        .expect("mutated .ppt must fail raw cfb::CompoundFile::open");
+    assert!(
+        raw_err
+            .to_string()
+            .contains("Malformed directory (name ordering"),
+        "unexpected error: {raw_err}"
+    );
+    let ppt_path = write_temp_file(dir.path(), "misordered.ppt", &ppt_bytes);
+    match extract_file(
+        &ppt_path,
+        "ppt",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => {
+            assert!(text.contains("발표 제목"), "{text}");
+            assert!(text.contains("발표자 메모 내용"), "{text}");
+        }
+        other => panic!("expected Ok after CFB directory repair, got {other:?}"),
+    }
+    assert_eq!(fs::read(&ppt_path).unwrap(), ppt_bytes);
+
+    // 2. Legacy .doc with misordered CFB sibling pointers
+    let fixture_doc =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/legacy-sample.doc");
+    let mut doc_bytes = fs::read(&fixture_doc).unwrap();
+    corrupt_root_siblings(&mut doc_bytes);
+    let raw_doc_err = cfb::CompoundFile::open(Cursor::new(doc_bytes.as_slice()))
+        .err()
+        .expect("mutated .doc must fail raw cfb::CompoundFile::open");
+    assert!(
+        raw_doc_err
+            .to_string()
+            .contains("Malformed directory (name ordering"),
+        "unexpected error: {raw_doc_err}"
+    );
+    let doc_path = write_temp_file(dir.path(), "misordered.doc", &doc_bytes);
+    let expected_doc = match extract_file(
+        &fixture_doc,
+        "doc",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => text,
+        other => panic!("expected baseline .doc Ok, got {other:?}"),
+    };
+    match extract_file(
+        &doc_path,
+        "doc",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => assert_eq!(text, expected_doc),
+        other => panic!("expected repaired .doc Ok, got {other:?}"),
+    }
+    assert_eq!(fs::read(&doc_path).unwrap(), doc_bytes);
 }

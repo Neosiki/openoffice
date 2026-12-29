@@ -8,6 +8,7 @@ Connect Google Drive to open the Drive files you choose in GenOffice and edit th
 2. Read **Before using Drive files with AI**, turn model training off in the AI accounts you use with Drive files, then tick that item.
    - Claude: in Claude's **Settings ▸ Privacy**, turn off model training.
    - ChatGPT and Codex: in ChatGPT's **Settings ▸ Data controls**, turn off **Improve the model for everyone**.
+   - Antigravity: in the Antigravity app's **Settings ▸ Account**, turn off **Enable Telemetry**. In the Antigravity CLI, type `/config` and turn off the same item. Do not use Drive files with models that work only while it is on.
    - API key providers do not use API data for training by default.
    - Free AI connections (OpenRouter free models, Gemini) are never given Drive files.
 3. Press **Connect Google Drive**. Google's sign-in page opens in your browser. Sign in and allow access.

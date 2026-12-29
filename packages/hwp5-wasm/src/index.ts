@@ -1,4 +1,5 @@
 import init, {
+  hwpx_without_tracked_changes,
   initSync,
   inspect_hwp5,
   parse_records,
@@ -112,7 +113,34 @@ export function stripTrackedChanges(bytes: Uint8Array): Uint8Array | null {
   return result ?? null
 }
 
+export type TrackedChanges =
+  | { tracked: false }
+  /** `now` is null when the record cannot be taken out of the file */
+  | { tracked: true; now: Uint8Array | null }
+
+const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b
+
+/**
+ * Whether a Hangul file (HWP 5 or HWPX) keeps a record of changes, and the file as it reads
+ * now: without the record and without what was deleted (decision 0027). The engine reads
+ * neither, so it takes deleted text for text.
+ */
+export function trackedChangesOf(bytes: Uint8Array): TrackedChanges {
+  if (isZip(bytes)) {
+    const now = hwpx_without_tracked_changes(bytes)
+    if (now === undefined) return { tracked: false }
+    return { tracked: true, now: now.length > 0 ? now : null }
+  }
+  const info = inspectHwp5(bytes)
+  if (!info.valid || !info.tracked || !info.hasViewText) return { tracked: false }
+  return {
+    tracked: true,
+    now: info.encrypted || info.distribution ? null : stripTrackedChanges(bytes),
+  }
+}
+
 export {
+  hwpx_without_tracked_changes,
   init,
   initSync,
   inspect_hwp5,

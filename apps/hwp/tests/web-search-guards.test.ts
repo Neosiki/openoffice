@@ -117,7 +117,7 @@ describe('web_search wiring', () => {
   it('reaches the shared ai:web-search handler through the preload', () => {
     expect(read('src/shared/ipc.ts')).toContain("webSearch: 'ai:web-search'")
     expect(read('src/preload/index.ts')).toMatch(
-      /webSearch: \(query, maxResults\) =>\s*ipcRenderer\.invoke\(AI_CHANNELS\.webSearch, query, maxResults\)/,
+      /webSearch: \(query, maxResults(?:, callId)?\) =>[\s\S]{0,180}ipcRenderer\.invoke\(AI_CHANNELS\.webSearch, query, maxResults/,
     )
   })
 })

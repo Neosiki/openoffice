@@ -19,6 +19,7 @@ import {
   chatGptPkcePair,
   exchangeChatGptCode,
   fetchChatGptSigningKeys,
+  isRefusedGrant,
   refreshChatGptTokens,
   revokeChatGptSession,
   verifyChatGptIdToken,
@@ -167,6 +168,67 @@ export function createChatGptConnection(deps: ChatGptConnectionDeps): ChatGptCon
     return refreshing
   }
 
+  type Authorized =
+    | { ok: true; clientId: string; nonce: string; tokens: ChatGptTokenSet }
+    | {
+        ok: false
+        failure: ChatGptSignInFailed
+        /** the issued client id whose code OpenAI refused as `invalid_grant` */
+        refusedFor?: string | undefined
+      }
+
+  /** One pass through the browser: a fresh state, nonce and PKCE pair, and the code traded for tokens */
+  const authorize = async (
+    hostId: string,
+    clientId: string | undefined,
+    callbackPath: string,
+    options: ChatGptSignInOptions,
+  ): Promise<Authorized> => {
+    const { verifier, challenge } = chatGptPkcePair()
+    const { state, nonce } = chatGptAttemptValues()
+    const callback = await waitForChatGptCallback({
+      authorizeUrl: (port) =>
+        chatGptAuthorizeUrl({
+          port,
+          challenge,
+          state,
+          nonce,
+          hostId,
+          clientId,
+          callbackPath,
+          agentName: deps.agentName,
+        }),
+      state,
+      callbackPath,
+      clientId,
+      openBrowser: options.openBrowser,
+      pages: options.pages,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    })
+    if (!callback.ok) return { ok: false, failure: callback }
+    const exchanged = await exchangeChatGptCode(
+      {
+        code: callback.code,
+        clientId: callback.clientId,
+        verifier,
+        port: callback.port,
+        callbackPath,
+      },
+      deps.fetch,
+      options.signal,
+      now,
+    )
+    if (exchanged.ok) {
+      return { ok: true, clientId: callback.clientId, nonce, tokens: exchanged.tokens }
+    }
+    return {
+      ok: false,
+      failure: exchanged,
+      ...(isRefusedGrant(exchanged) ? { refusedFor: callback.clientId } : {}),
+    }
+  }
+
   return {
     async state() {
       const record = await deps.store.read()
@@ -176,56 +238,43 @@ export function createChatGptConnection(deps: ChatGptConnectionDeps): ChatGptCon
     },
 
     async signIn(options) {
+      await serial(async () => deps.store.keepHost?.()).catch(() => undefined)
       const record = await deps.store.read()
       // an issued client id signs in again on the path it was issued for (one stored
       // before the path was kept was issued for the old one); a new registration takes today's
       const callbackPath = record.clientId
         ? (record.callbackPath ?? CHATGPT_LEGACY_CALLBACK_PATH)
         : CHATGPT_CALLBACK_PATH
-      const { verifier, challenge } = chatGptPkcePair()
-      const { state, nonce } = chatGptAttemptValues()
-      const callback = await waitForChatGptCallback({
-        authorizeUrl: (port) =>
-          chatGptAuthorizeUrl({
-            port,
-            challenge,
-            state,
-            nonce,
-            hostId: record.hostId,
-            clientId: record.clientId,
-            callbackPath,
-            agentName: deps.agentName,
-          }),
-        state,
-        callbackPath,
-        clientId: record.clientId,
-        openBrowser: options.openBrowser,
-        pages: options.pages,
-        signal: options.signal,
-        timeoutMs: options.timeoutMs,
-      })
-      if (!callback.ok) return callback
-      const exchanged = await exchangeChatGptCode(
-        {
-          code: callback.code,
-          clientId: callback.clientId,
-          verifier,
-          port: callback.port,
-          callbackPath,
-        },
-        deps.fetch,
-        options.signal,
-        now,
-      )
-      if (!exchanged.ok) return exchanged
-      const tokens = exchanged.tokens
+      let attempt = await authorize(record.hostId, record.clientId, callbackPath, options)
+      if (!attempt.ok && attempt.refusedFor !== undefined && !options.signal?.aborted) {
+        // OpenAI's guide: a code refused as `invalid_grant` is discarded and the sign-in
+        // starts over with the issued client id of this attempt. Registering anew each
+        // time instead left people refused however often they tried (2026-11, macOS).
+        const first = attempt
+        attempt = await authorize(record.hostId, attempt.refusedFor, callbackPath, options)
+        if (!attempt.ok && attempt.refusedFor !== undefined) {
+          attempt = { ok: false, failure: { ...attempt.failure, step: 'token-refused-again' } }
+          await serial(async () => {
+            // an id OpenAI keeps refusing must not be the only one ever tried
+            const current = await deps.store.read()
+            if (current.clientId && !current.session) {
+              await deps.store.write({ hostId: current.hostId })
+            }
+          }).catch(() => undefined)
+        } else if (!attempt.ok && attempt.failure.reason === 'timeout') {
+          // nobody finished the second page: the refusal is what there is to report
+          attempt = first
+        }
+      }
+      if (!attempt.ok) return attempt.failure
+      const { clientId, nonce, tokens } = attempt
       if (!tokens.idToken) return { ok: false, reason: 'denied', step: 'id-token-missing' }
       let identity
       try {
         const keys = await fetchChatGptSigningKeys(deps.fetch, options.signal)
         identity = verifyChatGptIdToken(
           tokens.idToken,
-          { clientId: callback.clientId, nonce },
+          { clientId, nonce },
           keys,
           Math.floor(now() / 1000),
         )
@@ -249,7 +298,7 @@ export function createChatGptConnection(deps: ChatGptConnectionDeps): ChatGptCon
         const current = await deps.store.read()
         await deps.store.write({
           hostId: current.hostId,
-          clientId: callback.clientId,
+          clientId,
           callbackPath,
           subject: identity.subject,
           session: sessionOf(tokens),

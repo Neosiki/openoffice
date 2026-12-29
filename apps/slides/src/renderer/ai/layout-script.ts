@@ -73,7 +73,7 @@ export type SlideEditOp = (
   | { kind: 'text'; id: string; paragraphs: EditParagraph[] }
   | { kind: 'style'; id: string; style: SlideStylePatch }
   | { kind: 'fill'; id: string; fill: string }
-  | { kind: 'stroke'; id: string; stroke: { color: string; widthPt: number } | null }
+  | { kind: 'stroke'; id: string; stroke: { color?: string; widthPt?: number } | null }
 ) & {
   /** Group child: dispatched with groupId so the IPC patches the child slice inside the group */
   groupId?: string
@@ -297,7 +297,7 @@ export function runLayoutScript(
     edits.push({ kind: 'fill', id: key, fill: hex, ...grp })
   }
 
-  /** Stroke: {color?,widthPt?} or null (remove the stroke) */
+  /** Stroke: {color?,widthPt?}, what is left out stays as it is, or null (remove the stroke) */
   const setStroke = (id: unknown, stroke: unknown) => {
     const key = String(id)
     const el = guard('setStroke', id)
@@ -307,12 +307,19 @@ export function runLayoutScript(
       return
     }
     const p = stroke as Record<string, unknown>
-    const hex = p.color === undefined ? '#000000' : normalizeHex(p.color)
-    if (!hex) throw new Error(`setStroke("${key}"): color must be #RRGGBB`)
-    const widthPt =
-      p.widthPt === undefined ? 1 : reqNum(`setStroke("${key}")`, 'widthPt', p.widthPt)
-    if (widthPt <= 0) throw new Error(`setStroke("${key}"): widthPt must be > 0`)
-    edits.push({ kind: 'stroke', id: key, stroke: { color: hex, widthPt }, ...grp })
+    const patch: { color?: string; widthPt?: number } = {}
+    if (p.color !== undefined) {
+      const hex = normalizeHex(p.color)
+      if (!hex) throw new Error(`setStroke("${key}"): color must be #RRGGBB`)
+      patch.color = hex
+    }
+    if (p.widthPt !== undefined) {
+      patch.widthPt = reqNum(`setStroke("${key}")`, 'widthPt', p.widthPt)
+      if (patch.widthPt <= 0) throw new Error(`setStroke("${key}"): widthPt must be > 0`)
+    }
+    if (!Object.keys(patch).length)
+      throw new Error(`setStroke("${key}"): give color, widthPt or both, or null for no stroke`)
+    edits.push({ kind: 'stroke', id: key, stroke: patch, ...grp })
   }
 
   // Entries are count-capped AND byte-capped: 50 entries of unbounded size

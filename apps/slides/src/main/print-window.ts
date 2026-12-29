@@ -36,12 +36,22 @@ export function slidesPrintHtml(op: PrintSlidesOp): string {
     ratio: op.widthPx / op.heightPx,
     layout: op.layout ?? 'full',
     ...(op.notes ? { notes: op.notes } : {}),
+    ...(op.notesPages ? { notesPages: op.notesPages } : {}),
+    ...(op.handoutPages ? { handoutPages: op.handoutPages } : {}),
     ...(op.orientation ? { orientation: op.orientation } : {}),
     ...(op.frame ? { frame: true } : {}),
   })
 }
 
-const PRINT_LAYOUTS = new Set(['full', 'handout2', 'handout3', 'handout6', 'notes'])
+const PRINT_LAYOUTS = new Set([
+  'full',
+  'handout2',
+  'handout3',
+  'handout4',
+  'handout6',
+  'handout9',
+  'notes',
+])
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 

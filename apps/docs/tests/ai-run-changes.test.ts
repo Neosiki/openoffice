@@ -244,9 +244,17 @@ describe('the card in the Word AI panel', () => {
   it('keeps the marks after the run instead of taking them off in the same tick', () => {
     expect(panel).not.toContain('clearAiHighlights(true)')
     expect(panel).toContain('const runChanges = takeRunChanges()')
-    // a new run and a new chat start without them
     expect(panel).toContain('runUsageRef.current = undefined dropRunMarks()')
-    expect(panel).toContain('sentAttachmentsRef.current = [] dropRunMarks() }')
+  })
+
+  it('a new chat takes off the marks of a run, and not those of an alignment', () => {
+    // the first chat of a project opens right after its document, whose marks are shown by then
+    const reset = panel.slice(
+      panel.indexOf('const resetConversation = () => {'),
+      panel.indexOf('const newChat = () => {'),
+    )
+    expect(reset).toContain('if (marksShownRef.current) clearMarks()')
+    expect(reset).not.toContain('dropRunMarks()')
   })
 
   it('shows the shared card under the reply and no roll-back button in the toolbar', () => {

@@ -37,7 +37,7 @@ describe('subscription CLI lifetime in the shell main process', () => {
 
   it('ends the CLIs when the app quits', () => {
     // will-quit (and an OS session end) release everything through one function
-    expect(blockAfter("app.on('will-quit', () => {")).toContain('releaseAppResources()')
+    expect(blockAfter("app.on('will-quit', (event) => {")).toContain('releaseAppResources()')
     const start = source.indexOf('function releaseAppResources(): void {')
     expect(start).toBeGreaterThanOrEqual(0)
     expect(source.slice(start, source.indexOf('\n}\n', start))).toContain(

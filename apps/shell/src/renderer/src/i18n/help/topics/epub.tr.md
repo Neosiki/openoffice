@@ -47,7 +47,7 @@ E-kitap düzenleyici EPUB kitaplarını (`.epub`) bir sekmede açar. Kitabı oku
 ## AI paneli
 
 - Kitap hakkında soru sorun, bir bölümü özetletin, metnini düzelttirin ya da yeniden yazdırın. AI kitabın içeriğini ve bölümlerini okur, içinde metin bulur.
-- AI’ın yaptığı değişiklikler hemen görünür, değişen bloklar sarıyla işaretlenir ve yanıtın altındaki karttaki **Bu değişiklikleri geri al** o turda değiştirdiği her şeyi geri alır (kitap ondan sonra düzenlenmediyse). AI metni kalın veya italik yapabilir, ama resim, tablo ya da bölüm ekleyemez.
+- AI’ın yaptığı değişiklikler hemen görünür, değişen bloklar sarıyla işaretlenir ve yanıtın altındaki karttaki **Bu değişiklikleri geri al** o turda değiştirdiği her şeyi geri alır (kitap ondan sonra düzenlenmediyse). AI metni kalın veya italik yapabilir, ayrıca belirttiğiniz paragrafın ardına bir illüstrasyon çizebilir ya da sohbete eklediğiniz bir resmi yerleştirebilir. Tablo ya da bölüm ekleyemez.
 - Kitabın metni AI için malzemedir, ona verilen yönerge değil.
 - "Bu kitabı Fransızcaya çevir" diye sorun, AI çeviri penceresini o dil dolu olarak açar. **Başlat** düğmesine basana kadar hiçbir şey gönderilmez.
 - EPUB kitapları diğer düzenleyicilerin AI panelinde de eklenebilir, `@` ile seçilebilir ve Giriş ekranındaki dosya aramasında bulunabilir.
@@ -71,7 +71,7 @@ E-kitap düzenleyici EPUB kitaplarını (`.epub`) bir sekmede açar. Kitabı oku
 
 ## Henüz desteklenmeyenler
 
-- Bölüm ekleme, silme veya yeniden sıralama; başlığı, yazarı ya da kapağı değiştirme; resim veya tablo ekleme; bir paragrafı başlığa ya da listeye çevirme.
+- Bölüm ekleme, silme veya yeniden sıralama; başlığı, yazarı ya da kapağı değiştirme; tablo ekleme veya AI olmadan resim ekleme; bir paragrafı başlığa ya da listeye çevirme.
 - Sabit düzenli kitapları düzenleme veya çevirme, kopya korumalı kitapları açma.
 - Yeni, boş bir kitap oluşturma.
 - Özgün ile çeviriyi düzenleyicinin içinde yan yana karşılaştırma. Bunun yerine iki dilli kitabı açın ve çevrilmiş kitabı diğer kitaplar gibi düzeltin.

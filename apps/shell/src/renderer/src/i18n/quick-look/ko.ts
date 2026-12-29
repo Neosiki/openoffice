@@ -4,6 +4,7 @@ export const ko = {
   windowTitle: '빠른 미리보기',
   openInEditor: 'GenOffice에서 열기',
   revealInFolder: '폴더에서 보기',
+  deleteFile: '휴지통으로 이동',
   close: '닫기',
   prevFile: '이전 파일 (↑)',
   nextFile: '다음 파일 (↓)',

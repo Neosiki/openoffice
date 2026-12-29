@@ -174,10 +174,18 @@ describe('a save of an edited HWPX', () => {
 })
 
 describe('a save of an edited HWP', () => {
-  it('the engine alone keeps the opened file’s preview text', () => {
+  it('the engine alone leaves nothing of the opened preview, and keeps the place for a new one', () => {
+    // rhwp v0.9.3 (#9247) writes the text as it is now; engine patch 0099 keeps the picture's
+    // stream, which v0.9.3 drops, with a blank picture for the save to replace
     const doc = new HwpDocument(fixture('memo-short-header-tail.hwp'))
+    const opened = hwpPreview(doc.exportHwp())
+    expect(opened.text).toContain('설 차례 상')
     emptied(doc)
-    expect(hwpPreview(doc.exportHwp()).text).toContain('설 차례 상')
+    const after = hwpPreview(doc.exportHwp())
+    expect(after.text).not.toContain('설 차례 상')
+    expect(after.image.equals(opened.image)).toBe(false)
+    expect(after.image.subarray(1, 4).toString('latin1')).toBe('PNG')
+    expect(after.image.length).toBeLessThan(100)
   })
 
   it('writes the text and picture of the document as it is now, uncompressed', () => {

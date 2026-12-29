@@ -2,6 +2,8 @@
 
 GenOffice는 내 컴퓨터에서 돌아가는 오피스 프로그램입니다. 창 하나, 탭 한 줄에 편집기 8개가 들어 있습니다. 문서(Docs), 스프레드시트(Sheets), 프레젠테이션(Slides), PDF, Markdown·텍스트, HTML, 한글(HWP/HWPX), 마인드맵(.xmind)입니다. 편집기마다 자기 형식의 파일을 열고 저장합니다. .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx, .xmind입니다. 문서를 고칠 때는 네트워크가 필요 없고, AI 기능을 쓸 때만 필요합니다. 마인드맵 편집기는 FreeMind·Freeplane 파일(.mm)도 새 지도로 가져오고, 저장은 .xmind로 합니다.
 
+- **그림으로 복사** (`Ctrl+Shift+C` / `⌘⇧C`) 마인드맵에서 고른 항목을 PNG로 클립보드에 복사합니다. 고른 항목이 없으면 현재 시트 전체를 복사합니다.
+
 ## 화면 개요
 
 창은 세 부분으로 나뉩니다.
@@ -14,7 +16,7 @@ GenOffice는 내 컴퓨터에서 돌아가는 오피스 프로그램입니다. �
 
 아래 방법 중 하나를 쓰면 됩니다.
 
-- **홈**의 [빠른 시작](help://getting-started) 영역에 있는 빠른 생성 카드(AI Docs, AI Sheets, AI Slides 등)를 누릅니다.
+- [홈](help://home-screen)의 **새로 만들기** 아래에 있는 타일(Docs, Sheets, Slides 등)을 누릅니다.
 - 메뉴 **파일 ▸ 새로 만들기**: Docs(⌘N/ctrl+N), Sheets, Slides, Markdown, HTML, PDF.
 - 파일을 창으로 끌어다 놓거나, 파일 관리자에서 더블클릭합니다(GenOffice가 기본 앱으로 설정된 경우).
 

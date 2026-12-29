@@ -76,6 +76,42 @@ describe('split memory round trip', () => {
     })
   })
 
+  it('stores a project beside a document by its id, and the pane it had', () => {
+    writeSplitMemory(
+      {
+        aProjectId: 'p1',
+        bTabIdPath: 'C:\\docs\\plan.docx',
+        orientation: 'side',
+        ratio: 0.4,
+        focus: 'a',
+      },
+      options(),
+    )
+    expect(readSplitMemory(options())).toEqual({
+      version: 1,
+      // an app without project tabs reads this as one remembered document
+      a: 'C:\\docs\\plan.docx',
+      orientation: 'side',
+      ratio: 0.4,
+      focus: 'a',
+      project: { id: 'p1', pane: 'a' },
+    })
+    writeSplitMemory({ aTabIdPath: 'C:\\docs\\plan.docx', bProjectId: 'p1' }, options())
+    expect(readSplitMemory(options())?.project).toEqual({ id: 'p1', pane: 'b' })
+  })
+
+  it('has nothing to remember of two projects', () => {
+    writeSplitMemory({ aProjectId: 'p1', bProjectId: 'p2' }, options())
+    expect(readSplitMemory(options())).toBeNull()
+  })
+
+  it('ignores a stored project it cannot use', () => {
+    for (const project of [{ id: '../x', pane: 'a' }, { id: 'p1', pane: 'c' }, 'p1', null]) {
+      seed({ version: 1, a: 'C:\\docs\\plan.docx', project })
+      expect(readSplitMemory(options())).toEqual({ version: 1, a: 'C:\\docs\\plan.docx' })
+    }
+  })
+
   it('preserves unrelated app settings', () => {
     writeFileSync(settingsPath, JSON.stringify({ language: 'en' }))
     writeSplitMemory({ aTabIdPath: 'C:\\docs\\a.docx' }, options())

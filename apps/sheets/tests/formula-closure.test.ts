@@ -15,8 +15,11 @@ import {
 import {
   formulaKeepsCache,
   setRecalculableNames,
+  setRecalculableTables,
+  setSupportedFunctionProbe,
   usesLocaleDependentFunction,
 } from '../src/renderer/univer-sync'
+import { GOOGLE_ONLY_COMPAT_FUNCTIONS } from '../src/renderer/compat-functions'
 
 const sheet = (
   id: string,
@@ -99,6 +102,38 @@ describe('containsUnresolvedNames', () => {
     expect(containsUnresolvedNames('B2*vat_rate+세율', resolved)).toBe(false)
     expect(containsUnresolvedNames('B2*VAT_RATE*OTHER', resolved)).toBe(true)
     expect(containsUnresolvedNames('[1]Data!A1*VAT_RATE', resolved)).toBe(true)
+  })
+
+  it('recognizes scoped LET and LAMBDA parameter names and _xlpm. markers', () => {
+    expect(containsUnresolvedNames('=LET(x,A1*2,y,x+B1,y*3)')).toBe(false)
+    expect(containsUnresolvedNames('=MAP(A1:A5,LAMBDA(v,v*2))')).toBe(false)
+    expect(containsUnresolvedNames('=_xlfn.LET(_xlpm.x,A1,_xlpm.x+1)')).toBe(false)
+    // Parameter used outside its LET scope is still unresolved.
+    expect(containsUnresolvedNames('=LET(x,A1,x+1)+x')).toBe(true)
+    // Unbound identifier inside LET is still unresolved.
+    expect(containsUnresolvedNames('=LET(x,UnknownName,x+1)')).toBe(true)
+  })
+
+  it('does not treat Excel error literals in cell formulas as unresolved names', () => {
+    expect(containsUnresolvedNames('=IF(A1=0,#N/A,1/A1)')).toBe(false)
+    expect(containsUnresolvedNames('=IFERROR(A1,#VALUE!)')).toBe(false)
+    expect(containsUnresolvedNames('=IF(A1>0,A1,#DIV/0!)')).toBe(false)
+  })
+
+  it('recognizes structured references for registered workbook tables only', () => {
+    const tables = new Set(['sales', '표1'])
+    expect(containsUnresolvedNames('=SUM(Sales[Amount])', undefined, tables)).toBe(false)
+    expect(containsUnresolvedNames('=SUM(표1[금액])', undefined, tables)).toBe(false)
+    expect(containsUnresolvedNames('=Sales[[#This Row],[Amount]]*2', undefined, tables)).toBe(false)
+    // Bare `[@Col]` and `@` shorthand are not evaluated by Univer's TableReferenceObject
+    // and must keep their cached values.
+    expect(containsUnresolvedNames('=[@Amount]*2', undefined, tables)).toBe(true)
+    expect(containsUnresolvedNames('=Sales[@Amount]*2', undefined, tables)).toBe(true)
+    // Stripping a structured ref preserves character offsets for LET scope checks.
+    expect(containsUnresolvedNames('=LET(x,1,x)+Sales[Amount]+x', undefined, tables)).toBe(true)
+    // Unregistered table stays unresolved.
+    expect(containsUnresolvedNames('=SUM(Nope[Amount])', undefined, tables)).toBe(true)
+    expect(containsUnresolvedNames('=SUM(Sales[Amount])')).toBe(true)
   })
 })
 
@@ -215,6 +250,40 @@ describe('formulaKeepsCache', () => {
     expect(formulaKeepsCache('B2*VAT_RATE')).toBe(true)
   })
 
+  it('recalculates structured references for registered tables and LET/LAMBDA formulas', () => {
+    expect(formulaKeepsCache('=LET(x,A1*2,x+1)')).toBe(false)
+    expect(formulaKeepsCache('=IF(A1=0,#N/A,1/A1)')).toBe(false)
+    expect(formulaKeepsCache('=SUM(Sales[Amount])')).toBe(true)
+    setRecalculableTables(new Set(['sales']))
+    try {
+      expect(formulaKeepsCache('=SUM(Sales[Amount])')).toBe(false)
+      expect(formulaKeepsCache('=SUM(Other[Amount])')).toBe(true)
+    } finally {
+      setRecalculableTables(new Set())
+    }
+    expect(formulaKeepsCache('=SUM(Sales[Amount])')).toBe(true)
+  })
+
+  it('keeps cached values for Google-only compat names (VBA UDF safety) while recalculating Excel 365 ones', () => {
+    const installed = new Set(['SUM', 'JOIN', 'SPLIT', 'REGEXTEST', 'ISO.CEILING'])
+    setSupportedFunctionProbe({
+      ready: () => true,
+      supports: (name) => !GOOGLE_ONLY_COMPAT_FUNCTIONS.has(name) && installed.has(name),
+    })
+    try {
+      // Cached .xlsm VBA UDF named JOIN/SPLIT preserves its cached value on open.
+      expect(formulaKeepsCache('=JOIN("-",A1:A3)', true)).toBe(true)
+      expect(formulaKeepsCache('=SPLIT(A1,",")', true)).toBe(true)
+      // Without a cached value, the live Google compat executor still runs.
+      expect(formulaKeepsCache('=JOIN("-",A1:A3)', false)).toBe(false)
+      // Official Excel 365 functions recalculate even when cached.
+      expect(formulaKeepsCache('=REGEXTEST(A1,"\\d+")', true)).toBe(false)
+      expect(formulaKeepsCache('=ISO.CEILING(A1,2)', true)).toBe(false)
+    } finally {
+      setSupportedFunctionProbe(null)
+    }
+  })
+
   it('keeps the cached value for locale-dependent functions (prod_039)', () => {
     // ko file: cached hangul numerals + ₩; the engine would emit zh + $.
     expect(formulaKeepsCache('="금액 "&NUMBERSTRING(B2,1)&"원 ("&DOLLAR(B2,0)&")"')).toBe(true)
@@ -291,6 +360,31 @@ describe('computeFormulaClosure', () => {
       1000,
     )
     expect(named.ok).toBe(false)
+  })
+
+  it('includes the range of a name reached through another name in the cell budget', () => {
+    const sheets = [
+      sheet('data', 'Data', [{ row: 0, column: 0, formula: 'SUM(적용범위)' }]),
+      sheet('rates', '세율 기준', []),
+    ]
+    const names = new Map([
+      ['적용범위', '원본범위'],
+      ['원본범위', "'세율 기준'!$B$2:$B$3"],
+    ])
+    const result = computeFormulaClosure(sheets, 3, names)
+    expect(result.ok && result.cellsBySheet.get('rates')).toEqual(
+      new Set([cellKey(1, 1), cellKey(2, 1)]),
+    )
+    expect(computeFormulaClosure(sheets, 2, names).ok).toBe(false)
+  })
+
+  it.each([
+    ['OFFSET inside a name', '세율', 'OFFSET(Data!$A$1,5,0)'],
+    ['INDIRECT around a name', 'INDIRECT(세율)', '"A50"'],
+    ['a range made from names', 'SUM(세율:Data!A10)', 'Data!$A$1'],
+  ])('falls back for %s', (_scenario, formula, body) => {
+    const sheets = [sheet('data', 'Data', [{ row: 0, column: 1, formula }])]
+    expect(computeFormulaClosure(sheets, 100, new Map([['세율', body]])).ok).toBe(false)
   })
 })
 

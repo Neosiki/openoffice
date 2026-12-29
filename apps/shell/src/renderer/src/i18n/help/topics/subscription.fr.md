@@ -46,13 +46,13 @@ La connexion est vérifiée au démarrage de l’application, à l’ouverture d
 
 Si la carte Claude ou Codex indique qu'une connexion n'a pas abouti, choisissez **Ouvrir la fenêtre de connexion**. Un code affiché par le navigateur doit être collé dans cette fenêtre ; un code affiché auparavant ne fonctionne plus.
 
-## Sans abonnement : une IA gratuite
+## Connecter avec une clé API
 
-Pas d’abonnement Claude ni ChatGPT ? Sous Paramètres ▸ IA, **Utiliser gratuitement** permet de connecter une IA gratuite à la place. Choisir **Ni l’un ni l’autre pour l’instant** à l’étape de connexion de l’IA des écrans de bienvenue affiche les mêmes cartes, et le choisir dans le panneau IA lorsque rien n’est connecté propose **Connecter une IA gratuite**.
+Ouvrez Modèle IA dans Paramètres ▸ IA ▸ Avancé. Le lien **Connecter avec une clé API** de l’accueil et du volet IA ouvre le même onglet.
 
-- **OpenRouter** : appuyez sur **Connecter dans le navigateur**. Votre navigateur ouvre OpenRouter ; inscrivez-vous ou connectez-vous, puis autorisez l’accès. Quand le navigateur indique que la connexion est établie, fermez l’onglet et revenez. Il n’y a aucune clé à copier, et la carte indique combien de requêtes gratuites il reste aujourd’hui.
-- **Google Gemini** : appuyez sur **Obtenir une clé**, créez une clé dans Google AI Studio, collez-la dans la carte et appuyez sur **Connecter**. Réservé aux personnes de 18 ans ou plus. Une clé créée dans un projet Google dont la facturation est activée peut entraîner des frais.
-- Une fois connectée, cette IA devient l’**IA à utiliser**. Si les deux sont connectées, **Utiliser cette IA** sur une carte permet de passer de l’une à l’autre. **Déconnecter** retire la clé de GenOffice.
+- **OpenRouter**: Collez une clé ou autorisez la connexion dans le navigateur. La connexion par navigateur enregistre un modèle gratuit. Les modèles se terminant par :free sont gratuits et le quota restant s’affiche quand OpenRouter le communique.
+- **Google Gemini**: Créez une clé dans Google AI Studio, collez-la et choisissez un modèle. Réservé aux personnes majeures. La facturation d’un projet peut entraîner des frais.
+- Enregistrez la clé et le modèle, puis choisissez d’utiliser cette IA.
 - Les modèles gratuits sont moins performants que ceux des abonnements, et le nombre de requêtes par jour est limité. Une seule modification d’un document peut en demander plusieurs. Quand le quota du jour est épuisé, le panneau IA l’indique, ainsi que le moment où elle sera de nouveau utilisable.
 - Tant que vous l’utilisez gratuitement, ce que vous envoyez peut servir à améliorer l’IA de cette société. Soyez prudent avec les documents qui contiennent des données personnelles.
 
@@ -124,7 +124,7 @@ Tout ce que vous avez masqué avec **Masquer la sélection à l'IA** n’est pas
 
 - **Vitesse.** Une réponse par Claude Code ou Codex démarre quelques secondes plus tard qu’avec une clé API, car le programme doit d’abord se lancer. ChatGPT connecté directement ne lance aucun programme.
 - **Forfait ChatGPT gratuit.** Il apparaît comme Connecté, mais ses limites sont faibles : les requêtes s’arrêtent donc plus tôt. La ligne d’utilisation ne s’affiche pas pour lui.
-- **Génération d’images.** Quelle que soit l’IA avec laquelle vous discutez, les images sont créées avec votre forfait ChatGPT (Plus ou supérieur) via le programme Codex et facturées sur ce forfait. Le forfait gratuit n’a pas d’outil d’images et ne le peut donc pas. ChatGPT connecté directement ne peut pas créer d’images, car OpenAI ne l’autorise pas ; pour utiliser votre forfait ChatGPT pour les images, connectez le programme Codex avec le même compte ChatGPT. Une connexion facturée à l’usage n’est pas utilisée pour les images ; voir [Modèles IA et paramètres](help://ai-models).
+- **Génération d’images.** Quelle que soit l’IA avec laquelle vous discutez, les images sont créées avec votre forfait ChatGPT (Plus ou supérieur) via le programme Codex et facturées sur ce forfait. Le forfait gratuit n’a pas d’outil d’images et ne le peut donc pas. ChatGPT connecté directement ne peut pas créer d’images, car OpenAI ne l’autorise pas ; pour utiliser votre forfait ChatGPT pour les images, connectez le programme Codex avec le même compte ChatGPT. Si Google Antigravity est connecté, les images peuvent aussi être générées avec votre forfait Google AI. Une connexion facturée à l’usage n’est pas utilisée pour les images ; voir [Modèles IA et paramètres](help://ai-models).
 - **Proxys.** Claude Code et Codex ne reprennent pas les réglages de proxy de GenOffice. Ils utilisent le proxy défini pour ce PC, par exemple la variable d’environnement `HTTPS_PROXY`, exactement comme lorsque vous les lancez dans un terminal. S’ils ne parviennent pas à se connecter dans un terminal, ils n’y parviendront pas non plus d’ici.
 - **Commandes et autres programmes.** Une requête qui arrive de la commande `ieumoffice` ou d’un agent de programmation connecté n’utilise pas votre abonnement, sauf si vous l’autorisez. Même dans ce cas, elle utilise Claude Code ou Codex, jamais ChatGPT connecté directement. Voir [Connecter un agent de codage](help://mcp).
 - **Mode agent.** Le [Mode agent](help://agent-mode) exécute Claude Code ou Codex sur ce PC. ChatGPT connecté directement ne peut pas exécuter l’agent.

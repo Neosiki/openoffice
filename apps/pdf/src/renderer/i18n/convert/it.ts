@@ -41,6 +41,7 @@ export const it = {
   cvClose: 'Chiudi',
   cvWarnPageAsImage:
     'Pagine inserite come immagine perché non è stato possibile leggerne il testo: {pages}',
+  cvWarnPageLost: 'Pagine omesse perché mancano nel file PDF: {pages}',
   cvWarnScannedHint:
     "Le pagine scansionate possono diventare testo se prima le fai leggere all'IA.",
   cvWarnAllPagesAsImages:

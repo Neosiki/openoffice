@@ -69,6 +69,9 @@ export const it = {
   zoomReset: 'Dimensioni reali',
   tbExport: 'Esporta',
   exportPng: 'Esporta come immagine (PNG)…',
+  copyAsImage: 'Copia come immagine',
+  copyImageDone: 'Immagine copiata',
+  copyImageFailed: 'Impossibile copiare l’immagine',
   exportSvg: 'Esporta come immagine (SVG)…',
   exportPdf: 'Esporta come PDF…',
   exportMarkdown: 'Esporta come struttura Markdown…',
@@ -104,6 +107,8 @@ export const it = {
     'Questo file contiene {count} elementi che non vengono mostrati qui. Il salvataggio non li elimina. Vengono eliminati solo quelli collegati a un argomento che elimini tu stesso.',
   noticeTheme:
     "Questa mappa viene mostrata qui con l'aspetto predefinito. Il tema del file non viene modificato.",
+  noticeThinkWiseImport:
+    'I titoli degli argomenti e la loro gerarchia sono stati importati dal file ThinkWise (.twd). La mappa si salva in formato {ext}.',
   noticeImported:
     'Questa è una nuova mappa importata da un file FreeMind o Freeplane (.mm). Il salvataggio crea un nuovo file e il file .mm resta invariato. Immagini, icone, colori e caratteri non vengono importati.',
   importedPicture: '(immagine)',
@@ -112,6 +117,8 @@ export const it = {
   openUnreadable: 'Impossibile leggere questo file',
   openRejected: 'Questo file non può essere aperto a causa delle dimensioni o della struttura',
   labelHint: 'Separa più etichette con le virgole',
+  hiddenLinkChangeBody:
+    'Se continui, il collegamento nascosto a un altro argomento o a un allegato andrà perso. Vuoi continuare?',
   linkHint: 'Inserisci un indirizzo web (http, https) o un indirizzo e-mail (mailto)',
   linkPreviewOption: 'Recupera immagine e titolo di anteprima',
   linkPreviewNote:

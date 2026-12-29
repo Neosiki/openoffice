@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { LIVE_SPLIT_KINDS, splitsInEditor } from '../src/shared/split-view-api'
 
 /**
  * The split-view wiring lives in src/main/index.ts, which can only be imported
@@ -91,9 +92,9 @@ describe('the tab context menu split entries', () => {
   })
 
   it('stay off Home, the manual and chrome-free Present tabs', () => {
-    // Home returns before the menu is built; Present is excluded by canDetachTab
+    // Home returns before the menu is built; which tab may split is the manager's rule
     expect(source).toMatch(/tab\.kind === 'home'\) return/)
-    expect(source).toMatch(/canDetachTab\(id\) && tab\.kind !== 'help'/)
+    expect(source).toMatch(/if \(tabManager\.canSplitTab\(id\)\) \{/)
   })
 })
 
@@ -169,9 +170,12 @@ describe('the tear-off split drop', () => {
   })
 
   it('hints the b pane in the pane-layout coordinates the renderer shares', () => {
-    // panes live below the strip: the content rect carries TAB_STRIP_HEIGHT,
-    // the orientation is the drop zone and the ratio is the live one (or half)
-    expect(source).toMatch(/paneRects\(\s*\{\s*x: 0,\s*y: TAB_STRIP_HEIGHT,/)
+    // panes live below the strip and right of an open files panel: the content
+    // rect carries TAB_STRIP_HEIGHT and the panel inset, the orientation is the
+    // drop zone and the ratio is the live one (or half)
+    expect(source).toMatch(/const inset = currentFilePanelInset\(bounds\.width\)/)
+    expect(source).toMatch(/paneRects\(\s*\{\s*x: inset,\s*y: TAB_STRIP_HEIGHT,/)
+    expect(source).toMatch(/width: Math\.max\(0, bounds\.width - inset\),/)
     expect(source).toMatch(/height: Math\.max\(0, bounds\.height - TAB_STRIP_HEIGHT\),/)
     expect(source).toMatch(/},\s*zone,\s*split\?\.ratio \?\? SPLIT_EVEN_RATIO,/)
     expect(source).toMatch(/left: rects\.b\.x,\s*top: rects\.b\.y,/)
@@ -235,6 +239,38 @@ describe('the split memory wiring', () => {
     expect(source).toMatch(/canonicalPath\(aPath\) === canonicalPath\(bPath\)/)
     expect(source).toMatch(/const bTabId = manager\.openDuplicatePaneTab\(aTabId\)/)
     expect(source).toMatch(/manager\.beginSplit\(aTabId, bTabId, orientation, ratio, focus\)/)
+  })
+})
+
+describe('the same-document split of an editor that splits itself (창 나누기)', () => {
+  it('names the kinds whose editor splits one document in itself', () => {
+    expect([...LIVE_SPLIT_KINDS]).toEqual(['hwp', 'docs', 'markdown'])
+  })
+
+  it('leaves a plain-text file in the markdown editor to the copy', () => {
+    expect(splitsInEditor('hwp', 'C:/a.hwpx')).toBe(true)
+    expect(splitsInEditor('docs', undefined)).toBe(true)
+    expect(splitsInEditor('markdown', undefined)).toBe(true)
+    expect(splitsInEditor('markdown', 'C:/notes/a.MD')).toBe(true)
+    expect(splitsInEditor('markdown', 'C:/notes/a.txt')).toBe(false)
+    expect(splitsInEditor('markdown', 'C:/notes/a.json')).toBe(false)
+    expect(splitsInEditor('sheets', 'C:/a.xlsx')).toBe(false)
+  })
+
+  it('asks such an editor to split before it would open a second copy', () => {
+    expect(tabManagerSource).toMatch(
+      /if \(aTabId === null && this\.splitInEditor\(tabId, intent\.orientation\)\) return\s*\n\s*if \(aTabId === null\) \{\s*\n\s*aTabId = this\.openDuplicatePaneTab\(tabId\)/,
+    )
+    expect(tabManagerSource).toMatch(/!splitsInEditor\(tab\.kind, tab\.filePath\)\) return false/)
+    expect(tabManagerSource).toMatch(
+      /tab\.view\.webContents\.send\(SPLIT_PANE_CHANNELS\.documentSplit, orientation\)/,
+    )
+  })
+
+  it('opens such a document whole when the memory holds it in both panes', () => {
+    expect(source).toMatch(
+      /manager\.list\(\)\.some\(\(tab\) => tab\.id === aTabId && splitsInEditor\(tab\.kind, tab\.filePath\)\)\)\s*return\s*\n\s*const bTabId = manager\.openDuplicatePaneTab\(aTabId\)/,
+    )
   })
 })
 

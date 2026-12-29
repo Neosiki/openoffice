@@ -3,7 +3,30 @@ import type { AiToolCapabilities, MediaToolErrorCode } from '@genoffice/ai-searc
 import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { Lang } from '@genoffice/i18n'
 import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
+import type {
+  BibliographyFormat,
+  DuplicateMatch,
+  ImportFailureReason,
+  ImportPreviewPlan,
+} from '../../studio-plugin/citation-io.mjs'
+import type { BibEntry, BibEntryInput } from '../../studio-plugin/citation-styles.mjs'
+import type {
+  BuiltPlaceRequest,
+  BuiltPlaceResult,
+  BuiltReplacement,
+  GosuBuildRequest,
+  GosuBuildResult,
+} from './gosu-build'
 import type { SubscriptionApi } from './subscription-api'
+
+export type {
+  BibEntry,
+  BibEntryInput,
+  BibliographyFormat,
+  DuplicateMatch,
+  ImportFailureReason,
+  ImportPreviewPlan,
+}
 
 export const HWP_CHANNELS = {
   consumePending: 'hwp:consume-pending',
@@ -16,12 +39,18 @@ export const HWP_CHANNELS = {
   /** invoke → `{ name, format } | null`: the pending path is an untitled copy (spec 5.7) */
   untitledCopy: 'hwp:untitled-copy',
   readFile: 'hwp:read-file',
+  passwordStatus: 'hwp:password-status',
+  requestPassword: 'hwp:request-password',
   beginSave: 'hwp:begin-save',
   commitSave: 'hwp:commit-save',
   newTabs: 'hwp:new-tabs',
   trackingDropped: 'hwp:tracking-dropped',
   abortSave: 'hwp:abort-save',
   saveRequest: 'hwp:save-request',
+  beginSubmissionSave: 'hwp:begin-submission-save',
+  commitSubmissionSave: 'hwp:commit-submission-save',
+  abortSubmissionSave: 'hwp:abort-submission-save',
+  submissionSaveRequest: 'hwp:submission-save-request',
   printRequest: 'hwp:print-request',
   previewRequest: 'hwp:preview-request',
   fileCommand: 'hwp:file-command',
@@ -74,6 +103,70 @@ export const HWP_CHANNELS = {
   fetchImage: 'hwp:fetch-image',
   /** invoke({ mediaUrls, requirements }) �� MediaAnalysisResult: let the model look at a picture */
   analyzeMedia: 'hwp:analyze-media',
+  /** invoke(GosuBuildRequest) → GosuBuildResult: build a .hwpx from a hangeul-gosu spec */
+  gosuBuild: 'hwp:gosu-build',
+  /** invoke(token) → boolean: cancel that build of this tab (false when none runs) */
+  gosuCancel: 'hwp:gosu-cancel',
+  /** invoke(BuiltPlaceRequest) → BuiltPlaceResult: put a built document into this tab or another one */
+  placeBuiltDocument: 'hwp:place-built-document',
+  /** main → renderer (BuiltReplacement): show this built document over the earlier one if untouched */
+  replaceBuiltDocument: 'hwp:replace-built-document',
+  /** send(requestId, replaced): the tab's answer to a replaceBuiltDocument */
+  replaceBuiltDocumentDone: 'hwp:replace-built-document-done',
+  /** invoke(requestId) → boolean: the tab takes up a replaceBuiltDocument before loading it */
+  claimBuiltReplacement: 'hwp:claim-built-replacement',
+  /** invoke(commit, loaded) → boolean: this tab's editor loaded (or failed) a result placed here */
+  settleBuiltDocument: 'hwp:settle-built-document',
+  /** invoke -> OutlineStyleMap: app-wide style-to-outline-level mapping */
+  getOutlineStyleMap: 'hwp:get-outline-style-map',
+  /** invoke(map | null) -> OutlineStyleMap: save or reset the app-wide outline style mapping */
+  setOutlineStyleMap: 'hwp:set-outline-style-map',
+  /** main -> renderer (OutlineStyleMap): the app-wide outline style mapping changed */
+  outlineStyleMapChanged: 'hwp:outline-style-map-changed',
+  /** invoke -> BibReadStateResult: inspect the app-wide bibliography library state, including corruption/size status */
+  bibReadState: 'hwp:bib-read-state',
+  /** invoke -> BibListResult: list all entries and sorted tags from the app-wide bibliography library */
+  bibList: 'hwp:bib-list',
+  /** invoke(input) -> BibAddResult: add a human-entered reference to the app-wide library */
+  bibAdd: 'hwp:bib-add',
+  /** invoke(id, patch) -> BibUpdateResult: update a reference entry in the app-wide library */
+  bibUpdate: 'hwp:bib-update',
+  /** invoke(id) -> BibDeleteResult: delete a reference entry from the app-wide library */
+  bibDelete: 'hwp:bib-delete',
+  /** invoke(id) -> BibVerifyResult: mark a reference entry as human-verified */
+  bibVerify: 'hwp:bib-verify',
+  /** invoke(candidates) -> BibAddAiCandidatesResult: add unverified AI-found reference candidates */
+  bibAddAiCandidates: 'hwp:bib-add-ai-candidates',
+  /** invoke -> BibPickImportFileResult: pick and preview a BibTeX/RIS/CSL JSON file without saving */
+  bibPickImportFile: 'hwp:bib-pick-import-file',
+  /** invoke(candidates) -> BibPreviewImportResult: preview parsed reference candidates without saving */
+  bibPreviewImport: 'hwp:bib-preview-import',
+  /** invoke(entries, options?) -> BibCommitImportResult: commit confirmed import entries to library */
+  bibCommitImport: 'hwp:bib-commit-import',
+  /** invoke(format, options?) -> BibExportFileResult: export library entries via native save dialog */
+  bibExportFile: 'hwp:bib-export-file',
+  /** main -> renderer (BibEntry[]): the app-wide bibliography library changed */
+  bibChanged: 'hwp:bib-changed',
+  /** main -> renderer (BibKeyRenameInfo): a reference citation key was renamed */
+  bibKeyRenamed: 'hwp:bib-key-renamed',
+  /** invoke -> MacrosReadStateResult: inspect the app-wide macro store state, including corruption/size status */
+  macrosReadState: 'hwp:macros-read-state',
+  /** invoke(input) -> MacroAddResult: add a macro to the app-wide macro store */
+  macrosAdd: 'hwp:macros-add',
+  /** invoke(id, patch) -> MacroUpdateResult: update an existing macro in the app-wide macro store */
+  macrosUpdate: 'hwp:macros-update',
+  /** invoke(id) -> MacroDeleteResult: delete a macro from the app-wide macro store */
+  macrosDelete: 'hwp:macros-delete',
+  /** invoke(id, slot) -> MacroAssignSlotResult: assign or clear shortcut slot 1..11 for a macro */
+  macrosAssignSlot: 'hwp:macros-assign-slot',
+  /** invoke -> MacroPickImportFileResult: pick and preview a plain-text .ieummacro file without saving */
+  macrosPickImportFile: 'hwp:macros-pick-import-file',
+  /** invoke(input) -> MacroCommitImportResult: commit a user-confirmed imported macro with origin 'imported' */
+  macrosCommitImport: 'hwp:macros-commit-import',
+  /** invoke(id) -> MacroExportFileResult: export a macro to a plain-text .ieummacro file via native save dialog */
+  macrosExportFile: 'hwp:macros-export-file',
+  /** main -> renderer (MacroRecord[]): the app-wide macro store changed */
+  macrosChanged: 'hwp:macros-changed',
   // channels below are served once by the shell for every editor
   getLanguage: 'app:get-language',
   languageChanged: 'app:language-changed',
@@ -100,6 +193,7 @@ export const AI_CHANNELS = {
   stream: 'ai:stream',
   streamChunk: 'ai:stream-chunk',
   streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
   readUrl: 'ai:read-url',
   webSearch: 'ai:web-search',
   imageSearch: 'ai:image-search',
@@ -108,6 +202,428 @@ export const AI_CHANNELS = {
 } as const
 
 export type UiTheme = 'light' | 'dark' | 'system'
+export type OutlineStyleMap = Record<string, number>
+
+export interface BibKeyRenameInfo {
+  id: string
+  oldKey: string
+  newKey: string
+  title: string
+}
+
+export interface BibAiCandidateInput extends BibEntryInput {
+  sourceUrl?: string
+}
+
+export interface BibCommitImportOptions {
+  source?: 'import' | 'document'
+  skipDuplicates?: boolean
+}
+
+export interface BibExportOptions {
+  tag?: string
+  ids?: readonly string[]
+}
+
+export type BibLibraryFailureReason = 'library_corrupt' | 'library_too_large' | 'library_read_error'
+
+export type BibLibraryState =
+  | {
+      ok: true
+      exists: boolean
+      entries: BibEntry[]
+      tags: string[]
+      sizeBytes: number
+      maxBytes: number
+      nearLimit: boolean
+    }
+  | {
+      ok: false
+      reason: BibLibraryFailureReason
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes: number
+    }
+
+export type BibReadStateResult =
+  BibLibraryState | { ok: false; reason: 'unauthorized'; error: string }
+
+export type BibListResult =
+  | {
+      ok: true
+      entries: BibEntry[]
+      tags: string[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason: BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+    }
+
+export type BibAddResult =
+  | {
+      ok: true
+      entry: BibEntry
+      entries: BibEntry[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'too_large' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibAddAiCandidatesResult =
+  | {
+      ok: true
+      added: BibEntry[]
+      duplicates: DuplicateMatch[]
+      entries: BibEntry[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason:
+        | 'invalid_input'
+        | 'missing_source_url'
+        | 'too_large'
+        | BibLibraryFailureReason
+        | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibUpdateResult =
+  | {
+      ok: true
+      entry: BibEntry
+      entries: BibEntry[]
+      renamedKey?: BibKeyRenameInfo
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason:
+        | 'invalid_input'
+        | 'invalid_key'
+        | 'duplicate_key'
+        | 'not_found'
+        | 'ai_cannot_verify'
+        | 'too_large'
+        | BibLibraryFailureReason
+        | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibVerifyResult =
+  | {
+      ok: true
+      entry: BibEntry
+      entries: BibEntry[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'not_found' | 'too_large' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibDeleteResult =
+  | {
+      ok: true
+      deletedId: string
+      entries: BibEntry[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'not_found' | 'too_large' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibPreviewImportResult =
+  | { ok: true; preview: ImportPreviewPlan }
+  | {
+      ok: false
+      reason: 'empty' | 'invalid_input' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+    }
+
+export type BibPickImportFileResult =
+  | { ok: true; canceled: true }
+  | {
+      ok: true
+      canceled?: false
+      fileName: string
+      format: BibliographyFormat
+      preview: ImportPreviewPlan
+      warnings: string[]
+    }
+  | {
+      ok: false
+      reason:
+        ImportFailureReason | 'not_found' | 'unreadable' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      format?: BibliographyFormat | null
+      warnings?: string[]
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibCommitImportResult =
+  | {
+      ok: true
+      added: BibEntry[]
+      skippedDuplicates: DuplicateMatch[]
+      entries: BibEntry[]
+      sizeBytes?: number
+      maxBytes?: number
+      nearLimit?: boolean
+    }
+  | {
+      ok: false
+      reason: 'empty' | 'invalid_input' | 'too_large' | BibLibraryFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type BibExportFileResult =
+  | { ok: true; canceled: true }
+  | { ok: true; canceled?: false; path: string; count: number; format: BibliographyFormat }
+  | {
+      ok: false
+      reason:
+        | 'invalid_input'
+        | 'invalid_format'
+        | 'write_failed'
+        | 'file_exists'
+        | BibLibraryFailureReason
+        | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+    }
+
+export type MacroOrigin = 'recorded' | 'manual' | 'ai' | 'imported'
+
+export interface MacroRecord {
+  id: string
+  name: string
+  description?: string
+  script: string
+  slot: number | null
+  origin: MacroOrigin
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MacroCreateInput {
+  name: string
+  description?: string
+  script: string
+  slot?: number | null
+  origin?: MacroOrigin
+}
+
+export interface MacroUpdatePatch {
+  name?: string
+  description?: string | null
+  script?: string
+  slot?: number | null
+}
+
+export interface MacroImportCommitInput {
+  name: string
+  description?: string
+  script: string
+  /** Ignored during import: imported macros are always saved with `slot: null`. */
+  slot?: null
+}
+
+export type MacroSyntaxCheckResult =
+  { ok: true } | { ok: false; error: string; line: number; column: number }
+
+export type MacroSyntaxChecker = (script: string) => MacroSyntaxCheckResult
+
+export interface MacroImportPreview {
+  name: string
+  description?: string
+  script: string
+  /** Shortcut slots are never imported from `.ieummacro` files. */
+  slot?: null
+  syntax?: MacroSyntaxCheckResult
+}
+
+export type MacroStoreFailureReason = 'library_corrupt' | 'library_too_large' | 'library_read_error'
+
+export type MacrosState =
+  | {
+      ok: true
+      exists: boolean
+      macros: MacroRecord[]
+      sizeBytes: number
+      maxBytes: number
+      nearLimit: boolean
+    }
+  | {
+      ok: false
+      reason: MacroStoreFailureReason
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes: number
+    }
+
+export type MacrosReadStateResult =
+  MacrosState | { ok: false; reason: 'unauthorized'; error: string }
+
+export type MacroAddResult =
+  | {
+      ok: true
+      macro: MacroRecord
+      macros: MacroRecord[]
+      sizeBytes: number
+      maxBytes: number
+      nearLimit: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'too_large' | MacroStoreFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type MacroUpdateResult =
+  | {
+      ok: true
+      macro: MacroRecord
+      macros: MacroRecord[]
+      sizeBytes: number
+      maxBytes: number
+      nearLimit: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'not_found' | 'too_large' | MacroStoreFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type MacroDeleteResult =
+  | {
+      ok: true
+      deletedId: string
+      macros: MacroRecord[]
+      sizeBytes: number
+      maxBytes: number
+      nearLimit: boolean
+    }
+  | {
+      ok: false
+      reason: 'invalid_input' | 'not_found' | 'too_large' | MacroStoreFailureReason | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type MacroAssignSlotResult = MacroUpdateResult
+
+export type MacroPickImportFileResult =
+  | { ok: true; canceled: true }
+  | {
+      ok: true
+      canceled?: false
+      fileName: string
+      preview: MacroImportPreview
+    }
+  | {
+      ok: false
+      reason:
+        | 'not_found'
+        | 'unreadable'
+        | 'too_large'
+        | 'invalid_format'
+        | MacroStoreFailureReason
+        | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+      actualBytes?: number
+    }
+
+export type MacroCommitImportResult = MacroAddResult
+
+export type MacroExportFileResult =
+  | { ok: true; canceled: true }
+  | { ok: true; canceled?: false; path: string; macroId: string; name: string }
+  | {
+      ok: false
+      reason:
+        | 'invalid_input'
+        | 'not_found'
+        | 'write_failed'
+        | 'file_exists'
+        | MacroStoreFailureReason
+        | 'unauthorized'
+      error: string
+      corruptBackupPath?: string
+      sizeBytes?: number
+      maxBytes?: number
+    }
 export type SaveMode = 'save' | 'saveAs'
 /** Save dialog modes: normal save, Save As, or Save As pre-targeted to HWPX (e.g. after HWP verify failure). */
 export type BeginSaveMode = SaveMode | 'saveAsHwpx'
@@ -117,7 +633,7 @@ export type BeginSaveMode = SaveMode | 'saveAsHwpx'
  * the shell for a file and opens it in a tab of its own, as Ctrl+O does. `importPdf` asks
  * the shell for a PDF and opens it as a new Hangul document in a tab of its own.
  */
-export type FileCommand = SaveMode | PrintMode | 'preview' | 'importPdf' | 'open'
+export type FileCommand = SaveMode | 'saveSubmission' | PrintMode | 'preview' | 'importPdf' | 'open'
 
 /** Where the pages go: a PDF file, or the printer through the system print dialog. */
 export type PrintMode = 'pdf' | 'print'
@@ -234,7 +750,20 @@ export type CommitSaveResult =
    * not be carried into the written one (`memosLost` is the HWPX count).
    */
   | { ok: true; path: string; backupPath?: string; tailsLost?: true; memosLost?: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; reason?: 'backup_dir' }
+
+export type BeginSubmissionSaveResult =
+  | { ok: true; path: string; format: HwpFormat }
+  | { ok: true; canceled: true }
+  | { ok: false; error: string; reason?: 'tracked' | 'memo' | 'same_as_open' }
+
+export interface CommitSubmissionSaveOptions {
+  preview?: SavePreview | null
+}
+
+export type CommitSubmissionSaveResult =
+  | { ok: true; path: string; backupPath?: string; tailsLost?: true }
+  | { ok: false; error: string; reason?: 'same_as_open' | 'backup_dir' }
 
 /**
  * A tab the engine saved without a width, as the editor can find it again: the body
@@ -404,8 +933,15 @@ export interface HwpApi {
   /** Whether this view is a hidden `--headless-export` window (does not consume the export path). */
   isHeadlessExport?(): Promise<boolean>
   /** the pending path is an untitled copy (a skill template's): its name and format; null otherwise */
-  untitledCopy?(): Promise<{ name: string; format: 'hwp' | 'hwpx' } | null>
+  /** `built`: the copy is a document the AI built, unsaved from the start */
+  untitledCopy?(): Promise<{ name: string; format: 'hwp' | 'hwpx'; built?: boolean } | null>
   readFile(path: string): Promise<Uint8Array>
+  passwordStatus(): Promise<
+    import('@genoffice/electron-utils/document-password').DocumentPasswordStatus | null
+  >
+  requestPassword(
+    password: string | null,
+  ): Promise<import('@genoffice/electron-utils/document-password').DocumentPasswordStatus | null>
   /**
    * the file `readFile` gave this view had tracked changes and was given without them: the
    * text as it reads now, which is what a save writes (decision 0025)
@@ -426,8 +962,19 @@ export interface HwpApi {
   ): Promise<CommitSaveResult>
   /** the renderer could not produce bytes for a save it began */
   abortSave(): void
+  /** resolve a separate save path for a clean submission copy (never alters the active tab) */
+  beginSubmissionSave(): Promise<BeginSubmissionSaveResult>
+  /** write stripped submission copy bytes to the chosen submission target only */
+  commitSubmissionSave(
+    bytes: Uint8Array,
+    tabs?: MeasuredTab[],
+    options?: CommitSubmissionSaveOptions,
+  ): Promise<CommitSubmissionSaveResult>
+  /** cancel a pending submission copy save without modifying disk or tab state */
+  abortSubmissionSave(): void
   setDirty(dirty: boolean): void
   onSaveRequest(handler: (mode: SaveMode) => void): () => void
+  onSubmissionSaveRequest(handler: () => void): () => void
   /**
    * the editor's own File menu asks to save or print: the main process answers it the way
    * it answers Ctrl+S and Ctrl+P, with a save or print request back to this view
@@ -528,6 +1075,8 @@ export interface HwpApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel side and text size (Settings › General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   getAiSettings(): Promise<AiSettings>
@@ -541,9 +1090,11 @@ export interface HwpApi {
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
   /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
-  readUrl(url: string, offset?: number): Promise<ReadUrlResult>
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
   /** Web search for text (the shared ai:web-search handler) */
-  webSearch(query: string, maxResults?: number): Promise<WebSearchResult>
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
   /** Image search (the shared ai:image-search handler) */
   imageSearch(query: string, maxResults?: number): Promise<ImageSearchResult>
   /** AI image generation (hwp-owned channel; the main process picks the backend) */
@@ -556,6 +1107,88 @@ export interface HwpApi {
   }>
   /** Download an image URL (or a generated-store file) in the main process */
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
+  /**
+   * Build a .hwpx from a hangeul-gosu spec with the bundled Python (main process).
+   * Pictures in the spec are only `{"image": "<id>"}` with ids from `request.images`.
+   */
+  gosuBuild?(request: GosuBuildRequest): Promise<GosuBuildResult>
+  /** Cancel the running build with that token; false when none runs */
+  gosuCancel?(token: string): Promise<boolean>
+  /**
+   * Put a built document into this tab (an empty one, or this conversation's earlier result
+   * here), over the earlier result in the tab it opened, or into a new untitled tab
+   */
+  placeBuiltDocument?(request: BuiltPlaceRequest): Promise<BuiltPlaceResult>
+  /**
+   * After a `current` placement: whether this tab's editor shows the result. The tab is
+   * marked as holding an unsaved result only then; a failed load leaves it as it was.
+   */
+  settleBuiltDocument?(commit: string, loaded: boolean): Promise<boolean>
+  /**
+   * This tab shows an earlier built document that the AI built again: the handler loads the
+   * new one when the person has not edited this one, and resolves whether it did. It calls
+   * `claim` before loading and loads only when that gives true (false: the wait ran out and
+   * the result went to a new tab).
+   */
+  onReplaceBuiltDocument?(
+    handler: (replacement: BuiltReplacement, claim: () => Promise<boolean>) => Promise<boolean>,
+  ): () => void
+  /** Read the app-wide Hangul outline style-to-level mapping */
+  getOutlineStyleMap?(): Promise<OutlineStyleMap>
+  /** Save the app-wide Hangul outline style-to-level mapping, or pass null to reset defaults */
+  setOutlineStyleMap?(map: OutlineStyleMap | null): Promise<OutlineStyleMap>
+  /** Subscribe to app-wide Hangul outline style-to-level mapping changes across views */
+  onOutlineStyleMapChanged?(handler: (map: OutlineStyleMap) => void): () => void
+  /** Inspect the app-wide bibliography library state, including corruption and size status */
+  bibReadState?(): Promise<BibReadStateResult>
+  /** List all entries and sorted tags from the app-wide bibliography library */
+  bibList?(): Promise<BibListResult>
+  /** Add a human-entered reference to the app-wide bibliography library */
+  bibAdd?(input: BibEntryInput): Promise<BibAddResult>
+  /** Update an existing reference entry in the app-wide bibliography library */
+  bibUpdate?(id: string, patch: Partial<BibEntryInput>): Promise<BibUpdateResult>
+  /** Delete a reference entry from the app-wide bibliography library */
+  bibDelete?(id: string): Promise<BibDeleteResult>
+  /** Mark a reference entry as human-verified */
+  bibVerify?(id: string): Promise<BibVerifyResult>
+  /** Add unverified AI-found reference candidates (requires valid http(s) source URLs) */
+  bibAddAiCandidates?(candidates: readonly BibAiCandidateInput[]): Promise<BibAddAiCandidatesResult>
+  /** Open a native file picker to preview a BibTeX, RIS, or CSL JSON file without saving */
+  bibPickImportFile?(): Promise<BibPickImportFileResult>
+  /** Preview parsed reference candidates against the live library without saving */
+  bibPreviewImport?(candidates: readonly Partial<BibEntryInput>[]): Promise<BibPreviewImportResult>
+  /** Commit confirmed reference import candidates into the app-wide library */
+  bibCommitImport?(
+    entries: readonly Partial<BibEntryInput>[],
+    options?: BibCommitImportOptions,
+  ): Promise<BibCommitImportResult>
+  /** Open a native save dialog and export bibliography entries in BibTeX, RIS, or CSL JSON format */
+  bibExportFile?(
+    format: BibliographyFormat,
+    options?: BibExportOptions,
+  ): Promise<BibExportFileResult>
+  /** Subscribe to app-wide bibliography library updates across Hangul views */
+  onBibChanged?(handler: (entries: BibEntry[]) => void): () => void
+  /** Subscribe to citation key rename events across Hangul views */
+  onBibKeyRenamed?(handler: (info: BibKeyRenameInfo) => void): () => void
+  /** Inspect the app-wide macro store state, including corruption and size status */
+  macrosReadState?(): Promise<MacrosReadStateResult>
+  /** Add a macro to the app-wide macro store */
+  macrosAdd?(input: MacroCreateInput): Promise<MacroAddResult>
+  /** Update an existing macro in the app-wide macro store */
+  macrosUpdate?(id: string, patch: MacroUpdatePatch): Promise<MacroUpdateResult>
+  /** Delete a macro from the app-wide macro store */
+  macrosDelete?(id: string): Promise<MacroDeleteResult>
+  /** Assign or clear shortcut slot 1..11 for a macro */
+  macrosAssignSlot?(id: string, slot: number | null): Promise<MacroAssignSlotResult>
+  /** Open a native file picker and preview a plain-text .ieummacro file without saving */
+  macrosPickImportFile?(): Promise<MacroPickImportFileResult>
+  /** Commit a user-confirmed imported macro into the app-wide macro store */
+  macrosCommitImport?(input: MacroImportCommitInput): Promise<MacroCommitImportResult>
+  /** Open a native save dialog and export a macro to a plain-text .ieummacro file */
+  macrosExportFile?(id: string): Promise<MacroExportFileResult>
+  /** Subscribe to app-wide macro store updates across Hangul views */
+  onMacrosChanged?(handler: (macros: MacroRecord[]) => void): () => void
   /** which search/media tools can run right now — gates generate_image */
   aiToolCapabilities(): Promise<AiToolCapabilities | null>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void

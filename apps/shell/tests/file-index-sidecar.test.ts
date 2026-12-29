@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { REDACT_NS } from '@genoffice/agent-core/redact-range'
 import {
   getInteractiveParseSidecar,
   ParseSidecarClient,
@@ -23,7 +24,7 @@ const SPY_WORKER = join(__dirname, 'file-index-test-worker.mjs')
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 
-async function makeDocx(text: string): Promise<Uint8Array> {
+async function makeDocx(text: string, label?: string): Promise<Uint8Array> {
   const zip = new JSZip()
   zip.file(
     '[Content_Types].xml',
@@ -41,8 +42,11 @@ async function makeDocx(text: string): Promise<Uint8Array> {
   )
   zip.file(
     'word/document.xml',
-    `${XML_DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
-      `<w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
+    `${XML_DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"` +
+      (label ? ` xmlns:go="${REDACT_NS}"` : '') +
+      '><w:body><w:p><w:r>' +
+      (label ? `<w:rPr><go:redact w:label="${label}"/></w:rPr>` : '') +
+      `<w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
   )
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 }
@@ -251,13 +255,15 @@ describe('file-index sidecar integration', () => {
     expect(askSpy).not.toHaveBeenCalled()
   })
 
-  it('delegates redacted pptx to Worker and never indexes withheld secret words', async () => {
+  it.each([
+    ['docx', makeDocx],
+    ['pptx', makeRedactedPptx],
+  ])('delegates redacted %s to Worker and never indexes withheld words', async (ext, makeFile) => {
     const secret = 'TOP_SECRET_INDEX_TOKEN_98765'
-    const deck = join(dir, 'secret.pptx')
-    writeFileSync(deck, await makeRedactedPptx(secret, 'hidden client'))
+    const path = join(dir, `secret.${ext}`)
+    writeFileSync(path, await makeFile(secret, 'hidden client'))
 
-    // Worker double that runs real extractText via TS fallback
-    const realExtract = await extractText(deck)
+    const realExtract = await extractText(path)
     expect(realExtract.kind).toBe('text')
     if (realExtract.kind === 'text') {
       expect(realExtract.text).toContain('{{hidden client}}')
@@ -279,17 +285,24 @@ describe('file-index sidecar integration', () => {
         '})',
       ].join('\n'),
     )
+    const sidecarClient = new ParseSidecarClient({ requestTimeoutMs: 5_000 })
     indexer = new FileIndexer(
       store,
       workerSpyPath,
       { roots: () => [dir], extraPaths: () => [] },
       30_000,
+      undefined,
+      { sidecarClient },
     )
+    expect(await sidecarClient.extractFile({ path, ext, tokenize: true })).toEqual({
+      status: 'fallback',
+      fallbackReason: 'redaction_present',
+    })
     await indexer.scan()
     await vi.waitFor(
       () => {
         expect(indexer!.progress()).toMatchObject({ pending: 0, scanning: false })
-        expect(store.listAll().get(deck)?.status).toBe('ok')
+        expect(store.listAll().get(path)?.status).toBe('ok')
       },
       { timeout: 10_000, interval: 25 },
     )
@@ -336,7 +349,7 @@ describe('file-index sidecar integration', () => {
         'rl.on("line", (line) => {',
         '  const req = JSON.parse(line)',
         '  if (req.command === "scan_dir") {',
-        `    process.stdout.write(JSON.stringify({ version: 1, requestId: req.requestId, ok: true, result: { files: [{ path: ${JSON.stringify(f1)}, mtimeMs: 1, sizeBytes: 10 }], truncated: false } }) + "\\n")`,
+        `    process.stdout.write(JSON.stringify({ version: req.version, requestId: req.requestId, ok: true, result: { files: [{ path: ${JSON.stringify(f1)}, mtimeMs: 1, sizeBytes: 10 }], truncated: false } }) + "\\n")`,
         '  }',
         '  // hang on extract_file to trigger requestTimeoutMs',
         '})',

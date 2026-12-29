@@ -15,7 +15,12 @@ import type {
 } from '@genoffice/project-store'
 import type { FileIndexStore } from '../file-index/store'
 import { isSupportedTreeFile } from '../folder-tree'
-import { kbReadMaxBytes, readKnowledgeFilePage, type KbRunScopes } from '../knowledge-base'
+import {
+  kbReadMaxBytes,
+  readKnowledgeFilePage,
+  type KbRunScopes,
+  type ScopeOwner,
+} from '../knowledge-base'
 import { resolveCloudOnly as detectCloudOnly } from './cloud-files'
 import { realPlainFileIn } from './folder-files'
 import { compileIgnore } from './ignore'
@@ -60,8 +65,8 @@ const QUERY_MAX_CHARS = 200
 
 /** what the download question shows and where */
 export interface DownloadAsk {
-  /** the asking window (webContents id), parent of the dialog */
-  owner: number
+  /** the asking window (webContents id), parent of the dialog; work without one asks over the app's */
+  owner: ScopeOwner
   projectId: ProjectId
   /** the file's name, as the question names it */
   fileName: string
@@ -89,6 +94,11 @@ export interface ProjectToolsDeps {
   listFiles?: VisibleFileLister
   /** asks "'<file>' is not on this PC; download it?"; true only when the person agreed */
   askDownload: (ask: DownloadAsk) => Promise<boolean>
+  /**
+   * Text of these files (absolute paths) goes to `owner` once this is settled: what somebody
+   * was given decides which connections may get it (decision 0085). When it fails, nothing goes
+   */
+  noteGiven?: (owner: ScopeOwner, paths: readonly string[]) => void | Promise<void>
   platform?: NodeJS.Platform
 }
 
@@ -145,14 +155,14 @@ export class ProjectFolderTools {
   }
 
   /** `openScope({ projectId })` for an editor's panel: the project folder only */
-  async openScope(owner: number, raw: unknown): Promise<string> {
+  async openScope(owner: ScopeOwner, raw: unknown): Promise<string> {
     const projectId = argsOf(raw).projectId
     if (!(await this.visibility(projectId))) throw new Error(PROJECT_UNAVAILABLE)
     return this.deps.scopes.openProject(owner, projectId as ProjectId, 'none')
   }
 
   /** only the window that opened a scope can close it */
-  closeScope(owner: number, raw: unknown): void {
+  closeScope(owner: ScopeOwner, raw: unknown): void {
     this.deps.scopes.close(owner, argsOf(raw).scope)
   }
 
@@ -163,7 +173,7 @@ export class ProjectFolderTools {
 
   /** the project of the call's scope and its visibility now; throws when either is gone */
   private async scoped(
-    owner: number,
+    owner: ScopeOwner,
     raw: unknown,
   ): Promise<{
     projectId: ProjectId
@@ -184,7 +194,7 @@ export class ProjectFolderTools {
 
   // ────────────────────────── project_list_files ──────────────────────────
 
-  async listFiles(owner: number, raw: unknown): Promise<ProjectListFilesResult> {
+  async listFiles(owner: ScopeOwner, raw: unknown): Promise<ProjectListFilesResult> {
     const { visibility } = await this.scoped(owner, raw)
     const args = argsOf(raw)
     const prefix = typeof args.prefix === 'string' ? cleanRelPath(args.prefix) : ''
@@ -219,7 +229,7 @@ export class ProjectFolderTools {
     return rel !== null && visibility.isVisible(rel) ? rel : null
   }
 
-  async search(owner: number, raw: unknown): Promise<ProjectSearchResult> {
+  async search(owner: ScopeOwner, raw: unknown): Promise<ProjectSearchResult> {
     const { visibility } = await this.scoped(owner, raw)
     const args = argsOf(raw)
     const query = typeof args.query === 'string' ? args.query.trim().slice(0, QUERY_MAX_CHARS) : ''
@@ -256,6 +266,8 @@ export class ProjectFolderTools {
           : '',
       })
     }
+    const quoted = result.hits.map(({ path }) => path).filter((path) => quotable.has(path))
+    if (quoted.length > 0) await this.deps.noteGiven?.(owner, quoted)
     return { hits, total: result.total }
   }
 
@@ -270,7 +282,7 @@ export class ProjectFolderTools {
 
   // ────────────────────────── project_read ──────────────────────────
 
-  async read(owner: number, raw: unknown): Promise<ProjectReadResult> {
+  async read(owner: ScopeOwner, raw: unknown): Promise<ProjectReadResult> {
     const { projectId, visibility } = await this.scoped(owner, raw)
     const args = argsOf(raw)
     const given = typeof args.relPath === 'string' ? args.relPath : ''
@@ -282,7 +294,7 @@ export class ProjectFolderTools {
    * ask's knowledge read); the same checks and question as `read`
    */
   async readPath(
-    owner: number,
+    owner: ScopeOwner,
     projectId: ProjectId,
     path: string,
     offset: number,
@@ -304,7 +316,7 @@ export class ProjectFolderTools {
   }
 
   private async readIn(
-    owner: number,
+    owner: ScopeOwner,
     projectId: ProjectId,
     visibility: ProjectAiVisibility,
     given: string,
@@ -370,13 +382,15 @@ export class ProjectFolderTools {
       if (agreed !== true) return { status: 'declined' }
     }
 
+    let page: Awaited<ReturnType<typeof readKnowledgeFilePage>>
     try {
-      const page = await readKnowledgeFilePage(path, offset)
-      return { status: 'ok', text: page.text, totalChars: page.totalChars, offset: page.offset }
+      page = await readKnowledgeFilePage(path, offset)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (message === UNSAVED_CHANGES_MESSAGE) return refused('unsaved')
       return refused('unreadable')
     }
+    await this.deps.noteGiven?.(owner, [path])
+    return { status: 'ok', text: page.text, totalChars: page.totalChars, offset: page.offset }
   }
 }

@@ -62,6 +62,14 @@
 - `--update`는 닿는 원본을 다시 읽어 계산한 값을 수식의 저장된 값(`<v>`)에만 쓴다. 수식은 그대로이고, 닿지 않는 연결은 예전 값을 둔다. `--break <1부터 센 번호들>`은 그 연결을 끊는다. 수식은 저장된 값이 되고 연결 파트를 지우며, 남은 연결의 번호를 다시 매긴다. 둘을 함께 주면 종료 코드 1, `invalid_argument`.
 - 쓰는 두 옵션은 `sheet apply`와 같은 파일 규칙(`--out`, `--force`, 허용 폴더, 앱에 열린 파일)을 따른다.
 
+**엑셀 다시 계산(`sheet recalc`).** `sheet recalc <file.xlsx> [--out <경로>] [--force]`는 모든 수식을 PC 안의 계산기로 다시 계산해 저장된 값(`<v>`)에만 쓴다. 수식 글은 그대로다.
+
+- `detail`은 `formulas`, `recalculated`, `errors`(오류 이름별 `시트!A1` 목록), `uncomputed`, `disagreed`, `spills`다. 파일에 값이 있는데 계산기가 오류를 내면 파일의 값을 두고 `disagreed`에 적는다.
+- 경고 코드는 `formulas_not_computed`, `engine_disagrees`, `spills_not_refreshed`다. 수식이 오류를 내도 종료 코드는 0이다. 1904 날짜 체계 문서는 종료 코드 3, `unsupported`다.
+- `--dry-run`은 받지 않는다. 거절하지도 않으니 함께 주면 그대로 쓴다.
+
+**시트 메모(`sheet read --notes`, MCP `notes`).** `detail.notes[]`는 `{ sheet, address, author, text }`이고, 대화형 메모에는 `id`·`date`·`done`이, 답글에는 `parentId`가 더 온다.
+
 ## PDF 명령
 
 `pdf read`, `pdf images`, `pdf status`와 `convert`는 PC 안에서 끝난다. `pdf ai-read`와 `pdf translate`는 아래 "AI를 부르는 PDF 명령"의 규칙을 따른다.
@@ -80,6 +88,7 @@
 - 동사마다 받는 옵션이 정해져 있다. 다른 동사의 옵션을 주면 종료 코드 1, `unknown_option`.
 - 변환·구조화 글·번역은 보관소에 있는 AI 읽기 결과를 그 페이지 대신 쓴다. 변환 결과의 `detail.ai_read_pages`가 그 페이지들이다.
 - 고른 페이지가 모두 글자를 읽을 수 없는 그림이면 변환은 페이지 그림으로 끝나고 경고 `pages_as_images`가 붙는다.
+- 쪽 목록에는 있는데 파일에 없는 쪽이 있으면 그 쪽을 빼고 바꾸고, 종료 코드는 0이다. md·epub에는 경고 `pages_missing`이 붙고, 글에 든 쪽 번호는 `2, 61-100`처럼 묶는다. md의 `detail.warnings`에는 쪽마다 `{ kind: "pageLost", page, message }`도 온다. docx·xlsx·pptx에는 경고 코드가 없고 `detail.warnings`에 `page 2: missing from the file, left out` 같은 글이 온다. xlsx는 그 쪽의 시트에 안내 줄을 남긴다. `pdf read --structured`는 그 쪽의 글을 `[page 2 is missing from the PDF file; it has no content]`로 준다. 남은 쪽이 하나도 없으면 전처럼 읽지 못하는 PDF로 끝난다(md·epub은 종료 코드 2, `unsupported`, docx·xlsx·pptx는 3).
 - **보관소**: 앱과 같은 데이터 폴더의 `pdf-store`다(`GENOFFICE_USER_DATA`로 바꿀 수 있다). 앱과 명령어가 같은 문서를 동시에 다뤄도 항목 단위로 원자적으로 쓴다.
 
 **성공 `detail`**
@@ -127,7 +136,8 @@
 - **사람이 고친 번역**: 앱의 대역 보기에서 고친 블록은 서식 없는 글로 보관되고, `pdf translate`의 결과 파일(PDF·Markdown·EPUB)에 그 글 그대로 쓰인다. 출력 구조와 성공 `detail`의 모양은 바뀌지 않는다. 고친 블록은 `translated_blocks`에 든다.
 - **`pdf status`**: 출력 모양은 그대로다. `ai_read`와 `translations`만 보이고, 앱의 페이지 번역·AI 핵심 표시·개요의 작업 기록은 나오지 않는다. 쉬운 풀이도 보이지 않는다. 쉬운 풀이의 결과와 작업 기록은 `translations` 항목을 만들지 않고 어떤 수도 바꾸지 않는다(`epub status`도 같다). 페이지 번역은 번역 작업 기록(`job`)과 진행(`done_blocks`·`total_blocks`)을 바꾸지 않는다.
 - **결과 파일 위치**: `--out`이 없으면 원본 옆에 `〈원본 이름〉.〈언어 코드〉.〈확장자〉`로 쓴다. 형식이 하나면 `--out`이 그 파일이고, 여럿이면 `--out`은 형식마다 확장자를 붙일 기준 경로다. 이미 있으면 `--force`가 필요하다(기존 파일 규칙). 실행할 때는 보내기 전에 확인하고, 예상만 답할 때는 경고(`output_exists`)로만 알린다.
-- **PDF로 쓸 수 없는 경우**: 목표 언어가 `ar`, `he`, `hi`이거나 PDF가 암호화돼 있으면 `--format pdf`를 보내기 전에 거절한다. 종료 코드 1, `unsupported`, `detail.supported_formats: ["md", "epub"]`.
+- **PDF로 쓸 수 없는 경우**: 목표 언어가 `ar`, `he`, `hi`이거나, 암호화된 PDF의 보호를 결과에 다시 걸 수 없으면 `--format pdf`를 보내기 전에 거절한다. 종료 코드 1, `unsupported`, `detail.supported_formats: ["md", "epub"]`.
+- **암호화된 PDF**: `--format pdf`의 결과(`--bilingual` 포함)는 원본과 같은 암호로 열리고 같은 제한이 걸린다(결정 0276). 여는 암호가 있으면 지금처럼 `--password`로 준다. 사용자 암호와 소유자 암호를 모두 받는다. 전에는 암호화된 PDF의 `--format pdf`를 모두 거절했다. Markdown·EPUB 결과에는 암호가 없다. 출력 구조는 그대로다.
 - 번역할 글이 없는 범위(스캔 문서 등)는 종료 코드 1, `unsupported`이고 `pdf ai-read`를 먼저 권한다.
 - 결과 파일을 쓰지 못하면 작업 기록은 `stopped`, `last_error: "output-write-failed"`가 된다. 보관된 번역은 남는다.
 
@@ -294,15 +304,21 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 ## MCP 서버 (`ieumoffice mcp`)
 
 - 표준 입출력으로 같은 명령들을 도구로 내놓는다. `--http <포트>`를 주면 Streamable HTTP로 내놓는다(`--host`, `--token`).
+- 표준 입출력과 이 PC 주소의 HTTP `/mcp`에서 `2026-07-28` 리비전의 `server/discover`와 이전 리비전의 `initialize`를 모두 받는다. 새 HTTP 요청은 요청별 메타데이터를 보내고 세션 ID를 쓰지 않는다. 이전 HTTP는 세션을 열어 계속 쓴다. 다른 기기에서 접속하도록 연 HTTP에서는 이전 리비전을 쓴다.
+- HTTP `/mcp`에 깨진 JSON을 보내면 400과 JSON-RPC 오류 `-32700`을 답한다.
+- MCP 스킬 확장(`io.modelcontextprotocol/skills`)을 지원하는 클라이언트는 서버에서 HWPX 편집(`ieumoffice-hwpx`)과 PPTX 만들기 및 확인(`ieumoffice-pptx`) 스킬을 찾을 수 있다. `skills/list`와 `skills/get`은 각 파일의 URI, SHA-256, UTF-8 바이트 수를 알려 준다. `resources/read`로 `skill://ieumoffice-hwpx/SKILL.md` 또는 `skill://ieumoffice-pptx/SKILL.md`의 본문을 읽는다. 확장을 지원하지 않는 클라이언트에서는 설치형 `ieumoffice` 스킬과 기존 MCP 도구를 쓴다. [MCP 스킬 확장 규격](https://modelcontextprotocol.io/extensions/skills/overview)
 - 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다.
 - 도구는 명령 동사마다 하나다(`docs_read`, `docs_apply`, `hwp_read`, `hwp_apply`, `diagram_read`, `diagram_apply`, `create_drawio`, `map_read`, `map_apply`, `map_create`, `sheet_apply`, `slides_render`, `convert`, `read_url`, `pdf_read`, `pdf_images`, `pdf_ai_read`, `pdf_translate`, `pdf_status`, `epub_translate`, `epub_status` 등). 매개변수는 명령의 옵션 목록에서 그대로 나온다(`allow-paid`는 `allow_paid`, `no-cover`는 `no_cover`). 두 표면이 어긋나지 않는다. `diagram_read`·`diagram_apply`·`convert`의 `page`는 다이어그램 쪽의 id나 이름(글자)이고, `create_drawio`의 `mermaid`는 Mermaid 글 그대로다.
 - `pdf_ai_read`·`pdf_translate`·`epub_translate`는 `yes`가 없으면 명령처럼 예상만 답한다. `yes`가 있으면 작업을 MCP 서버 프로세스 안에서 띄우고 바로 답한다(`detail.started: true`, `detail.estimate`). 진행, 멈춘 이유, `resetsAt`, 결과 파일 경로는 `pdf_status`(EPUB은 `epub_status`)의 `job`으로 본다. 이어하기는 같은 도구를 다시 부르면 된다.
 - 그 결과 파일은 작업이 끝날 때 쓴다. `partial: true`로 부른 작업은 멈출 때 끝난 부분만 반영해 쓴다. 위치 규칙은 명령어와 같고, 경로는 `job.outputs`로 알려 준다.
+- 새 HTTP 연결에서 시작한 작업을 같은 입력으로 조회하면 받을 수 있는 결과를 `job.output_urls`의 `[{ path, url }]`로도 알려 준다. 이 필드는 받을 수 있는 파일이 있을 때만 나온다. `job.outputs`의 경로와 작업 상태는 함께 돌려준다.
 - 서버가 끝나면 그 작업도 멈춘다(`last_error: "interrupted"`). 보관된 결과는 남는다.
 - 결과는 `--json`이 내는 것과 같은 객체다. 실패는 `isError`와 같은 `error` 이유로 온다.
 - 환경변수 `GENOFFICE_MCP_COMPACT_SCHEMAS`는 예전 철자를 유지한다. `--http`의 토큰은 `--token`, 없으면 `GENOFFICE_MCP_TOKEN`에서 읽고, 둘 다 없으면 인증 없이 받는다. 인증 없이 받는 것은 이 PC 주소(`127.0.0.1`, `localhost`, `::1`)에서 열 때뿐이다. 그 밖의 `--host`에 토큰이 없으면 서버를 열지 않고 종료 코드 1, `error: "invalid_argument"`로 끝난다. 에이전트 설정 폴더를 찾을 때의 홈 폴더는 `GENOFFICE_HOME`으로 바꿀 수 있다.
 - 안내 자료는 리소스로도 내놓는다(`ieumoffice://guide/docs`, `…/sheets`, `…/hwp`, `…/diagram`, `…/map`, `…/slides`, `…/slides/design`, `…/slides/spec`, `…/slides/templates`, 내장 템플릿마다 `…/slides/templates/<id>`).
 - 내장 디자인 템플릿은 `ieumoffice guide slides templates [<id>]`로 고른다. 목록의 `--json`은 `detail.templates`(`[{ id, name, scheme, description, fonts }]`, 정해진 순서), 템플릿 하나는 `detail`(`{ id, name, scheme, description, fonts, styleSheet }`)이다. 모르는 id는 종료 코드 1, `error: "invalid_argument"`, `detail.templates`에 쓸 수 있는 id 목록이다. MCP `guide` 도구는 세 번째 위치 인자 `name`으로 id를 받는다.
+- 디자인 템플릿 목록에는 `research-talk`, 기존 12종, Design Diversity 기반 50종이 이 순서로 나온다. `ieumoffice guide slides spec`에는 파워포인트의 진짜 표가 되는 `table` 요소가 있고, 기존 색 문자열과 함께 배경·도형·글자 그라디언트, 투명도, 점선, 회전, 자유형 경로, 그림자·광택 및 패턴을 받을 수 있는 입력 형식이 있다.
+- 새 HTTP에서 `deck_start`의 `dir`에 작업 이름을 보내면 `detail.deck`으로 작업 번호가 돌아온다. 연결을 다시 열어도 `deck_page`, `deck_build`, `deck_replace`의 `dir`에 이 번호를 써서 같은 작업을 이어간다. 서버의 인증 조건을 충족한 클라이언트는 이 번호로 작업에 접근할 수 있으므로 번호를 공개하지 않는다. `deck_build` 결과의 `output_url`은 다운로드하거나 `slides_render`, `slides_audit`, `slides_read`에 파일 인수로 넘긴다. 표준 입출력과 이전 HTTP에서는 `dir`에 폴더 경로를 쓴다.
 - 앱의 설정 → 연동 화면이 지금 설치본에 맞는 등록 예시를 보여 준다.
 
 ## 앱 안 MCP 서버
@@ -328,9 +344,12 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 에이전트 모드의 세션 서버에는 두 다이어그램 도구가 없다(도구 목록은 그대로다). 그 서버의 `open_documents`는 다이어그램 탭도 목록에 내고 `read`로 같은 글을 읽는다.
 - `open_documents`의 목록에 화이트보드 탭이 `kind: "whiteboard"`, `type: "whiteboard"`로 나온다(떼어 낸 창도 같다). 앱 안 MCP는 `read_whiteboard`(열린 화이트보드의 읽기 표)·`apply_whiteboard_ops`(연산 묶음 또는 선언형 템플릿 적용, 호출당 실행 취소 1단계)를 제공하고, `get_app_info`의 `families`에 `{ family: "whiteboard", label: "whiteboard", editor: { open: ["whiteboard", "excalidraw", "excalidraw.png", "excalidraw.svg"], save: ["whiteboard"], export: ["png", "svg", "pdf"] } }`가 있다.
 
+- **이미지(결정 0265).** `open_documents`의 목록에 `kind: "image"`, `type: "image"`로 나온다(떼어 낸 창도 같다). 목록뿐이다. `read`와 `save`는 거절하고, 저장하지 않은 변경이 있으면 `close`도 `unsaved: "discard"`일 때만 된다. 이미지를 만들거나 고치는 도구는 없다. `get_app_info`의 `families`에 `{ family: "image", label: "image", editor: { open: ["png", "jpg", "jpeg", "jfif", "webp", "gif", "bmp"], save: ["png", "jpg", "webp"], export: [] } }`가 있다. `mcp` 항목은 없다. 터미널 명령어는 이미지 편집기를 다루지 않는다(`image`는 그림을 만드는 명령이다).
+- **녹음 노트(결정 0261).** `open_documents`의 목록에 `kind: "voice"`, `type: "voice note"`로 나온다. `read`의 `content`는 글, 보이는 화자 이름, 시각, 표시와 메모, 끊긴 자리이고 소리는 없다. 저장은 사람이 편집기에서만 한다(`save`와 `close`의 저장은 거절한다). 녹음 중인 탭은 닫지 못한다. 노트를 만들거나 고치는 도구는 없다. `get_app_info`의 `families`에 `{ family: "voice", label: "voice note", editor: { open: ["voicenote"], save: ["voicenote"], export: [] } }`가 있다. 터미널 명령어는 노트를 다루지 않는다.
+
 ## 에이전트 스킬
 
-- 이름과 폴더는 `ieumoffice`다. 저장소의 `skills/ieumoffice/SKILL.md`가 원본이고, 앱의 설정 → 연동에서 고른 에이전트에 설치한다. 터미널에서는 `npx skills add pblsketch/ieumoffice`.
+- 파일로 설치하는 스킬의 이름과 폴더는 `ieumoffice`다. 저장소의 `skills/ieumoffice/SKILL.md`가 원본이고, 앱의 설정 → 연동에서 고른 에이전트에 설치한다. 터미널에서는 `npx skills add pblsketch/ieumoffice`.
 - 스킬 문서는 사용자의 에이전트 폴더로 복사되고, 문서의 `metadata.version`이 커졌을 때만 새것으로 바뀐다. 본문을 고치고 버전을 올리지 않으면 고친 내용이 아무에게도 닿지 않는다(검사 `npm run check:skill-version`).
 - 스킬과 도움말이 에이전트에게 알려 주는 명령은 모두 `ieumoffice`로 시작한다.
 - 설치 자리(결정 0095). 새로 설치하는 줄은 셋이다. Claude Code(`~/.claude/skills`, `CLAUDE_CONFIG_DIR`를 따름), 공용 폴더 `agents`(`~/.agents/skills`), Windsurf(`~/.codeium/windsurf/skills`). 공용 폴더는 Codex, Cursor, Gemini CLI, Copilot, OpenCode가 읽고, `~/.agents`나 그 다섯 도구의 폴더 중 하나가 있으면(`CODEX_HOME`, `XDG_CONFIG_HOME`를 따름) 보인다.
@@ -359,7 +378,7 @@ metadata:
 
 - `ieum-title`: 사람이 붙인 제목. 어떤 언어든 된다(결정 0128). 기본 스킬이 아닌 스킬에 이 값이 있으면 화면과 `/` 목록이 이 제목을 보이고 `name`을 옆에 작게 붙인다. 없으면 `name`을 보인다. 편집 화면과 스킬 카드에서 적고, 비우고 저장하면 이 줄이 지워진다. 앱은 고칠 때 값이 바뀌지 않은 앞머리 줄을 적힌 글자 그대로 둔다.
 - `ieum-template`: 스킬 폴더 안 `assets/` 아래 양식 문서의 상대 경로.
-- `ieum-editors`: 이 스킬을 쓰는 편집기(결정 0122). 빈칸으로 나눈 편집기 이름이고 `docs`·`sheets`·`slides`·`hwp`·`pdf`·`markdown`·`html`·`mindmap`·`epub`·`diagram`·`whiteboard` 가운데에서 쓴다(`@genoffice/agent-core/skill-editors`의 `SKILL_EDITORS`). 없으면 모든 편집기다. 모르는 이름은 무시하고, 아는 이름이 하나도 없으면 모든 편집기로 읽는다. 새 판의 앱이 더한 편집기 이름 때문에 옛 판에서 스킬이 사라지지 않게 하려는 것이다. 앱은 고칠 때 선택이 바뀌지 않았으면 적힌 글자를 그대로 둔다. 이름은 저장되는 값이라 바꾸지 않는다.
+- `ieum-editors`: 이 스킬을 쓰는 편집기(결정 0122). 빈칸으로 나눈 편집기 이름이고 `docs`·`sheets`·`slides`·`hwp`·`pdf`·`markdown`·`html`·`mindmap`·`epub`·`diagram`·`whiteboard`·`image` 가운데에서 쓴다(`@genoffice/agent-core/skill-editors`의 `SKILL_EDITORS`). 없으면 모든 편집기다. 모르는 이름은 무시하고, 아는 이름이 하나도 없으면 모든 편집기로 읽는다. 새 판의 앱이 더한 편집기 이름 때문에 옛 판에서 스킬이 사라지지 않게 하려는 것이다. 앱은 고칠 때 선택이 바뀌지 않았으면 적힌 글자를 그대로 둔다. 이름은 저장되는 값이라 바꾸지 않는다.
 - 이음오피스가 새로 만드는 이름은 소문자·숫자·하이픈만 쓰고, 하이픈으로 시작하거나 끝나지 않으며 `--`가 없다.
 
 **내보내기 zip과 꾸러미(결정 0120).** 내보낸 zip은 맨 위에 스킬 이름의 폴더가 있고, 그 안이 스킬 폴더 그대로다(아래 출처 기록은 빠진다). 스킬 하나는 `<이름>.zip`이고, 여러 개(꾸러미)는 저장 창이 "〈첫 스킬〉 외 N개.zip"을 제안한다(화면 언어의 말, Windows 파일 이름에 쓸 수 없는 글자는 뺀다. 쓸 말이 없으면 `skills.zip`, 결정 0128). 파일 이름은 사람이 바꿀 수 있고 내용과 상관없다. 꾸러미는 맨 위 폴더마다 스킬 하나다. 이름이 같은 스킬 둘은 한 꾸러미에 넣지 않는다. 다른 프로그램에서는 맨 위 폴더를 하나씩 스킬 폴더에 풀어 넣으면 된다. 가져오기는 이 꼴 말고도 zip 안의 `SKILL.md` 폴더를 모두 찾지만, 창에 끌어 놓은 zip은 맨 위에 `SKILL.md`가 있거나 맨 위 폴더마다 `SKILL.md`가 있을 때만 스킬로 본다(`__MACOSX`와 `.`으로 시작하는 폴더, 맨 위의 낱 파일은 따지지 않는다).
@@ -384,22 +403,89 @@ metadata:
 
 **앱 설정(`app-settings.json`)의 값.** 데이터 폴더에 있다.
 
-| 값                      | 종류                                                                                                                                                                                                                                                                                                            | 기본                                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `skills.states`         | 식별자 → `{ enabled?, invoke?: 'auto' \| 'manual', editors?: 'all' \| 편집기 이름 목록 }`. 사람이 바꾼 것만 적는다. `editors`는 내 스킬이 아닌 스킬의 쓰는 곳이고 파일의 `ieum-editors`보다 앞선다(결정 0122)                                                                                                   | 없음(출처별 처음 상태)                                                                 |
-| `skills.hiddenBuiltins` | 숨긴 기본 스킬 이름 목록                                                                                                                                                                                                                                                                                        | 없음                                                                                   |
-| `agentSkillNoticeSeen`  | 참/거짓. 에이전트 창의 스킬 안내를 봤는지                                                                                                                                                                                                                                                                       | 없음                                                                                   |
-| `agentProjectPrefs`     | 프로젝트 폴더 절대 경로 → `{ codexWebSearch: 'cached' \| 'live' \| 'disabled', codexNetwork }`                                                                                                                                                                                                                  | 없음(`cached`, 거짓)                                                                   |
-| `hwpDefaultFormat`      | `'hwp'` 또는 `'hwpx'`. 파일이 없는 새 한글 문서의 첫 저장에 먼저 제안할 형식                                                                                                                                                                                                                                    | `hwp`                                                                                  |
-| `slidesAiFonts`         | `{ mode: 'auto' \| 'sans' \| 'serif' \| 'serifTitle', sans, serif }`. AI가 새 발표 자료를 만들 때 요청에 글꼴이 없으면 쓰는 글꼴. `sans`·`serif`는 글꼴 이름(80자까지). 모르는 부분은 그 부분만 기본으로 읽는다                                                                                                 | 화면 언어가 한국어·영어면 `sans`, 나머지는 `auto`. 글꼴은 `Pretendard`·`Noto Serif KR` |
-| `homeKinds`             | `{ order?, hidden? }`. 홈의 새 문서 카드·새로 만들기 메뉴의 순서와 뺀 종류(`docx`·`xlsx`·`pptx`·`md`·`html`·`xmind`·`drawio`·`whiteboard`·`hwp`·`pdf`·`pdfTools`). 처음 상태와 다른 것만 적는다                                                                                                                 | 없음(모두, 처음 순서)                                                                  |
-| `editors`               | `{ off: [...] }`. 끈 항목의 id(`docs`·`sheets`·`slides`·`pdf`·`pdfTools`·`markdown`·`html`·`mindmap`·`diagram`·`whiteboard`·`hwp`·`epub`, 결정 0143). 모르는 id는 읽을 때 버린다. 편집기 11개(`pdfTools` 제외)가 모두 꺼진 값은 쓰지 않고, 그런 값이 있으면 모두 켜짐으로 읽는다. `homeKinds`의 숨김과는 따로다 | 없음(모두 켜짐)                                                                        |
-| `aiFeatures`            | `false`일 때만 쓴다. 앱 화면의 AI 기능을 모두 감추고 화면 경로의 AI 실행을 멈춘다. 로그인·키·스킬·다른 설정은 지우지 않는다. 터미널 명령어와 MCP는 이 값을 따르지 않는다                                                                                                                                        | 없음(켜짐)                                                                             |
-| `editorPickSeen`        | 참. 첫 실행 안내의 고르기 단계나 기존 사용자의 한 번 고르기를 한 번 지났는지                                                                                                                                                                                                                                    | 없음(아직 안 봄)                                                                       |
+| 값                        | 종류                                                                                                                                                                                                                                                                                                                            | 기본                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `skills.states`           | 식별자 → `{ enabled?, invoke?: 'auto' \| 'manual', editors?: 'all' \| 편집기 이름 목록 }`. 사람이 바꾼 것만 적는다. `editors`는 내 스킬이 아닌 스킬의 쓰는 곳이고 파일의 `ieum-editors`보다 앞선다(결정 0122)                                                                                                                   | 없음(출처별 처음 상태)                                                                 |
+| `skills.hiddenBuiltins`   | 숨긴 기본 스킬 이름 목록                                                                                                                                                                                                                                                                                                        | 없음                                                                                   |
+| `agentSkillNoticeSeen`    | 참/거짓. 에이전트 창의 스킬 안내를 봤는지                                                                                                                                                                                                                                                                                       | 없음                                                                                   |
+| `agentProjectPrefs`       | 프로젝트 폴더 절대 경로 → `{ codexWebSearch: 'cached' \| 'live' \| 'disabled', codexNetwork }`                                                                                                                                                                                                                                  | 없음(`cached`, 거짓)                                                                   |
+| `hwpDefaultFormat`        | `'hwp'` 또는 `'hwpx'`. 파일이 없는 새 한글 문서의 첫 저장에 먼저 제안할 형식                                                                                                                                                                                                                                                    | `hwp`                                                                                  |
+| `hwpBackupDir`            | 절대 경로 문자열. 한글 문서를 처음 덮어쓸 때 원본 `.bak` 백업을 저장할 폴더. 없거나 빈 값·상대 경로이면 원본과 같은 폴더에 `<파일 이름>.bak`으로 남긴다. 지정 폴더 안에서는 `<파일 이름>.<상위 폴더>.<경로 해시 8자>.bak`으로 겹침을 피하고, 폴더가 없거나 쓸 수 없으면 저장하지 않고 알린다                                    | 없음(원본과 같은 폴더)                                                                 |
+| `hwpOutlineStyleMap`      | `{ [스타일 이름]: 1..10 }`. 한글 개요 작업창·AI·명령어가 본문 문단 스타일을 개요 수준에 잇는 앱 전체 기본값. 빈 객체 `{}`는 기본 연결을 모두 지운 상태로 유지하고, 키가 없으면 기본값(`제목 1`..`10`, `Heading 1`..`10`)으로 읽는다. 문서 안 `설정:개요수준` 책갈피가 있으면 그 문서에서는 문서 값이 먼저다(결정 0172)          | 없음(`제목 1..10`, `Heading 1..10`)                                                    |
+| `slidesAiFonts`           | `{ mode: 'auto' \| 'sans' \| 'serif' \| 'serifTitle', sans, serif }`. AI가 새 발표 자료를 만들 때 요청에 글꼴이 없으면 쓰는 글꼴. `sans`·`serif`는 글꼴 이름(80자까지). 모르는 부분은 그 부분만 기본으로 읽는다                                                                                                                 | 화면 언어가 한국어·영어면 `sans`, 나머지는 `auto`. 글꼴은 `Pretendard`·`Noto Serif KR` |
+| `uiScale`                 | 숫자(1~1.5). 메뉴·리본·창의 크기(인터페이스 크기). 보기 메뉴와 설정 → 일반의 "화면 크기"가 같은 값을 쓴다                                                                                                                                                                                                                       | 1                                                                                      |
+| `docDefaultZoom`          | `100`·`125`·`150`·`200`·`300` 가운데 하나(백분율). 워드·마크다운·HTML·한글 편집기가 문서를 열 때 시작하는 배율. 그 밖의 값은 100으로 읽는다                                                                                                                                                                                     | 100                                                                                    |
+| `homeKinds`               | `{ order?, hidden? }`. 홈의 새 문서 카드·새로 만들기 메뉴의 순서와 뺀 종류(`docx`·`xlsx`·`pptx`·`md`·`html`·`xmind`·`drawio`·`whiteboard`·`hwp`·`pdf`·`pdfTools`). 처음 상태와 다른 것만 적는다                                                                                                                                 | 없음(모두, 처음 순서)                                                                  |
+| `editors`                 | `{ off: [...] }`. 끈 항목의 id(`docs`·`sheets`·`slides`·`pdf`·`pdfTools`·`markdown`·`html`·`mindmap`·`diagram`·`whiteboard`·`hwp`·`epub`·`image`·`voice`, 결정 0143). 모르는 id는 읽을 때 버린다. 편집기 13개(`pdfTools` 제외)가 모두 꺼진 값은 쓰지 않고, 그런 값이 있으면 모두 켜짐으로 읽는다. `homeKinds`의 숨김과는 따로다 | 없음(모두 켜짐)                                                                        |
+| `aiFeatures`              | `false`일 때만 쓴다. 앱 화면의 AI 기능을 모두 감추고 화면 경로의 AI 실행을 멈춘다. 로그인·키·스킬·다른 설정은 지우지 않는다. 터미널 명령어와 MCP는 이 값을 따르지 않는다                                                                                                                                                        | 없음(켜짐)                                                                             |
+| `editorPickSeen`          | 참. 첫 실행 안내의 고르기 단계나 기존 사용자의 한 번 고르기를 한 번 지났는지                                                                                                                                                                                                                                                    | 없음(아직 안 봄)                                                                       |
+| `filePanel`               | `{ open, width }`. 편집기 탭 옆 파일 목록 칸을 열어 두었는지와 그 너비(배율을 적용하기 전 px, 200~560). 모르는 값은 닫힘·264로 읽는다(결정 0168)                                                                                                                                                                                | 없음(닫힘, 264)                                                                        |
+| `mobileStoreNoticeSeenV2` | 참. 홈의 모바일 앱 안내 카드를 닫았거나 그 카드의 스토어 단추를 눌렀는지(결정 0256). 옛 `mobileStoreNoticeSeen`(iPhone·iPad만 알리던 카드)은 읽지 않는다                                                                                                                                                                        |
 
 - 식별자는 `〈출처〉:〈이름〉`, 플러그인은 `plugin:〈플러그인〉:〈이름〉`이다. 출처 값은 `builtin`(기본), `app`(`~/.ieumoffice/skills`, 깃허브 포함), `user`(`~/.claude/skills`), `plugin`(설치된 Claude 플러그인), `codex`(`~/.agents/skills`)다. 저장되는 값이라 바꾸지 않는다. 프로젝트 스킬(`project`)은 저장하지 않는다.
 - 알 수 없는 값은 무시하고 처음 상태로 읽는다. 처음 상태는 `builtin`·`app`이 켜짐·스스로 쓰기, `user`·`plugin`·`codex`가 꺼짐이다.
 - `editors`·`aiFeatures`·`editorPickSeen`은 처음 상태와 다른 것만 적는다. 모두 켜면 `editors`는 빈 `{}`가 되고, AI를 다시 켜면 `aiFeatures`를 지운다. 읽는 길은 껍데기 뒷단의 `effectiveAppChoice` 하나이고, 편집기 뒷단은 파일을 따로 읽지 않는다(나중에 관리자 정책이 덮을 자리, `docs/plans/editor-choice.md`). 명령어와 MCP는 세 값을 읽지 않는다.
+
+## 기본 스킬 목록 (`builtin-skills.json`)
+
+`apps/shell/resources/builtin-skills/builtin-skills.json`은 앱에 든 스킬의 목록이다. 항목마다 `name`, `source`, `path`, `commit`, `license`, `agentOnly`, `modified`가 있다. 이 필드의 뜻은 바꾸지 않는다. 결정 0233에서 선택 필드 넷을 더했다. 사용자 스킬에는 쓰지 않는다.
+
+| 필드                | 값                                           | 뜻                                                                                                                                                           |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `requires`          | 문자열 배열. 지금 아는 값은 `bundled-python` | 그 실행에서 내장 Python 자체 점검이 실패했거나 `IEUM_BUNDLED_PYTHON_OFF=1`이면 이 스킬은 모든 목록에서 빠진다(결정 0232)                                     |
+| `fallbackFor`       | 기본 스킬 이름                               | 그 스킬이 목록에 있고 읽힐 수 있고 사용자가 끄거나 숨기지 않은 동안 이 스킬은 모든 목록에서 빠진다. 그 스킬이 빠지거나 꺼지면 돌아온다                       |
+| `fallbackInEditors` | 편집기 id 배열(`fallbackFor`와 함께)         | 모든 목록에서 빠지지 않고 이 편집기에서만 물러난다                                                                                                           |
+| `basicBody`         | 스킬 폴더 안의 `/` 경로                      | 기본 AI 창의 `use_skill`이 `SKILL.md` 대신 이 파일을 돌려주고, 파일 목록에서 뺀다. 에이전트 창은 `SKILL.md`를 읽는다. `..`·역슬래시·빈 조각이 든 값은 버린다 |
+
+- 목록에서 빠진 스킬의 저장된 상태(켜기·끄기·숨기기, `skills.states`·`skills.hiddenBuiltins`)는 지우지 않는다. 빠진 동안 그 식별자로 오는 요청은 "없음"(`not-found`)이다.
+- 지금 쓰는 값: `hangeul-gosu`(`requires: ["bundled-python"]`, `basicBody: "ieumoffice-basic.md"`), `hwp-document`·`school-documents`·`hwp-worksheet`·`hwp-official-prose`(`fallbackFor: "hangeul-gosu"`), `administration-report`·`administration-report-draft`(`fallbackFor: "hangeul-gosu"`, `fallbackInEditors: ["hwp"]`).
+
+## 쪽 그리기 명령 (결정 0234)
+
+한글 고수의 쪽 그리기(`tools/render.py`)가 부르는 앱 명령이다. 출력 약속은 `render.py`와 같고, 한글 고수 사본과 원 저장소에 낸 PR이 이 약속에 기댄다.
+
+**변수 `GOSU_RENDER_CMD`.** 값은 둘 중 하나다.
+
+- JSON 배열: 명령줄의 앞쪽 조각.
+- JSON 객체 `{"cmd": [...], "env": {...}}`: `cmd`가 앞쪽 조각이고, 부르는 쪽은 `env`를 자기 환경에 얹어 그 명령에만 쓴다.
+
+부르는 쪽은 그 뒤에 `<in.hwpx> <outdir>`를 붙여 셸 없이 인자 목록으로 실행한다. 경로에 빈칸이 있어도 된다.
+
+**앱이 넣는 값(에이전트 세션, 기본 AI 창의 `build_document`).** 객체 꼴이다.
+
+```json
+{
+  "cmd": [
+    "<앱 실행 파일>",
+    "--preserve-symlinks-main",
+    "--preserve-symlinks",
+    "<Resources>/render-pages/render-pages.cjs"
+  ],
+  "env": { "ELECTRON_RUN_AS_NODE": "1" }
+}
+```
+
+- 개발 실행에서는 스크립트가 `apps/shell/out/render-pages/render-pages.cjs`이고, 엔진 wasm이 그 옆에 있다. 설치본은 `Resources/wasm/rhwp_bg.wasm`을 읽는다.
+- 배열 꼴 `[<앱 실행 파일>, "--headless-render-pages"]`(창 없는 앱 모드)도 다른 호출자를 위해 남아 있다. 출력 약속은 같다. Codex의 Windows 격리 안에서는 앱 모드가 뜨지 못하므로 앱은 세션에 이 꼴을 넣지 않는다.
+
+**출력.**
+
+- 성공: 표준 출력에 `pages N` 한 줄을 쓰고 종료 코드 0. Windows에서는 그 앞에 빈 줄이 올 수 있으니 읽는 쪽은 빈 줄을 건너뛴다.
+- 출력 폴더에 쪽마다 `r00.svg`, `r01.svg` …를 쓴다. 번호는 0부터, 두 자리 이상이다. 쓰기 전에 그 폴더의 옛 `rNN.svg`를 지운다. PNG는 만들지 않는다(`render.py`가 `PNG=1`일 때 SVG에서 만든다).
+- 실패: 표준 출력에는 아무것도 쓰지 않고, 표준 오류에 짧은 한 줄을 쓴다. 종료 코드는 1(인자), 2(입력 파일), 3(엔진)이다. `--headless-export`의 코드와 같다.
+
+## 에이전트 세션의 환경 (결정 0232)
+
+에이전트 창 세션의 프로그램(Claude·Codex·Antigravity)과 그 명령이 받는 값이다. 내장 Python이 그 실행의 자체 점검을 통과했을 때만 더한다.
+
+| 이름                      | 값                                                                                                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `PATH`                    | 맨 앞에 내장 Python 폴더(Windows는 `python.exe`·`python3.exe`가 있는 폴더, macOS·Linux는 `bin/`). 나머지는 그대로 |
+| `PYTHONDONTWRITEBYTECODE` | `1`. 서명된 설치 폴더에 바이트코드 캐시를 쓰지 않게 한다                                                          |
+| `GOSU_RENDER_CMD`         | 위 "쪽 그리기 명령"의 객체 꼴                                                                                     |
+
+- 설치본의 Python 자리: `<Resources>/python`. 개발 실행은 `apps/shell/python-runtime/<운영체제>-<CPU>`.
+- `IEUM_BUNDLED_PYTHON_OFF=1`로 앱을 켜면 내장 Python을 "쓸 수 없음"으로 본다(시험용). 그때는 아무것도 더하지 않는다.
 
 ## 설정 파일 (`ai-settings.json`)
 
@@ -419,13 +505,14 @@ metadata:
 | `media`, `search`                    | 이미지·분석·검색 제공자 선택과 그 키                                              | 이미지 분석은 `chat`, 영상 분석은 `none`, 검색은 무료 경로 |
 | `readUrl`                            | `{ githubToken }`                                                                 | 없음                                                       |
 | `internetTools`                      | `false`면 편집기 AI 창의 인터넷 도구를 끈다                                       | 켬(값 없음)                                                |
+| `skipAddressCheck`                   | `true`면 AI가 대화에 없던 주소를 묻지 않고 가져온다                               | 묻는다(값 없음)                                            |
 
 - 로컬 서버 항목(`kind: 'local'`)은 `modelProfiles`와 `timeoutMs`를 더 든다. `modelProfiles`는 모델 id별 `{ contextLength, maxContextLength, tools, vision, contextSource, toolsSource, visionSource, checkedAt, notes, efforts, defaultEffort }`이고, source는 `server`·`user`·`test`뿐이다. `timeoutMs`는 60,000~600,000의 정수이고, 없으면 300,000으로 읽는다.
 - `customEndpoint: ''`는 "쓸 사용자 서버 없음"이다. 이때 `providers.custom`은 `{ apiKey: '', model: '', baseUrl: '' }`로 비고, `customEndpoint` 값이 아예 없는 예전 파일만 첫 서버를 고른다.
 - 키와 토큰(`providers.*.apiKey`, `customEndpoints[].apiKey`, `media.providers.*.apiKey`, `search.providers.*.apiKey`, `readUrl.githubToken`)은 Windows와 Linux(GNOME 키링·KWallet이 있을 때)에서 앱이 저장할 때 `sealed:v1:<base64>`로 봉인된다(결정 0063). 사람이 평문으로 적어 넣어도 읽히고, 앱이 다음에 저장하거나 시작할 때 봉인된다. 명령어와 MCP는 봉인된 값을 앱에게 풀어 받아 쓰고(처음 한 번 1~2초), 풀지 못한 값은 빈 키로 읽는다. 명령어는 봉인하지 않는다. macOS는 봉인하지 않는다.
 - `readUrl.githubToken`은 비공개 GitHub 파일을 읽는 읽기 토큰이다. 키와 같은 방식으로 저장되고, `api.github.com` 요청에만 실린다. 다른 사이트나 리다이렉트 홉에는 보내지 않는다.
 - `headlessSubscriptionEnabled`가 참이어도 `headlessSubscriptionConsentVersion`이 지금 경고의 판(2)보다 작거나 없으면 꺼진 것으로 읽는다. 판 1은 시간당 한도가 있던 예전 경고이고, 그때는 판을 저장하지 않았다.
-- 이미지 생성 제공자의 저장값 기본은 `codex`다. 화면 이름은 "ChatGPT 요금제(Codex 프로그램)"이다. 앱에서는 Codex 프로그램에 로그인한 ChatGPT 요금제로 만든다(결정 0145, 0076을 대체). 터미널 명령어와 MCP도 같은 길을 쓰되, `headlessSubscriptionEnabled`와 지금 판의 동의(`headlessSubscriptionConsentVersion` ≥ 2)가 있을 때만이다. 없으면 Codex는 쓸 수 없는 것으로 치고 키 방식 이미지 제공자를 본다. 동의 판은 그림 때문에 올리지 않았다.
+- 이미지 생성 제공자의 저장값 기본은 `codex`다. 화면 이름은 "ChatGPT 요금제(Codex 프로그램)"이다. 앱에서는 Codex 프로그램에 로그인한 ChatGPT 요금제로 만든다(결정 0145, 0076을 대체). 터미널 명령어와 MCP도 같은 길을 쓰되, `headlessSubscriptionEnabled`와 지금 판의 동의(`headlessSubscriptionConsentVersion` ≥ 2)가 있을 때만이다. 없으면 Codex는 쓸 수 없는 것으로 치고 키 방식 이미지 제공자를 본다. 동의 판은 그림 때문에 올리지 않았다. `antigravity`도 저장할 수 있다. 앱에서만 통하고, 명령어와 MCP는 그 값을 읽으면 Codex와 키 방식 제공자 가운데 쓸 수 있는 것을 쓴다(결정 0248).
 - 구독 제공자의 식별자는 `claude-code`, `chatgpt`, `codex`다. 인증 방식은 `claude-subscription`, `chatgpt-plan`, `codex-chatgpt`, `api-key` 넷이다. `provider`에 `chatgpt`를 저장할 수 있고, `providers.chatgpt.model`이 그 모델이다(빈 값은 요금제 목록의 첫 모델). `meteredAccepted`에는 `chatgpt` 항목이 없다(요금제 범위 연결이라 종량 로그인이 없다).
 - ChatGPT 직접 연결(결정 0081)의 토큰은 이 파일이 아니라 같은 폴더의 `chatgpt-connection.json`에 있다. 앱만 읽고 쓴다. 손으로 고치거나 옮기지 않는다(다른 PC·계정에서는 봉인이 풀리지 않아 연결이 없는 것으로 읽힌다). 터미널 명령어와 MCP는 이 파일을 읽지 않는다. 명령어에서 `chatgpt`는 늘 로그인되지 않은 상태이고, `auto`는 Claude, Codex 순으로 고른다.
 - 모르는 제공자 식별자나 없어진 선택값이 있어도 오류 없이 읽는다. 그 자리는 기본값이 되고, 모르는 식별자의 제공자 설정은 다음에 앱이 저장할 때 지워진다.
@@ -440,6 +527,10 @@ metadata:
 - 저장된 Gemini 모델 `gemini-3.7-flash`는 `gemini-3.8-flash`로 읽는다(Google이 2026-10-08 내리고 그쪽으로 돌린다).
 - OpenRouter의 `model`이 `:free`로 끝나는 무료 연결이면, 그 모델이 `models`에서 사라졌을 때 앱이 `model`을 시험된 무료 모델 가운데 `models`에 있는 첫 모델로 바꿔 쓴다(결정 0138). 그런 모델이 없으면 그대로 둔다. 유료 모델은 바꾸지 않는다. 저장된 `nvidia/nemotron-3-super-120b-a12b:free`는 `nvidia/nemotron-3-ultra-550b-a55b:free`로 읽는다(OpenRouter 목록에서 빠졌다).
 - 구독에 로그인된 계정은 이 파일에도, `subscription-metered.json`에도 적히지 않는다. 그 기록에 남는 것은 로그인 방식의 종류뿐이다.
+
+## 최근 파일 설정 (`app-settings.json`)
+
+`recentFiles`의 `showOnHome`과 `record`는 각각 홈 목록 표시와 최근 파일 기록을 제어한다. 값이 없거나 참/거짓이 아니면 켠 것으로 읽는다. 기록을 끄면 앱의 최근 목록을 숨기고 새로 기록하지 않는다. 저장된 앱 기록은 [최근 파일 목록 모두 지우기]로 비운다.
 
 ## 출처 기록 (`document-links.json`)
 
@@ -468,6 +559,7 @@ metadata:
 
 - 요청 글은 적지 않는다.
 - 앱이 임시 파일에 쓴 뒤 바꿔치기한다. 읽을 수 없거나 망가진 파일은 빈 기록으로 읽고, 다음 기록을 적을 때 새 파일로 바뀐다.
+- 만든 문서와 자료가 모두 한 프로젝트 폴더 안에 있으면 그 폴더의 `bundle.json`에도 `madeFrom`으로 적는다(아래 "문서 묶음").
 - 앱 안에서 이름을 바꾸거나 옮기면 `derived`와 `sources`의 경로가 따라간다. 디스크에 없는 파일이라는 이유로 기록을 지우지 않는다.
 - 터미널 명령어와 MCP는 이 파일을 읽지도 쓰지도 않는다.
 
@@ -484,13 +576,14 @@ metadata:
     ├── memory.md
     ├── memory.<YYYYMMDD-HHmmss>.bak.md   (정리 전 백업, 최근 3개)
     ├── ignore
+    ├── bundle.json             (공통 내용과 문서의 역할, 아래 "문서 묶음")
     └── chats/
         ├── <chatId>.json        대화 정보
         └── <chatId>.jsonl       대화 내용
 ```
 
 - 폴더와 파일 이름은 화면 언어와 상관없이 고정이다. 글은 UTF-8이다.
-- `.ieumoffice/`는 폴더를 고른 것만으로 생기지 않는다. 앱이 처음 무엇을 써야 할 때(지침 저장, 기억, 대화, 이름 바꾸기) 만든다.
+- `.ieumoffice/`는 폴더를 고른 것만으로 생기지 않는다. 앱이 처음 무엇을 써야 할 때(지침 저장, 기억, 대화, 이름 바꾸기, 공통 내용이나 문서의 역할) 만든다.
 - 앱은 JSON·MD를 같은 폴더의 임시 파일에 쓴 뒤 이름을 바꾼다. 다른 프로그램이 쓸 때도 같은 방식을 권한다.
 - id(프로젝트 id, `chatId`)는 `^[A-Za-z0-9_-]+$`만 받는다. 어긋나는 파일은 무시한다.
 
@@ -507,7 +600,7 @@ metadata:
 | `name`      | 화면의 이름. 128자까지. 바꿔도 폴더 이름은 그대로다                                                                                                             |
 | `createdAt` | 만든 시각(ISO 8601)                                                                                                                                             |
 
-**`instructions.md`** 는 사람이 쓰는 지침이다. 앱은 프로젝트 화면에서 사람이 저장할 때만 쓰고, AI는 고치지 않는다. 형식은 자유로운 마크다운이다.
+**`instructions.md`** 는 사람이 쓰는 지침이다. 앱은 프로젝트 설정에서 사람이 저장할 때와, AI가 제안한 문장을 사람이 눌러 넣을 때만 쓴다. 넣는 문장은 파일 끝에 `- 문장` 한 줄로 더하고 있는 글은 바꾸지 않는다. AI는 고치지 않는다. 형식은 자유로운 마크다운이다.
 
 **`memory.md`** 는 AI가 쌓는 기억이다. 사람이 고치거나 지워도 된다. 첫 줄은 설명 주석이고, 그 뒤로 한 줄에 한 항목(`- `로 시작)이다. 항목 끝의 괄호 안 날짜는 적힌 날이다.
 
@@ -518,7 +611,7 @@ metadata:
 
 - 앱은 기억을 쓰기 직전에 파일을 다시 읽어 그 위에 고친다. 다른 프로그램이 그사이 고친 것을 덮어쓰지 않는다.
 - 사람이 [정리하기]를 누르면, 바꾸기 전의 파일을 `memory.<YYYYMMDD-HHmmss>.bak.md`로 남긴다. 백업은 최근 3개만 남긴다.
-- 같은 폴더의 `memory*.md` 가운데 `.bak`이 아닌 다른 이름(동기화 서비스의 충돌 사본)은 읽지 않고, 프로젝트 화면이 그 이름을 알린다.
+- 같은 폴더의 `memory*.md` 가운데 `.bak`이 아닌 다른 이름(동기화 서비스의 충돌 사본)은 읽지 않고, 프로젝트 설정이 그 이름을 알린다.
 
 **`ignore`** 는 AI가 보지 않을 파일·폴더다.
 
@@ -527,7 +620,7 @@ metadata:
 - 끝의 `/`는 폴더에만 맞는다. 앞의 `/`는 프로젝트 폴더 기준이다.
 - `!`(되살리기)는 없다.
 - 대소문자는 Windows와 Mac에서 구분하지 않는다.
-- 걸린 파일은 AI 도구와 지시문의 파일 이름 목록, 홈 검색의 "바깥 AI로 다시 정렬"에 보내는 결과에서 빠진다. 홈 검색 결과 목록에는 보인다. 프로젝트 화면의 "AI가 보지 않게"는 그 경로 한 줄을 더한다.
+- 걸린 파일은 AI 도구와 지시문의 파일 이름 목록, 홈 검색의 "바깥 AI로 다시 정렬"에 보내는 결과에서 빠진다. 홈 검색 결과 목록에는 보인다. 프로젝트 설정과 프로젝트 탭의 줄 메뉴에 있는 "AI가 보지 않게"는 그 경로 한 줄을 더한다.
 
 **대화 정보 `chats/<chatId>.json`**
 
@@ -541,7 +634,8 @@ metadata:
   "updatedAt": "<ISO>",
   "origin": "<쓴 설치의 installId>",
   "lastEditor": "docs|sheets|slides|pdf|markdown|html|mindmap|hwp|epub|home",
-  "documents": ["<이 대화를 쓴 문서의 폴더 안 상대 경로>", "..."]
+  "documents": ["<이 대화를 쓴 문서의 폴더 안 상대 경로>", "..."],
+  "kind": "task"
 }
 ```
 
@@ -551,8 +645,9 @@ metadata:
 | `title`      | 화면의 제목. 처음에는 첫 사용자 메시지의 앞 40자                                                                                 |
 | `updatedAt`  | 마지막으로 메시지가 더해진 시각. 목록은 이 값의 늦은 순이다                                                                      |
 | `origin`     | 이 대화를 만든 설치의 값(`app-settings.json`의 `projects.installId`, 설치마다 한 번 만드는 무작위 값)                            |
-| `lastEditor` | 마지막으로 메시지를 보낸 편집기. `home`은 홈 AI 질문                                                                             |
+| `lastEditor` | 마지막으로 메시지를 보낸 편집기. `home`은 프로젝트 탭의 AI 창(예전 판에서는 홈 AI 질문)                                          |
 | `documents`  | 이 대화를 쓴 문서의 프로젝트 폴더 안 상대 경로. 마지막으로 쓴 것이 맨 뒤다(다시 쓰면 맨 뒤로 옮긴다). 폴더 밖 문서는 넣지 않는다 |
+| `kind`       | `task`면 앱이 맡아 쓴 문서의 대화(결정 0301). 없으면 사람이 시작한 대화                                                          |
 
 **대화 내용 `chats/<chatId>.jsonl`**
 
@@ -561,10 +656,134 @@ metadata:
 - 읽을 때 깨진 줄은 건너뛰고, 파일이 크면 끝 8 MiB만 읽는다.
 - 파일은 첫 어시스턴트 답이 올 때 만든다. 대화를 지우면 두 파일을 운영체제 휴지통으로 옮긴다.
 - **다른 PC의 대화**: 대화 정보의 `origin`이나 메시지 하나라도의 `origin`이 이 PC의 값과 다른 대화. 처음 믿음 확인의 대상이 되고, 목록에 "다른 PC"가 붙는다.
+- **앱이 맡아 쓴 문서의 대화(결정 0301)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. AI의 말 없이 끝난 문서에는 앱이 "… 문서를 만들었습니다" 한 문장을 보고 대신 적는다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
+- **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`. 제공자나 프로그램이 한 말은 이 PC의 경로가 들 수 있어 빼고 적는다), `all-made`(`count`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
 
-**이 PC에만 두는 것.** 고정·최근 목록, 믿음 기록(프로젝트 id마다 `use`·`without`과, 앱이 마지막으로 보거나 쓴 `instructions.md`·`memory.md`·`AGENTS.md`·`CLAUDE.md`의 해시), 문서마다 고른 프로젝트와 마지막 대화, "프로젝트 없이"로 바꾼 문서, 프로젝트별 설정(기억 쌓기, 루트 `AGENTS.md`·`CLAUDE.md` 읽기), `installId`는 폴더가 아니라 데이터 폴더의 `app-settings.json`(`projects`)에 있다. 앱만 읽고 쓴다.
+**이 PC에만 두는 것.** 고정·최근 목록, 믿음 기록(프로젝트 id마다 `use`·`without`과, 앱이 마지막으로 보거나 쓴 `instructions.md`·`memory.md`·`AGENTS.md`·`CLAUDE.md`·`bundle.json`의 해시), 문서마다 고른 프로젝트와 마지막 대화, "프로젝트 없이"로 바꾼 문서, 프로젝트별 설정(기억 쌓기, 루트 `AGENTS.md`·`CLAUDE.md` 읽기), `installId`는 폴더가 아니라 데이터 폴더의 `app-settings.json`(`projects`)에 있다. 앱만 읽고 쓴다. 예전 판이 적은 `homeProjectId`(홈 AI 질문에서 마지막으로 고른 프로젝트)는 남겨 두고 쓰지 않는다.
 
 **누가 쓰나.** 앱에서는 껍데기 앱 뒷단의 프로젝트 길잡이만 쓴다. 터미널 명령어와 MCP는 이 폴더를 읽지도 쓰지도 않는다. 에이전트 모드의 프로그램은 프로젝트 폴더에 쓸 수 있으므로 이 파일들을 바꿀 수 있다(`docs/tracking/findings.md`).
+
+## 문서 묶음 (`.ieumoffice/bundle.json`, 결정 0287)
+
+프로젝트의 공통 내용, 문서의 역할, 사람이 그대로 두기로 한 곳을 적는다. 폴더와 함께 간다. 동작 규칙은 `docs/business-rules.md`의 "문서 묶음"에 있다. `project.json`의 모양은 바뀌지 않았고, 이 파일을 모르는 예전 앱은 무시한다.
+
+```json
+{
+  "version": 1,
+  "shared": [
+    {
+      "id": "k3v9",
+      "name": "날짜",
+      "kind": "date",
+      "value": "2027-03-21",
+      "was": [{ "value": "2027-03-13" }]
+    },
+    {
+      "id": "p7Qa",
+      "name": "장소",
+      "kind": "text",
+      "value": "문화센터 3층 회의실",
+      "short": "문화센터",
+      "was": [{ "value": "시민회관 2층 대강당", "short": "시민회관" }]
+    },
+    {
+      "id": "m2Xd",
+      "name": "총예산",
+      "kind": "amount",
+      "value": 1180000,
+      "currency": "KRW",
+      "was": [{ "value": 1250000, "currency": "KRW" }],
+      "from": { "path": "예산안.xlsx", "sheet": "집계", "cell": "B6", "label": "합계" },
+      "ai": false
+    }
+  ],
+  "documents": [
+    {
+      "path": "참가 안내문.docx",
+      "role": "made",
+      "by": "person",
+      "madeFrom": ["운영 계획서.hwp"]
+    },
+    { "path": "자료/작년 결과.hwp", "role": "reference", "by": "person" }
+  ],
+  "kept": [
+    {
+      "path": "참가 안내문.docx",
+      "id": "k3v9",
+      "value": "2027-03-13",
+      "against": "2027-03-21",
+      "text": "9f2c0a4b7d1e8c35"
+    }
+  ],
+  "dismissed": ["date:2027-02-10", "amount:KRW:50000"]
+}
+```
+
+| 값                     | 뜻                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `shared[].id`          | 공통 내용의 정체. `^[A-Za-z0-9_-]+$`                                                                                |
+| `shared[].name`        | 화면의 이름. 한 줄 40자까지, 비어 있어도 된다                                                                       |
+| `shared[].kind`        | `date`, `time`, `amount`, `text`                                                                                    |
+| `shared[].value`       | 지금 값. 날짜 `YYYY-MM-DD`, 시각 24시간 `HH:MM`, 금액 0보다 큰 정수, 글 한 줄 200자까지                             |
+| `shared[].currency`    | 금액만. ISO 4217 세 글자. 없으면 `KRW`                                                                              |
+| `shared[].short`       | 글만. 줄여 쓰는 말. 2~60자                                                                                          |
+| `shared[].was`         | 옛 값. 새것이 앞이고 10개까지. 값마다 자기 `currency`·`short`를 갖는다. 지금 값과 같은 것은 읽을 때 빠진다          |
+| `shared[].from`        | 이어진 엑셀 칸. 폴더 안 상대 경로, 시트 이름, 칸 주소, 줄 이름(칸이 밀렸을 때 다시 찾는 데 쓴다)                    |
+| `shared[].ai`          | `false`면 AI에게 보내지 않는다. 없으면 보낸다                                                                       |
+| `documents[].role`     | `made`(만드는 문서), `reference`(참고 자료). 여기 없는 파일은 참고 자료로 보이되 정하지 않은 것이다                 |
+| `documents[].by`       | `person`이면 앱이 역할을 바꾸지 않는다. `app`은 앱이 넣은 것                                                        |
+| `documents[].madeFrom` | 만든 재료의 폴더 안 상대 경로. 재료가 모두 폴더 안에 있을 때만 적는다                                               |
+| `kept[]`               | 그대로 둔 곳. 문서, 공통 내용 id, 남겨 둔 값(`value`), 그때의 지금 값(`against`), 문단 글의 SHA-256 앞 16자(`text`) |
+| `dismissed[]`          | 다시 보지 않기로 한 제안. `date:<값>`, `time:<값>`, `amount:<통화>:<값>`                                            |
+
+- **한도.** `shared` 100, `documents` 2,000, `kept` 2,000, `dismissed` 500(넘으면 오래된 것부터 밀려난다). 파일이 1MB보다 크면 읽지 않는다. 한도를 넘게 되는 쓰기는 하지 않고 자리가 없다고 알린다.
+- **경로**는 `/`로 적은 폴더 안 상대 경로다. `..`, 절대 경로, 드라이브, 역슬래시, 끝이 점이거나 `:`이 든 이름은 버린다.
+- **모르는 것은 쓰지 않고 남긴다.** 모르는 칸, 모르는 `kind`·`role`·`by`나 틀린 값이 든 항목은 화면에 쓰지 않고, 다시 쓸 때도 그 자리에 그대로 둔다. 예외는 폴더 밖을 가리키는 경로와 되풀이된 항목이다. 다음 쓰기에서 사라진다.
+- **판.** `version`이 `1`보다 크면 읽을 수 있는 만큼 보이기만 하고 쓰지 않는다. JSON이 아니거나 네 목록이 배열이 아니면 없는 것으로 보고, 처음 쓸 때 원래 파일을 `bundle.json.broken`으로 옮긴 뒤 새로 쓴다.
+- 앱은 쓰기 직전에 파일을 다시 읽어 그 위에 고친다. 다른 창이나 다른 프로그램이 그사이 고친 것을 덮어쓰지 않는다. 앱 밖에서 바뀌면 다음 AI 요청 때 한 번 알린다.
+
+**이 PC에만 두는 것.** 모두 데이터 폴더에 있고 앱만 읽고 쓴다. 터미널 명령어와 MCP는 `bundle.json`과 아래 파일을 읽지도 쓰지도 않는다.
+
+- `project-copies/<프로젝트 id>/`: 맞추기 직전의 파일 `<id>.copy`와 기록 `<id>.json`, 되돌리기 직전의 파일 `<id>.copy`와 기록 `<id>.undo.json`. 기록(`version` 1)에는 문서의 상대 경로, 시각, 앞뒤 파일의 SHA-256, 공통 내용의 id와 그때의 이름, 자리마다 전·후 글과 앞뒤 글, 노란 표시의 자리, 문단 해시의 짝, 마침 표시가 있다. [확인함]을 누르거나 30일이 지나면 지운다.
+- `project-bundle-state.json`(`version` 1): 프로젝트마다 마지막으로 센 수, 만드는 문서마다 마지막으로 읽은 판(시각, 크기, SHA-256)과 가리기 표시가 있는지, "다르게 적힘"(문서, 공통 내용 id, 값, 문단 해시), 이어진 칸에서 마지막으로 받은 값, 아직 알리지 않은 "옮겼습니다", AI의 제안(번호, 값, 어느 파일에서 보았는지, 답했는지. 200개까지), 지침에 넣자고 한 문장(번호, 문장, 답했는지. 200개까지). 문서의 글은 적지 않는다. 읽을 수 없으면 빈 것으로 본다. 대화 파일에는 제안의 번호만 남는다.
+- `session-record.json`(결정 0061): 프로젝트 탭은 `{ "kind": "project", "title": "", "projectId": "<id>" }`로 적는다. 이름은 적지 않는다. 이 종류를 모르는 예전 앱은 그 항목만 버리고 나머지 탭을 되살린다. 나눈 화면의 기억(`app-settings.json`)에는 문서 옆의 프로젝트 탭이 `project: { id, pane }`으로 따로 들어, 예전 앱은 문서만 연다.
+
+## 일 맡기기 (결정 0287, 0301)
+
+프로젝트 탭에서 맡긴 일의 기록과 설정은 모두 이 PC에만 있고 앱만 읽고 쓴다. 터미널 명령어와 MCP는 읽지도 쓰지도 않는다. 폴더에 새로 적는 것은 대화의 `kind`와 결과 줄(위 "프로젝트 폴더")뿐이다. 동작 규칙은 `docs/business-rules.md`의 "일 맡기기"에 있다.
+
+**`project-work/<프로젝트 id>.json`**(데이터 폴더). 프로젝트마다 하나다. 상태가 바뀔 때마다 임시 파일에 쓴 뒤 이름을 바꾸고, 남길 것이 없으면 지운다.
+
+| 값          | 뜻                                                                                                                                                                                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`   | 형식의 판. 지금 `1`                                                                                                                                                                                                                                                                                         |
+| `projectId` | 파일 이름과 같은 프로젝트 id                                                                                                                                                                                                                                                                                |
+| `plan`      | 시작하지 않은 계획. 없으면 `null`. 맡긴 대화(`chatId`)와 사람의 메시지(`said`), 문서들, 값들(`values`, 값마다 계획이 있는 동안 바뀌지 않는 `id`가 있다), 뺀 문서(`off`)가 든다                                                                                                                              |
+| `orders[]`  | 메시지 하나에서 나온 일. 오래된 것부터다. `chatId`, `said`, 마무리로 답할 것(`answer`), AI에게 알려도 되는 값의 줄(`values`), 드라이브 내용이 든 대화에서 왔는지(`drive`), 문서들(`jobs`)이 든다                                                                                                            |
+| `jobs[]`    | 문서 하나. 이름, 형식, 할 일(`what`), 참고할 파일(`from`), 먼저 끝나야 하는 문서(`after`), 쓰는 AI(`ai`), 상태(`state`), 답한 물음(`answered`), 열린 물음(`question`), 쓰던 본문(`draft`), 읽은 파일(`read`), 드라이브 내용을 읽었는지(`drive`), 폴더에 쓰려던 파일의 SHA-256(`landing`), 만든 때(`madeAt`) |
+
+- `state.kind`는 `waiting`, `writing`, `asking`, `stopped`, `done`이다. `stopped`의 까닭(`stop.why`)은 `person`, `limit`, `connection`, `app-closed`, `ai-off`, `folder`, `drive`, `failed`다.
+- 이 앱보다 새 판(`version`이 더 큼)이거나 다른 프로그램이 잡고 있어 몇 번 다시 해도 읽지 못한 파일은 그대로 두고 덮어쓰지 않는다. 앱을 다시 켤 때까지 그 프로젝트에는 맡긴 일이 보이지 않고 새 일도 받지 않는다("폴더에 쓸 수 없음"과 같은 까닭). 프로젝트를 목록에서 빼면 지운다.
+- 한 칸이라도 모양이 틀리거나, 판이 없거나, `projectId`가 파일 이름과 다르면 파일 전체를 없는 것으로 본다. 반만 읽으면 먼저 끝나야 하는 문서 없이 시작할 수 있기 때문이다.
+- `writing`과 `waiting`은 앱을 켤 때 `stopped`(`app-closed`)로 읽는다.
+
+**`project-drive-marks.json`**(데이터 폴더). `{ "version": 1, "chats": ["<프로젝트 id>/<chatId>"], "documents": ["<정식 경로>"] }`. Google 드라이브 내용이 든 프로젝트 대화와, 앱이 그런 내용으로 만든 문서다(결정 0085). 앱은 여기서 항목을 빼지 않는다. 파일을 읽을 수 없는 동안에는 모두 표시된 것으로 본다. JSON이 아니면 빈 것으로 본다.
+
+**`app-settings.json`의 `projects.work["<프로젝트 id>"]`.** 사람이 설정을 바꾸거나 [시작]을 누른 프로젝트에만 있다. 목록에서 빼도 남는다.
+
+| 값          | 처음     | 뜻                                                                                                                           |
+| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ask`       | `true`   | 시작 전에 계획 보기                                                                                                          |
+| `mode`      | `"turn"` | `turn`(차례로), `together`(동시에)                                                                                           |
+| `cap`       | `"auto"` | `auto`, `2`, `3`                                                                                                             |
+| `stayAwake` | `true`   | 쓰는 동안 PC가 잠들지 않게 하기                                                                                              |
+| `notify`    | `true`   | 운영체제 알림                                                                                                                |
+| `talkAi`    | `null`   | 대화에 쓸 AI. `{ provider, model?, endpointId?, server? }`. `null`은 설정에서 고른 AI                                        |
+| `writeAi`   | `null`   | 문서 쓰기에 쓸 AI. `null`은 대화와 같은 AI. 읽을 수 없는 값은 `null`이 아니라 쓸 수 없는 것으로 읽어 다른 AI로 바뀌지 않는다 |
+
+AI의 `server`는 고른 때의 서버 주소와 종류(`local`인지)의 해시다. 주소의 물음표 뒤에 키가 들 수 있어 주소는 적지 않는다. 회사의 원래 주소를 쓰면 없다. 지금 설정의 주소로 셈한 값과 다르면 그 AI는 연결되지 않은 것이다. `project-work`의 `jobs[].ai`도 같다.
+
+틀린 값은 처음 값으로 읽는다. 폴더에는 적지 않는다. 받은 폴더가 허락을 켜 두고 올 수 있기 때문이다.
 
 ## Google 드라이브 (결정 0033, 0085)
 
@@ -583,7 +802,7 @@ metadata:
 
 앱이 MCP 클라이언트로 붙는 바깥 서버다. 사람이 설정 → 연동의 "MCP 서버" 카드에 등록한다. 터미널 명령어와 그 MCP 서버, 앱 안 MCP 서버는 이것을 쓰지 않는다.
 
-**`mcp-servers.json`.** 데이터 폴더(`ai-settings.json`과 같은 곳)에 있다. 앱만 읽고 쓴다. 터미널 명령어는 읽지 않는다. 쓰기는 원자적 쓰기(`atomicWriteFile`)이고, JSON으로 읽을 수 없는 파일은 다음 저장 때 `mcp-servers.json.damaged`로 옮겨 둔다. 사람이 손으로 고치는 것을 약속하지 않는다(비밀값은 봉인돼 있다).
+**`mcp-servers.json`.** 데이터 폴더(`ai-settings.json`과 같은 곳)에 있다. 앱만 읽고 쓴다. 터미널 명령어는 읽지 않는다. 쓰기는 원자적 쓰기(`atomicWriteFile`)이고, JSON으로 읽을 수 없는 파일은 다음 저장 때 `mcp-servers.json.damaged`로 옮겨 둔다. 사람이 손으로 고치는 것을 약속하지 않는다(비밀값은 봉인돼 있다). 주소 쿼리의 비밀값은 해당 매개변수 이름과 등장 순서를 키로 삼아 `urlQuerySecrets`에 봉인한다. 화면에 건네는 `url`은 자리표시가 든 주소다(결정 0214).
 
 ```jsonc
 {
@@ -605,7 +824,8 @@ metadata:
       // vault only (kind === "vault", built-in Obsidian vault connector)
       "vaults": [{ "id": "…", "name": "Notes", "path": "…", "enabled": true }],
       // remote only
-      "url": "https://law.example.com/mcp",
+      "url": "https://law.example.com/mcp?token=__IEUM_MCP_SECRET_0__",
+      "urlQuerySecrets": { "[\"token\",0]": "sealed:v1:…" }, // present when the URL has query secrets
       "transport": "auto", // "auto" (Streamable HTTP, then SSE) | "sse"
       "headers": { "Authorization": "sealed:v1:…" },
       "oauth": { "clientId": "…", "clientSecret": "sealed:v1:…", "tokens": "sealed:v1:…" }, // or null
@@ -657,7 +877,7 @@ metadata:
 
 **클라이언트로서.** `initialize`의 `capabilities`는 `{}`, `clientInfo`는 제품 이름과 앱 판이다. 서버의 sampling, elicitation, roots 요청은 거절한다. 도구 목록과 호출(`tools/list`, `tools/call`), 목록 변경 알림(`notifications/tools/list_changed`)만 쓴다. 결과는 `content`의 글 블록과 `structuredContent`(JSON 글, 같은 JSON이 글 블록에 이미 있으면 뺌)만 AI에게 넘기고, 나머지 블록은 개수만 알린다. `isError`는 도구 오류다. 호출마다 60초, 결과는 200,000자에서 자른다. 주소 서버에는 설정한 헤더 가운데 프로토콜이 쓰는 이름(`content-type`, `accept`, `mcp-session-id`, `mcp-protocol-version`, `last-event-id`)은 보내지 않는다.
 
-**편집기 다리.** 편집기 10곳과 홈 창의 preload가 `window.aiOfficeMcpTools`(`@genoffice/electron-utils/mcp-tools-bridge`)로 내준다. `list()`, `call(server, tool, input, callId, options?)`, `cancel(callId)`, `onChanged(listener)`, `retry(server)`, `openSettings(server)`, `openIntegrations()`가 있고, 목록의 도구에는 서버가 `destructiveHint: true`를 붙였을 때만 `destructive: true`가 붙는다(허락 카드의 "지우거나 바꿀 수 있음" 표시). `call`의 답은 두 종류의 서버와 내장 볼트 모두 뒷단에서 거르고 자른 글 `{ ok: true, output, isError }`이거나 거절 `{ ok: false, error }`다(`@genoffice/agent-core/user-mcp/result`의 `McpCallAnswer`). 서버가 돌려준 결과 그대로는 창으로 건너가지 않는다. 창이 닫히면 그 창의 호출은 끊긴다. 창구는 `mcp-tools:list`, `mcp-tools:call`, `mcp-tools:cancel`, `mcp-tools:retry`, `mcp-tools:open-settings`, `mcp-tools:open-integrations`와 변경 알림 `mcp-tools:changed`다. 목록에는 승인된 도구 정의와 상태만 있고 비밀값은 없다. 껍데기 앱이 없는 창은 빈 목록과 거절을 받는다. 설정 화면의 창구(`mcp-servers:*`, 프리셋 연결·볼트 관리 `connect-preset`, `pick-vault-folder`, `add-vault`, `remove-vault`, `rename-vault`, `set-vault-enabled` 포함)는 껍데기 앱의 메인 창에만 답한다. 첨부 가능 편집기 8곳의 preload는 추가로 `window.aiOfficeConnectorAttach`(`@genoffice/electron-utils/connector-attach-bridge`, 창구 `connector:attach-sources`, `connector:attach-sources-changed`, `connector:pick-obsidian`, `connector:pick-notion`)를 내준다. 바깥 프로그램에 약속하는 것은 아니다.
+**편집기 다리.** 편집기 13곳과 홈 창의 preload가 `window.aiOfficeMcpTools`(`@genoffice/electron-utils/mcp-tools-bridge`)로 내준다. `list()`, `call(server, tool, input, callId, options?)`, `cancel(callId)`, `onChanged(listener)`, `retry(server)`, `openSettings(server)`, `openIntegrations()`가 있고, 목록의 도구에는 서버가 `destructiveHint: true`를 붙였을 때만 `destructive: true`가 붙는다(허락 카드의 "지우거나 바꿀 수 있음" 표시). `call`의 답은 두 종류의 서버와 내장 볼트 모두 뒷단에서 거르고 자른 글 `{ ok: true, output, isError }`이거나 거절 `{ ok: false, error }`다(`@genoffice/agent-core/user-mcp/result`의 `McpCallAnswer`). 서버가 돌려준 결과 그대로는 창으로 건너가지 않는다. 창이 닫히면 그 창의 호출은 끊긴다. 창구는 `mcp-tools:list`, `mcp-tools:call`, `mcp-tools:cancel`, `mcp-tools:retry`, `mcp-tools:open-settings`, `mcp-tools:open-integrations`와 변경 알림 `mcp-tools:changed`다. 목록에는 승인된 도구 정의와 상태만 있고 비밀값은 없다. 껍데기 앱이 없는 창은 빈 목록과 거절을 받는다. 설정 화면의 창구(`mcp-servers:*`, 프리셋 연결·볼트 관리 `connect-preset`, `pick-vault-folder`, `add-vault`, `remove-vault`, `rename-vault`, `set-vault-enabled` 포함)는 껍데기 앱의 메인 창에만 답한다. 첨부 가능 편집기 11곳의 preload는 추가로 `window.aiOfficeConnectorAttach`(`@genoffice/electron-utils/connector-attach-bridge`, 창구 `connector:attach-sources`, `connector:attach-sources-changed`, `connector:pick-obsidian`, `connector:pick-notion`)를 내준다. 바깥 프로그램에 약속하는 것은 아니다.
 
 ## 구독 연결 상태 (앱 안의 창구)
 
@@ -688,10 +908,159 @@ metadata:
 
 데이터 폴더에 있다. 인쇄 창의 쪽 배치에서 라벨 규격을 "직접 입력"으로 적으면 앱 전체에 하나(마지막에 쓴 값)를 기억한다. 앱만 읽고 쓰고, 터미널 명령어와 MCP는 읽지 않는다. 모양은 `{ "version": 1, "spec": { "paper": "A4" | "Letter", "cols", "rows", "cellWidthMm", "cellHeightMm", "topMarginMm", "leftMarginMm", "hPitchMm", "vPitchMm" } }`이고, 쓸 때마다 간격이 칸보다 작지 않은지와 종이 안에 드는지를 검사한다. 읽을 수 없거나 검사를 통과하지 못하는 파일은 없는 것으로 본다.
 
+## 한글 참고문헌 서재 (`hwp-bibliography.json`)
+
+데이터 폴더(`<userData>/hwp-bibliography.json`)에 앱 공용 참고문헌 서재를 둔다. 한글 편집기 메인 프로세스와 터미널 명령어(`ieumoffice hwp apply`, `ieumoffice create --type hwp|hwpx`)가 같은 파일을 읽는다. 터미널 명령어와 MCP는 `--bibliography <경로>`(`bibliography`) 옵션으로 별도 참고문헌 JSON 파일을 지정할 수 있다.
+
+```json
+{
+  "version": 1,
+  "updatedAt": "2026-11-27T08:00:00.000Z",
+  "entries": [
+    {
+      "id": "bib_Kim2024",
+      "key": "Kim2024",
+      "oldKeys": [],
+      "type": "article",
+      "authors": [{ "family": "김철수" }],
+      "year": "2024",
+      "title": "공공문서 표준화 연구",
+      "containerTitle": "행정정보연구",
+      "volume": "12",
+      "issue": "2",
+      "pages": "15-32",
+      "doi": "10.1234/example",
+      "url": "https://example.org/paper",
+      "language": "ko",
+      "tags": ["행정"],
+      "memo": "",
+      "verified": true,
+      "source": "manual"
+    }
+  ]
+}
+```
+
+- `version`은 `1`이다. `--bibliography` 파일은 위 감싼 객체(`{ version, entries }`)와 항목 배열 둘 다 받는다(최대 20 MiB).
+- `verified`는 사람이 확인한 항목인지(`true` / `false`)다. AI가 웹 검색으로 추가한 후보(`source: "ai"`)는 항상 `verified: false`로 저장되고 출처 주소가 `memo`에 남는다. `verified: false`인 항목은 본문 인용 넣기와 참고문헌 목록 생성에서 거절된다.
+- `oldKeys`는 인용 키를 바꿀 때 이전 키를 남겨 기존 문서의 인용 표시와 연결을 유지한다.
+- 가져오기·내보내기 형식은 `BibTeX`(`.bib`), `RIS`(`.ris`), `CSL JSON`(`.json`) 셋이다. 모든 쓰기는 임시 파일(`wx`, `flush`) 뒤 원자적 이름 바꾸기를 따른다.
+
+## 한글 매크로 저장소와 파일 형식 (`hwp-macros.json`, `.ieummacro`, 결정 0176)
+
+데이터 폴더(`<userData>/hwp-macros.json`)에 앱 공용 한글 매크로 목록을 둔다. 한글 편집기 메인 프로세스만 읽고 쓰며, **터미널 명령어(`ieumoffice`)와 MCP에는 매크로 실행·관리 연산을 열지 않는다.**
+
+```json
+{
+  "version": 1,
+  "macros": [
+    {
+      "id": "macro_...",
+      "name": "제목 서식 적용",
+      "description": "선택 문단을 굵은 가운데 정렬로 바꿈",
+      "script": "setParaFormat({ align: \"center\" });\nsetCharFormat({ bold: true });",
+      "slot": 1,
+      "origin": "recorded",
+      "createdAt": "2026-11-27T09:00:00.000Z",
+      "updatedAt": "2026-11-27T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+- `version`은 `1`이다. 파일 크기 상한은 2 MiB이며, 개별 스크립트 상한은 256 KiB다.
+- `slot`은 `1`–`11`(각각 `Alt+1`–`Alt+9`, `Alt+0`, `Alt+-`) 또는 `null`이며, 슬롯 하나에는 매크로 하나만 연결된다.
+- `origin`은 `'recorded' | 'manual' | 'ai' | 'imported'` 넷 중 하나다. `createdAt`과 `updatedAt`은 ISO 8601 시각 문자열이다.
+- 모든 쓰기는 임시 파일(`wx`, `flush`) 뒤 원자적 이름 바꾸기를 따른다. 저장 파일이 손상되었거나(잘못된 JSON·스키마 불일치) 2 MiB 상한을 넘거나 읽을 수 없으면 원본을 덮어쓰지 않고 같은 폴더에 `hwp-macros.json.corrupt-<시각>` 백업을 남긴 뒤 모든 쓰기를 거절한다.
+- **평문 `.ieummacro` 내보내기·가져오기 형식**: UTF-8 평문 텍스트(최대 256 KiB, NUL 바이트 금지)로, 머리말 뒤에 스크립트 본문을 JSON 이스케이프 없이 그대로 적는다. 가져오기 시 스크립트 전문과 구문 검사 결과를 보여 주고 사람이 확인한 뒤에만 저장한다.
+
+```text
+// @ieum-macro: 1
+// @name: 제목 서식 적용
+// @description: 선택 문단을 굵은 가운데 정렬로 바꿈
+// ---
+setParaFormat({ align: "center" });
+setCharFormat({ bold: true });
+```
+
+- `// @ieum-macro: 1`, `// @name: ...`, 구분선 `// ---`는 필수이고, `// @description: ...`은 선택이다. 머리말 값은 제어 문자와 줄바꿈을 제거해 위조를 막는다. 파일에 `// @slot: ...`이 들어 있어도 가져오기에서 무시하며, 가져온 매크로는 항상 `slot: null`로 저장되어 기존 단축키 슬롯을 빼앗지 않는다.
+- **매크로 문서 API와 호환 객체 약속**:
+  - 삭제·선택 확장 API: `deleteBackward(count?)`, `deleteForward(count?)`, `selectLeft(count?)`, `selectRight(count?)`, `selectUp(count?)`, `selectDown(count?)`, `selectWordLeft(count?)`, `selectWordRight(count?)`, `selectLineBegin()`, `selectLineEnd()`, `selectParaBegin()`, `selectParaEnd()`, `selectDocBegin()`, `selectDocEnd()`.
+  - `setCharFormat`을 선택 영역 없이 부르면 바로 이어지는 `insertText`에 해당 글자 서식이 적용된다.
+  - `moveUp`/`moveDown`은 화면에 그려진 줄 기준의 가로 칸 위치를 맞춰 이동하며, 짝지을 위치를 찾지 못하면 대상 줄의 맨 앞으로 떨어진다. `selectUp`/`selectDown`은 문서 첫 줄이나 마지막 줄 경계에서 더 이상 위·아래 줄로 갈 수 없을 때도 각각 문서 처음과 문서 끝까지 선택을 확장한다.
+  - `deleteBackward`/`deleteForward`는 커서 바로 앞·뒤에 보호 개체(각주·미주·표·그림·도형·수식 등)가 닿아 있으면 개체를 지우지 않고 거절하며, 키 기록 중에도 개체에 닿은 `Backspace`/`Delete`는 삭제 호출을 기록하지 않고 건너뛴 동작으로 알린다.
+  - 키 매크로 기록 중 표 칸·글상자·각주·머리말·꼬리말 등 본문 문단 밖으로 커서가 옮겨간 상태에서 실행한 입력·키·명령은 스크립트에 넣지 않고 즉시 알림과 건너뛴 동작으로 남긴다.
+  - **선형 시간 정규식 엔진**: `find`/`replaceAll`/`replaceNext`의 `{ regex: true }`와 `HFindReplace.FindRegExp`는 역추적이 없는 선형 시간 엔진(Thompson NFA / Pike VM)으로 돌며 걸음·시간 상한을 공유한다. 문자, 문자 클래스(`[...]`), 단축 클래스(`\d`/`\w`/`\s` 등), `.`, 앵커(`^`/`$`/`\b`/`\B`), 선택(`|`), 묶음(`(...)`/`(?:...)`), 반복(`*`/`+`/`?`/`{n,m}`, 최대 1,000)을 지원하고, 역참조(`\1`, `\k<...>`)와 전방·후방 탐색(`(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)`)은 거절한다.
+  - **호환 객체(`HParameterSet`)**: `HParaShape`의 여백·들여쓰기·문단 간격은 ParameterSet Table `ParaShape` 및 HWP 5.0 표 43 기준(`HWPUNIT = 1/7200 in = 1/100 pt`, URC bit 0 = 0일 때 `2 × HWPUNIT = 200/pt`)의 짝수 URC 정수만 받으며, 홀수 URC 값과 `0`(백분율) 이외의 `LineSpacingType`은 거절한다. `HCharShape.TextColor`는 BGR 정수(`0x00BBGGRR`)와 `#RRGGBB` 문자열을 모두 받는다. `HFindReplace`의 정규식 검색은 `FindRegExp`를 쓰며, `UseWildCards`와 `RegExp`는 거절한다.
+
+## 녹음 노트 파일 (`.voicenote`, 결정 0261)
+
+형식은 정해졌고, 바꿀 때는 더하기만 한다. PC와 모바일이 같은 파일을 쓴다. 읽고 쓰는 코드는 `packages/voice-note` 하나다.
+
+ZIP이고, 안에 든 것은 아래와 같다.
+
+| 항목              | 내용                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `manifest.json`   | 형식, 노트의 이름표, 소리 목록, 쓴 모델                                                  |
+| `transcript.json` | 화자와 문단, 낱말의 시각                                                                 |
+| `notes.json`      | 표시와 메모, 끊긴 자리                                                                   |
+| `audio/NNNN.*`    | 소리. 녹음은 `.opus`(Ogg Opus, 한 줄), 연 파일은 그 소리의 형식에 맞는 확장자(`.m4a` 등) |
+
+모든 시각은 밀리초 정수이고 **노트 시각**이다. 녹음된 소리만 센 시각이라 멈추거나 끊긴 시간은 들어가지 않는다.
+
+**`manifest.json`**
+
+| 열쇠           | 값                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `format`       | `"voicenote"`                                                                                                                                          |
+| `version`      | `1`                                                                                                                                                    |
+| `id`           | UUID. 노트가 생길 때 한 번 정한다                                                                                                                      |
+| `createdAt`    | ISO 8601                                                                                                                                               |
+| `durationMs`   | 노트 전체의 길이                                                                                                                                       |
+| `language`     | `"auto"` 또는 말하는 언어의 코드                                                                                                                       |
+| `audio[]`      | `{ file, startMs, durationMs, source, originalName? }`. `source`는 `"recorded"` 또는 `"imported"`. `startMs`는 노트 시각이고 앞 소리에 빈틈없이 잇는다 |
+| `soundRemoved` | 소리를 지운 노트면 `true`이고 `audio`는 빈 배열이다                                                                                                    |
+| `models`       | `{ transcribe, diarize }`. 각각 `{ file, sha256 }` 또는 `null`                                                                                         |
+
+**`transcript.json`**
+
+| 열쇠          | 값                                                                                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`     | `1`                                                                                                                                                                                     |
+| `state`       | `"none"` 아직, `"partial"` 하는 중이거나 끊김(열면 저절로 잇는다), `"stopped"` 사람이 멈춤, `"done"` 끝                                                                                 |
+| `nextMs`      | 여기까지 글로 옮겼다. `done`이면 `durationMs`와 같다                                                                                                                                    |
+| `speakers[]`  | `{ id, name }`. 이름을 붙이지 않았으면 `name`은 `null`이다. 화면의 "화자 1"은 언어마다 달라 파일에 쓰지 않는다. `id`는 노트 안에서 다시 쓰지 않는다. 합쳐진 화자는 목록에서 빠진다      |
+| `turns[]`     | 문단. `{ id, speaker, startMs, endMs, text, words, edited, overlap }`, 시각 순서. `words`는 `[{ text, startMs, endMs }]`. `edited`는 사람이 고친 문단이고, `overlap`은 겹쳐 말한 곳이다 |
+| `lanes[]`     | 화자별로 말한 구간 `{ speaker, startMs, endMs }`. 재생 막대에 쓴다                                                                                                                      |
+| `alike[]`     | 없어도 된다. 한 사람으로 들린 화자의 묶음 `[id, id, …]`(많이 말한 쪽이 앞). 앱은 묻기만 하고, 사람이 답하면 그 묶음이 빠진다. 사라진 화자를 가리키면 무시한다                           |
+| `notAlike[]`  | 없어도 된다. 사람이 다른 사람이라고 답한 쌍 `[id, id]`. 이어서 녹음하거나 다시 글로 옮겨도 이 쌍은 다시 묻지 않는다                                                                     |
+| `alikeRuns[]` | 없어도 된다. 이미 물음에 쓴 확인 결과의 이름. 답한 물음이 다시 나오지 않게 한다                                                                                                         |
+
+**`notes.json`**
+
+| 열쇠      | 값                                                                                                                                                                                                                                                                                                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` | `1`                                                                                                                                                                                                                                                                                                                                                                           |
+| `items[]` | `{ id, kind, atMs, text }`. `kind`는 `"mark"` 또는 `"memo"`. `text`에는 줄바꿈(`\n`)이 있을 수 있다. 0.14.4는 그것을 한 줄로 이어 보인다. 시각이 같은 것은 적힌 차례가 차례다                                                                                                                                                                                                 |
+| `gaps[]`  | `{ atMs, lengthMs, reason }`. `reason`은 `"pause"`(사람이 멈춤), `"call"`(전화 등 다른 소리), `"microphone"`, `"sleep"`, `"recorder"`(녹음 프로그램이 꺼짐), `"system"`, `"append"`(이어서 녹음한 자리). 끊긴 채로 마친 녹음은 끝에도 있고, 그때 `atMs`는 길이와 같다. 같은 `atMs`에 여럿 있을 수 있고 적힌 차례가 일어난 차례다(멈췄다가 이었는데 마이크가 돌아오지 않은 때) |
+
+**지키는 것**
+
+- 모르는 ZIP 항목과 JSON 열쇠, 모르는 `reason`은 버리지 않고 그대로 다시 쓴다.
+- 소리는 ZIP 안에서 다시 압축하지 않는다(STORE). 글만 고친 저장에서 소리 바이트는 그대로다. 재생기가 파일 안의 자리를 바로 읽는다.
+- 세 JSON 가운데 하나라도 `version`이 1보다 크면 읽기 전용으로 열고 쓰지 않는다.
+- JSON이 없거나 망가졌어도 소리는 연다. `manifest.json`을 읽을 수 없으면 `audio/`의 파일을 이름 순서로 잇는다. 소리도 글도 없으면 노트가 아닌 것으로 본다.
+- 저장은 새 파일을 다 쓴 뒤 바꿔치기한다.
+- 여는 한도는 `zip-gate`의 기본값(항목 하나 512MB, 모두 1.5GB)이다.
+- 목소리로 사람을 알아보는 정보는 이 파일에 들어가지 않는다. 앱이 넣지 않고, 다른 열쇠로도 더하지 않는다.
+
+저장하기 전의 작업 폴더(`<데이터 폴더>/voice/sessions/`)는 약속이 아니다. 앱의 판에 따라 바뀔 수 있다.
+
 ## 문서 호환
 
 - `.docx`·`.xlsx`·`.pptx`·PDF·마크다운·HTML 파일은 원본 프로그램과 같은 방식으로 읽고 쓴다. 한쪽에서 만든 문서를 다른 쪽에서 열 수 있다.
 - **마인드맵.** XMind 파일(`.xmind`, `content.json`이 든 형식)을 열고 같은 형식으로 저장한다. 이 앱이 보여 주지 않는 요소와 모르는 값도 저장할 때 그대로 나가고, 바뀐 것이 없으면 원본과 바이트까지 같은 파일을 쓴다. 바뀌었으면 `content.json`만 다시 쓰고, 미리보기 그림(`Thumbnails/thumbnail.png`)은 새로 만들었을 때만 바꾸며, `manifest.json`은 고치지 않는다. 예전 형식(`content.xml`만 있는 파일)과 암호가 걸린 파일은 열지 않는다. 테마는 사용자가 고를 때와 새 시트를 만들 때(새 파일 포함, 기본 테마) 파일 형식의 속성표로 적고, 이 앱만의 표식은 넣지 않는다. 그 밖에는 이미 있는 시트의 테마를 그대로 둔다. 터미널 명령어와 그 MCP 서버는 `.xmind`를 다루지 않는다. FreeMind·Freeplane 지도(`.mm`)는 새 지도로 가져오기만 하고 그 파일에는 쓰지 않는다. 노드 글, 순서, 메모, 웹 링크, 접힘만 옮기고, 저장은 `.xmind`로 한다. 그림은 옮기지 않는다. 글 없이 그림만 있는 노드는 그림의 대체 글(`alt`), 제목(`title`), 파일 이름(경로 없이) 가운데 먼저 있는 것을 토픽 글로 삼고, 셋 다 없으면 화면 언어로 "(그림)"이라고 적는다. 그림 파일은 읽지도 넣지도 않는다. 보이지 않는 제어 문자와 글 방향을 바꾸는 문자(U+202A–U+202E, U+2066–U+2069)는 옮기지 않는다. 표는 한 행을 한 줄로 옮기고 칸 사이를 " | "로 나눈다. 큰 가지가 모두 한쪽에 있으면 그쪽 배치로 그린다. 양쪽에 섞여 있으면 가지마다의 쪽은 따라오지 않는다. 편집기가 큰 가지를 반씩 나눠 좌우에 그리기 때문이다. 설치본은 `.mm`을 어떤 프로그램 연결에도 등록하지 않는다.
+- **이미지.** PNG·JPEG·WebP·GIF·BMP를 열고 PNG·JPEG·WebP로 저장한다. 바뀐 것이 없으면 파일을 쓰지 않는다. GIF, BMP, 움직이는 이미지는 원래 파일에 덮어쓰지 않고 새 파일로 저장한다. 글자·도형·모자이크는 저장할 때 그림에 합쳐지고, 이 앱만 아는 값을 파일에 남기지 않는다. EXIF는 사람이 빼지 않으면 이어 주지만, 그 안의 작은 미리보기 그림은 고치기 전 사진이라 지운다.
 - **열기 암호.** 열기 암호가 걸린 `.docx`·`.xlsx`·`.xlsm`·`.xls`·`.pptx`는 열 때 암호를 묻고, 저장(다른 이름으로 저장 포함)할 때 같은 암호로 다시 잠근다. 다시 잠그는 방식은 Office 2013 이후의 기본(ECMA-376 Agile)이다. 수정 암호만 걸린 `.xls`처럼 엑셀의 기본 암호로 잠긴 파일은 묻지 않고 열며, 그런 `.xls`를 `.xlsx`로 저장하면 열기 암호를 걸지 않는다. 풀 수 없는 방식이면 열지 않고 알린다(결정 0041). 암호가 걸린 PDF도 열 때 암호를 묻고, 저장할 때 원래의 암호화 항목을 그대로 두어 다시 잠근다. PDF 편집기의 주석 → 보호에서 암호를 걸거나 바꾸거나 풀면 다음 저장이 AES-256(V5/R6)으로 새로 잠근다. 인증서로 잠긴 PDF는 열지 않고 알린다.
 - 가리기 표시는 문서 안에 저장되고, 그 이름공간 주소는 원본과 같다. 원본으로 가린 문서를 열면 가리기가 그대로 인식된다.
 - 문서 곁에 저장되는 보조 파일의 이름(`.genoffice-assets.json` 등)도 원본과 같다.
@@ -701,7 +1070,7 @@ metadata:
 - PDF 편집기의 "다른 이름으로 저장"은 **사본에만** 주석 처리를 고른다. 그대로 두기(기본, 다른 PDF 앱에서 고칠 수 있음), 페이지에 굽기(PDFium으로 주석·입력란을 페이지 내용으로 만들어 모든 뷰어에서 보이게 함, 되돌릴 수 없음), 주석 빼기(메모·형광펜·그리기·도장만 빼고 링크·입력란은 남김) 셋이다. 원본과 그 자리 저장은 바뀌지 않고, 편집이 없는 사본은 원본 바이트 그대로 복사한다. 인쇄는 주석을 기본으로 그리며, 인쇄 창에서 끌 수 있다.
 - 파워포인트 편집기에서 고른 디자인 템플릿은 문서 안이나 곁에 쓰지 않는다. 문서에 남는 것은 평범한 도형·글·글꼴 이름뿐이다.
 - 저장한 스타일 파일(`<데이터 폴더>/style-templates/<이름>.json`)에는 선택 항목 `basedOn`(기본 템플릿의 id)이 붙을 수 있다. 이 값을 모르는 예전 버전은 무시하고 그대로 읽는다.
-- 한글 문서(`.hwp`·`.hwpx`)는 연 형식 그대로 저장한다. 파일이 없는 새 문서의 첫 저장은 설정 → 일반의 "새 한글 문서 저장 형식"(기본 HWP)을 먼저 제안한다. 한 탭이 파일을 처음 덮어쓰기 전에 원본을 같은 폴더에 `<파일 이름>.bak`으로 남긴다. 암호가 걸린 문서는 저장하지 않는다. AI는 한글 문서에서 글자를 바꾸고, 문단을 넣고 지우고, 본문에 표를 넣고, 있는 표의 빈 칸을 채우고(글자가 있는 칸은 사용자가 바꾸라고 했을 때만 덮어쓰고, 그림이 든 칸은 쓰지 않는다), 본문의 표에 행과 열을 넣고 빼고, 첨부한 파일(한글·워드·엑셀·파워포인트·PDF·글자 파일·그림)을 참고 자료로 읽고, 사용자가 편집기에서 선택한 부분만 고치고, 글자 모양 일부(굵게·기울임·밑줄·취소선·크기·색·형광펜)와 문단의 정렬·줄 간격을 바꾸고, 본문을 다단으로 나누고 문단 앞에 쪽·단 나누기를 넣고, 본문에 수식을 넣고, 쪽 테두리를 두르고, 문단에 탭 자리와 채움선을 주고, 표 칸에 대각선을 긋고, 본문 그림의 너비를 바꾸고, 누름틀을 채운다. 표·그림·누름틀이 놓인 문단은 지우지 않는다. 양식 없이 처음부터 쓴 문서에는 그 종류의 문서가 갖는 꼴을 준다(결정 0137): 문단 스타일을 만들어 줄 머리 기호별로 한 번에 걸고, 표 칸의 테두리·배경·세로 정렬과 새 표의 꼴(옆이 트인 표, 열 너비, 머리줄 색)을 정하고, 제목 문단을 제목 상자(한 열짜리 표)로 바꾸고, 쪽 번호를 매기고, 한 줄짜리 머리말·꼬리말을 쓴다. 꼴의 글꼴이 이 PC에 없으면 같은 계열의 있는 글꼴로 쓴다. 이미 꼴이 있는 문서는 다시 꾸미지 않는다.
+- 한글 문서(`.hwp`·`.hwpx`)는 연 형식 그대로 저장한다. 파일이 없는 새 문서의 첫 저장은 설정 → 일반의 "새 한글 문서 저장 형식"(기본 HWP)을 먼저 제안한다. 한 탭이 파일을 처음 덮어쓰기 전에 원본을 `<파일 이름>.bak`으로 남긴다(기본은 같은 폴더, 설정 → 일반의 "한글 백업 파일 위치"로 다른 폴더를 지정할 수 있다). 암호가 걸린 문서는 저장하지 않는다. AI는 한글 문서에서 글자를 바꾸고, 문단을 넣고 지우고, 본문에 표를 넣고, 있는 표의 빈 칸을 채우고(글자가 있는 칸은 사용자가 바꾸라고 했을 때만 덮어쓰고, 그림이 든 칸은 쓰지 않는다), 본문의 표에 행과 열을 넣고 빼고, 첨부한 파일(한글·워드·엑셀·파워포인트·PDF·글자 파일·그림)을 참고 자료로 읽고, 사용자가 편집기에서 선택한 부분만 고치고, 글자 모양 일부(굵게·기울임·밑줄·취소선·크기·색·형광펜)와 문단의 정렬·줄 간격을 바꾸고, 본문을 다단으로 나누고 문단 앞에 쪽·단 나누기를 넣고, 본문에 수식을 넣고, 쪽 테두리를 두르고, 문단에 탭 자리와 채움선을 주고, 표 칸에 대각선을 긋고, 본문 그림의 너비를 바꾸고, 누름틀을 채운다. 표·그림·누름틀이 놓인 문단은 지우지 않는다. 양식 없이 처음부터 쓴 문서에는 그 종류의 문서가 갖는 꼴을 준다(결정 0137): 문단 스타일을 만들어 줄 머리 기호별로 한 번에 걸고, 표 칸의 테두리·배경·세로 정렬과 새 표의 꼴(옆이 트인 표, 열 너비, 머리줄 색)을 정하고, 제목 문단을 제목 상자(한 열짜리 표)로 바꾸고, 쪽 번호를 매기고, 한 줄짜리 머리말·꼬리말을 쓴다. 꼴의 글꼴이 이 PC에 없으면 같은 계열의 있는 글꼴로 쓴다. 이미 꼴이 있는 문서는 다시 꾸미지 않는다.
 - 앱 안에서 한글 문서는 편집기 밖에서 읽기만 한다. 홈의 파일 검색과 지식 자료, 다른 편집기 AI의 첨부, 터미널 명령어(`ieumoffice hwp read`, `info`), MCP(앱의 `read_hwp`, 명령어 쪽의 `hwp_read`)가 글자를 읽는다. 문단은 한 줄로, 표는 행마다 칸을 `|`로 이어 적는다. MCP의 열린 문서 읽기는 한글 탭의 저장하지 않은 내용까지 읽고, 저장은 하지 않는다. 앱 안 MCP로는 한글 문서를 고치지 않는다. 암호가 걸린 문서는 읽지 않는다.
 - **터미널 명령어로 한글 문서를 만들고 고친다(결정 0079).** `ieumoffice hwp apply <파일> --ops`(MCP `hwp_apply`)와 `ieumoffice create --type hwp|hwpx --ops`(MCP `create_hwp`)다. 연산은 한글 편집기 AI의 도구 그대로이고(이름, 입력, 답한 글), 앱의 플러그인이 같은 엔진에서 한다. 그래서 찾은 말이 여러 곳이면 고르지 않고, 표·그림·누름틀·메모를 잃는 변경은 되돌리고 거절한다. 수식이나 각주 표시처럼 줄 안에 놓인 개체에 걸친 글 바꾸기도 문서를 바꾸지 않고 거절한다. 이미 쪽이나 단을 시작하는 문단에 같은 나누기를 다시 청하면 오류가 아니라 "바꾼 것이 없다"는 답이 온다. 그림 넣기, 웹 검색(`web_search`, `ieumoffice search`를 쓰라고 답한다)·웹 읽기와 그림 찾기·만들기, 편집기 선택 도구는 명령어에 없다(`unsupported`). 연산 목록은 `ieumoffice guide hwp`이고 도구 정의에서 만든다. 저장은 앱의 저장과 같다. 연 형식 그대로(`--out`이면 그 확장자로) 쓰고, `.hwp`는 엔진이 다시 읽어 쪽수가 같을 때만 쓰며, 새 탭 폭·필드 종류·바탕쪽과 메모를 바로잡고(결정 0024·0026·0028), 덮어쓰는 파일은 먼저 `<파일 이름>.bak`으로 남긴다. 변경 추적이 든 `.hwp`는 지금의 내용으로 고치고(결정 0027) `detail.warnings`로 알린다. 읽기 연산만 든 묶음은 파일을 쓰지 않는다. 암호가 걸린 문서는 `unsupported`다. 앱이 탭으로 연 파일은 다른 형식처럼 `--force` 없이 쓰지 않는다. 단독 배포 CLI 묶음(`pack-tarball`)은 HWP 5 컨테이너 처리용 `wasm/hwp5_bg.wasm`을 함께 싣고, `ieum-parse-sidecar` 네이티브 실행 파일은 싣지 않는다(결정 0156).
 - **한글 연산의 인수와 답.** 앱의 AI 도구와 명령어의 연산이 같은 규칙을 지난다.
@@ -717,7 +1086,19 @@ metadata:
   - `read_page_layout`의 답은 첫 줄이 설정의 JSON이고, 그다음 줄부터 쪽 지도의 글이다. 주의할 것(쪽 끝에 홀로 남은 줄, 쪽 끝 아래로 나간 표와 글, 여러 쪽에 걸친 표, 빈 쪽)이 먼저 오고, `Pages as printed:` 뒤에 쪽마다 한 줄이 온다. 밖에서 읽는 도구는 첫 줄만 JSON으로 읽는다. 문서를 바꾸는 연산의 답은 쪽 수가 바뀌었을 때 끝에 `Pages a -> b.`를 붙이고, `insert_table`·`insert_toc`·`insert_title_box`는 새 표의 번호(`It is table n`)를 적는다.
   - `set_columns`는 `line`(`solid`, `dashed`, `dotted`, `none`)으로 단 사이 선을 긋거나 지운다. 주지 않으면 있던 선이 그대로이고 답이 그 선을 적는다. `count` 1에서도 선은 저장된 채 남아 다시 단을 나누면 나타나므로 답이 그 선을 적는다. `count` 1에 `none`이 아닌 `line`을 주면 거절한다. `read_page_layout`의 `columns`는 선이 있으면 `line`(위 셋과 `dash-dot`, `dash-dot-dot`, `long-dash`, `circles`)을, 문서의 뒷부분이 다른 단으로 놓이면 `changes_within: true`를 갖는다. 그런 뒷부분의 단은 문단의 줄이 놓인 자리에서 읽어 `insert_table`과 `insert_title_box`가 쓴다. 문단이 아직 쪽에 놓이지 않았으면 단 너비를 알 수 없어 둘 다 `columns_unknown`으로 거절한다. 단 안의 제목 상자는 그 줄이 쓸 수 있는 너비에서 바깥 여백을 뺀 만큼이라 단을 넘지 않는다. `insert_title_box`는 번호나 글머리표가 붙은 문단을 `numbered`로 거절한다(결정 0152).
   - `read_page_layout`은 같은 실행에서 쓴 머리말·꼬리말의 쪽 번호 필드를 `{page}`·`{pages}`로 답하고, 한 줄짜리 머리말·꼬리말의 정렬(`align`)과 글자 크기(`size`)도 답한다. `set_header_footer`는 `align`이 없으면 있던 줄의 정렬을 지킨다. 저장했다 다시 연 문서에서는 엔진이 필드 자리를 빈칸으로 돌려줘 필드를 알려 주지 못한다(`docs/tracking/findings.md`).
-  - 이미 쓴 문서를 고치는 길. 이 도구가 만든 표를 기록해 두는 것이 없어서(엔진이 표마다 고유 번호를 갖고 있지만 표의 번호를 돌려주는 호출이 없다, `docs/tracking/findings.md`) 표를 제자리에서 다시 그리지 않는다. `insert_title_box`는 표 안 글이면 이 도구가 만든 제목 상자라도 `in_table`로 거절하고, 그 표의 번호와 함께 `format_cells`(선·채움)와 `delete_table` 뒤 제목을 상자가 있던 자리에 새 문단으로 다시 넣어 `insert_title_box`를 부르는 길을 알린다. 이 길은 AI가 이 대화에서 만든 상자의 꼴을 사용자가 바꾸라 했을 때만 쓴다. 새 문단은 상자 위 줄 다음에(상자가 문서의 첫 문단이었으면 아래 줄 앞에) 넣고, 그쪽 줄이 표면 그 칸에 들어가므로 사용자에게 알린다. 상자가 첫 문단이었으면 빈 첫 줄이 남고 이를 지울 도구는 없다. 그 밖의 자리에는 빈 줄이 남지 않는다. `refresh_toc`는 쪽 번호만 다시 쓴다. 원래대로 어느 표든 받은 줄 바로 다음 두 칸 표에 쓰고, 머리글을 본문에서 찾은 줄의 쪽 번호만 고친다. `entries`는 받지 않는다. `insert_toc`는 문서를 연 뒤 자기가 만든 차례(첫째 칸이 그때 쓴 머리글 줄과 같은 두 칸 표)가 있거나, `차례`·`목차` 줄 아래 첫 글 줄이 탭과 쪽 번호로 끝나면(한글의 줄 차례) `toc_exists`로 거절하고, 표면 바로 위 문단이 글 줄일 때만 그 줄(`title`)을 적어 `refresh_toc`와 `delete_table` 뒤 그 줄 다음에 다시 만드는 길을 알린다. 바로 위가 빈 줄이나 표면 줄을 적지 않고 `delete_table` 뒤 그 자리에 다시 만드는 길만 알린다. 차례가 문서의 첫 문단이면(`first`) 지운 자리에 빈 첫 줄이 남고 이를 지울 도구가 없다고 덧붙인다. 문서를 다시 열면 앞서 만든 차례는 알아보지 못한다. `replace_text`·`replace_all`의 새 글에는 탭을 쓸 수 있다. `format_cells`의 `column_widths`는 표 전체의 열 너비 비율이고(표 너비는 그대로), 답에 열 너비(mm)를 적는다. `list_equations`는 본문 수식을 번호·앞뒤 낱말·스크립트로 보여 주고(`1. (in "넓이는 … 이다.") x^2`), 앞뒤 낱말이 동그라미 번호나 열 글자 미만뿐이면 같은 구역에서 위로 가장 가까운 문제 줄의 첫머리를 붙인다(`3. (in "① …", under "1. 다음 중 …") x=1`). 문제 줄은 문제 번호(`1.`, `1)`, `(1)`, `가.`, `(가)`, `문 1`)로 시작하는 줄이고, 뒤에 동그라미 번호가 있어도 된다. 위의 문제와 같은 꼴로 번호를 단 줄(`1)` 다음 `2)`, `(1)` 다음 `(2)`, `1.` 다음 `2.`)은 다음 문제다. 동그라미 번호로 시작하는 줄과, 다른 꼴의 문제 줄이나 그런 보기 바로 다음에 `1)`·`(1)`로 시작하는 줄은 보기다. `Ⅰ.`·`Ⅱ.`로 시작하는 줄은 문제가 아니라 부분의 시작이고, 그 위의 문제 줄은 붙이지 않는다. 수식이 든 문단이 문제 줄이거나 위에 문제 줄이 없으면 붙이지 않는다. `edit_equation`은 그 번호로 스크립트를 바꾸거나 수식을 지운다. 표 칸·각주·글상자 안의 수식은 수만 센다.
+  - `read_outline`은 본문 개요 문단과 수준 연결 스타일 제목을 1부터 세는 `section`·`paragraph`, `level`(1–10), `number`, `title`, 찍히는 쪽 번호 `page`(필요 시 `page_label`), `source`, `style`로 돌려준다. `change_outline_level`과 `move_outline_section`은 그 `section`·`paragraph`를 그대로 받으며, 0이나 범위 밖 수, 1–10 밖 수준, 연결 스타일 없음, 구역 경계·첫 문단 조판 부호·개체/책갈피 유실은 아무것도 바꾸지 않고 거절한다. `find_in_document`는 본문·표(중첩 표 포함)·글상자·각주·미주를 검색하고(머리말·꼬리말 제외) `size`는 양수만 받는다. 표·그림의 캡션은 `read_document`에 `[table caption]`·`[picture caption]` 줄로, `list_tables`·`read_table`·`list_pictures`에 캡션으로 나온다. `find_text`·`find_in_document`는 캡션에서 찾은 것을 일치 수에 넣지 않고 답 끝에 따로 적는다(캡션은 이 도구들로 고칠 수 없다). 터미널 명령어(`ieumoffice hwp apply`)도 앱 설정(`app-settings.json`)의 `hwpOutlineStyleMap`을 읽되 문서 안 `설정:개요수준` 값을 먼저 쓴다(결정 0172).
+  - **차례(`insert_toc`, `refresh_toc`)와 찾아보기(`mark_index`, `list_index_marks`, `remove_index_mark`, `insert_index`, `refresh_index`).**
+    - `insert_toc`는 `kind`(`body` 기본, `table`·`figure`·`equation` 캡션 차례), `layout`(`dotted-tab` 기본, `table`), `max_level`(1–10, 기본 3), `links`(기본 `true`, 본문 제목 책갈피 내부 링크), `title`(빈 문자열이면 제목 없음), 위치(`section`·`paragraph` 1부터 세는 좌표 또는 `anchor`·`occurrence`·`where`), `overwrite_existing`·`overwrite_legacy`를 받는다. 본문 차례는 `read_outline` 기준(문서 `설정:개요수준` > 앱 `hwpOutlineStyleMap` > 기본 제목 스타일)으로, 캡션 차례는 개체 캡션과 캡션 문단을 문서 순서대로 모아 찍히는 쪽 번호를 적는다. 같은 종류의 표시된 차례(`차례:` 범위)가 있거나 표시 없는 기존 차례가 감지되면 덮어쓰기 플래그 없이는 아무것도 바꾸지 않고 범위와 함께 거절한다. 기존 차례가 여러 구역에 걸쳐 있어도 자동으로 덮어쓰지 않고 거절한다. `layout: "table"`일 때는 새 표 번호(`It is table n`)도 함께 알린다.
+    - `refresh_toc`는 표시된 차례(`kind` 기본 `body`)를 저장된 옵션(`layout`, `max_level`, `links`, `title`) 그대로 또는 덮어쓴 옵션으로 제자리에서 다시 만든다. 차례 안에 사람이 손으로 고친 줄이 감지되면 `overwrite_manual: true` 없이는 바뀐 줄을 알리며 거절한다. 표시 없는 기존 차례만 있을 때는 `overwrite_legacy: true`를 넘길 때만 교체한다. 기존 차례가 여러 구역에 걸쳐 있으면 자동으로 갱신하지 않고 거절한다.
+    - `mark_index`는 본문 한 자리(1부터 세는 `section`·`paragraph` + 0부터 세는 `offset`, 또는 `find`·`occurrence`)나 본문 전체 일치(`mark_all: true`, 선택 `query`·`case_sensitive`·`whole_word`·`include_particles`, 기본으로 한국어 조사 결합형 포함·합성어 제외, 표 칸·글상자·각주·미주 건너뛴 수 보고)에 `색인:` 표시(`term`, 선택 `sub_term`)를 단다. `list_index_marks`는 모든 `색인:` 표시를 쓰기 연산이 받는 같은 이름(`id`, `term`, `sub_term`, 1부터 세는 `section`·`paragraph`, 0부터 세는 `offset`, 찍히는 `page`, 필요 시 `page_label`)으로 돌려준다. `remove_index_mark`는 `id` 또는 `term`(선택 `sub_term`)으로 표시를 지운다.
+    - `insert_index`는 `색인:` 표시를 가나다·알파벳 순으로 묶어 `section`·`paragraph` 또는 `anchor`·`where`(기본 문서 끝)에 `색인블록:`을 만든다(`title` 기본 `찾아보기`, `columns` 1–3, `group_headings` 기본 `true`, `layout` `dotted-tab` 기본 또는 `table`, `allow_page_split` 기본 `false`). 다단 색인(`columns >= 2`)을 본문 중간(뒤에 본문이 남는 자리)에 넣으면 색인 앞뒤가 새 쪽으로 나뉘므로 `allow_page_split: true` 없이는 거절한다. `refresh_index`는 기존 `색인블록:`을 제자리에서 다시 만들며, 수동 편집이 감지되면 `overwrite_manual: true` 없이는 거절한다. 0이나 32비트 정수 상한(`2147483647`) 초과·범위 밖 숫자(`max_level`, `columns`, `section`, `paragraph`, `offset`, `occurrence`)는 모두 거절한다.
+  - **인용과 참고문헌(`list_references`, `audit_citations`, `insert_citation`, `switch_citation_style`, `insert_bibliography`, `refresh_bibliography`).**
+    - `list_references`는 서재 항목을 `query`·`tag`·`verified_only`로 걸러 `offset`(0부터 세는 시작 위치, 기본 `0`, `0..2147483647`)·`limit`(쪽당 최대 항목 수, 기본 `50`, `1..2147483647`)으로 나눠 읽고 `snake_case` 필드(`total`, `offset`, `limit`, `returned`, `has_more`, `next_offset`, `references`)로 돌려준다. 범위를 벗어난 `offset`·`limit`는 거절한다. `audit_citations`는 문서의 본문 인용과 참고문헌 블록을 6가지 항목(`missing_from_bibliography`, `uncited_in_bibliography`, `wrong_sort_order`, `missing_disambiguation`, `manual_citation_edit`, `unverified_citation`)으로 점검한다.
+    - `insert_citation`은 `key`(선택 `locator`·`prefix`·`suffix`) 또는 `items`와 `mode`(`parenthetical` 기본 또는 `narrative`), `citation_style`(`apa`·`chicago`·`mla`·`ieee`), 위치(1부터 세는 `section`·`paragraph` + 0부터 세는 `offset`, 또는 `find`·`occurrence`)로 서식 있는 인용을 넣는다. `citation_style`을 넘겼는데 문서의 현재 활성 인용 꼴과 다르면 문서를 바꾸지 않고 거절하며(`citation_style`을 생략하거나 `switch_citation_style`을 먼저 부르라고 안내한다). `verified: false`인 미확인 항목이나 서재에 없는 키, 범위 밖 좌표, 0·음수·`2147483647` 초과 숫자는 아무것도 바꾸지 않고 거절한다.
+    - `switch_citation_style`은 문서의 인용 꼴(`apa`·`chicago`·`mla`·`ieee`)을 모든 표시된 인용과 참고문헌 블록에 한 번에 적용한다(`refresh_bibliography` 기본 `true`). 참고문헌 블록에 수동 편집이 있으면 `overwrite_manual: true` 없이는 거절한다.
+    - `insert_bibliography`는 인용된 확인 완료 문헌(또는 `include_all_library: true`일 때 서재 전체 확인 완료 문헌)으로 표시된 참고문헌 블록을 만든다(`title`, `citation_style`, `section`·`paragraph` 또는 `find`·`occurrence`, `replace_existing`, `overwrite_legacy`, `overwrite_manual`). 표시 없는 기존 참고문헌 구역이 감지되면 `overwrite_legacy: true` 없이는 범위와 함께 거절한다. `refresh_bibliography`는 기존 표시된 참고문헌 블록을 제자리에서 다시 만들며, 수동 편집·개체 포함·여러 구역 걸침·미확인 문헌은 거절한다.
+    - 터미널 명령어(`ieumoffice hwp apply`, `ieumoffice create --type hwp|hwpx`)와 MCP(`hwp_apply`, `create_hwp`)는 기본으로 `<userData>/hwp-bibliography.json`을 읽고, `--bibliography <경로>`(`bibliography`)를 주면 그 파일을 대신 읽는다. 앱 안에서만 쓰는 웹 문헌 찾기(`search_references`)와 참고문헌 줄 미리보기 분석(`parse_reference_lines`)은 명령어에서 `unsupported`로 거절된다.
+  - 이미 쓴 문서를 고치는 길. 이 도구가 만든 표를 기록해 두는 것이 없어서(엔진이 표마다 고유 번호를 갖고 있지만 표의 번호를 돌려주는 호출이 없다, `docs/tracking/findings.md`) 표를 제자리에서 다시 그리지 않는다. `insert_title_box`는 표 안 글이면 이 도구가 만든 제목 상자라도 `in_table`로 거절하고, 그 표의 번호와 함께 `format_cells`(선·채움)와 `delete_table` 뒤 제목을 상자가 있던 자리에 새 문단으로 다시 넣어 `insert_title_box`를 부르는 길을 알린다. 이 길은 AI가 이 대화에서 만든 상자의 꼴을 사용자가 바꾸라 했을 때만 쓴다. 새 문단은 상자 위 줄 다음에(상자가 문서의 첫 문단이었으면 아래 줄 앞에) 넣고, 그쪽 줄이 표면 그 칸에 들어가므로 사용자에게 알린다. 상자가 첫 문단이었으면 빈 첫 줄이 남고 이를 지울 도구는 없다. 그 밖의 자리에는 빈 줄이 남지 않는다. `replace_text`·`replace_all`의 새 글에는 탭을 쓸 수 있다. `format_cells`의 `column_widths`는 표 전체의 열 너비 비율이고(표 너비는 그대로), 답에 열 너비(mm)를 적는다. `list_equations`는 본문 수식을 번호·앞뒤 낱말·스크립트로 보여 주고(`1. (in "넓이는 … 이다.") x^2`), 앞뒤 낱말이 동그라미 번호나 열 글자 미만뿐이면 같은 구역에서 위로 가장 가까운 문제 줄의 첫머리를 붙인다(`3. (in "① …", under "1. 다음 중 …") x=1`). 문제 줄은 문제 번호(`1.`, `1)`, `(1)`, `가.`, `(가)`, `문 1`)로 시작하는 줄이고, 뒤에 동그라미 번호가 있어도 된다. 위의 문제와 같은 꼴로 번호를 단 줄(`1)` 다음 `2)`, `(1)` 다음 `(2)`, `1.` 다음 `2.`)은 다음 문제다. 동그라미 번호로 시작하는 줄과, 다른 꼴의 문제 줄이나 그런 보기 바로 다음에 `1)`·`(1)`로 시작하는 줄은 보기다. `Ⅰ.`·`Ⅱ.`로 시작하는 줄은 문제가 아니라 부분의 시작이고, 그 위의 문제 줄은 붙이지 않는다. 수식이 든 문단이 문제 줄이거나 위에 문제 줄이 없으면 붙이지 않는다. `edit_equation`은 그 번호로 스크립트를 바꾸거나 수식을 지운다. 표 칸·각주·글상자 안의 수식은 수만 센다.
   - 새 표는 붙인 문단이 평범한 본문(개요 수준·제목 스타일이 아니고, 굵지 않다)이고 크기가 본문이 가장 많이 쓴 크기(평범한 본문 문단의 수로 세고, 같으면 작은 쪽, 그래서 "(단위: 명)" 같은 8pt 줄이 10pt 본문 줄만큼 있으면 8pt다)와 같으면 그 문단의 글꼴·크기로, 아니면 본문 글자가 가장 많이 쓴 글꼴·크기(제목 문단과 굵은 문단은 빼고 센다, 그래서 짧은 문서에서 굵지 않은 큰 제목 바로 뒤의 표는 제목 글자가 많으면 제목의 꼴이다)로, 그런 본문이 없으면 굵지 않은 글자가 가장 많이 쓴 것으로, 그것도 없으면 붙인 문단의 꼴로 쓰고, `align`이 없으면 본문 칸을 왼쪽에 맞추며, 빈 칸에도 표의 글꼴·크기·정렬을 둔다. 차례는 쓰는 수준마다 `차례 1`~`차례 3` 스타일이 있으면 그 스타일로(제목은 `차례 제목`의 글자 모양, 가운데), 없으면 본문 꼴에 수준마다 들여쓰기를 더해 쓴다. `add_to_table`로 줄을 더하면 표의 가로선을 다시 써서 맨 위·맨 아래 선은 표 끝에, 머리 줄(머리줄 표시가 있거나 아래 선이 그 아래 줄의 선과 다른 첫 줄들, 두 줄짜리 표에서는 아래 선이 표 맨 위 선과 다른 첫 줄) 아래 선은 그 밑에 두고, 새 경계에는 본문 두 줄 사이의 선을 쓴다. 그런 경계가 없으면 표의 테두리는 쓰지 않고 가장 가는 세로 안쪽 선, 없으면 테두리가 아닌 가장 가는 가로선, 없으면 표가 쓰는 가장 가는 굵기의 실선을 쓴다. 합친 칸이 가로지르는 열은 같은 경계에서 가장 가까운 열의 선을 쓴다. 한 줄짜리 표는 엔진이 베낀 선 그대로다.
   - 성공한 답도 하지 않은 것을 적는다. 머리줄이 없는 표의 `header_color`·`repeat_header`, 첫 문단 앞이 아닌 자리의 1단 문서 `across_columns`, 단에 걸친 표의 `width_percent`·`place`가 그렇다. 글자색을 주지 않은 표 머리줄과 채운 제목 상자는 채움색 위에서 검은 글자가 잘 보이지 않으면 흰 글자로 쓰고 답에 적는다. 제목 상자에 준 글자색이 채움색 위에서 보이지 않아 버려졌을 때도 같다.
   - 표 안의 표(표 칸에 든 표)도 본문의 표처럼 고친다. `add_to_table`·`remove_from_table`, `merge_cells`·`split_cell`, `format_cells`(배경·테두리·대각선·세로 정렬·줄 높이·칸 너비·칸 글 서식)가 엔진의 칸 경로 호출로 그 표만 바꾸고, 그 표가 든 바깥 표와 이웃 칸은 그대로다. 표 번호는 그대로 문서 차례이고 안쪽 표는 그것이 든 표 바로 뒤 번호다. 글상자 안의 표는 표 목록에 넣지 않는다. 본문 표의 거절(마지막 줄·칸 빼기, 병합 칸에 일부만 걸친 합치기, 칸 이름이 사라지는 합치기, 개체가 든 칸 나누기·빼기)은 안쪽 표에도 같다. 출력 구조와 이름은 그대로이고 새 거절 이유 값은 없다. 칸 테두리를 개체로 그린 안쪽 표처럼 엔진이 아직 고치지 못하는 표는 예전에 안쪽 표를 거절하던 값 그대로다: 줄·칸 넣고 빼기는 `nested`, 합치기·나누기·칸 서식은 `unsupported_place`(명령어에서는 `op_rejected`). 표 나누기·붙이기, 캡션, 계산식, 천 단위 쉼표, 전치, 여러 칸 붙여넣기는 안쪽 표에서 아직 하지 않는다.
@@ -731,6 +1112,7 @@ metadata:
 - 파일 연결의 등록 이름은 `IeumOffice.<종류>` 꼴이다(`IeumOffice.WordDocument` 등).
 - 이음오피스는 Windows 기본 앱 목록에 `RegisteredApplications`의 `IeumOffice`와 `Software\IeumOffice\Capabilities\FileAssociations`로 오른다. 이 등록은 기본 프로그램을 바꾸지 않고, 사용자가 기본 앱에서 이음오피스를 고를 때 앱 실행 파일이 아니라 확장자별 ProgId(문서 아이콘)가 기록되게 한다. `.hwp`·`.hwpx`·`.xmind`·`.odt`는 여기서도 "연결 프로그램" 후보일 뿐이다.
 - `.odt`는 "연결 프로그램" 후보로만 등록한다(`IeumOffice.OpenDocumentText`와 `.odt\OpenWithProgids`의 값 하나, `apps/shell/build/installer.nsh`). 기본 프로그램은 바꾸지 않는다. 지울 때는 그 값과 등록 이름만 지운다.
+- 이미지(`.png`·`.jpg`·`.jpeg`·`.webp`·`.gif`·`.bmp`)도 "연결 프로그램" 후보로만 등록한다(`IeumOffice.Image`와 확장자마다 `OpenWithProgids`의 값 하나). 기본 앱 목록(`Capabilities`)에는 올리지 않는다. 지울 때는 그 값들과 등록 이름만 지운다. Store 판은 같은 확장자를 `AppxManifest.xml`로 내놓는다.
 - Windows 설치본은 `.txt`·`.json`·`.xmind`를 이 앱에 연결해 등록하지 않는다. 설치해도 그 파일들의 기본 프로그램이 바뀌지 않는다. 앱 안에서는 열기 창, 끌어다 놓기, 최근 파일, 폴더 나무로 열고, 실행 인자로 경로를 받으면 연다.
 - 자동 업데이트는 `pblsketch/ieumoffice`의 GitHub 릴리스에서 `latest.yml`과 설치 파일을 읽는다. 릴리스는 `v<버전>` 태그여야 한다.
 - 저장소는 2026-11-08에 `pblsketch/openoffice`에서 `pblsketch/ieumoffice`로 이름을 바꿨다. 그 전에 설치한 앱은 옛 이름으로 업데이트를 묻고, GitHub가 새 이름으로 넘겨준다. 이 넘겨주기가 끊기지 않도록 `pblsketch/openoffice`라는 저장소를 새로 만들지 않는다.

@@ -3032,6 +3032,7 @@ mod tests {
             if range.indexing_complete {
                 break;
             }
+            std::thread::sleep(INDEX_WAIT_BACKOFF);
             range = sessions
                 .read_range(
                     &metadata.session_id,

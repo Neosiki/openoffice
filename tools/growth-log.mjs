@@ -37,19 +37,24 @@ function sumDownloads(releases) {
   return { installers, updateChecks, perAsset }
 }
 
-/** Shape one GitHub API response (array of releases) into a snapshot record. */
-export function buildSnapshot({ releases, stars, forks, date }) {
+/** Shape one GitHub API response (array of releases) plus optional store totals into a snapshot record. */
+export function buildSnapshot({ releases, stars, forks, date, mobile, msStore }) {
   if (!Array.isArray(releases)) {
     throw new Error('GitHub API returned a non-array payload: ' + JSON.stringify(releases))
   }
   const { installers, updateChecks, perAsset } = sumDownloads(releases)
+  const msStoreCount = Math.max(0, Math.trunc(Number(msStore ?? 0) || 0))
+  const ios = Math.max(0, Math.trunc(Number(mobile?.ios ?? 0) || 0))
+  const android = Math.max(0, Math.trunc(Number(mobile?.android ?? 0) || 0))
+  const windowsGitHub = perAsset
+    .filter((a) => a.asset.endsWith('.exe'))
+    .reduce((n, a) => n + a.downloads, 0)
   return {
     date,
-    totalDownloads: installers,
+    totalDownloads: installers + msStoreCount + ios + android,
     installs: {
-      windows: perAsset
-        .filter((a) => a.asset.endsWith('.exe'))
-        .reduce((n, a) => n + a.downloads, 0),
+      windows: windowsGitHub + msStoreCount,
+      msStore: msStoreCount,
       // dmg plus the zip alternate package
       macos: perAsset
         .filter((a) => a.asset.endsWith('.dmg') || a.asset.endsWith('.zip'))
@@ -57,6 +62,8 @@ export function buildSnapshot({ releases, stars, forks, date }) {
       linux: perAsset
         .filter((a) => LINUX_INSTALLER_RE.test(a.asset))
         .reduce((n, a) => n + a.downloads, 0),
+      ios,
+      android,
     },
     updateChecks,
     releaseCount: releases.length,
@@ -79,8 +86,11 @@ export function buildSummary(snapshot) {
     date: snapshot.date,
     totalDownloads: snapshot.totalDownloads,
     windowsInstalls: snapshot.installs.windows,
+    msStoreInstalls: snapshot.installs.msStore ?? 0,
     macosInstalls: snapshot.installs.macos,
     linuxInstalls: snapshot.installs.linux ?? 0,
+    iosInstalls: snapshot.installs.ios ?? 0,
+    androidInstalls: snapshot.installs.android ?? 0,
     updateChecks: snapshot.updateChecks,
     stars: snapshot.stars,
     forks: snapshot.forks,
@@ -128,10 +138,25 @@ export function renderReport(history) {
     lines.push(
       `  ${deltaLine('windows installs', previous.installs.windows, latest.installs.windows)}`,
     )
+    if ((previous.installs.msStore ?? 0) > 0 || (latest.installs.msStore ?? 0) > 0) {
+      lines.push(
+        `  ${deltaLine('Microsoft Store installs', previous.installs.msStore ?? 0, latest.installs.msStore ?? 0)}`,
+      )
+    }
     lines.push(`  ${deltaLine('macOS installs', previous.installs.macos, latest.installs.macos)}`)
     lines.push(
       `  ${deltaLine('linux installs', previous.installs.linux ?? 0, latest.installs.linux ?? 0)}`,
     )
+    if ((previous.installs.ios ?? 0) > 0 || (latest.installs.ios ?? 0) > 0) {
+      lines.push(
+        `  ${deltaLine('iOS installs', previous.installs.ios ?? 0, latest.installs.ios ?? 0)}`,
+      )
+    }
+    if ((previous.installs.android ?? 0) > 0 || (latest.installs.android ?? 0) > 0) {
+      lines.push(
+        `  ${deltaLine('Android installs', previous.installs.android ?? 0, latest.installs.android ?? 0)}`,
+      )
+    }
     lines.push(`  ${deltaLine('update checks', previous.updateChecks, latest.updateChecks)}`)
     lines.push(`  ${deltaLine('stars', previous.stars, latest.stars)}`)
     lines.push(`  ${deltaLine('forks', previous.forks, latest.forks)}`)

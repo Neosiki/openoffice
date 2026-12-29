@@ -61,7 +61,7 @@ import {
 } from './doc-state'
 import { hfSaveOptions } from './hf-sections'
 import { fetchDocBytes } from './doc-bytes'
-import { parseDocxOffThread, parseOdtOffThread } from './parse-off-thread'
+import { parseDocxOffThread, parseOdtOffThread, warmParseWorker } from './parse-off-thread'
 import { captureRenderedObjects } from './odt-objects'
 import {
   beginOdtSession,
@@ -75,7 +75,7 @@ import { PHASED_APPEND } from './editor/streaming-tail-guard'
 import { docTextLength, docWeight, openTierFor } from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { blocksHaveRevisions } from './editor/revision-view'
-import { docStyleCss } from './doc-style-css'
+import { docBodyEastAsiaFont, docStyleCss } from './doc-style-css'
 import { setNoteNumFmts } from './note-format'
 import type { CompareEntry } from './editor/compare'
 import { blocksToPmDoc, pmDocOptions, pmDocToSavePlan, type PmNode } from './editor/convert'
@@ -113,7 +113,6 @@ import {
 } from './line-metrics'
 import { adoptEmbeddedFonts } from './embedded-fonts'
 import { defaultEastAsiaFontFor } from './font-list'
-import { hasPrintableHeaderFooter } from './pagination'
 import { clearPrintZoom, setPrintZoom } from './print-zoom'
 import {
   printJobGroups,
@@ -125,12 +124,19 @@ import {
 import { sectionIndexAtBlock } from './ai/pending-sections'
 import { collectPdfInternalLinks } from './pdf-internal-links'
 import type { PdfInternalLink } from '../shared/ipc'
+import type { PdfBoldMark } from '../shared/pdf-bold'
+import { preparePdfBold } from './pdf-bold'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
 import { aiPanelInitiallyOpen } from '@genoffice/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
-export type PendingPdfExport = { outPath?: string; resolve: (ok: boolean) => void }
+export type PendingPdfExport = {
+  outPath?: string
+  resolve: (ok: boolean) => void
+  /** the export opened the preview itself and closes it once the PDF is written */
+  closePreview: boolean
+}
 
 /** The App state the file actions need; built fresh per call. */
 export interface FileActionContext {
@@ -379,7 +385,7 @@ function applyDocLayoutSettings(editor: Editor, parsed: ParsedDocFull): void {
   editor.storage.cjkPunctShrink.hangPunct = parsed.compressPunctuation !== true
   editor.storage.cjkPunctShrink.legacyLayout = (parsed.compatibilityMode ?? 0) < 15
   editor.storage.cjkPunctShrink.docEastAsiaLang = parsed.docDefaults?.eastAsiaLang ?? null
-  setHangulSpaceWidening(hangulSpaceWideningFor(parsed))
+  setHangulSpaceWidening(hangulSpaceWideningFor(parsed, docBodyEastAsiaFont(parsed)))
   // Chromium only hyphenates under an explicit lang (the app shell is zh-CN);
   // scoped to autoHyphenation docs so CJK font fallback is untouched elsewhere
   const lang = parsed.autoHyphenation ? parsed.docDefaults?.lang : undefined
@@ -447,6 +453,7 @@ function phasedHostFor(ctx: FileActionContext): PhasedContentHost {
  *  focus (e.g. the user clicked into the AI composer while the file parsed). */
 function focusDocumentStart(editor: Editor): void {
   const startedAt = performance.now()
+  let focusedAttempts = 0
   const attempt = (): void => {
     if (editor.isDestroyed) return
     const active = document.activeElement
@@ -457,10 +464,15 @@ function focusDocumentStart(editor: Editor): void {
     if (dom.isConnected && dom.offsetParent !== null) {
       editor.commands.focus('start', { scrollIntoView: false })
       if (document.activeElement !== document.body) return
+      // Back off once mounted so an unfocused background tab does not spin
+      // 60fps forced layout checks for 10 seconds.
+      if (++focusedAttempts >= 10) return
+      window.setTimeout(attempt, 100)
+      return
     }
     if (performance.now() - startedAt < 10_000) requestAnimationFrame(attempt)
   }
-  attempt()
+  requestAnimationFrame(attempt)
 }
 
 /** bumped when a document replacement starts; a slower one still parsing must not land */
@@ -477,6 +489,8 @@ export async function loadFile(
   }
   const generation = ++openGeneration
   try {
+    // overlap parse-worker module load with the main-process byte handoff fetch
+    warmParseWorker()
     const bytes = await fetchDocBytes(result.dataUrl)
     const format: DocFormat = docFormatOfPath(result.path) ?? 'docx'
     let parsed: ParsedDocFull
@@ -666,6 +680,7 @@ async function blankDocxBytes(): Promise<Uint8Array> {
   return buildBlankDocx({
     eastAsiaFont: defaultEastAsiaFontFor(getLang()),
     paperSize: paperSizeForLocale(await systemLocale()),
+    wordDefaults: true,
   })
 }
 
@@ -1481,11 +1496,8 @@ async function saveOnce(
         .setContent(rebasedPm as never)
         .run()
       resetEditorHistory(editor)
-      const chain = editor
-        .chain()
-        .setTextSelection(Math.min(selectionPos, editor.state.doc.content.size))
-      if (!auto) chain.scrollIntoView()
-      chain.run()
+      // Restore the caret without scrolling away from the reading position.
+      editor.chain().setTextSelection(Math.min(selectionPos, editor.state.doc.content.size)).run()
       restoreMarksAfterDocRewrite(editor, caretMarks)
     }
     ctx.setDocCss(docStyleCss(reparsed))
@@ -1642,6 +1654,7 @@ async function printGroupParts(
   pvPages: HTMLElement[],
   groups: PrintGroup[],
   scale: number,
+  boldMarks?: PdfBoldMark[],
 ): Promise<{ ok: true; parts: string[] } | { ok: false; error?: string }> {
   const parts: string[] = []
   // every printToPDF flips the whole document between print and screen media;
@@ -1658,7 +1671,7 @@ async function printGroupParts(
         page.classList.toggle('pv-print-skip', i < g.from || i > g.to)
         page.classList.toggle('pv-print-tail', i === g.to)
       })
-      const part = await window.desktop.printPdfBuffer(g.w, g.h, scale)
+      const part = await window.desktop.printPdfBuffer(g.w, g.h, scale, boldMarks)
       if (part.ok && part.base64) {
         parts.push(part.base64)
         continue
@@ -1687,8 +1700,9 @@ async function printGroupsMerged(
   scale: number,
   outPath?: string,
   links?: PdfInternalLink[],
+  boldMarks?: PdfBoldMark[],
 ): Promise<boolean> {
-  const printed = await printGroupParts(pvPages, groups, scale)
+  const printed = await printGroupParts(pvPages, groups, scale, boldMarks)
   if (!printed.ok) {
     ctx.setStatus(t('appExportPdfFailed', { error: printed.error ?? t('appPrintGroupFailed') }))
     return false
@@ -1713,7 +1727,8 @@ function deferExportToPreview(ctx: FileActionContext, outPath?: string): Promise
   return new Promise<boolean>((resolve) => {
     const prev = ctx.pendingMixedExportRef.current
     if (prev) prev.resolve(false)
-    ctx.pendingMixedExportRef.current = { outPath, resolve }
+    const closePreview = !document.querySelector('.pagination-preview')
+    ctx.pendingMixedExportRef.current = { outPath, resolve, closePreview }
     ctx.setShowPagePreview(true)
     ctx.bumpPendingExportTick()
   })
@@ -1737,6 +1752,7 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
     return false
   }
   printJobActive = true
+  let bold: Awaited<ReturnType<typeof preparePdfBold>>
   try {
     ctx.setStatus(t('appExportingPdf'))
     // with the pagination preview open: group by actual pv-page size. Mixed paper →
@@ -1744,6 +1760,7 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
     // with pdf-lib; each page keeps its section's paper size
     const pvPages = [...document.querySelectorAll('.pv-page')] as HTMLElement[]
     if (pvPages.length > 0) {
+      bold = await preparePdfBold(pvPages, doc.parsed.embeddedFonts)
       // measured before the print zoom: fractions of each page box
       const links = collectPdfInternalLinks(pvPages, doc.parsed.blocks)
       const scale = setPrintZoom()
@@ -1763,12 +1780,29 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
       const PRINT_CHUNK = 10
       if (pvPages.length > PRINT_CHUNK) groups = chunkPrintGroups(groups, PRINT_CHUNK)
       if (groups.length > 1) {
-        return await printGroupsMerged(ctx, doc.fileName, pvPages, groups, scale, outPath, links)
+        return await printGroupsMerged(
+          ctx,
+          doc.fileName,
+          pvPages,
+          groups,
+          scale,
+          outPath,
+          links,
+          bold?.marks,
+        )
       }
       // preview open but uniform paper: single export at the preview size
       const g = groups[0]
       if (g) {
-        const result = await window.desktop.exportPdf(doc.fileName, g.w, g.h, outPath, scale, links)
+        const result = await window.desktop.exportPdf(
+          doc.fileName,
+          g.w,
+          g.h,
+          outPath,
+          scale,
+          links,
+          bold?.marks,
+        )
         if (result.ok) {
           ctx.setStatus(t('appExportedPdf', { path: result.path ?? '' }))
           return true
@@ -1790,69 +1824,29 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
             scale,
             retryPath,
             links,
+            bold?.marks,
           )
         }
         ctx.setStatus(t('appExportPdfFailed', { error: result.error }))
         return false
       }
     }
-    // preview closed: mixed paper auto-opens the preview and uses the merge path; uniform paper exports directly
-    const sizeKey = (w: number, h: number) => `${w}x${h}`
-    const counts = new Map<string, { w: number; h: number; n: number }>()
-    const list =
-      ctx.sections.length > 0
+    // Preview closed: open it and export its per-page sheets. Printing the
+    // edit canvas directly hands Chromium one padded box to auto-paginate, so
+    // only the first sheet gets a top margin, the bottom margin is ignored and
+    // the trailing padding spills onto a blank last page.
+    const sizes = new Set(
+      (ctx.sections.length > 0
         ? ctx.sections.map((sec) => sec.settings)
         : ctx.section
           ? [ctx.section]
           : []
-    for (const st of list) {
-      const key = sizeKey(st.pageWidth, st.pageHeight)
-      const cur = counts.get(key) ?? { w: st.pageWidth, h: st.pageHeight, n: 0 }
-      cur.n += 1
-      counts.set(key, cur)
-    }
-    // headers/footers exist once on the edit canvas (not once per page), so direct
-    // print would show them on the last page only — force the preview-merge path too
-    const mixedPaper = counts.size > 1
-    // direct print pads every page by the odd-page margins: mirrored even pages need the per-page sheets
-    if (
-      mixedPaper ||
-      ctx.mirrorMargins ||
-      hasPrintableHeaderFooter({
-        edited: [
-          ctx.header,
-          ctx.footer,
-          ...(ctx.titlePg ? [ctx.hfVariants.headerFirst, ctx.hfVariants.footerFirst] : []),
-          ...(ctx.evenOddHf ? [ctx.hfVariants.headerEven, ctx.hfVariants.footerEven] : []),
-          ...Object.values(ctx.sectionHfEdits),
-        ],
-        sections: ctx.sections,
-        hfParts: doc.parsed.hfParts ?? undefined,
-        evenOddHf: ctx.evenOddHf,
-      })
-    ) {
-      if (mixedPaper) ctx.setStatus(t('appMixedExportOpening'))
-      return deferExportToPreview(ctx, outPath)
-    }
-    const major = [...counts.values()][0]
-    const result = await window.desktop.exportPdf(
-      doc.fileName,
-      major?.w ?? ctx.section?.pageWidth ?? 12240,
-      major?.h ?? ctx.section?.pageHeight ?? 15840,
-      outPath,
+      ).map((st) => `${st.pageWidth}x${st.pageHeight}`),
     )
-    if (result.ok) {
-      ctx.setStatus(t('appExportedPdf', { path: result.path ?? '' }))
-      return true
-    }
-    if (!result.error) {
-      ctx.setStatus(t('appExportPdfCanceled'))
-      return false
-    }
-    // direct print of a heavy canvas failed: reroute through the preview so the
-    // retry can print in chunks; the failed attempt already authorized result.path
-    return deferExportToPreview(ctx, outPath ?? result.path)
+    if (sizes.size > 1) ctx.setStatus(t('appMixedExportOpening'))
+    return deferExportToPreview(ctx, outPath)
   } finally {
+    bold?.restore()
     clearPrintZoom()
     printJobActive = false
   }

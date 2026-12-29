@@ -1,6 +1,7 @@
 import * as numfmt from 'numfmt'
 
-import { columnLabel, parseAddress, parseRange, rangeCellCount } from './cell-address'
+import { MAX_GRID_ROWS } from '../shared/grid-bounds'
+import { columnLabel, parseAddress, parseRange, type RangeBounds } from './cell-address'
 
 /// Chart visual built from a data range. Structurally a subset of the shared
 /// WorkbookVisualObject so both the demo snapshot and the lazy edit journal
@@ -222,21 +223,15 @@ export function valueAxisScale(
   // non-negative default rather than scaling to -Infinity. Folding dataMax in
   // keeps the invariant that the axis always contains the data it was given:
   // a bare valueAxisScale(-100) can only be scaled by a negative floor.
-  const floor = Math.min(Number.isFinite(dataMin) ? dataMin : 0, dataMax)
-  // Below-zero data gets the same 5% headroom under its floor that the
-  // maximum gets above (Excel: -100 -> -120, -500 -> -600).
-  const autoMin =
-    floor >= 0
-      ? 0
-      : explicit?.majorUnit
-        ? -Math.ceil((-floor * 1.05) / explicit.majorUnit) * explicit.majorUnit
-        : -niceCeiling(-floor * 1.05)
-  const min = explicit?.min ?? autoMin
+  const finiteMax = Number.isFinite(dataMax) ? dataMax : 0
+  const floor = Math.min(Number.isFinite(dataMin) ? dataMin : 0, finiteMax)
+  if (floor < 0 && explicit?.min === undefined) return scaleAcrossZero(floor, finiteMax, explicit)
+  const min = explicit?.min ?? 0
   // Data that never rises above zero tops out AT zero, not above it: Excel
   // shows no headroom over a zero baseline, and a bar/column needs that
   // baseline inside the plot to have something to stand on.
-  const zeroTop = explicit?.max === undefined && dataMax <= 0
-  const target = explicit?.max ?? (zeroTop ? 0 : Math.max(dataMax, min))
+  const zeroTop = explicit?.max === undefined && finiteMax <= 0
+  const target = explicit?.max ?? (zeroTop ? 0 : Math.max(finiteMax, min))
   const span = target - min
   // Flat data (all zeros, or one repeated negative value): Excel scales
   // 0..1 in 0.2 steps.
@@ -247,6 +242,28 @@ export function valueAxisScale(
   const unit = explicit?.majorUnit ?? autoAxisUnit(bumped)
   const max = explicit?.max ?? min + Math.ceil(bumped / unit - 1e-9) * unit
   return { min, max: max > min ? max : min + unit, ticks: unitTicks(min, max, unit) }
+}
+
+/// The scale of data that goes below zero. Each end keeps a twentieth of the
+/// whole reach free (-100..0 -> -120..0, -500..300 -> -600..400) and lies on a
+/// mark, which makes zero one of the marks.
+function scaleAcrossZero(
+  low: number,
+  high: number,
+  explicit: { max?: number | undefined; majorUnit?: number | undefined } | undefined,
+): { min: number; max: number; ticks: number[] } {
+  const room = ((explicit?.max ?? Math.max(high, 0)) - low) / 20
+  const from = low - room
+  // Data that never rises above zero tops out AT zero, not above it: Excel
+  // shows no headroom over a zero baseline, and a bar/column needs that
+  // baseline inside the plot to have something to stand on.
+  const to = explicit?.max ?? (high > 0 ? high + room : 0)
+  if (!(to > from)) return { min: from, max: from + 1, ticks: unitTicks(from, from + 1, 0.2) }
+  const unit = explicit?.majorUnit ?? autoAxisUnit(to - from)
+  const min = Math.floor(from / unit + 1e-9) * unit
+  // "+ 0" for zero itself, which would come out as -0
+  const max = explicit?.max ?? Math.ceil(to / unit - 1e-9) * unit + 0
+  return { min, max, ticks: unitTicks(min, max, unit) }
 }
 
 function autoAxisUnit(span: number): number {
@@ -308,6 +325,7 @@ export function withDefaultBarLabels(chart: ChartVisualState): ChartVisualState 
     chart.chartTypes.length === 1 &&
     chart.chartTypes[0] === 'barChart' &&
     chart.series.length === 1 &&
+    (chart.series[0]?.values.length ?? 0) <= MOST_LABELED_MARKS &&
     chart.grouping !== 'stacked' &&
     chart.grouping !== 'percentStacked' &&
     // Only when the file carries no dLbls at all — an explicit
@@ -386,7 +404,7 @@ export function transposeChartSeries(
   const seriesNames = series.map((entry, index) => entry.name || seriesLabel(index + 1))
   const categories = series[0]?.categories ?? []
   if (categories.length === 0) return null
-  return categories.slice(0, 24).map((category, index) => ({
+  return categories.slice(0, MAX_CHART_SERIES).map((category, index) => ({
     name: (category || seriesLabel(index + 1)).slice(0, 255),
     values: series.map((entry) => entry.values[index] ?? 0),
     categories: seriesNames,
@@ -599,8 +617,15 @@ export interface ParsedChartData {
   readonly categoryColumnOffset?: number
 }
 
-const MAX_CHART_ROWS = 500
-const MAX_CHART_SERIES = 12
+/// What Excel puts into one chart.
+const MAX_CHART_ROWS = MAX_GRID_ROWS
+const MAX_CHART_SERIES = 255
+/// The add_chart operation names its columns, and there it stays at this.
+const MAX_NAMED_SERIES = 12
+/// Twelve series and their labels, as long as a sheet.
+const MAX_CHART_CELLS = MAX_GRID_ROWS * (MAX_NAMED_SERIES + 1)
+/// Values written on more marks than this cover each other.
+const MOST_LABELED_MARKS = 48
 
 /// First row with non-numeric labels → header row; first column mostly
 /// non-numeric → category column; every other column becomes a series.
@@ -688,6 +713,24 @@ export function chartDataFromValues(
   return series.length > 0 ? { byRow, hasHeaderRow, hasCategoryColumn, categories, series } : null
 }
 
+/// The gate shared by the visual builder, the demo workbook and the sheets plan:
+/// it only stops a range that no sheet could fill. With `columns` only those
+/// columns are charted — first the labels, then the series — so the cells between
+/// them are never read. Count the named columns over the range's rows, and the
+/// rectangle for the detected layout.
+export function chartCellLimitError(
+  bounds: RangeBounds,
+  columns?: readonly string[] | undefined,
+): string | null {
+  const rows = bounds.endRow - bounds.startRow + 1
+  const cells = columns ? columns.length * rows : rows * (bounds.endColumn - bounds.startColumn + 1)
+  return cells > MAX_CHART_CELLS
+    ? columns
+      ? `add_chart columns cover more than ${MAX_CHART_CELLS} cells.`
+      : `add_chart dataRange covers more than ${MAX_CHART_CELLS} cells.`
+    : null
+}
+
 /// Named-columns chart data (genoffice#2528): the caller knows the table's shape and
 /// names the columns of the dataRange to chart — first the labels, then one
 /// series each. Nothing is detected: the first row is the header, every named
@@ -743,7 +786,7 @@ export function chartDataFromColumns(
       values: body.map((row) => toNumber(row[offset])),
       column: offset,
     })
-    if (series.length >= MAX_CHART_SERIES) break
+    if (series.length >= MAX_NAMED_SERIES) break
   }
   return {
     byRow: false,
@@ -859,9 +902,8 @@ const CHART_KIND_TO_TYPES: Record<BuildChartVisualInput['chartType'], string[]> 
 /// Insert Chart. The default anchor sits two columns right of the data.
 export function buildChartVisual(input: BuildChartVisualInput): SheetVisual {
   const bounds = parseRange(input.dataRange)
-  if (rangeCellCount(bounds) > 2000) {
-    throw new Error('add_chart dataRange covers more than 2000 cells.')
-  }
+  const limit = chartCellLimitError(bounds, input.columns)
+  if (limit) throw new Error(limit)
   const parsed = input.columns
     ? chartDataFromColumns(input.values, input.columns, bounds)
     : chartDataFromValues(input.values)
@@ -905,7 +947,9 @@ export function buildChartVisual(input: BuildChartVisualInput): SheetVisual {
             barDirection: input.chartType === 'bar' ? 'bar' : 'col',
             // Newly created bar/column charts label every bar by default
             // (file charts keep whatever the source workbook configured).
-            ...(input.chartType === 'combo' ? {} : { dataLabels: 'value' as const }),
+            ...(input.chartType === 'combo' || parsed.categories.length > MOST_LABELED_MARKS
+              ? {}
+              : { dataLabels: 'value' as const }),
           }
         : {}),
       title:

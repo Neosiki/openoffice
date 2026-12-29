@@ -6,7 +6,7 @@
  */
 import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping'
 import type { PlacedBox, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
-import { shapeToEditablePath, type PathCmd } from './edit-points'
+import { parseSvgPath, shapeToEditablePath, type PathCmd } from './edit-points'
 import { presetToShapeKind } from './konva-adapter'
 
 export type MergeMode = 'union' | 'combine' | 'fragment' | 'intersect' | 'subtract'
@@ -42,6 +42,7 @@ export function mergeOutline(node: RenderNode): PathCmd[] | null {
   if (s.line || !(s.box.w > 0 && s.box.h > 0)) return null
   const own = shapeToEditablePath(s)
   if (own) return own
+  if (s.fillPathData) return parseSvgPath(s.fillPathData)
   if (!s.pathData && !s.polygonPoints && presetToShapeKind(s.presetGeometry) === 'ellipse')
     return ellipsePath(s.box.w, s.box.h)
   return null

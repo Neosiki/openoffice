@@ -81,7 +81,7 @@ import {
   shownParts,
 } from './tree-walk'
 import { isRecord, type XmindSheet, type XmindTopic } from './types'
-import { formatRange, isShownLink, topicWidth } from './view'
+import { formatRange, isInternalLink, isShownLink, topicWidth } from './view'
 
 /**
  * The ids reconciling wrote in place of ids the state gave, by the id given.
@@ -100,6 +100,7 @@ export interface TreeContext {
   reshaped?: readonly string[]
   /** ids of topics whose picture the user removed */
   removedPictures?: readonly string[]
+  removedHiddenLinks?: readonly string[]
   /** ids of topics whose text format the user changed */
   restyledTopics?: readonly string[]
   /** ids of topics whose line format the user changed */
@@ -158,6 +159,7 @@ interface Run {
   entryExists?: (name: string) => boolean
   /** topics whose picture the user removed; only these lose one to a state without it */
   removedPictures: ReadonlySet<string>
+  removedHiddenLinks: ReadonlySet<string>
   /** topics whose text format the user changed; only these (and new ones) get one from the state */
   restyled: ReadonlySet<string>
   /** the same for the line format of topics, the fill, relationships, summaries and boundaries */
@@ -187,6 +189,7 @@ function apply(sheet: XmindSheet, want: StateSheet, context: TreeContext): Recon
     ids: { topics: new Map(), relationships: new Map(), boundaries: new Map() },
     ...(context.entryExists ? { entryExists: context.entryExists } : {}),
     removedPictures: new Set(context.removedPictures),
+    removedHiddenLinks: new Set(context.removedHiddenLinks),
     restyled: new Set(context.restyledTopics),
     relined: new Set(context.restyledTopicLines),
     refilled: new Set(context.refilledTopics),
@@ -260,7 +263,7 @@ function writeValues(topic: XmindTopic, want: StateTopic, run: Run, isNew: boole
     ...(isNew || run.relined.has(want.id)
       ? styleChanges(BRANCH_LINE_PROPERTIES, want.line, isWritableBranchLine)
       : []),
-    ...(run.refilled.has(want.id)
+    ...(isNew || run.refilled.has(want.id)
       ? [{ property: FILL_PROPERTY, wanted: want.fill, writable: isWritableFill }]
       : []),
   ])
@@ -281,10 +284,9 @@ function writeValues(topic: XmindTopic, want: StateTopic, run: Run, isNew: boole
     if (want.note) topic.notes = { plain: { content: want.note } }
     else delete topic.notes
   }
-  // A link to another topic or to an attachment shows as no link, so it stays
-  // until the user puts a link in its place.
+  // An internal link looks empty in the view. Deleting it requires an explicit edit.
   const link = isShownLink(topic.href) ? topic.href : null
-  if (link !== want.link) {
+  if (link !== want.link || (run.removedHiddenLinks.has(want.id) && isInternalLink(topic.href))) {
     if (want.link === null) delete topic.href
     else topic.href = want.link
   }

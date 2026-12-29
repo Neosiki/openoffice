@@ -2,6 +2,8 @@
 
 Editor papan tulis membuka berkas `.whiteboard` di dalam tab. Anda dapat menata catatan tempel, teks, bentuk, penghubung, tabel, stiker, gambar, kartu tautan, dan goresan pena bebas pada papan bebas tak terbatas atau halaman tetap, membawa halaman PDF sebagai latar belakang, mengekspor ke gambar atau PDF, serta bekerja dengan panel AI. Semuanya berjalan secara lokal di PC Anda.
 
+- **Salin sebagai gambar** (`Ctrl+Shift+C` / `⌘⇧C`) Salin objek terpilih atau seluruh halaman aktif ke papan klip sebagai PNG.
+
 ## Membuka dan membuat
 
 - Papan baru dimulai sebagai papan bebas tak terbatas dari ubin **Papan Tulis** di Beranda atau melalui Baru di menu Berkas.

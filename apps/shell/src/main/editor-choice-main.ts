@@ -84,9 +84,11 @@ export function registerEditorChoiceIpc(deps: EditorChoiceMainDeps): EditorChoic
   setAppChoiceSource(effective)
 
   // a second wall behind the screens hiding AI: the editors' AI IPC handlers
-  // ask this before a run, and their sender is always one of the app's windows
+  // ask this before a run, and their sender is always one of the app's windows;
+  // a task has no window and is refused like one
   setAiRunGuard('ai-off', ({ senderId }) => {
-    if (effective().aiFeatures || !webContents.fromId(senderId)) return null
+    if (effective().aiFeatures) return null
+    if (senderId !== undefined && !webContents.fromId(senderId)) return null
     return deps.aiOffRefusal?.() ?? AI_OFF_REFUSAL
   })
 

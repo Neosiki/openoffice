@@ -14,18 +14,22 @@
  *   apps/<app>/src/renderer/assets/file-<kind>.png (and the mind map's and
  *   the EPUB editor's src/renderer/ai/assets copies)
  *       the AI panel's attachment-card icons, one identical set per editor
+ *   apps/mobile/src/renderer/.../file-<type>.svg (MOBILE_COPIES)
+ *       the mobile app's copies of the same SVGs, so phone and PC match
  *
- * The icons form one family, a notebook page kept to one idea: a white page
- * with rounded corners, a solid colored spine on the left, and one bold
- * pictogram of the content in the same color. Formats are told apart by that
- * color and pictogram, never by a vendor's logo, monogram or signature glyph.
- * The attachment kinds that are not one format (image, video, audio, plain
+ * The icons form one family (decision 0238): a white page with rounded
+ * corners whose lower two thirds are filled with the format color, holding
+ * one bold white pictogram of the content. The color block is what tells the
+ * formats apart in a 16 px Explorer list, where a thin colored spine and a
+ * miniature drawing did not; the pictogram tells apart formats whose colors
+ * are near. Never a vendor's logo, monogram or signature glyph. The
+ * attachment kinds that are not one format (image, video, audio, plain
  * document, unknown file) use the same page with their own pictogram.
  *
  * Each SVG holds three drawings an embedded media query picks from by the
  * size the image is drawn at (media queries inside an SVG evaluate against
  * its own viewport): up to SMALL_MAX_PX a 16 px drawing on whole pixels with
- * a narrower spine and heavier pictogram, up to LARGE_MIN_PX a mid-size
+ * a heavier pictogram, up to LARGE_MIN_PX a mid-size
  * drawing, and the full drawing from there. One file therefore serves the
  * 16 px tab and the 256 px Explorer view alike.
  *
@@ -61,36 +65,36 @@ const GLYPH_FONT = join(root, 'packages/ui/template-fonts/Pretendard-Bold.otf')
 // ── the family ──────────────────────────────────────────────────────────────
 
 /**
- * One entry per format icon: the spine and pictogram color, and the
- * pictogram. Formats that share an icon (xlsm/xls/csv/tsv on xlsx, hwpx on
+ * One entry per format icon: the color of the block, and the pictogram. Formats that share an icon (xlsm/xls/csv/tsv on xlsx, hwpx on
  * hwp, htm on html, markdown on md, odt on docx, drawio/dio/vsdx and the
  * draw.io pictures on diagram) are mapped in Home.tsx,
- * DriveBrowser.tsx and electron-builder.cjs. The colors are one palette of
- * similar lightness and chroma, our own and away from any vendor's brand
- * color.
+ * DriveBrowser.tsx and electron-builder.cjs. The colors are spread round the
+ * hue circle so that neighbours in a file list differ at a glance, each one
+ * dark enough to carry a white pictogram, and our own rather than a vendor's
+ * brand color.
  */
 const FORMATS = {
-  docx: { color: '#5160BE', picto: 'paragraphs' }, // indigo
-  xlsx: { color: '#2A8572', picto: 'cells' }, // teal green
-  pptx: { color: '#C27630', picto: 'slide' }, // amber
-  pdf: { color: '#B84A5C', picto: 'stamp' }, // crimson
-  hwp: { color: '#2E7FAA', picto: 'syllable' }, // cyan blue
-  md: { color: '#4A5568', picto: 'hash' }, // slate
-  html: { color: '#8257B6', picto: 'tag' }, // violet
-  mindmap: { color: '#B04E83', picto: 'nodes' }, // berry
-  epub: { color: '#8E5B3E', picto: 'book' }, // leather brown
-  diagram: { color: '#7A8B2C', picto: 'flow' }, // olive
-  whiteboard: { color: '#2B8A9E', picto: 'board' }, // ocean teal
-  txt: { color: '#858D9B', picto: 'lines' }, // gray
-  json: { color: '#977A2E', picto: 'braces' }, // ochre
+  docx: { color: '#4B53D1', picto: 'paragraphs' }, // indigo
+  xlsx: { color: '#139B68', picto: 'cells' }, // green
+  pptx: { color: '#E2701C', picto: 'slide' }, // orange
+  pdf: { color: '#D93B3B', picto: 'stamp' }, // red
+  hwp: { color: '#0A8FC4', picto: 'syllable' }, // sky blue
+  md: { color: '#3E4B5E', picto: 'hash' }, // slate
+  html: { color: '#8A4BD6', picto: 'tag' }, // violet
+  mindmap: { color: '#D23F86', picto: 'nodes' }, // pink
+  epub: { color: '#9A5B2E', picto: 'book' }, // leather brown
+  diagram: { color: '#7A9A12', picto: 'flow' }, // olive
+  whiteboard: { color: '#12A39A', picto: 'board' }, // teal
+  image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
+  voice: { color: '#D4552E', picto: 'wave' }, // terracotta
+  txt: { color: '#7B8494', picto: 'lines' }, // gray
+  json: { color: '#C08A0A', picto: 'braces' }, // gold
 }
 
 /** Attachment kinds that are not a single format. */
 const GENERIC = {
-  image: { color: '#4A8A3E', picto: 'picture' }, // leaf green
-  video: { color: '#6E5AAE', picto: 'play' }, // blue violet
-  voice: { color: '#C25A3C', picto: 'wave' }, // terracotta
-  document: { color: '#858D9B', picto: 'lines' }, // gray
+  video: { color: '#6A4FD0', picto: 'play' }, // blue violet
+  document: { color: '#7B8494', picto: 'lines' }, // gray
   general: { color: '#A0A7B2', picto: 'none' }, // light gray
 }
 
@@ -121,7 +125,12 @@ const MENU_TYPES = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
+  'voice',
 ]
+
+/** kinds with a tab but no file of their own to associate (a video project is a folder) */
+const SVG_ONLY = ['video']
 
 /** attachment-card file name -> icon key (FORMATS or GENERIC) */
 const ATTACHMENT_ICONS = {
@@ -154,6 +163,15 @@ const ATTACHMENT_DIRS = {
     (name) => name !== 'file-video.png' && name !== 'file-voice.png',
   ),
 }
+/** The mobile app's copies of the format SVGs: path -> FORMATS key. */
+const MOBILE_COPIES = {
+  'apps/mobile/src/renderer/assets/brand/file-hwp.svg': 'hwp',
+  'apps/mobile/src/renderer/assets/brand/file-md.svg': 'md',
+  'apps/mobile/src/renderer/assets/brand/file-txt.svg': 'txt',
+  'apps/mobile/src/renderer/editors/docx/read/file-docx.svg': 'docx',
+  'apps/mobile/src/renderer/editors/mindmap/assets/file-mindmap.svg': 'mindmap',
+  'apps/mobile/src/renderer/editors/sheets/assets/file-xlsx.svg': 'xlsx',
+}
 // The cards draw these at 22-26 CSS px; the 48 px bitmap is the 2x copy.
 const ATTACHMENT_CSS_PX = 24
 
@@ -178,8 +196,7 @@ const ICNS_ENTRIES = [
 ]
 
 // ── drawing ─────────────────────────────────────────────────────────────────
-// 256-unit canvas. The 16 px drawing keeps the page and spine edges on the
-// 16-unit grid (one pixel at 16 px) so the menu and tab icons stay crisp.
+// 256-unit canvas.
 
 const num = (value) => Number(value.toFixed(2))
 
@@ -190,20 +207,6 @@ function roundedRectPath({ left, top, right, bottom, radius: r }) {
     `A${r} ${r} 0 0 1 ${right} ${top + r}`,
     `V${bottom - r}`,
     `A${r} ${r} 0 0 1 ${right - r} ${bottom}`,
-    `H${left + r}`,
-    `A${r} ${r} 0 0 1 ${left} ${bottom - r}`,
-    `V${top + r}`,
-    `A${r} ${r} 0 0 1 ${left + r} ${top}`,
-    'Z',
-  ].join('')
-}
-
-/** The spine: the page's left part up to x = `spine`, following its rounded left corners. */
-function spinePath({ left, top, bottom, radius: r }, spine) {
-  return [
-    `M${left + r} ${top}`,
-    `H${spine}`,
-    `V${bottom}`,
     `H${left + r}`,
     `A${r} ${r} 0 0 1 ${left} ${bottom - r}`,
     `V${top + r}`,
@@ -434,53 +437,78 @@ function pictogram(kind, b, fg, bg, sw, small) {
   }
 }
 
-/** Geometry of the three drawings. */
+/*
+ * Geometry of the three drawings, in the 256 viewBox. The page is white with
+ * a hairline edge; from `block` down it is filled with the format color, and
+ * the white pictogram sits centered in that colored part. One short line in
+ * the format color on the white top keeps it reading as a page.
+ *
+ * The 16 px drawing keeps the page, the block top and the line on the 16-unit
+ * grid (one pixel at 16 px) so tab, menu and Explorer list icons stay crisp:
+ * page x 1..15, color from y 5, the line on row 2.
+ */
 const SIZES = {
-  // up to SMALL_MAX_PX: page 1..15 px wide with its 1 px edge inside, a
-  // 4 px spine, a heavier pictogram
+  // up to SMALL_MAX_PX
   small: {
     page: { left: 16, top: 0, right: 240, bottom: 256, radius: 40 },
-    spine: 80,
-    box: { x: 106, y: 64, w: 104, h: 128 },
-    stroke: 22,
-    edgeOpacity: 0.26,
+    block: 80,
+    line: { y: 40, width: 16, from: 64, to: 160 },
+    box: { x: 72, y: 120, w: 112, h: 96 },
+    stroke: 24,
+    edgeOpacity: 0.3,
     edgeWidth: 16,
     shadow: null,
   },
   // 24-39 px
   mid: {
     page: { left: 36, top: 12, right: 220, bottom: 244, radius: 36 },
-    spine: 84,
-    box: { x: 112, y: 80, w: 84, h: 96 },
+    block: 92,
+    line: { y: 52, width: 14, from: 72, to: 160 },
+    box: { x: 78, y: 122, w: 100, h: 88 },
     stroke: 18,
-    edgeOpacity: 0.18,
+    edgeOpacity: 0.2,
     edgeWidth: 8,
     shadow: { dy: 3, blur: 4 },
   },
   // 40 px and up
   large: {
-    page: { left: 40, top: 16, right: 216, bottom: 240, radius: 34 },
-    spine: 82,
-    box: { x: 112, y: 86, w: 80, h: 84 },
+    page: { left: 44, top: 16, right: 212, bottom: 240, radius: 30 },
+    block: 100,
+    line: { y: 58, width: 10, from: 78, to: 152 },
+    box: { x: 86, y: 128, w: 84, h: 76 },
     stroke: 13,
-    edgeOpacity: 0.12,
+    edgeOpacity: 0.14,
     edgeWidth: 4,
     shadow: { dy: 5, blur: 7 },
   },
 }
 
+/** The colored lower part of the page, from y = `top` down, following its rounded bottom corners. */
+function blockPath({ left, right, bottom, radius: r }, top) {
+  return [
+    `M${left} ${top}`,
+    `H${right}`,
+    `V${bottom - r}`,
+    `A${r} ${r} 0 0 1 ${right - r} ${bottom}`,
+    `H${left + r}`,
+    `A${r} ${r} 0 0 1 ${left} ${bottom - r}`,
+    'Z',
+  ].join('')
+}
+
 function drawing(key, size) {
   const { color, picto } = FORMATS[key] ?? GENERIC[key]
   const geometry = SIZES[size]
-  const outline = roundedRectPath(geometry.page)
   const shadowId = `shadow-${size}`
   let out = ''
   if (geometry.shadow) {
     out += `<defs><filter id="${shadowId}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="${geometry.shadow.dy}" stdDeviation="${geometry.shadow.blur}" flood-color="${SHADOW_COLOR}" flood-opacity="0.14"/></filter></defs>`
   }
-  out += `<path d="${outline}" fill="${PAGE_FILL}"${geometry.shadow ? ` filter="url(#${shadowId})"` : ''}/>`
-  out += `<path d="${spinePath(geometry.page, geometry.spine)}" fill="${color}"/>`
-  out += pictogram(picto, geometry.box, color, PAGE_FILL, geometry.stroke, size === 'small')
+  out += `<path d="${roundedRectPath(geometry.page)}" fill="${PAGE_FILL}"${geometry.shadow ? ` filter="url(#${shadowId})"` : ''}/>`
+  out += `<path d="${blockPath(geometry.page, geometry.block)}" fill="${color}"/>`
+  const { line } = geometry
+  out += `<path d="M${line.from} ${line.y}H${line.to}" stroke="${color}" stroke-opacity="0.55" stroke-width="${line.width}" stroke-linecap="${size === 'small' ? 'butt' : 'round'}"/>`
+  out += pictogram(picto, geometry.box, PAGE_FILL, color, geometry.stroke, size === 'small')
   // the edge runs just inside the page, so at 16 px it covers whole pixels
   const inset = geometry.edgeWidth / 2
   const edge = roundedRectPath({
@@ -670,6 +698,7 @@ try {
   // retina copies: laid out at the display size, rendered at twice the pixels
   const page2x = await browser.newPage({ deviceScaleFactor: 2 })
 
+  for (const key of SVG_ONLY) write(`${SVG_DIR}/file-${key}.svg`, svgs.get(key))
   for (const key of Object.keys(FORMATS)) {
     const svg = svgs.get(key)
     write(`${SVG_DIR}/file-${key}.svg`, svg)
@@ -699,6 +728,8 @@ try {
       write(`${MENU_DIR}/menu-${key}@2x.png`, (await rasterize(page2x, svg, 16, 16)).png)
     }
   }
+
+  for (const [path, key] of Object.entries(MOBILE_COPIES)) write(path, svgs.get(key))
 
   const attachments = new Map()
   for (const [name, key] of Object.entries(ATTACHMENT_ICONS)) {

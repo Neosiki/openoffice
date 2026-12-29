@@ -285,26 +285,26 @@ pub(crate) struct SparklineExtra {
 
 /// The sparkline groups of a worksheet tail, in the order they appear.
 pub(crate) fn parse_sparkline_extras(tail: &[u8]) -> Vec<SparklineExtra> {
-    const FLAGS: [(&[u8], &str); 9] = [
-        (b"markers", "markers"),
-        (b"high", "high"),
-        (b"low", "low"),
-        (b"first", "first"),
-        (b"last", "last"),
-        (b"negative", "negative"),
-        (b"displayXAxis", "display-x-axis"),
-        (b"displayHidden", "display-hidden"),
-        (b"rightToLeft", "right-to-left"),
+    const FLAGS: [(&str, &str); 9] = [
+        ("markers", "markers"),
+        ("high", "high"),
+        ("low", "low"),
+        ("first", "first"),
+        ("last", "last"),
+        ("negative", "negative"),
+        ("displayXAxis", "display-x-axis"),
+        ("displayHidden", "display-hidden"),
+        ("rightToLeft", "right-to-left"),
     ];
-    const COLORS: [(&[u8], &str); 8] = [
-        (b"colorSeries", "color-series"),
-        (b"colorNegative", "color-negative"),
-        (b"colorAxis", "color-axis"),
-        (b"colorMarkers", "color-markers"),
-        (b"colorFirst", "color-first"),
-        (b"colorLast", "color-last"),
-        (b"colorHigh", "color-high"),
-        (b"colorLow", "color-low"),
+    const COLORS: [(&str, &str); 8] = [
+        ("colorSeries", "color-series"),
+        ("colorNegative", "color-negative"),
+        ("colorAxis", "color-axis"),
+        ("colorMarkers", "color-markers"),
+        ("colorFirst", "color-first"),
+        ("colorLast", "color-last"),
+        ("colorHigh", "color-high"),
+        ("colorLow", "color-low"),
     ];
     let mut groups: Vec<SparklineExtra> = Vec::new();
     // Nothing to look for in a sheet without a sparkline.
@@ -325,8 +325,8 @@ pub(crate) fn parse_sparkline_extras(tail: &[u8]) -> Vec<SparklineExtra> {
             Event::Start(element) | Event::Empty(element) => {
                 let name = element.local_name();
                 let name = name.as_ref();
-                if name == b"sparklineGroup" {
-                    let on = |key: &[u8]| {
+                if name == "sparklineGroup" {
+                    let on = |key: &str| {
                         attribute(element, key).is_some_and(|value| value == "1" || value == "true")
                     };
                     groups.push(SparklineExtra {
@@ -335,8 +335,8 @@ pub(crate) fn parse_sparkline_extras(tail: &[u8]) -> Vec<SparklineExtra> {
                             .filter(|(key, _)| on(key))
                             .map(|(_, flag)| *flag)
                             .collect(),
-                        empty_cells: attribute(element, b"displayEmptyCellsAs"),
-                        line_weight: attribute(element, b"lineWeight")
+                        empty_cells: attribute(element, "displayEmptyCellsAs"),
+                        line_weight: attribute(element, "lineWeight")
                             .and_then(|value| value.parse::<f64>().ok())
                             .filter(|value| value.is_finite() && *value > 0.0),
                         colors: Vec::new(),
@@ -346,7 +346,7 @@ pub(crate) fn parse_sparkline_extras(tail: &[u8]) -> Vec<SparklineExtra> {
                     if let Some((_, slot)) = COLORS.iter().find(|(key, _)| *key == name) {
                         // A colour of the theme is the model's to resolve;
                         // only one given outright is taken here.
-                        let rgb = attribute(element, b"rgb").filter(|rgb| {
+                        let rgb = attribute(element, "rgb").filter(|rgb| {
                             matches!(rgb.len(), 6 | 8)
                                 && rgb.chars().all(|character| character.is_ascii_hexdigit())
                         });
@@ -357,7 +357,7 @@ pub(crate) fn parse_sparkline_extras(tail: &[u8]) -> Vec<SparklineExtra> {
                     }
                 }
             }
-            Event::End(element) if element.local_name().as_ref() == b"sparklineGroup" => {
+            Event::End(element) if element.local_name().as_ref() == "sparklineGroup" => {
                 open = false;
             }
             _ => {}
@@ -379,28 +379,28 @@ pub(crate) fn parse_rule_extras(tail: &[u8]) -> RuleExtras {
             Ok(event) => event,
         };
         if let Event::Start(element) | Event::Empty(element) = &event {
-            if element.local_name().as_ref() == b"cfRule" {
+            if element.local_name().as_ref() == "cfRule" {
                 if let Some(priority) =
-                    attribute(element, b"priority").and_then(|value| value.parse::<i64>().ok())
+                    attribute(element, "priority").and_then(|value| value.parse::<i64>().ok())
                 {
-                    match attribute(element, b"type").as_deref() {
+                    match attribute(element, "type").as_deref() {
                         Some("aboveAverage") => {
-                            let flag = |name: &[u8], default: bool| {
+                            let flag = |name: &str, default: bool| {
                                 attribute(element, name)
                                     .map_or(default, |value| value == "1" || value == "true")
                             };
                             extras.averages.insert(
                                 priority,
                                 Average {
-                                    above: flag(b"aboveAverage", true),
-                                    equal: flag(b"equalAverage", false),
-                                    deviations: attribute(element, b"stdDev")
+                                    above: flag("aboveAverage", true),
+                                    equal: flag("equalAverage", false),
+                                    deviations: attribute(element, "stdDev")
                                         .is_some_and(|value| value != "0"),
                                 },
                             );
                         }
                         Some("timePeriod") => {
-                            if let Some(period) = attribute(element, b"timePeriod") {
+                            if let Some(period) = attribute(element, "timePeriod") {
                                 extras.periods.insert(priority, period);
                             }
                         }
@@ -414,12 +414,12 @@ pub(crate) fn parse_rule_extras(tail: &[u8]) -> RuleExtras {
     extras
 }
 
-fn attribute(element: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+fn attribute(element: &BytesStart<'_>, name: &str) -> Option<String> {
     element
         .attributes()
         .flatten()
         .find(|attribute| attribute.key.local_name().as_ref() == name)
-        .map(|attribute| String::from_utf8_lossy(&attribute.value).into_owned())
+        .map(|attribute| attribute.value.into_owned())
 }
 
 /// The icon sets both formats name the same way.

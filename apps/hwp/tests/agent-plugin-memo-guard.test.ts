@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { agentPlugin, type AgentPluginHost } from '../studio-plugin/agent-plugin.mjs'
 
@@ -198,6 +198,38 @@ function openEditor(doc: HwpDocument) {
     userEdit,
   }
 }
+
+it('rejects AI changes and undo while a memo modal holds the editor', () => {
+  const { plugin, doc, userEdit, steps } = openEditor(blank(['before target']))
+  userEdit((current) => current.insertText(0, 0, 0, 'start '))
+  const foreign = plugin.foreignChanges()
+  plugin.setMemoLock(true)
+
+  expect(() => plugin.replaceText('before', 'longer text', 1)).toThrow(/memo editor is open/i)
+  expect(() => plugin.undo(1, foreign)).toThrow(/memo editor is open/i)
+  expect(doc().getTextRange(0, 0, 0, 19)).toBe('start before target')
+  expect(steps()).toBe(1)
+
+  plugin.setMemoLock(false)
+  expect(plugin.replaceText('before', 'after', 1).ok).toBe(true)
+  expect(doc().getTextRange(0, 0, 0, 18)).toBe('start after target')
+})
+
+it('only marks a save complete while the exported revision is current', async () => {
+  const { plugin, userEdit } = openEditor(blank(['saved']))
+  const notifySaved = vi.fn(async () => ({ ok: true, wasDirty: true }))
+  vi.stubGlobal('rhwpStudio', { notifySaved })
+  try {
+    const exported = plugin.documentRevision()
+    userEdit((doc) => doc.insertText(0, 0, 5, ' and newer'))
+    expect(plugin.notifySavedAtRevision('test.hwpx', exported)).toBeUndefined()
+    expect(notifySaved).not.toHaveBeenCalled()
+    await plugin.notifySavedAtRevision('test.hwpx', plugin.documentRevision())
+    expect(notifySaved).toHaveBeenCalledExactlyOnceWith('test.hwpx')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 /** The events the plugin sends on the editor's window. */
 function watch(name: string) {

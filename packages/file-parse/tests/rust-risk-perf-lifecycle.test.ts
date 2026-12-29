@@ -14,6 +14,7 @@ import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
 import {
+  PARSE_SIDECAR_PROTOCOL_VERSION,
   parseFileToText,
   ParseSidecarClient,
   resolveParseSidecarPath,
@@ -283,7 +284,7 @@ describe('Track A performance, memory baseline, and process lifecycle', () => {
       process.stdout.write(String(child.pid) + '\\n');
       for (let i = 0; i < 20; i++) {
         child.stdin.write(JSON.stringify({
-          version: 1,
+          version: ${PARSE_SIDECAR_PROTOCOL_VERSION},
           requestId: 'heavy-' + i,
           command: 'extract_thumbnail',
           path: process.argv[2],

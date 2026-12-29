@@ -1,11 +1,11 @@
 /* Shared chrome/AI-panel tokens come from @genoffice/ui/tokens.css (imported
  * before this file in main.tsx); only shell-specific tokens live here. */
 :root {
-  /* guide/onboarding accent is the brand blue */
-  --accent: #0f7fff;
-  --accent-hover: #0e72e5;
+  /* the one accent of the app: the logo indigo (decision 0225) */
+  --accent: var(--brand-accent);
+  --accent-hover: var(--brand-accent-hover);
   /* selected-option tint for the shared dropdown (gs-dd) */
-  --accent-soft: #eaf0fd;
+  --accent-soft: var(--brand-accent-soft);
   --modal-width-sm: 480px;
   --avatar-bg: #e8ebef;
   --badge-bg: #eaf0fd;
@@ -25,11 +25,11 @@
 
 /* Explicit dark: [data-theme="dark"] on <html> */
 [data-theme='dark'] {
-  --accent: #3f99ff;
-  --accent-hover: #5ba5ff;
-  --accent-soft: #24354d;
+  --accent: var(--brand-accent);
+  --accent-hover: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
   --avatar-bg: #333;
-  --badge-bg: #2a3a4a;
+  --badge-bg: #24354d;
   --checkbox-bg: #333;
   --timeline-user-bg: #2a2a3a;
   --timeline-user-text: #b0b0c0;
@@ -41,11 +41,11 @@
 /* System dark: no data-theme or data-theme="system" — follow OS preference */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --accent: #3f99ff;
-    --accent-hover: #5ba5ff;
-    --accent-soft: #24354d;
+    --accent: var(--brand-accent);
+    --accent-hover: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
     --avatar-bg: #333;
-    --badge-bg: #2a3a4a;
+    --badge-bg: #24354d;
     --checkbox-bg: #333;
     --timeline-user-bg: #2a2a3a;
     --timeline-user-text: #b0b0c0;
@@ -70,7 +70,7 @@
 }
 
 :root:lang(ko) {
-  --ui-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic';
+  --ui-cjk: 'UI Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic';
 }
 
 :root:lang(zh-TW) {
@@ -109,7 +109,7 @@ body.vib .home {
   width: 232px;
   /* a dragged width never crowds the file list out of a narrow window */
   max-width: 45vw;
-  padding: 18px 12px 16px;
+  padding: 16px 12px;
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
@@ -127,9 +127,9 @@ body.vib .home {
 .sidebar-logo {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 0 8px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .logo-lockup {
@@ -142,10 +142,10 @@ body.vib .home {
 /* shown while RELEASE_IS_BETA */
 .beta-badge {
   flex: none;
-  padding: 1px 7px;
-  border: 1px solid var(--accent);
+  padding: 0 6px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  color: var(--accent);
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -161,9 +161,9 @@ body.vib .home {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: none;
   border-radius: 8px;
   background: none;
@@ -178,14 +178,21 @@ body.vib .home {
   background: var(--bg-hover);
 }
 
+/* the selected look is one shape everywhere (DESIGN.md): indigo tint + indigo text and icon */
 .nav-item.active {
-  background: var(--bg-hover);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .nav-item svg {
   flex-shrink: 0;
   color: var(--text-primary);
+}
+
+.nav-item.active svg,
+.nav-item.active .nav-count {
+  color: var(--accent);
 }
 
 .nav-label {
@@ -221,9 +228,9 @@ body.vib .home {
 .account-btn {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border: none;
   border-radius: 10px;
   background: none;
@@ -302,7 +309,7 @@ body.vib .home {
 .content {
   flex: 1;
   min-width: 0;
-  padding: 28px 36px 40px;
+  padding: 24px 32px 32px;
   overflow-y: auto;
   background: var(--bg-content);
 }
@@ -322,130 +329,126 @@ body.vib .home {
 }
 
 .home-hero {
-  margin: 28px 0 20px;
+  margin: 24px 0 16px;
 }
 
 .hero-title {
   margin: 0;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.01em;
   line-height: 1.3;
   color: var(--text-primary);
 }
 
-.hero-ask {
-  display: block;
-  margin-top: 0;
-  color: var(--text-primary);
-  font-weight: 500;
+/* "Create new": a small group label over the format tiles */
+.quick-group-label {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
+/* compact one-line tiles: about five per row on a wide window, fewer as it narrows */
 .quick-cards {
   display: grid;
-  /* A fixed five-column desk grid: the ten cards sit on two even rows instead
-     of overflowing one line. A track can be narrower than a long title, so the
-     title wraps below instead of being clipped. */
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
 }
 
 .quick-card {
-  position: relative;
   min-width: 0;
-  overflow: hidden;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 18px 18px 16px;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface);
   font: inherit;
-  text-align: left;
+  color: var(--text-primary);
+  text-align: start;
   cursor: pointer;
   transition:
     border-color 0.12s,
-    box-shadow 0.12s;
+    background 0.12s;
 }
 
 .quick-card:hover {
   border-color: var(--border-hover);
-  box-shadow: 0 3px 12px rgb(0 0 0 / 8%);
+  background: var(--bg-hover);
 }
 
-.quick-card svg {
+.quick-card:focus-visible,
+.quick-open:focus-visible,
+.quick-pdf-tools:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.quick-card img {
   flex-shrink: 0;
-}
-
-.quick-text {
-  flex: 1;
-  min-width: 0;
-  /* cap at the card's content box: long ext lists ellipsize inside the padding
-     instead of stretching the wrapper and getting clipped at the card border */
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.quick-title-row {
-  max-width: 100%;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
 }
 
 .quick-title {
   min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  hyphens: auto;
-}
-
-.quick-sub {
-  display: block;
-  width: 100%;
   overflow: hidden;
-  font-size: 12px;
-  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.quick-folder {
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
+/* [Open file] (the home screen's one filled button) and the PDF tools text button */
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.quick-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: none;
   border-radius: 8px;
-  color: var(--text-muted);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.ai-chip {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--badge-bg);
+.quick-open:hover {
+  background: var(--color-btn-primary-hover);
+}
+
+.quick-pdf-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 6px;
+  background: none;
   color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-@media (max-width: 1100px) {
-  .quick-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.quick-pdf-tools:hover {
+  text-decoration: underline;
+}
+
+html[dir='rtl'] .quick-pdf-tools-chevron {
+  transform: scaleX(-1);
 }
 
 /* ---- recents ---- */
@@ -454,65 +457,63 @@ body.vib .home {
   margin-top: 24px;
 }
 
-/* sticks to the top of the .content scrollport while the list scrolls under;
+/* one row: the "Recent" label, the type pills, the search box at the far end.
+   Sticks to the top of the .content scrollport while the list scrolls under;
    the gap below is padding (not margin) so the background paints over rows.
    z-index stays under the sort dropdown (z-index: 5). */
 .recents-toolbar {
   position: sticky;
-  /* offsets .content's 28px padding-top so the bar hugs the visible top edge */
-  top: -28px;
+  /* offsets .content's 24px padding-top so the bar hugs the visible top edge */
+  top: -24px;
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 20px;
-  padding: 10px 0 14px;
+  gap: 8px 12px;
+  padding: 8px 0 12px;
   background: var(--bg-content);
 }
 
-/* "RECENT · N files" on one baseline */
+/* "Recent · N files" on one baseline, at the start of the row (the DOM keeps
+   it after the search box; it holds nothing focusable, so tab order is unchanged) */
 .recents-heading {
+  order: -1;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
   white-space: nowrap;
-  /* optical: geometrically the label is dead level with the tab text (glyph
-     boxes coincide), but naked bold text beside the gray pill track reads
-     high — compensate down */
-  transform: translateY(2px);
 }
 
-/* matches .section-label so "Recent · N files" reads as one label */
+.recents-heading .section-label {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+
 .file-count {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
-/* segmented control: gray track, active segment = white card */
-/* segmented filter control: gray track, active segment = white card.
-   A 40px rail on the recents page. */
+/* filter pills: no track behind them; the chosen one wears the selected look */
 .filter-pills {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  height: 40px;
-  padding: 0 3px;
-  border-radius: 10px;
-  background: var(--checkbox-bg);
-  flex-shrink: 0;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .filter-pill {
-  padding: 7px 15px;
+  height: 28px;
+  padding: 0 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   background: none;
   font: inherit;
-  /* same size as the toolbar's heading text ("Recent · N files") so the two
-     sit on one optical line — a 13px/14px mix reads as misaligned */
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text-secondary);
   cursor: pointer;
   white-space: nowrap;
@@ -523,24 +524,31 @@ body.vib .home {
 }
 
 .filter-pill.active {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
-  box-shadow: var(--shadow-pill);
+}
+
+.filter-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* the type pills and the Starred view's group pills stack in one column so
-   both segmented controls read as separate tracks */
+   both rows read as separate filters */
 .toolbar-filters {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+  /* a narrow window wraps the pills inside their track instead of widening the page */
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* group list inside the move-to-group modal (visual language of .picker-tree) */
 .group-picker-list {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   padding: 4px;
   list-style: none;
   max-height: 200px;
@@ -554,8 +562,8 @@ body.vib .home {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 30px;
-  padding: 3px 8px;
+  min-height: 28px;
+  padding: 2px 8px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -580,7 +588,7 @@ body.vib .home {
 .group-picker-new {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .group-picker-new .folder-rename-input {
@@ -595,14 +603,14 @@ body.vib .home {
 
 .empty {
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 /* pagination sentinel: the spinner shown when scrolled to the bottom */
 .load-more {
   display: flex;
   justify-content: center;
-  padding: 14px 0;
+  padding: 12px 0;
 }
 
 .load-more-spinner {
@@ -636,7 +644,7 @@ body.vib .home {
 }
 
 .selection-action {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -663,22 +671,22 @@ body.vib .home {
 /* no overflow clipping: row menus must be able to escape the card */
 .recent-table {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--surface);
 }
 
 .recent-columns,
 .recent-item {
   display: grid;
-  grid-template-columns: 18px 24px minmax(0, 1fr) 120px 110px 76px 24px 28px;
+  grid-template-columns: 18px 24px minmax(0, 1fr) 120px 110px 76px 24px 60px;
   align-items: center;
   gap: 12px;
   padding: 0 16px;
 }
 
 .recent-columns {
-  padding-top: 11px;
-  padding-bottom: 11px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 12px;
   font-weight: 600;
@@ -707,8 +715,8 @@ body.vib .home {
 
 .recent-item {
   width: 100%;
-  padding-top: 14px;
-  padding-bottom: 14px;
+  padding-top: 12px;
+  padding-bottom: 12px;
   cursor: pointer;
   text-align: left;
 }
@@ -808,7 +816,7 @@ body.vib .home {
 
 .rename-input {
   min-width: 0;
-  padding: 3px 7px;
+  padding: 2px 8px;
   border: 1.5px solid var(--accent);
   border-radius: 6px;
   font: inherit;
@@ -842,17 +850,60 @@ body.vib .home {
 .recent-actions {
   position: relative;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 4px;
   anchor-name: --row-actions;
   anchor-scope: --row-actions;
+}
+
+.row-remove-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.recent-item:hover .row-remove-btn,
+.recent-item:focus-within .row-remove-btn,
+.row-remove-btn:focus-visible {
+  opacity: 1;
+}
+
+.row-remove-btn:hover {
+  background: var(--bg-hover-strong);
+  color: var(--text);
+}
+
+.row-remove-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-remove-btn {
+    transition: none;
+  }
 }
 
 .more-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 8px;
   background: none;
@@ -903,7 +954,7 @@ body.vib .home {
 .row-menu button {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 12px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -928,7 +979,7 @@ body.vib .home {
 
 .row-menu-divider {
   height: 1px;
-  margin: 5px 6px;
+  margin: 4px 6px;
   background: var(--border-subtle);
 }
 
@@ -941,7 +992,7 @@ body.vib .home {
   padding: 8px 16px;
   border-radius: var(--radius-6);
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -986,7 +1037,6 @@ body.vib .home {
   align-items: center;
   justify-content: center;
   background: var(--color-bg-overlay);
-  backdrop-filter: blur(4px);
 }
 
 /* ConfirmDialog per the design system: 8px container, 6px buttons */
@@ -1002,7 +1052,7 @@ body.vib .home {
 
 .modal h3 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: 17px;
 }
 
 .modal p {
@@ -1022,7 +1072,7 @@ body.vib .home {
 
 /* the dialog is the frame: the notice inside drops its own box */
 .first-notice .ai-sub-notice {
-  gap: 10px;
+  gap: 8px;
   padding: 0;
   border: none;
   background: none;
@@ -1045,8 +1095,8 @@ body.vib .home {
 }
 
 .modal-file-list {
-  margin: 10px 0 0;
-  padding: 10px 12px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
   list-style: none;
   background: var(--surface-subtle);
   border-radius: 8px;
@@ -1089,7 +1139,7 @@ body.vib .home {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px 6px;
+  padding: 0 12px 6px;
 }
 
 .folder-panel-title {
@@ -1145,7 +1195,7 @@ body.vib .home {
 }
 
 .folder-unusable {
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: 13px;
   color: var(--text-tertiary);
   line-height: 1.5;
@@ -1154,12 +1204,12 @@ body.vib .home {
 .folder-unusable .btn {
   margin-top: 8px;
   font-size: 13px;
-  padding: 5px 10px;
+  padding: 4px 12px;
 }
 
 .folder-rename-input {
   width: 100%;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border: 1.5px solid var(--accent);
   border-radius: 6px;
   font: inherit;
@@ -1199,7 +1249,7 @@ body.vib .home {
   min-height: 32px;
   padding: 4px 8px 4px 8px;
   border-radius: 8px;
-  margin-bottom: 1px;
+  margin-bottom: 2px;
   cursor: pointer;
   user-select: none;
   outline: none;
@@ -1293,7 +1343,7 @@ body.vib .home {
   position: fixed;
   z-index: 30;
   min-width: 160px;
-  padding: 5px;
+  padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -1304,7 +1354,7 @@ body.vib .home {
 .folder-menu button {
   display: block;
   width: 100%;
-  padding: 6px 9px;
+  padding: 6px 8px;
   border: none;
   border-radius: 6px;
   background: none;
@@ -1331,7 +1381,7 @@ body.vib .home {
 /* ---- folder view: sub-folder rows ---- */
 
 .folder-heading {
-  gap: 10px;
+  gap: 8px;
 }
 
 .folder-badge {
@@ -1353,8 +1403,8 @@ body.vib .home {
 
 .picker-search {
   width: 100%;
-  margin: 4px 0 10px;
-  padding: 7px 10px;
+  margin: 4px 0 8px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
@@ -1386,8 +1436,8 @@ body.vib .home {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 3px 8px;
+  min-height: 28px;
+  padding: 2px 8px;
   border-radius: 6px;
   cursor: pointer;
   user-select: none;
@@ -1444,7 +1494,7 @@ body.vib .home {
 
 .picker-buttons .btn {
   font-size: 14px;
-  padding: 7px 14px;
+  padding: 6px 16px;
 }
 
 .btn-primary {
@@ -1474,34 +1524,45 @@ body.vib .home {
   flex-direction: column;
 }
 
+/* the same one bordered box the file list sits in: a title line and one hint line */
 .proj-empty {
   flex: 1;
   display: grid;
   place-content: center;
   justify-items: center;
-  row-gap: 14px;
-  text-align: center;
+  row-gap: 4px;
+  min-height: 160px;
   margin: 0;
-  padding-bottom: 60px;
+  padding: 32px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  text-align: center;
   color: var(--text-tertiary);
-  line-height: 1.7 !important;
+  line-height: 1.5;
+}
+
+.empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .empty-hint {
-  font-size: inherit;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
 /* ── Project activity timeline (P1) ───────────────────── */
 
 .timeline-section {
-  margin-top: 28px;
+  margin-top: 32px;
 }
 
 .timeline-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
   padding: 0;
   border: none;
@@ -1552,8 +1613,8 @@ body.vib .home {
 .timeline-item {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 8px 16px;
   cursor: pointer;
   transition: background 0.1s;
 }
@@ -1646,14 +1707,14 @@ body.vib .home {
 .cloud-sort-menu button {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
   text-align: left;
   border: none;
   background: none;
-  padding: 8px 11px;
+  padding: 8px 12px;
   font-size: 13px;
-  border-radius: 7px;
+  border-radius: 8px;
   cursor: pointer;
   color: var(--text);
 }
@@ -1715,8 +1776,8 @@ body.vib .home {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 36px 56px;
+  gap: 8px;
+  padding: 32px 48px;
   background: var(--surface);
   border: 2px dashed var(--accent);
   border-radius: var(--radius-16);
@@ -1757,16 +1818,12 @@ body.vib .home {
   }
 
   .content {
-    padding: 28px 20px 40px;
-  }
-
-  .recents-toolbar {
-    gap: 8px 12px;
+    padding: 24px 16px 32px;
   }
 
   .recent-columns,
   .recent-item {
-    grid-template-columns: 18px 24px minmax(0, 1fr) 110px 24px 28px;
+    grid-template-columns: 18px 24px minmax(0, 1fr) 110px 24px 60px;
   }
 
   .recent-columns .col-path,
@@ -1792,8 +1849,8 @@ body.vib .home {
   flex: 1;
   /* field min-width + gap + button, so the group wraps as a unit instead of overflowing */
   min-width: 214px;
-  max-width: 460px;
-  margin-left: auto;
+  max-width: 320px;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1803,11 +1860,11 @@ body.vib .home {
   min-width: 180px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 12px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text-muted);
 }
@@ -1822,7 +1879,7 @@ body.vib .home {
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
 }
 .file-search input::placeholder {
@@ -1877,7 +1934,7 @@ body.vib .home {
 }
 .search-rerank-badge {
   align-self: center;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border-radius: 6px;
   font-size: 11px;
   font-weight: 600;
@@ -1910,7 +1967,7 @@ body.vib .home {
   grid-template-columns: 24px minmax(0, 1fr) 110px;
   align-items: start;
   gap: 12px;
-  padding: 9px 10px;
+  padding: 8px 12px;
   border-radius: 10px;
   cursor: pointer;
 }
@@ -1928,7 +1985,7 @@ body.vib .home {
 .search-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .search-name {
@@ -1963,7 +2020,7 @@ body.vib .home {
   background: var(--search-hit-bg);
   color: inherit;
   border-radius: 2px;
-  padding: 0 1px;
+  padding: 0;
 }
 .search-time {
   font-size: 13px;
@@ -1971,12 +2028,6 @@ body.vib .home {
   white-space: nowrap;
   text-align: right;
   padding-top: 2px;
-}
-
-/* Extension labels like ".docx" read left-to-right even in the RTL UI */
-html[dir='rtl'] .quick-sub {
-  direction: ltr;
-  unicode-bidi: isolate;
 }
 
 /* macOS traffic lights live in the window's top-left corner; under RTL the
@@ -1988,13 +2039,11 @@ html[dir='rtl'] body.mac .content {
   padding-left: 76px;
 }
 
-/* Card titles are brand names (LTR runs): under the RTL UI their ellipsis
-   truncated from the wrong end ("…arkdown") and the AI chip swapped sides.
-   Isolate the title row LTR — the one Arabic title (open local files) is a
-   single RTL run and renders unchanged. */
-html[dir='rtl'] .quick-title-row {
-  direction: ltr;
-  unicode-bidi: isolate;
+/* Tile names are often brand names (LTR runs): under the RTL UI a fixed RTL
+   direction truncated them from the wrong end ("…arkdown"). Let each name
+   take its own direction from its first strong character. */
+html[dir='rtl'] .quick-title {
+  unicode-bidi: plaintext;
 }
 
 /* ── knowledge-base ask panel ── */
@@ -2012,8 +2061,8 @@ html[dir='rtl'] .quick-title-row {
 .kb-ask-headbar {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 14px 2px 10px;
+  gap: 8px;
+  padding: 12px 2px 8px;
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 12px;
 }
@@ -2034,7 +2083,7 @@ html[dir='rtl'] .quick-title-row {
   overflow-x: auto;
 }
 .kb-ask-scope .filter-pill {
-  padding: 5px 12px;
+  padding: 4px 12px;
   font-size: 13px;
 }
 .kb-ask-scope .filter-pill:disabled {
@@ -2072,12 +2121,12 @@ html[dir='rtl'] .quick-title-row {
 }
 .kb-ask-hero h3 {
   margin: 0 0 6px;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 500;
 }
 .kb-ask-hero > p {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-secondary);
   max-width: 46ch;
   line-height: 1.6;
@@ -2085,27 +2134,27 @@ html[dir='rtl'] .quick-title-row {
 .kb-ask-steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  margin: 26px 0 20px;
+  margin: 24px 0 16px;
 }
 .kb-ask-step {
   background: var(--surface-subtle);
   border-radius: 12px;
-  padding: 13px 14px;
+  padding: 12px 16px;
   text-align: left;
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-start;
 }
 .kb-ask-step-num {
   flex-shrink: 0;
   width: 21px;
   height: 21px;
-  border-radius: 99px;
+  border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   display: flex;
@@ -2117,7 +2166,7 @@ html[dir='rtl'] .quick-title-row {
   display: block;
   font-size: 13px;
   font-weight: 500;
-  margin: 1px 0 3px;
+  margin: 2px 0;
 }
 .kb-ask-step > div > span {
   font-size: 12px;
@@ -2129,15 +2178,15 @@ html[dir='rtl'] .quick-title-row {
   appearance: none;
   border: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   background: var(--color-btn-primary);
   color: var(--color-btn-primary-text);
   border-radius: 10px;
-  padding: 9px 18px;
+  padding: 8px 16px;
   cursor: pointer;
   transition: background var(--transition-fast, 150ms);
 }
@@ -2149,12 +2198,12 @@ html[dir='rtl'] .quick-title-row {
 .kb-ask-hint {
   margin: auto 0;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 13px;
   opacity: 0.65;
 }
 .kb-ask-login {
   margin: 0 2px 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 .kb-ask-login-link {
@@ -2181,7 +2230,7 @@ html[dir='rtl'] .quick-title-row {
 }
 
 .kb-ask-msg {
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.55;
   max-width: 92%;
   white-space: normal;
@@ -2202,7 +2251,7 @@ html[dir='rtl'] .quick-title-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 .kb-ask .ai-input-box {
   margin-top: 8px;
@@ -2220,9 +2269,9 @@ html[dir='rtl'] .quick-title-row {
   resize: none;
   border: none;
   background: none;
-  padding: 0 14px;
+  padding: 0 16px;
   margin: 12px 0 4px;
-  font-size: 16px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 24px;
   outline: none;
@@ -2237,15 +2286,15 @@ html[dir='rtl'] .quick-title-row {
 .kb-ask .ai-input-footer {
   display: flex;
   align-items: center;
-  padding: 4px 8px 8px 10px;
+  padding: 4px 8px 8px 12px;
 }
 .kb-ask .ai-send-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-left: auto;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: 35%;
@@ -2271,42 +2320,17 @@ html[dir='rtl'] .quick-title-row {
 .kb-ask-tool-note {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 12px;
   color: var(--text-secondary);
-  padding: 3px 9px;
-  border-radius: 99px;
+  padding: 2px 8px;
+  border-radius: 999px;
   background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
 }
 .kb-ask-tool-note svg {
   color: var(--text-tertiary);
   flex-shrink: 0;
-}
-.kb-ask-tool-note.is-done {
-  color: var(--text);
-}
-.kb-ask-tool-open {
-  appearance: none;
-  border: none;
-  background: none;
-  padding: 0;
-  margin-left: 2px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.kb-ask-tool-open:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-}
-.kb-ask-hero-project {
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
 }
 .kb-ask-actions {
   display: flex;
@@ -2320,11 +2344,11 @@ html[dir='rtl'] .quick-title-row {
   font: inherit;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 12px;
   color: var(--text-secondary);
-  padding: 3px 9px;
-  border-radius: 99px;
+  padding: 2px 8px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   cursor: pointer;
@@ -2350,7 +2374,7 @@ html[dir='rtl'] .quick-title-row {
   color: var(--accent);
 }
 .kb-ask-action-error {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--danger);
 }
 
@@ -2379,13 +2403,20 @@ html[dir='rtl'] .quick-title-row {
   gap: 4px;
   color: var(--accent);
   text-decoration: none;
-  font-size: 12.5px;
+  font-size: 13px;
   background: var(--accent-soft);
-  border-radius: 5px;
-  padding: 1px 7px;
-  margin: 0 1px;
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin: 0 2px;
   vertical-align: 1px;
 }
 .kb-ask-assistant a:hover {
   text-decoration: underline;
+}
+
+/* thin scrollbars without arrow buttons, as in the AI panel */
+.content,
+.sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }

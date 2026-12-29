@@ -168,6 +168,32 @@ describe('ieumoffice hwp apply', () => {
     expect(textOf(path).join('\n')).toContain('8월 1일부터')
   })
 
+  it('edits a .hwpx with tracked changes as it reads now, and says that the record is gone', async () => {
+    const zip = await JSZip.loadAsync(report().exportHwpx())
+    const edit = async (name: string, change: (xml: string) => string) =>
+      zip.file(name, change(await zip.file(name)!.async('string')))
+    await edit('Contents/header.xml', (xml) =>
+      xml.replace(
+        '</hh:refList>',
+        '<hh:trackChanges itemCnt="1"><hh:trackChange type="Delete" id="1"/></hh:trackChanges>$&',
+      ),
+    )
+    await edit('Contents/section0.xml', (xml) =>
+      xml.replace(
+        '부터',
+        '<hp:deleteBegin Id="1" TcId="1"/>$&<hp:deleteEnd Id="1" TcId="1" paraend="0"/>에',
+      ),
+    )
+    const dir = tempDir()
+    const input = write(dir, 'a.hwpx', await zip.generateAsync({ type: 'uint8array' }))
+    const read = await run(['hwp', 'read', input])
+    expect(read.stdout).toContain('7월 1일에 시행합니다.')
+    const applied = await run(['hwp', 'apply', input, '--ops', ops(dir, EDITS.slice(0, 1))])
+    expect(applied.code).toBe(0)
+    expect(applied.stdout).toContain('tracked changes')
+    expect(textOf(input)).toContain('8월 1일에 시행합니다.')
+  })
+
   it('writes to --out in the format its extension names and leaves the input alone', async () => {
     const dir = tempDir()
     const original = report().exportHwp()
@@ -451,21 +477,52 @@ describe('a number that counts from 1, and a number with a range', () => {
       /occurrence must be/,
     ],
     [{ op: 'insert_break', find: '시행', occurrence: 0, kind: 'page' }, /occurrence must be/],
+    [{ op: 'insert_toc', where: 'after', anchor: '시행', occurrence: 0 }, /occurrence must be/],
+    [{ op: 'insert_toc', section: 1, paragraph: 1, occurrence: 0 }, /occurrence must be/],
+    [{ op: 'insert_toc', section: 1, paragraph: 1, occurrence: 2147483648 }, /occurrence must be/],
+    [{ op: 'insert_toc', max_level: 0 }, /max_level must be/],
+    [{ op: 'insert_toc', max_level: 999 }, /max_level must be/],
+    [{ op: 'insert_toc', max_level: 2147483648 }, /max_level must be/],
+    [{ op: 'insert_toc', section: 0, paragraph: 1 }, /section must be/],
+    [{ op: 'insert_toc', section: 999, paragraph: 1 }, /out of range/],
+    [{ op: 'insert_toc', section: 2147483648, paragraph: 1 }, /section must be/],
+    [{ op: 'insert_toc', section: 1, paragraph: 0 }, /paragraph must be/],
+    [{ op: 'insert_toc', section: 1, paragraph: 999 }, /out of range/],
+    [{ op: 'insert_toc', section: 1, paragraph: 2147483648 }, /paragraph must be/],
+    [{ op: 'refresh_toc', max_level: 0 }, /max_level must be/],
+    [{ op: 'refresh_toc', max_level: 999 }, /max_level must be/],
+    [{ op: 'refresh_toc', max_level: 2147483648 }, /max_level must be/],
+    [{ op: 'mark_index', section: 0, paragraph: 1, term: '특송' }, /section must be/],
+    [{ op: 'mark_index', section: 999, paragraph: 1, term: '특송' }, /out of range/],
+    [{ op: 'mark_index', section: 2147483648, paragraph: 1, term: '특송' }, /section must be/],
+    [{ op: 'mark_index', section: 1, paragraph: 0, term: '특송' }, /paragraph must be/],
+    [{ op: 'mark_index', section: 1, paragraph: 999, term: '특송' }, /out of range/],
+    [{ op: 'mark_index', section: 1, paragraph: 2147483648, term: '특송' }, /paragraph must be/],
+    [{ op: 'mark_index', section: 1, paragraph: 1, offset: -1, term: '특송' }, /offset must be/],
+    [{ op: 'mark_index', section: 1, paragraph: 1, offset: 999, term: '특송' }, /out of range/],
     [
-      {
-        op: 'insert_toc',
-        where: 'after',
-        anchor: '시행',
-        occurrence: 0,
-        entries: [{ find: '끝.', level: 1 }],
-      },
+      { op: 'mark_index', section: 1, paragraph: 1, offset: 2147483648, term: '특송' },
+      /offset must be/,
+    ],
+    [{ op: 'mark_index', find: '특송', occurrence: 0, term: '특송' }, /occurrence must be/],
+    [
+      { op: 'mark_index', find: '특송', occurrence: 2147483648, term: '특송' },
       /occurrence must be/,
     ],
-    [
-      { op: 'insert_toc', where: 'end', entries: [{ find: '시행', occurrence: 0, level: 1 }] },
-      /occurrence must be/,
-    ],
-    [{ op: 'refresh_toc', title: '시행', occurrence: 0 }, /occurrence must be/],
+    [{ op: 'insert_index', section: 0, paragraph: 1 }, /section must be/],
+    [{ op: 'insert_index', section: 999, paragraph: 1 }, /out of range/],
+    [{ op: 'insert_index', section: 2147483648, paragraph: 1 }, /section must be/],
+    [{ op: 'insert_index', section: 1, paragraph: 0 }, /paragraph must be/],
+    [{ op: 'insert_index', section: 1, paragraph: 999 }, /out of range/],
+    [{ op: 'insert_index', section: 1, paragraph: 2147483648 }, /paragraph must be/],
+    [{ op: 'insert_index', section: 1, paragraph: 1, occurrence: 0 }, /occurrence must be/],
+    [{ op: 'insert_index', where: 'after', anchor: '시행', occurrence: 0 }, /occurrence must be/],
+    [{ op: 'insert_index', columns: 0 }, /columns must be/],
+    [{ op: 'insert_index', columns: 999 }, /columns must be/],
+    [{ op: 'insert_index', columns: 2147483648 }, /columns must be/],
+    [{ op: 'refresh_index', columns: 0 }, /columns must be/],
+    [{ op: 'refresh_index', columns: 999 }, /columns must be/],
+    [{ op: 'refresh_index', columns: 2147483648 }, /columns must be/],
     [
       { op: 'insert_equations', equations: [{ find: '시행', occurrence: 0, script: 'x' }] },
       /occurrence must be/,
@@ -568,6 +625,15 @@ describe('a number that counts from 1, and a number with a range', () => {
     ],
     [{ op: 'list_paragraph_looks', from: 0 }, /from must be a whole number from 1/],
     [{ op: 'resize_picture', picture: 0, width_mm: 50 }, /picture must be a number/],
+    [{ op: 'delete_picture', picture: 0 }, /picture must be a number/],
+    [
+      { op: 'move_picture', picture: 1, section: 1, paragraph: 2147483648 },
+      /positive section and paragraph/,
+    ],
+    [
+      { op: 'move_picture', picture: 1, section: 1, paragraph: 2, offset: -1 },
+      /nonnegative offset/,
+    ],
     [{ op: 'analyze_picture', picture: 0 }, /picture must be a number/],
   ]
 
@@ -757,61 +823,100 @@ describe('what the read ops answer', () => {
     expect(setup).toContain('"margin_left":30')
   })
 
-  it('saves a converted markdown table after filling cells past one page per row', async () => {
-    const dir = tempDir()
-    const mdPath = join(dir, 'sample.md')
-    const lines = ['# 표 저장 검증 재현 문서', '']
-    for (let i = 1; i <= 12; i++) {
-      lines.push(`가상 문단 ${i}입니다. 표가 첫 쪽 하단에 걸리도록 본문 길이를 맞춥니다.`, '')
-    }
-    lines.push(
-      '| 항목 | 설명 | 비고 |',
-      '| --- | --- | --- |',
-      '| 항목 1 | 초안 | 초안 |',
-      '| 항목 2 | 초안 | 초안 |',
-      '| 항목 3 | 초안 | 초안 |',
-      '| 항목 4 | 초안 | 초안 |',
-      '| 항목 5 | 초안 | 초안 |',
-      '',
-      '표 뒤 마무리 문단입니다.',
-    )
-    writeFileSync(mdPath, lines.join('\n'), 'utf8')
-    const baseline = join(dir, 'baseline.hwp')
-    const conv = await run(['convert', mdPath, '--to', 'hwp', '--out', baseline, '--json'])
-    expect(conv.code, conv.stdout).toBe(0)
-
-    const longText =
-      '가상 표 셀에 들어가는 반복 문장입니다. 표 행 높이가 한 쪽을 넘겨 불가피하게 나뉘더라도 저장 후 다시 열었을 때 쪽 수와 행 분할이 그대로 유지되어야 합니다. '.repeat(
-        8,
-      )
-    const cells = []
-    for (let row = 2; row <= 6; row++) {
-      for (const col of [2, 3]) {
-        cells.push({ row, col, text: longText })
+  it.each([
+    { format: 'hwp', readback: 'engine' },
+    { format: 'hwpx', readback: 'engine' },
+    { format: 'hwp', readback: 'agree' },
+    { format: 'hwp', readback: 'disagree' },
+  ])(
+    'verifies a converted Markdown table as $format with $readback readback',
+    async ({ format, readback }) => {
+      const dir = tempDir()
+      const mdPath = join(dir, 'sample.md')
+      const lines = ['# 표 저장 검증 재현 문서', '']
+      for (let i = 1; i <= 12; i++) {
+        lines.push(`가상 문단 ${i}입니다. 표가 첫 쪽 하단에 걸리도록 본문 길이를 맞춥니다.`, '')
       }
-    }
-    const edited = join(dir, 'edited.hwp')
-    const apply = await run([
-      'hwp',
-      'apply',
-      baseline,
-      '--ops',
-      ops(dir, [{ op: 'fill_cells', table: 1, overwrite: true, cells }]),
-      '--out',
-      edited,
-      '--json',
-    ])
-    expect(apply.code, apply.stdout).toBe(0)
-    expect(existsSync(edited)).toBe(true)
-    expect(isOle(edited)).toBe(true)
-    const reopened = new HwpDocument(readFileSync(edited))
-    try {
-      expect(reopened.pageCount()).toBeGreaterThanOrEqual(10)
-      expect(JSON.parse(reopened.exportHwpVerify())).toMatchObject({ recovered: true })
-    } finally {
-      reopened.free()
-    }
-  })
+      lines.push(
+        '| 항목 | 설명 | 비고 |',
+        '| --- | --- | --- |',
+        '| 항목 1 | 초안 | 초안 |',
+        '| 항목 2 | 초안 | 초안 |',
+        '| 항목 3 | 초안 | 초안 |',
+        '| 항목 4 | 초안 | 초안 |',
+        '| 항목 5 | 초안 | 초안 |',
+        '',
+        '표 뒤 마무리 문단입니다.',
+      )
+      writeFileSync(mdPath, lines.join('\n'), 'utf8')
+      const baseline = join(dir, 'baseline.hwp')
+      const conv = await run(['convert', mdPath, '--to', 'hwp', '--out', baseline, '--json'])
+      expect(conv.code, conv.stdout).toBe(0)
+
+      const longText =
+        '가상 표 셀에 들어가는 반복 문장입니다. 표 행 높이가 한 쪽을 넘겨 불가피하게 나뉘더라도 저장 후 다시 열었을 때 쪽 수와 행 분할이 그대로 유지되어야 합니다. '.repeat(
+          8,
+        )
+      const cells = []
+      for (let row = 2; row <= 6; row++) {
+        for (const col of [2, 3]) {
+          cells.push({ row, col, text: longText })
+        }
+      }
+      const edited = join(dir, 'edited.' + format)
+      const verify = { pageCountBefore: 11, pageCountAfter: 7, recovered: false }
+      const forceMismatch =
+        readback === 'engine'
+          ? undefined
+          : vi
+              .spyOn(HwpDocument.prototype, 'exportHwpVerify')
+              .mockReturnValue(JSON.stringify(verify))
+      const differentCopy = readback === 'disagree' ? report() : null
+      const disagreeingComparison = differentCopy
+        ? vi.spyOn(HwpDocument.prototype, 'exportHwpx').mockReturnValue(differentCopy.exportHwpx())
+        : undefined
+      differentCopy?.free()
+      const apply = await run([
+        'hwp',
+        'apply',
+        baseline,
+        '--ops',
+        ops(dir, [{ op: 'fill_cells', table: 1, overwrite: true, cells }]),
+        '--out',
+        edited,
+        '--json',
+      ]).finally(() => {
+        forceMismatch?.mockRestore()
+        disagreeingComparison?.mockRestore()
+      })
+      if (readback === 'disagree') {
+        expect(apply.code, apply.stdout).toBe(3)
+        expect(apply.json()).toMatchObject({ error: 'conversion_failed', detail: { verify } })
+        expect(existsSync(edited)).toBe(false)
+        return
+      }
+      expect(apply.code, apply.stdout).toBe(0)
+      expect(existsSync(edited)).toBe(true)
+      const reopened = new HwpDocument(readFileSync(edited))
+      try {
+        expect(JSON.parse(reopened.getTableDimensions(0, 13, 0))).toMatchObject({
+          rowCount: 6,
+          colCount: 3,
+        })
+        for (const { row, col, text } of cells) {
+          const cell = (row - 1) * 3 + col - 1
+          expect(reopened.getTextInCell(0, 13, 0, cell, 0, 0, text.length)).toBe(text)
+        }
+        if (format === 'hwp') {
+          expect(reopened.pageCount()).toBeGreaterThanOrEqual(10)
+          expect(isOle(edited)).toBe(true)
+          expect(JSON.parse(reopened.exportHwpVerify())).toMatchObject({ recovered: true })
+        }
+      } finally {
+        reopened.free()
+      }
+    },
+  )
 })
 
 describe('hwp apply in a folder that refuses chmod', () => {
@@ -841,5 +946,647 @@ describe('hwp apply in a folder that refuses chmod', () => {
     expect(r.code, r.stdout).toBe(0)
     expect(textOf(path).join('\n')).toContain('8월 1일부터 시행합니다.')
     expect(readFileSync(`${path}.bak`).equals(Buffer.from(original))).toBe(true)
+  })
+})
+
+describe('hwp outline and multi-scope find ops', () => {
+  function outlineDoc(): HwpDocument {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    const styles = JSON.parse(doc.getStyleList()) as Array<{ id: number; name: string }>
+    const idOf = (name: string) => styles.find((s) => s.name === name)?.id
+    const h1 = idOf('개요 1')!
+    const h2 = idOf('개요 2')!
+    const lines: Array<[string, number | undefined]> = [
+      ['문서 머리말 문단', undefined],
+      ['첫째 장', h1],
+      ['첫째 장 본문', undefined],
+      ['둘째 장', h1],
+      ['둘째 장 절', h2],
+      ['둘째 장 본문', undefined],
+    ]
+    lines.forEach(([line, styleId], idx) => {
+      if (idx > 0) doc.splitParagraph(0, idx - 1, doc.getParagraphLength(0, idx - 1))
+      doc.insertText(0, idx, 0, line)
+      doc.applyStyle(0, idx, styleId ?? 0)
+    })
+    return doc
+  }
+
+  it('lists outline and find_in_document ops in guide hwp and runs them end-to-end', async () => {
+    const guide = await run(['guide', 'hwp', '--json'])
+    expect(guide.code, guide.stdout).toBe(0)
+    const opNames = (guide.json().detail.ops as Array<{ op: string }>).map((e) => e.op)
+    expect(opNames).toContain('read_outline')
+    expect(opNames).toContain('change_outline_level')
+    expect(opNames).toContain('move_outline_section')
+    expect(opNames).toContain('find_in_document')
+
+    const dir = tempDir()
+    const path = write(dir, 'thesis.hwpx', outlineDoc().exportHwpx())
+    const out = join(dir, 'thesis-out.hwpx')
+    const res = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [
+        { op: 'read_outline' },
+        { op: 'find_in_document', query: '본문' },
+        { op: 'change_outline_level', section: 1, paragraph: 4, direction: 'demote' },
+        {
+          op: 'move_outline_section',
+          section: 1,
+          paragraph: 4,
+          target_paragraph: 2,
+          position: 'before',
+        },
+        { op: 'read_outline' },
+      ]),
+      '--out',
+      out,
+      '--json',
+    ])
+    expect(res.code, res.stdout).toBe(0)
+    const results = res.json().detail.results as Array<{ op: string; output: string }>
+    expect(results[0]!.output).toContain('첫째 장')
+    expect(results[1]!.output).toContain('2 match(es)')
+    expect(results[2]!.output).toContain('Changed outline level of 2 heading(s)')
+    expect(results[3]!.output).toContain('Moved 3 paragraph(s)')
+    const afterHeadings = JSON.parse(results[4]!.output.split('\n')[1]!) as Array<{
+      title: string
+      level: number
+    }>
+    expect(afterHeadings.map((h) => [h.title, h.level])).toEqual([
+      ['둘째 장', 2],
+      ['둘째 장 절', 3],
+      ['첫째 장', 1],
+    ])
+  })
+
+  it('reads app-wide hwpOutlineStyleMap from app-settings.json in GENOFFICE_USER_DATA', async () => {
+    const dir = tempDir()
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, '커스텀 장 제목')
+    const styleId = doc.createStyle(
+      JSON.stringify({ name: '논문장', englishName: 'ThesisChapter', type: 0, nextStyleId: 0 }),
+    )
+    doc.applyStyle(0, 0, styleId)
+    const path = write(dir, 'custom.hwpx', doc.exportHwpx())
+
+    writeFileSync(
+      join(dir, 'app-settings.json'),
+      JSON.stringify({ hwpOutlineStyleMap: { 논문장: 1 } }),
+      'utf8',
+    )
+    const r = await run(
+      ['hwp', 'apply', path, '--ops', ops(dir, [{ op: 'read_outline' }]), '--json'],
+      { env: { GENOFFICE_USER_DATA: dir } },
+    )
+    expect(r.code, r.stdout).toBe(0)
+    expect(r.json().detail.results[0].output).toContain('커스텀 장 제목')
+    expect(r.json().detail.results[0].output).toContain('"style":"논문장"')
+  })
+
+  it('forwards ctx.env to blankHwpForEdit so create --type hwpx respects hwpOutlineStyleMap', async () => {
+    const dir = tempDir()
+    const out = join(dir, 'created-outline.hwpx')
+    writeFileSync(
+      join(dir, 'app-settings.json'),
+      JSON.stringify({ hwpOutlineStyleMap: { 논문장: 1 } }),
+      'utf8',
+    )
+    const r = await run(
+      [
+        'create',
+        '--type',
+        'hwpx',
+        '--ops',
+        ops(dir, [
+          { op: 'insert_paragraphs', where: 'end', paragraphs: ['새 커스텀 장'] },
+          {
+            op: 'style_paragraphs',
+            styles: [{ name: '논문장', size: 16, bold: true }],
+            apply: [{ style: '논문장', find: '새 커스텀 장' }],
+          },
+          { op: 'read_outline' },
+        ]),
+        '--out',
+        out,
+        '--json',
+      ],
+      { env: { GENOFFICE_USER_DATA: dir } },
+    )
+    expect(r.code, r.stdout).toBe(0)
+    const results = r.json().detail.results as Array<{ op: string; output: string }>
+    const readRes = results.find((entry) => entry.op === 'read_outline')
+    expect(readRes?.output).toContain('새 커스텀 장')
+    expect(readRes?.output).toContain('"style":"논문장"')
+  })
+
+  it('rejects 0 and out-of-range numeric arguments on outline and find_in_document ops', async () => {
+    const dir = tempDir()
+    const path = write(dir, 'thesis.hwpx', outlineDoc().exportHwpx())
+    for (const badOp of [
+      { op: 'change_outline_level', section: 0, paragraph: 2, direction: 'demote' },
+      { op: 'change_outline_level', section: 1, paragraph: 0, direction: 'demote' },
+      { op: 'change_outline_level', section: 999, paragraph: 2, direction: 'demote' },
+      { op: 'change_outline_level', section: 1, paragraph: 999, direction: 'demote' },
+      {
+        op: 'move_outline_section',
+        section: 0,
+        paragraph: 2,
+        target_paragraph: 4,
+        position: 'after',
+      },
+      { op: 'move_outline_section', paragraph: 2, target_paragraph: 0, position: 'after' },
+      { op: 'move_outline_section', paragraph: 999, target_paragraph: 4, position: 'after' },
+      { op: 'move_outline_section', paragraph: 2, target_paragraph: 999, position: 'after' },
+      { op: 'find_in_document', size: 0 },
+      { op: 'find_in_document', size: -1 },
+    ]) {
+      const r = await run(['hwp', 'apply', path, '--ops', ops(dir, [badOp]), '--dry-run', '--json'])
+      expect(r.code, JSON.stringify(badOp)).not.toBe(0)
+      if (
+        (badOp.op === 'change_outline_level' || badOp.op === 'move_outline_section') &&
+        (badOp.section === 999 || badOp.paragraph === 999 || badOp.target_paragraph === 999)
+      ) {
+        expect(r.stdout).toContain('read_outline')
+      }
+    }
+  })
+})
+
+describe('hwp migrated TOC and index ops (T15)', () => {
+  function thesisDoc(): HwpDocument {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    const styles = JSON.parse(doc.getStyleList()) as Array<{ id: number; name: string }>
+    const idOf = (name: string) => styles.find((s) => s.name === name)?.id
+    const h1 = idOf('개요 1')!
+    const h2 = idOf('개요 2')!
+    const lines: Array<[string, number | undefined]> = [
+      ['학위 논문 제목', undefined],
+      ['서론', h1],
+      ['연구 배경과 알고리즘 개념을 설명합니다.', undefined],
+      ['세부 목표', h2],
+      ['<표 1> 실험 데이터 요약', undefined],
+      ['결론', h1],
+      ['알고리즘 성능 평가 결과를 정리합니다.', undefined],
+    ]
+    lines.forEach(([line, styleId], idx) => {
+      if (idx > 0) doc.splitParagraph(0, idx - 1, doc.getParagraphLength(0, idx - 1))
+      doc.insertText(0, idx, 0, line)
+      doc.applyStyle(0, idx, styleId ?? 0)
+    })
+    return doc
+  }
+
+  it('exposes TOC and all 5 index ops in guide hwp and runs them end-to-end on a real document', async () => {
+    const guide = await run(['guide', 'hwp', '--json'])
+    expect(guide.code, guide.stdout).toBe(0)
+    const opNames = (guide.json().detail.ops as Array<{ op: string }>).map((e) => e.op)
+    for (const expected of [
+      'insert_toc',
+      'refresh_toc',
+      'mark_index',
+      'list_index_marks',
+      'remove_index_mark',
+      'insert_index',
+      'refresh_index',
+    ]) {
+      expect(opNames, expected).toContain(expected)
+    }
+
+    const dir = tempDir()
+    const path = write(dir, 'thesis.hwpx', thesisDoc().exportHwpx())
+    const out = join(dir, 'thesis-done.hwpx')
+    const res = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [
+        {
+          op: 'insert_toc',
+          section: 1,
+          paragraph: 2,
+          kind: 'body',
+          layout: 'dotted-tab',
+          max_level: 2,
+          links: true,
+          title: '차례',
+        },
+        {
+          op: 'insert_toc',
+          anchor: '학위 논문 제목',
+          where: 'after',
+          kind: 'table',
+          title: '표 차례',
+        },
+        { op: 'refresh_toc', kind: 'body' },
+        { op: 'mark_index', term: '알고리즘', mark_all: true },
+        { op: 'mark_index', find: '연구 배경', term: '배경', sub_term: '개요' },
+        { op: 'list_index_marks' },
+        { op: 'remove_index_mark', term: '배경' },
+        { op: 'insert_index', where: 'end', title: '찾아보기', columns: 2, layout: 'dotted-tab' },
+        { op: 'refresh_index', columns: 1, layout: 'table' },
+      ]),
+      '--out',
+      out,
+      '--json',
+    ])
+    expect(res.code, res.stdout).toBe(0)
+    const results = res.json().detail.results as Array<{ op: string; output: string }>
+    expect(results[0]!.output).toContain(
+      'Inserted body table of contents (dotted-tab) with 3 item(s)',
+    )
+    expect(results[1]!.output).toContain('Inserted table table of contents')
+    expect(results[2]!.output).toContain('Refreshed body table of contents')
+    expect(results[3]!.output).toContain('Marked 2 body occurrence(s) for "알고리즘"')
+    expect(results[3]!.output).toContain('Korean particle-attached forms included')
+    expect(results[5]!.output).toContain('3 index mark(s)')
+    expect(results[5]!.output).toContain('"sub_term":"개요"')
+    expect(results[6]!.output).toContain('Removed 1 index mark(s)')
+    expect(results[7]!.output).toContain('Inserted index (dotted-tab, 2 column(s))')
+    expect(results[8]!.output).toContain('Refreshed index (table, 1 column(s))')
+
+    const text = textOf(out).join('\n')
+    expect(text).toContain('차례')
+    expect(text).toContain('표 차례')
+    expect(text).toContain('찾아보기')
+    expect(text).toContain('알고리즘')
+  })
+
+  it('refuses multi-column insert_index before trailing text until allow_page_split is true', async () => {
+    const dir = tempDir()
+    const path = write(dir, 'thesis-split.hwpx', thesisDoc().exportHwpx())
+
+    const refused = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [
+        { op: 'mark_index', term: '알고리즘', mark_all: true },
+        { op: 'insert_index', section: 1, paragraph: 2, columns: 2 },
+      ]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(refused.code).toBe(1)
+    expect(refused.stdout).toContain('allow_page_split: true')
+    expect(refused.stdout).toContain('색인 앞뒤가 새 쪽으로 나뉩니다')
+
+    const allowed = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [
+        { op: 'mark_index', term: '알고리즘', mark_all: true },
+        { op: 'insert_index', section: 1, paragraph: 2, columns: 2, allow_page_split: true },
+      ]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(allowed.code, allowed.stdout).toBe(0)
+    expect(allowed.json().detail.results[1].output).toContain(
+      'Inserted index (dotted-tab, 2 column(s))',
+    )
+
+    const endOk = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [
+        { op: 'mark_index', term: '알고리즘', mark_all: true },
+        { op: 'insert_index', where: 'end', columns: 2 },
+      ]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(endOk.code, endOk.stdout).toBe(0)
+  })
+
+  it('includes Korean particle-attached forms in mark_index mark_all while excluding compounds', async () => {
+    const dir = tempDir()
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, '연구는 중요하고 연구를 계속하며 연구자는 제외한다.')
+    const path = write(dir, 'particles.hwpx', doc.exportHwpx())
+
+    const withParticles = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [{ op: 'mark_index', term: '연구', mark_all: true }]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(withParticles.code, withParticles.stdout).toBe(0)
+    expect(withParticles.json().detail.results[0].output).toContain(
+      'Marked 2 body occurrence(s) for "연구"',
+    )
+    expect(withParticles.json().detail.results[0].output).toContain(
+      'Korean particle-attached forms included (2 with particle)',
+    )
+
+    const withoutParticles = await run([
+      'hwp',
+      'apply',
+      path,
+      '--ops',
+      ops(dir, [{ op: 'mark_index', term: '연구', mark_all: true, include_particles: false }]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(withoutParticles.code, withoutParticles.stdout).toBe(0)
+    expect(withoutParticles.json().detail.results[0].output).toContain(
+      'Added 0 index marks for "연구"',
+    )
+    expect(withoutParticles.json().detail.results[0].output).toContain(
+      'Exact whole-word match without Korean particles.',
+    )
+  })
+
+  it('passes app-wide hwpOutlineStyleMap from app-settings.json to insert_toc and refresh_toc in CLI', async () => {
+    const dir = tempDir()
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, '커스텀 표지')
+    doc.splitParagraph(0, 0, doc.getParagraphLength(0, 0))
+    doc.insertText(0, 1, 0, '커스텀 1장')
+    const styleId = doc.createStyle(
+      JSON.stringify({ name: '논문장', englishName: 'ThesisChapter', type: 0, nextStyleId: 0 }),
+    )
+    doc.applyStyle(0, 1, styleId)
+    const path = write(dir, 'custom-toc.hwpx', doc.exportHwpx())
+
+    writeFileSync(
+      join(dir, 'app-settings.json'),
+      JSON.stringify({ hwpOutlineStyleMap: { 논문장: 1 } }),
+      'utf8',
+    )
+    const r = await run(
+      [
+        'hwp',
+        'apply',
+        path,
+        '--ops',
+        ops(dir, [
+          { op: 'insert_toc', section: 1, paragraph: 2, kind: 'body', max_level: 1 },
+          { op: 'refresh_toc', kind: 'body' },
+        ]),
+        '--dry-run',
+        '--json',
+      ],
+      { env: { GENOFFICE_USER_DATA: dir } },
+    )
+    expect(r.code, r.stdout).toBe(0)
+    expect(r.json().detail.results[0].output).toContain('with 1 item(s)')
+    expect(r.json().detail.results[1].output).toContain('Refreshed body table of contents')
+  })
+
+  it('supports --bibliography, citation/bibliography ops, unsupported interactive ops, and strict numeric bounds', async () => {
+    const dir = tempDir()
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    doc.insertText(0, 0, 0, '선행 연구에 따르면 문서 표준화가 중요하다.')
+    const path = write(dir, 'thesis.hwpx', doc.exportHwpx())
+
+    const bibPath = join(dir, 'refs.json')
+    writeFileSync(
+      bibPath,
+      JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            id: 'bib_Kim2024',
+            key: 'Kim2024',
+            oldKeys: [],
+            type: 'article',
+            authors: [{ family: '김철수' }],
+            year: '2024',
+            title: '공공문서 표준화 연구',
+            containerTitle: '행정정보연구',
+            volume: '12',
+            issue: '2',
+            pages: '15-32',
+            language: 'ko',
+            tags: ['행정'],
+            verified: true,
+            source: 'manual',
+          },
+          {
+            id: 'bib_Unverified2025',
+            key: 'Unverified2025',
+            oldKeys: [],
+            type: 'webpage',
+            authors: [{ family: '박영수' }],
+            year: '2025',
+            title: '미확인 웹 자료',
+            url: 'https://example.org/unverified',
+            language: 'ko',
+            tags: [],
+            memo: 'https://example.org/unverified',
+            verified: false,
+            source: 'ai',
+          },
+          {
+            id: 'bib_Lee2023',
+            key: 'Lee2023',
+            oldKeys: [],
+            type: 'book',
+            authors: [{ family: '이민호' }],
+            year: '2023',
+            title: '전자문서 체계론',
+            publisher: '한국출판사',
+            language: 'ko',
+            tags: ['문서'],
+            verified: true,
+            source: 'manual',
+          },
+        ],
+      }),
+      'utf8',
+    )
+
+    // guide hwp lists the bibliography group and excludes interactive-only ops
+    const guide = await run(['guide', 'hwp', '--json'])
+    expect(guide.code, guide.stdout).toBe(0)
+    const groups = guide.json().detail.groups as Array<{ name: string; ops: string[] }>
+    const bibGroup = groups.find((g) => g.name === 'bibliography')
+    expect(bibGroup?.ops).toEqual([
+      'list_references',
+      'audit_citations',
+      'insert_citation',
+      'switch_citation_style',
+      'insert_bibliography',
+      'refresh_bibliography',
+    ])
+    const allOps = (guide.json().detail.ops as Array<{ op: string }>).map((o) => o.op)
+    expect(allOps).not.toContain('search_references')
+    expect(allOps).not.toContain('parse_reference_lines')
+
+    // End-to-end citation + bibliography + style switch + audit
+    const applied = await run([
+      'hwp',
+      'apply',
+      path,
+      '--bibliography',
+      bibPath,
+      '--ops',
+      ops(dir, [
+        { op: 'list_references', verified_only: true },
+        { op: 'insert_citation', key: 'Kim2024', find: '중요하다' },
+        { op: 'insert_bibliography', title: '참고문헌' },
+        { op: 'switch_citation_style', citation_style: 'ieee' },
+        { op: 'refresh_bibliography' },
+        { op: 'audit_citations' },
+      ]),
+      '--json',
+    ])
+    expect(applied.code, applied.stdout).toBe(0)
+    const results = applied.json().detail.results as Array<{ op: string; output: string }>
+    expect(JSON.parse(results[0]!.output)).toMatchObject({
+      total: 2,
+      offset: 0,
+      limit: 50,
+      returned: 2,
+      has_more: false,
+      next_offset: null,
+    })
+    expect(results[1]!.output).toContain('(김철수, 2024)')
+    expect(results[2]!.output).toContain('Inserted bibliography (APA)')
+    expect(results[3]!.output).toContain('Switched citation style to IEEE (1 citation(s) updated).')
+    expect(results[3]!.output).toContain('Bibliography refreshed.')
+    expect(results[4]!.output).toContain('Refreshed bibliography (IEEE)')
+    expect(JSON.parse(results[5]!.output).total_issues).toBe(0)
+    const finalText = textOf(path).join('\n')
+    expect(finalText).toContain('[1]')
+    expect(finalText).toContain('참고문헌')
+    expect(finalText).toContain('공공문서 표준화 연구')
+
+    // Paginated list_references across multiple pages
+    const paged = await run([
+      'hwp',
+      'apply',
+      path,
+      '--bibliography',
+      bibPath,
+      '--ops',
+      ops(dir, [
+        { op: 'list_references', offset: 0, limit: 2 },
+        { op: 'list_references', offset: 2, limit: 2 },
+      ]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(paged.code, paged.stdout).toBe(0)
+    const pagedResults = paged.json().detail.results as Array<{ op: string; output: string }>
+    const firstPage = JSON.parse(pagedResults[0]!.output)
+    expect(firstPage).toMatchObject({
+      total: 3,
+      offset: 0,
+      limit: 2,
+      returned: 2,
+      has_more: true,
+      next_offset: 2,
+    })
+    const secondPage = JSON.parse(pagedResults[1]!.output)
+    expect(secondPage).toMatchObject({
+      total: 3,
+      offset: 2,
+      limit: 2,
+      returned: 1,
+      has_more: false,
+      next_offset: null,
+    })
+
+    // Refuses unverified entry
+    const unv = await run([
+      'hwp',
+      'apply',
+      path,
+      '--bibliography',
+      bibPath,
+      '--ops',
+      ops(dir, [{ op: 'insert_citation', key: 'Unverified2025', section: 1, paragraph: 1 }]),
+      '--dry-run',
+      '--json',
+    ])
+    expect(unv.code).toBe(1)
+    expect(unv.json().detail.failures[0].error).toContain('Unverified2025')
+
+    // Interactive-only tools return unsupported in CLI
+    for (const opName of ['search_references', 'parse_reference_lines']) {
+      const unsup = await run([
+        'hwp',
+        'apply',
+        path,
+        '--ops',
+        ops(dir, [{ op: opName, query: 'x', raw_lines: ['x'] }]),
+        '--dry-run',
+        '--json',
+      ])
+      expect(unsup.code).toBe(1)
+      expect(unsup.json().detail.failures[0]).toMatchObject({ op: opName, reason: 'unsupported' })
+    }
+
+    // Strict numeric bounds rejections (0, 999, 2147483648, occurrence: 0 with coords)
+    for (const badOp of [
+      { op: 'insert_citation', key: 'Kim2024', section: 0, paragraph: 1 },
+      { op: 'insert_citation', key: 'Kim2024', section: 999, paragraph: 999 },
+      { op: 'insert_citation', key: 'Kim2024', section: 2147483648, paragraph: 1 },
+      { op: 'insert_citation', key: 'Kim2024', section: 1, paragraph: 1, occurrence: 0 },
+      { op: 'insert_bibliography', section: 0, paragraph: 1 },
+      { op: 'insert_bibliography', section: 999, paragraph: 999 },
+      { op: 'insert_bibliography', section: 2147483648, paragraph: 1 },
+      { op: 'insert_bibliography', section: 1, paragraph: 1, occurrence: 0 },
+      { op: 'list_references', offset: -1 },
+      { op: 'list_references', offset: 2147483648 },
+      { op: 'list_references', limit: 0 },
+      { op: 'list_references', limit: -1 },
+      { op: 'list_references', limit: 2147483648 },
+    ]) {
+      const rejected = await run([
+        'hwp',
+        'apply',
+        path,
+        '--bibliography',
+        bibPath,
+        '--ops',
+        ops(dir, [badOp]),
+        '--dry-run',
+        '--json',
+      ])
+      expect(rejected.code, JSON.stringify(badOp)).toBe(1)
+    }
+
+    // create --type hwpx --bibliography works end-to-end
+    const createdPath = join(dir, 'created-bib.hwpx')
+    const created = await run([
+      'create',
+      '--type',
+      'hwpx',
+      '--bibliography',
+      bibPath,
+      '--ops',
+      ops(dir, [
+        { op: 'insert_paragraphs', where: 'end', paragraphs: ['서론 본문'] },
+        { op: 'insert_citation', key: 'Kim2024', find: '서론 본문' },
+        { op: 'insert_bibliography', title: '참고문헌' },
+      ]),
+      '--out',
+      createdPath,
+      '--json',
+    ])
+    expect(created.code, created.stdout).toBe(0)
+    expect(textOf(createdPath).join('\n')).toContain('(김철수, 2024)')
+    expect(textOf(createdPath).join('\n')).toContain('공공문서 표준화 연구')
   })
 })

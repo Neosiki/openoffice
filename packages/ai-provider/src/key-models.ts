@@ -60,6 +60,8 @@ const UNSUPPORTED: Partial<Record<AiProviderId, RegExp>> = {
   openai: /^(o\d+-pro|.*-pro($|-\d)|.*codex)/i,
   'opencode-zen': /^(gpt-|grok|muse)/i,
   'opencode-go': /^(gpt-|grok|muse)/i,
+  // batch-priced copies answer hours later
+  vercel: /-batch$/i,
 }
 
 /** Kinds some lists put in a `type` field; anything else there (`model`, `text`, `chat`) is kept */
@@ -135,6 +137,9 @@ function listedEffortOf(entry: Record<string, unknown>): AiModelEffort | undefin
 function servesChat(entry: Record<string, unknown>): boolean {
   const params = entry.supported_parameters
   if (Array.isArray(params) && !params.includes('tools')) return false
+  // Vercel: a language model says what it can do in `tags`
+  const tags = entry.tags
+  if (entry.type === 'language' && Array.isArray(tags) && !tags.includes('tool-use')) return false
   const architecture = entry.architecture
   if (isRecord(architecture)) {
     const output = architecture.output_modalities

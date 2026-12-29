@@ -1,6 +1,7 @@
 import {
   AI_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
+  FREE_PARTNER_ID,
   activeCustomEndpoint,
   aiEffortOf,
   aiModelEffortOf,
@@ -145,11 +146,13 @@ export interface AiProviderPickerCurrent extends AiProviderPickerSelection {
 
 /**
  * What the composer chip may switch to under the subscription contract, in
- * display order: the automatic entry while it resolves to a subscription, the
- * subscription providers that can run (a ready login, or a metered one the
- * user accepted — marked as paid), then every key provider whose settings are
- * filled in. Each entry passes `selectAiProvider` once picked, so a row never
- * lands on the not-connected prompt.
+ * display order: Solar Free while the person turned it on (first, so the free
+ * AI is not buried under long model lists), the automatic entry while it
+ * resolves to a subscription, the subscription providers that can run (a ready
+ * login, or a metered one the user accepted — marked as paid), then every key
+ * provider whose settings are filled in, the person's own Upstage key first
+ * (the key the Solar Free card takes). Each entry passes `selectAiProvider`
+ * once picked, so a row never lands on the not-connected prompt.
  */
 export function aiProviderPickerGroups(
   input: AiSettings,
@@ -157,6 +160,14 @@ export function aiProviderPickerGroups(
 ): AiProviderPickerGroup[] {
   const settings = resolveCustomEndpoints(input)
   const groups: AiProviderPickerGroup[] = []
+  const keyGroup = (id: AiProviderId, label: string): AiProviderPickerGroup => {
+    const config = settings.providers[id]
+    const models = keyProviderModels(id, config.model, config.models)
+    return { kind: 'key', id, label, models, metered: false }
+  }
+  const free = AI_PROVIDERS.find((m) => m.id === FREE_PARTNER_ID)
+  if (free && isKeyProviderConfigured(settings, FREE_PARTNER_ID))
+    groups.push(keyGroup(FREE_PARTNER_ID, free.label))
   const auto = selectAiProvider({ ...settings, provider: 'auto' }, statuses)
   if (auto.connected) {
     groups.push({
@@ -187,8 +198,13 @@ export function aiProviderPickerGroups(
       ...(details ? { details } : {}),
     })
   }
-  for (const meta of AI_PROVIDERS) {
-    if (isSubscriptionProvider(meta.id)) continue
+  const keyFirst: readonly AiProviderId[] = ['upstage']
+  const keyOrder = [
+    ...AI_PROVIDERS.filter((m) => keyFirst.includes(m.id)),
+    ...AI_PROVIDERS.filter((m) => !keyFirst.includes(m.id)),
+  ]
+  for (const meta of keyOrder) {
+    if (isSubscriptionProvider(meta.id) || meta.id === FREE_PARTNER_ID) continue
     if (meta.id === 'custom') {
       for (const ep of settings.customEndpoints ?? []) {
         if (!ep.baseUrl || !ep.model) continue
@@ -205,9 +221,7 @@ export function aiProviderPickerGroups(
       continue
     }
     if (!isKeyProviderConfigured(settings, meta.id)) continue
-    const config = settings.providers[meta.id]
-    const models = keyProviderModels(meta.id, config.model, config.models)
-    groups.push({ kind: 'key', id: meta.id, label: meta.label, models, metered: false })
+    groups.push(keyGroup(meta.id, meta.label))
   }
   return groups
 }

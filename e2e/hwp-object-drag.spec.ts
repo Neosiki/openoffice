@@ -58,7 +58,7 @@ interface StudioServices {
     getParagraphCount(section: number): number
   }
   getInputHandler(): {
-    cursor: { getSelectedPictureRef(): Ref | null }
+    cursor: { getSelectedPictureRef(): Ref | null; isInTableObjectSelection(): boolean }
     getObjectProperties(ref: Ref): Probe['props']
     setObjectProperties(ref: Ref, props: Record<string, unknown>): void
     renderPictureObjectSelection(): void
@@ -100,7 +100,11 @@ async function probe(frame: Frame, set?: Record<string, unknown>): Promise<Probe
               .getPageControlLayout(0)
               .controls.filter((c) => c.type === 'image' || c.type === 'shape'),
             pageWidth: services.wasm.getPageInfo(0).width,
-            selected: ref ? { type: ref.type } : null,
+            selected: ref
+              ? { type: ref.type }
+              : ih.cursor.isInTableObjectSelection()
+                ? { type: 'table' }
+                : null,
             props: ref ? ih.getObjectProperties(ref) : null,
             paragraphs: services.wasm.getParagraphCount(0),
           }
@@ -330,10 +334,17 @@ test.describe("HWP keys on a selected picture or text box, as Hangul's", () => {
       await sendKey(launched, 'G')
       expect((await probe(frame)).selected?.type).toBe('image')
 
-      await sendKey(launched, 'Tab')
-      await expect.poll(async () => (await probe(frame)).selected?.type).toBe('shape')
-      await sendKey(launched, 'Tab', ['shift'])
-      await expect.poll(async () => (await probe(frame)).selected?.type).toBe('image')
+      // Tab goes to the next object of the page, a table too, and Shift+Tab back
+      const selected = async () => (await probe(frame)).selected?.type
+      for (const [mods, type] of [
+        [[], 'table'],
+        [[], 'shape'],
+        [['shift'], 'table'],
+        [['shift'], 'image'],
+      ] as const) {
+        await sendKey(launched, 'Tab', [...mods])
+        await expect.poll(selected).toBe(type)
+      }
     } finally {
       await closeAndSaveVideo(launched, 'hwp-object-drag')
     }

@@ -1,6 +1,7 @@
 /**
- * Drag-to-scroll for the document pane: the left button while the hand tool is
- * on, and the middle button at any time. The decisions are pure functions; the
+ * Drag-to-scroll for the document pane while the hand tool is on (the left
+ * button). The middle button is the shared autoscroll's (installMiddleAutoscroll
+ * in main.tsx, which drags the page the same way). The decisions are pure functions; the
  * hook owns the listeners and writes only scroll positions and a data attribute
  * (React never renders `data-panning`, so a re-render mid-drag keeps it).
  */
@@ -10,14 +11,12 @@ import type { RefObject } from 'react'
 /** pointer travel (px) after which a press is a drag and its click is swallowed */
 export const PAN_CLICK_SLOP = 4
 
-const MIDDLE_BUTTON = 1
-
 /** fields and controls keep their own press: typing, buttons, form widgets */
 const KEEP_PRESS = 'input, textarea, select, button, [contenteditable="true"]'
 
 /** Whether a press of `button` on `target` starts a pan */
 export function startsPan(button: number, handTool: boolean, target: Element | null): boolean {
-  if (button !== MIDDLE_BUTTON && !(button === 0 && handTool)) return false
+  if (button !== 0 || !handTool) return false
   return !target?.closest(KEEP_PRESS)
 }
 
@@ -90,7 +89,7 @@ export function usePanDrag(scrollRef: RefObject<HTMLElement | null>, handTool: b
       )
         return
       if (!startsPan(e.button, handRef.current, target)) return
-      // no text selection, no middle-click autoscroll, no page handler
+      // no text selection, no page handler
       e.preventDefault()
       e.stopPropagation()
       drag = {
@@ -126,8 +125,7 @@ export function usePanDrag(scrollRef: RefObject<HTMLElement | null>, handTool: b
       e.stopPropagation()
     }
 
-    // a cancelled pointerdown still sends mousedown's default on some
-    // platforms (middle-button autoscroll, Linux primary paste)
+    // a cancelled pointerdown can still send mousedown's default
     const mouseDown = (e: MouseEvent) => {
       if (drag) e.preventDefault()
     }

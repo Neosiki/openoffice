@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
-import { aiFetch } from '../fetch'
+import { aiChatFetch } from '../fetch'
 import { httpBodyDetail } from '../http-error'
 import { opencodeSessionHeaders } from '../providers'
 import type { AiChatResponse, AiProviderConfig, AiTokenUsage } from '../types'
@@ -222,7 +222,7 @@ async function geminiTurn(
     if (tailTimer !== undefined) armTail()
   }
   const url = endpointUrl(baseUrl, `models/${config.model}:streamGenerateContent`, '?alt=sse')
-  const response = await aiFetch(url, {
+  const response = await aiChatFetch(wd, url, {
     method: 'POST',
     signal: AbortSignal.any([wd.signal, tail.signal]),
     headers: {
@@ -345,7 +345,7 @@ export async function chatGemini(
   options: GeminiRequestOptions = {},
 ): Promise<AiChatResponse> {
   const url = endpointUrl(baseUrl, `models/${config.model}:generateContent`)
-  const response = await aiFetch(url, {
+  const response = await aiChatFetch(wd, url, {
     method: 'POST',
     signal: wd.signal,
     headers: {

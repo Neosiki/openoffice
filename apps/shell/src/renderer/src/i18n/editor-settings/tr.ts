@@ -9,4 +9,23 @@ export const tr = {
   aiOffStop: 'Durdur ve kapat',
   aiOffCancel: 'İptal',
   saveFailed: 'Değiştirilemedi. Yeniden deneyin.',
+  videoName: 'Video düzenleyici',
+  videoNone:
+    'Videoları kesin, altyazı ekleyin ve MP4 olarak kaydedin. Yalnızca gerekirse ekleyin (yaklaşık {size} MB indirilir).',
+  videoOutdated:
+    'Bu sürüm için yeniden indirme gerekiyor (yaklaşık {size} MB). Videolarınız korunur.',
+  videoAdd: 'Ekle',
+  videoAddFile: 'Dosyadan ekle…',
+  videoUpdate: 'Güncelle',
+  videoGetting: 'İndiriliyor %{percent}',
+  videoUnpacking: 'Yükleniyor %{percent}',
+  videoReady: 'Eklendi. Sekme çubuğundaki + ile yeni video oluşturun ({size} MB kullanıyor).',
+  videoRemove: 'Sil',
+  videoRemoving: 'Siliniyor…',
+  videoRemoveAsk: 'Video düzenleyici silinsin mi? Videolarınız korunur.',
+  videoFailedDownload: 'İndirilemedi. İnternet bağlantınızı denetleyip yeniden deneyin.',
+  videoFailedFile: 'Bu dosya bu sürüme ait değil.',
+  videoFailedDisk: 'Kaydedilemedi. Diskteki boş alanı denetleyin.',
+  videoFailedOpen: 'Önce açık olan tüm video sekmelerini kapatın, sonra silin.',
+  videoFailedRemove: 'Bazı dosyalar silinemedi. Uygulamayı yeniden başlatıp tekrar deneyin.',
 } satisfies Record<keyof typeof zh, string>

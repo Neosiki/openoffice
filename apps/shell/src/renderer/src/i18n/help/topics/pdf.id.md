@@ -7,10 +7,12 @@ Editor PDF punya lima tab di pita: **Beranda / Anotasi / Edit / Halaman / Tampil
 - Bilah sisi kiri: **Gambar mini** (klik untuk melompat, rentang yang terlihat disorot) atau **Kerangka** (bookmark, jika ada).
 - Zoom: kendali rasio di kanan bawah; ctrl+roda mengubah tingkat zoom.
 - Zoom saat dibuka: **Saat dibuka** di tab Tampilan memilih tampilan awal PDF yang baru dibuka: sesuaikan lebar, sesuaikan halaman, atau zoom 50% sampai 200%. PDF yang zoomnya Anda ubah sendiri akan dibuka lagi dengan zoom itu.
-- Menggeser tampilan: aktifkan **Alat Tangan** (tab Beranda dan Tampilan) lalu seret untuk menggeser halaman ke segala arah. Selama aktif, menyeret tidak memilih teks dan klik biasa tetap membuka tautan. Menyeret sambil menahan tombol tengah (roda) menggeser tampilan tanpa alat ini. Esc atau memilih alat lain mematikannya. Saat tidak ada teks yang dipilih, tekan H untuk menyalakan atau mematikannya.
+- Menggeser tampilan: aktifkan **Alat Tangan** (tab Beranda dan Tampilan) lalu seret untuk menggeser halaman ke segala arah. Selama aktif, menyeret tidak memilih teks dan klik biasa tetap membuka tautan. Menyeret sambil menahan tombol tengah (roda) menggeser tampilan tanpa alat ini. Esc atau memilih alat lain mematikannya. Saat tidak ada teks yang dipilih, tekan H untuk menyalakan atau mematikannya. Satu klik tombol tengah memulai gulir otomatis.
 - Rotasi: per halaman atau semua halaman dari menu Halaman; rotasi ditulis kembali saat menyimpan.
 - Cari: ctrl+F untuk mencari seluruh teks dengan semua hasil disorot.
-- PDF terenkripsi: akan muncul Kotak Dialog Kata Sandi (jendela kecil tersendiri) untuk membukanya; kata sandi hanya dipakai untuk sesi ini. Dokumen seperti ini dapat disunting dan disimpan; saat disimpan, kata sandinya tetap ada. **Anotasi → Lindungi** menetapkan, mengubah, atau menghapus kata sandi dan hal yang boleh dilakukan pembaca.
+- Ganti: klik panah di sebelah kiri bilah pencarian, atau tekan ctrl+H, untuk membuka baris penggantian. **Ganti** mengubah hasil yang sedang aktif dan **Ganti Semua** mengubah seluruh dokumen; cukup satu kali urungkan untuk mengembalikannya. Jika panjang teks baru berbeda, sisa baris itu ikut bergeser, tetapi tidak ada yang turun ke baris berikutnya. Hasilnya menyebutkan halaman tempat baris mungkin melewati area teks atau menimpa teks di sebelahnya. Kata di dalam gambar hasil pindai tidak diganti.
+- PDF terenkripsi: akan muncul Kotak Dialog Kata Sandi (jendela kecil tersendiri) untuk membukanya; kata sandi hanya dipakai untuk sesi ini. Dokumen seperti ini dapat disunting dan disimpan; saat disimpan, kata sandinya tetap ada. PDF hasil **Terjemahkan dokumen** memakai kata sandi dan pembatasan yang sama; file Markdown dan EPUB tidak memakai kata sandi. **Anotasi → Lindungi** menetapkan, mengubah, atau menghapus kata sandi dan hal yang boleh dilakukan pembaca.
+- Di tab **Tampilan**, pilih **Presentasikan** atau tekan F5 untuk memulai dari halaman pertama dalam layar penuh. Ctrl+F5 memulai dari halaman saat ini. Tekan Page Up dan Page Down untuk mundur atau maju satu halaman, lalu tekan Esc untuk keluar.
 
 ## Memilih teks dan memberi markup (Anotasi)
 
@@ -32,10 +34,10 @@ Catatan:
 
 ## Alat gambar (Anotasi)
 
-Enam alat: **Gambar, Persegi, Elips, Panah, Catatan**, ditambah **Redaksi area** pada tab Anotasi.
+Alat gambar: **Gambar, Persegi, Elips, Garis lurus, Panah, Catatan**, ditambah **Redaksi area** pada tab Anotasi.
 
 - Tiap alat adalah sakelar: klik untuk mengaktifkan; **alatnya menonaktifkan diri sendiri begitu sebuah bentuk ditempatkan** (klik lagi alatnya untuk melanjutkan); mengklik alat yang aktif juga menonaktifkannya.
-- Ik mengikuti lebar goresan; persegi/elips/panah digambar dengan menyeret; warna diambil dari palet gambar.
+- Ik mengikuti lebar goresan; persegi/elips/garis lurus/panah digambar dengan menyeret; warna diambil dari palet gambar.
 - Bentuk yang ditempatkan dapat dipilih, dihapus, diseret, dan (persegi/elips) diubah ukurannya.
 - **Menutupi konten, alur lengkapnya** (menyembunyikan satu baris teks):
 
@@ -45,6 +47,16 @@ Enam alat: **Gambar, Persegi, Elips, Panah, Catatan**, ditambah **Redaksi area**
   3. Klik **Terapkan redaksi** lalu konfirmasi — hasilnya adalah salinan kerja tempat teks dan gambar yang tertutup benar-benar dihapus (bukan sekadar ditutupi) dan tidak dapat dibatalkan; dokumen asli tidak tersentuh.
 
   Terlalu keliru? Tombol hapus tanda menghapus tanda saat ini sehingga Anda bisa menggambar ulang.
+
+## Pena dan tulisan tangan (Anotasi)
+
+Tab Anotasi punya empat alat untuk menulis tangan: **Pena ▾**, **Stabilo tangan**, **Kotak teks anotasi**, dan **Penghapus**. Pena dan pengaturan yang dipilih diingat di PC ini, dan tulisan Anda masuk ke file saat disimpan.
+
+- **Pena**: di ▾ pilih **Pena tinta** atau **Bolpoin**, ketebalan, dan warna. Pena tinta berubah tebal mengikuti tekanan pada tablet pena; bolpoin selalu menulis dengan ketebalan yang sama.
+- **Stabilo tangan**: menarik garis tembus pandang dengan tangan, tidak terikat pada teks. Berhenti sejenak di akhir untuk membuatnya lurus. Klik kanan untuk memilih warna dan ketebalan.
+- **Kotak teks anotasi**: klik halaman untuk menaruh kotak lalu ketik. Anda bisa memilih fon, ukuran, warna teks, dan tebal. Seret kotak untuk memindahkannya, seret tepi kanannya untuk mengubah lebar, dan klik dua kali untuk mengedit teks. Aplikasi PDF lain menampilkannya sebagai anotasi, dan teks dokumen tidak berubah. Ini alat yang berbeda dari **Tambah teks**, yang menaruh teks ke dalam dokumen. Kotak yang punya balasan hanya bisa dipindahkan atau dihapus. Jika aplikasi lain mengubah kotak dan menggambarnya ulang dengan fonnya sendiri, teks beraksara non-Latin seperti Korea atau Tionghoa bisa tampil rusak.
+- **Penghapus**: menghapus utuh goresan yang tersentuh, termasuk tulisan, bentuk, dan stabilo yang sudah tersimpan di file. Tanda tangan tidak pernah dihapus, dan sorotan yang punya catatan dilewati; klik sorotan itu untuk menghapusnya.
+- Jika Anda hanya menghapus sebagian goresan dari tulisan yang dibuat di aplikasi lain, sisanya digambar ulang dengan cara aplikasi ini dan bisa tampak sedikit berbeda.
 
 ## Catatan tempel dan utas komentar
 
@@ -65,13 +77,15 @@ Enam alat: **Gambar, Persegi, Elips, Panah, Catatan**, ditambah **Redaksi area**
 - **Tanda tangan gambar**: tempatkan sebuah gambar sebagai tanda tangan.
 - Tanda tangan yang tersimpan dapat digunakan lagi.
 - **Tanda tangan sertifikat** (tab Anotasi): tanda tangani dengan sertifikat dari penyimpanan sistem atau berkas .p12/.pfx; opsional tampilkan tanda tangan di halaman, dan opsional sertifikatkan dokumen terhadap perubahan lanjutan.
-- Menandatangani selalu menulis **berkas baru** (pembaruan inkremental — tanda tangan sebelumnya tetap sah) dan membuka salinan bertanda tangan di tempatnya. Simpan dulu: tanda tangan mencakup berkas sebagaimana tersimpan di diska.
+- Menandatangani selalu menulis **berkas baru** (pembaruan inkremental — tanda tangan sebelumnya tetap sah) dan membuka salinan bertanda tangan di tempatnya. Simpan dulu: tanda tangan mencakup berkas sebagaimana tersimpan di diska. Mengubah PDF yang sudah ditandatangani lalu menyimpannya membuat tanda tangannya tidak valid. Anda ditanya dulu sebelum itu terjadi, dan simpan otomatis tidak menyentuh berkas tersebut. Gunakan **Simpan Sebagai** untuk mempertahankan berkas yang ditandatangani.
 - Spanduk di atas dokumen mendaftar tanda tangan yang ada; **Lihat tanda tangan** menampilkan validitas, cakupan, dan rantai sertifikat masing-masing. Pencabutan (CRL/OCSP) tidak diperiksa.
 
 ## Operasi halaman (Halaman)
 
 - **Putar / Hapus halaman / Ubah urutan**: seret gambar mini untuk mengubah urutan; penghapusan meminta konfirmasi.
 - **Beberapa halaman sekaligus**: klik gambar mini sambil menahan Ctrl atau Shift untuk memilih beberapa halaman. Delete menghapusnya; Ctrl+C, Ctrl+X, dan Ctrl+V menyalin, memotong, dan menempelkannya. Halaman yang disalin juga dapat ditempel ke tab PDF lain, dan hasil tempel langsung disimpan ke file. Jika gambar mini ditutup, tombol di tepi kiri area halaman membukanya kembali.
+- **Gambar sebagai halaman**: seret file gambar (JPG, PNG, WebP, GIF, BMP) dari pengelola file. Dijatuhkan di antara gambar mini, gambar masuk di tempat itu; dijatuhkan pada halaman di tampilan utama, gambar masuk sebelum halaman itu dari separuh atas atau sesudahnya dari separuh bawah. Setiap gambar menjadi satu halaman seukuran halaman di sebelahnya, mendatar untuk gambar lebar. Hasilnya langsung disimpan ke file.
+- **PDF sebagai halaman**: seret file PDF dari pengelola file dan jatuhkan di antara gambar mini; semua halaman tiap PDF masuk di tempat itu dengan ukuran aslinya. Beberapa file sekaligus, PDF dan gambar bercampur sekalipun, masuk sesuai urutan dijatuhkan (PDF dengan semua halamannya, gambar sebagai satu halaman). PDF yang dilindungi kata sandi menanyakan kata sandinya; Batal hanya melewati file itu dan sisanya tetap masuk. Jika ada file yang tidak bisa ditambahkan, pemberitahuan menyebut jumlahnya. PDF yang dijatuhkan di tampilan utama terbuka di tab baru seperti sebelumnya; jika dijatuhkan bersama gambar, gambarnya menjadi halaman dan PDF-nya terbuka di tab baru. Jika dokumen yang terbuka hanya-baca atau dilindungi kata sandi, tidak ada yang ditambahkan dan pemberitahuan menjelaskan alasannya. Hasilnya langsung disimpan ke file, dan satu kali Urungkan (Ctrl+Z) menghapus semua yang ditambahkan oleh seretan itu.
 - **Impor halaman**: tarik halaman dari PDF lain ke dalam dokumen. **Sisipkan halaman kosong** menambahkan satu halaman kosong.
 - **Ganti halaman** menukar sebuah rentang dengan halaman dari tempat lain; **Pangkas halaman** memotong tepinya, dengan opsi menerapkannya ke semua halaman.
 - **Ukuran halaman** menskalakan ulang setiap halaman ke satu ukuran kertas; **Balik urutan** membalik dokumen dari ujung ke ujung.

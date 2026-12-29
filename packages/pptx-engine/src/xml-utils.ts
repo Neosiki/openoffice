@@ -74,6 +74,16 @@ export function escapeXmlAttr(text: string): string {
   return escapeXmlText(text).replace(/"/g, '&quot;')
 }
 
+/** Unescape XML text (for reading <a:t>). */
+export function unescapeXml(s: string): string {
+  return decodeNumericCharRefs(s)
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
 /**
  * An `<a:srgbClr val="…">` value as `#RRGGBB`. ST_HexColorRGB is six hex
  * digits; anything else is a broken attribute, and handing it to a lenient
@@ -136,12 +146,30 @@ export function creationIdXml(): string {
 }
 
 const DEFAULT_TAG = /<Default\b[^>]*\/?>/g
+const EXTENSION_ATTR = /\bExtension\s*=\s*(["'])(.*?)\1/
 
 /** Any <Default> already declaring this extension, whatever its attribute order or quoting. */
 export function hasDefaultFor(ct: string, ext: string): boolean {
-  const re = new RegExp(`\\bExtension\\s*=\\s*(["'])${ext}\\1`)
-  for (const tag of ct.matchAll(DEFAULT_TAG)) if (re.test(tag[0])) return true
+  // The extension is typed data, not a regex: interpolating `a+b` into a RegExp
+  // made a real `a+b` default invisible and matched `ab` by accident.
+  for (const [tag] of ct.matchAll(DEFAULT_TAG))
+    if (extensionOf(tag) === ext.toLowerCase()) return true
   return false
+}
+
+/** JPG and jpg are one extension: PowerPoint does not open a package that declares both. */
+const extensionOf = (tag: string): string | undefined =>
+  EXTENSION_ATTR.exec(tag)?.[2]?.toLowerCase()
+
+/** Leaves the first <Default> of every extension. */
+export function dropRepeatedDefaults(ct: string): string {
+  const seen = new Set<string | undefined>()
+  return ct.replace(DEFAULT_TAG, (tag) => {
+    const ext = extensionOf(tag)
+    const repeated = ext !== undefined && seen.has(ext)
+    seen.add(ext)
+    return repeated ? '' : tag
+  })
 }
 
 /**
@@ -166,6 +194,7 @@ const CANONICAL_NS_PREFIX: Record<string, string> = {
   'http://schemas.microsoft.com/office/drawing/2012/chart': 'c15',
   'http://schemas.microsoft.com/office/powerpoint/2010/main': 'p14',
   'http://schemas.microsoft.com/office/powerpoint/2012/main': 'p15',
+  'http://schemas.microsoft.com/office/powerpoint/2015/09/main': 'p159',
   'http://schemas.microsoft.com/office/powerpoint/2015/main': 'p159',
   'urn:schemas-microsoft-com:vml': 'v',
   'http://schemas.openxmlformats.org/package/2006/relationships': '',
@@ -208,4 +237,12 @@ export function canonicalizeNsPrefixes(xml: string): string {
       const want = renames.get(p)!
       return want ? `${lead}${want}:` : lead
     })
+}
+
+/** A block that is one object (ink, an extended chart, a 3D model): a frame in the Choice, or a picture in the Fallback. */
+export function isObjectBlock(xml: string): boolean {
+  return (
+    /^<mc:AlternateContent\b[^>]*>\s*<mc:Choice\b[^>]*>\s*<p:graphicFrame\b/.test(xml) ||
+    /^<mc:AlternateContent\b[\s\S]*?<mc:Fallback\b[^>]*>\s*<p:pic\b/.test(xml)
+  )
 }

@@ -29,7 +29,10 @@ import {
   aiProviderDisplayName,
   aiProviderPickerGroups,
   aiSubscriptionModelName,
+  aiSubscriptionText,
 } from '@genoffice/ui'
+import type { Lang } from '@genoffice/i18n'
+import type { TFunc } from './locale'
 
 /**
  * Whether the first-connection notice carries its Codex sentence. The Codex
@@ -50,6 +53,8 @@ const SUBSCRIPTION_PROGRAM_NAMES: Record<AiSubscriptionProviderId, string> = {
   codex: 'Codex',
   // no program: its sign-out is the app's own and asks with words of its own
   chatgpt: 'ChatGPT',
+  antigravity: 'Antigravity CLI',
+  copilot: 'GitHub Copilot CLI',
 }
 
 export function subscriptionProgramName(provider: AiSubscriptionProviderId): string {
@@ -262,6 +267,26 @@ export function aiSelectionChoices(
   return choices
 }
 
+/** How a choice reads in the list, with what it runs on and whether it costs money */
+export function aiSelectionLabel(choice: AiSelectionChoice, t: TFunc, lang: Lang): string {
+  const name = choice.name ?? ''
+  if (choice.kind === 'auto') {
+    if (!name) return aiSubscriptionText(lang, 'pickerAuto')
+    // with the model it runs on, when the program listed its models
+    return choice.model
+      ? aiSubscriptionText(lang, 'pickerAutoUsingModel', { provider: name, model: choice.model })
+      : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: name })
+  }
+  if (choice.unavailable) return t('setAiUseUnavailable', { provider: name })
+  const running = choice.model ? `${name} · ${choice.model}` : name
+  if (choice.metered) return `${running} · ${aiSubscriptionText(lang, 'pickerPaid')}`
+  // the Anthropic key provider is also called "Claude": the tag tells the two apart
+  if (choice.kind === 'subscription') {
+    return `${running} · ${aiSubscriptionText(lang, 'pickerSubscription')}`
+  }
+  return name
+}
+
 /** Settings after picking a choice; an `unavailable` one changes nothing */
 export function withAiSelection(settings: AiSettings, choice: AiSelectionChoice): AiSettings {
   if (choice.unavailable) return settings
@@ -316,8 +341,11 @@ export function advancedProviderIds(catalog: readonly { id: string }[]): AiProvi
 export function initialAdvancedProvider(
   settings: Pick<AiSettings, 'provider'> & Partial<Pick<AiSettings, 'providers'>>,
   catalog: readonly { id: string; needsCliPath?: boolean | undefined }[],
+  keyEntry = false,
 ): AiProviderId | undefined {
-  const listed = advancedProviderIds(catalog)
+  const listed = advancedProviderIds(catalog).filter(
+    (id) => !keyEntry || !isSubscriptionProvider(id),
+  )
   const selected = providerSelectionOf(settings)
   if (selected !== 'auto' && listed.includes(selected)) return selected
   const providers = settings.providers
@@ -326,6 +354,7 @@ export function initialAdvancedProvider(
     : undefined
   return (
     filled ??
+    (keyEntry && listed.includes('gemini') ? 'gemini' : undefined) ??
     listed.find((id) => !catalog.find((entry) => entry.id === id)?.needsCliPath) ??
     listed[0]
   )
@@ -335,19 +364,21 @@ export function initialAdvancedProvider(
 
 export type MediaBlock = 'image' | 'analysis' | 'video'
 
-/** A selection that is not a key provider: the Codex subscription, the chat AI itself, or nothing */
-export type MediaSpecialChoice = 'codex' | 'chat' | 'none'
+/** A selection that is not a key provider: a subscription, the chat AI itself, or nothing */
+export type MediaSpecialChoice = 'codex' | 'antigravity' | 'chat' | 'none'
 
 /**
  * The choices a media block offers ahead of the key providers. The Codex
  * subscription is listed for image generation only when the main process says
- * this build can do it.
+ * this build can do it; the Antigravity one always is, connected or not.
  */
 export function mediaSpecialChoices(
   block: MediaBlock,
   codexImageAvailable: boolean,
 ): MediaSpecialChoice[] {
-  if (block === 'image') return codexImageAvailable ? ['codex', 'none'] : ['none']
+  if (block === 'image') {
+    return codexImageAvailable ? ['codex', 'antigravity', 'none'] : ['antigravity', 'none']
+  }
   if (block === 'analysis') return ['chat']
   return ['none']
 }

@@ -54,7 +54,11 @@ vi.mock('@genoffice/ai-provider/subscription', async (importOriginal) => ({
   sharedSubscriptionStatuses: () => ({}),
 }))
 
-import { runningAiJobCount, stopAllAiJobs } from '@genoffice/electron-utils/ai-activity'
+import {
+  aiRunningIn,
+  runningAiJobCount,
+  stopAllAiJobs,
+} from '@genoffice/electron-utils/ai-activity'
 import { setAppChoiceSource } from '@genoffice/electron-utils/app-choice'
 import { createHtmlView } from '../src/main/html-main'
 import { HTML_CHANNELS } from '../src/shared/ipc'
@@ -76,8 +80,7 @@ function sender(): FakeContents {
   return lastContents
 }
 
-const call = () => {
-  const tab = sender()
+const call = (tab = sender()) => {
   return handlers.get(HTML_CHANNELS.aiGenerateImage)!({ sender: tab }, { prompt: 'a red kite' })
 }
 
@@ -98,9 +101,11 @@ describe('html:ai-generate-image and the AI switch', () => {
           answer = resolve
         }),
     )
-    const result = call()
+    const tab = sender()
+    const result = call(tab)
     await vi.waitFor(() => expect(generateImageTool).toHaveBeenCalled())
     expect(runningAiJobCount()).toBe(1)
+    expect(aiRunningIn(tab.id)).toBe(true)
     const { signal } = generateImageTool.mock.calls.at(-1)![2] as { signal: AbortSignal }
     const stopping = stopAllAiJobs()
     expect(signal.aborted).toBe(true)

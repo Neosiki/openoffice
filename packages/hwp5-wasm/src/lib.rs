@@ -1,3 +1,8 @@
+mod hwp5_track;
+mod hwpx_track;
+
+pub use hwpx_track::{HwpxNow, hwpx_now};
+
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
@@ -610,6 +615,24 @@ pub fn rewrite_streams_inner(
     Some(out)
 }
 
+/// A body stream without what was deleted in the lists inside its paragraphs
+fn body_now(raw: Vec<u8>, compressed: bool) -> Option<Vec<u8>> {
+    let records = if compressed {
+        inflate_raw(&raw)
+    } else {
+        Some(raw.clone())
+    };
+    // a stream that cannot be read goes on as it is, as before
+    let Some(records) = records else {
+        return Some(raw);
+    };
+    match hwp5_track::section_now(&records)? {
+        None => Some(raw),
+        Some(now) if compressed => deflate_raw(&now),
+        Some(now) => Some(now),
+    }
+}
+
 pub fn strip_tracked_changes_inner(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut src = cfb::CompoundFile::open(Cursor::new(bytes)).ok()?;
     let info = inspect_compound(&mut src);
@@ -628,7 +651,7 @@ pub fn strip_tracked_changes_inner(bytes: &[u8]) -> Option<Vec<u8>> {
     for idx in 0..info.sections {
         let path = resolve_stream_path(&src, &format!("/BodyText/Section{idx}"))?;
         let raw = read_raw_stream(&mut src, &path)?;
-        expected_bodies.push((path, raw));
+        expected_bodies.push((path, body_now(raw, info.compressed)?));
     }
 
     let version = src.version();
@@ -660,7 +683,9 @@ pub fn strip_tracked_changes_inner(bytes: &[u8]) -> Option<Vec<u8>> {
             expected_header = Some(next_header.clone());
             out_streams.push((stream.path.clone(), next_header, stream.state_bits));
         } else {
-            out_streams.push((stream.path.clone(), stream.data.clone(), stream.state_bits));
+            let body = expected_bodies.iter().find(|(path, _)| *path == stream.path);
+            let data = body.map_or(&stream.data, |(_, body)| body);
+            out_streams.push((stream.path.clone(), data.clone(), stream.state_bits));
         }
     }
     let expected_header = expected_header?;
@@ -712,7 +737,9 @@ pub fn strip_tracked_changes_inner(bytes: &[u8]) -> Option<Vec<u8>> {
             if after_raw != expected_header {
                 return None;
             }
-        } else if after_raw != stream.data {
+        } else if after_raw != stream.data
+            && !expected_bodies.iter().any(|(path, _)| *path == stream.path)
+        {
             return None;
         }
     }
@@ -741,6 +768,17 @@ pub fn parse_records(stream_bytes: &[u8]) -> Option<String> {
 #[wasm_bindgen]
 pub fn rewrite_streams(bytes: &[u8], manifest_json: &str, payloads: &[u8]) -> Option<Vec<u8>> {
     rewrite_streams_inner(bytes, manifest_json, payloads)
+}
+
+/// The current text of an HWPX with tracked changes: the file, empty bytes when its record
+/// cannot be taken out, or nothing when it has none.
+#[wasm_bindgen]
+pub fn hwpx_without_tracked_changes(bytes: &[u8]) -> Option<Vec<u8>> {
+    match hwpx_now(bytes) {
+        HwpxNow::Untracked => None,
+        HwpxNow::Current(now) => Some(now),
+        HwpxNow::Unclear => Some(Vec::new()),
+    }
 }
 
 #[wasm_bindgen]

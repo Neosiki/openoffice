@@ -185,14 +185,30 @@ describe.skipIf(process.platform === 'darwin')(
   () => {
     const alt = { alt: true, control: false, meta: false }
 
-    it('make a new Hangul document on Alt+N and open a file on Alt+O', () => {
+    it('make a new Hangul document on Alt+N and open a file on Alt+O', async () => {
       expect(press('KeyN', alt).preventDefault).toHaveBeenCalled()
+      await flush()
       expect(newDocument).toHaveBeenCalledTimes(1)
       expect(press('KeyO', alt).preventDefault).toHaveBeenCalled()
+      await flush()
       expect(openFileDialog).toHaveBeenCalledTimes(1)
     })
 
-    it('save on Alt+S, save as on Alt+V and print on Alt+P', () => {
+    it('are the letters of a dialog the editor has open (셀 보호 is Alt+P there)', async () => {
+      const dialog = withEditorFrame(true)
+      expect(press('KeyP', alt, dialog).preventDefault).toHaveBeenCalled()
+      press('KeyS', alt, dialog)
+      press('KeyN', alt, dialog)
+      await flush()
+      expect(dialog.send).not.toHaveBeenCalled()
+      expect(newDocument).not.toHaveBeenCalled()
+      const ask = dialog.mainFrame?.framesInSubtree[1].executeJavaScript
+      for (const key of ['alt-p', 'alt-s', 'alt-n']) {
+        expect(ask).toHaveBeenCalledWith(expect.stringContaining(key))
+      }
+    })
+
+    it('save on Alt+S, save as on Alt+V and print on Alt+P', async () => {
       for (const [code, channel, mode] of [
         ['KeyS', 'hwp:save-request', 'save'],
         ['KeyV', 'hwp:save-request', 'saveAs'],
@@ -200,6 +216,7 @@ describe.skipIf(process.platform === 'darwin')(
       ] as const) {
         const contents = createHwpView().webContents as unknown as FakeContents
         expect(press(code, alt, contents).preventDefault, code).toHaveBeenCalled()
+        await flush()
         expect(
           contents.send.mock.calls.map((call) => call[1]),
           code,
@@ -276,6 +293,35 @@ describe('keys that are Hangul table keys where the caret is', () => {
             ).toEqual(['keyDown', 'keyUp'])
           }
         }
+      } finally {
+        Object.defineProperty(process, 'platform', { value: real })
+      }
+    },
+  )
+
+  it.each([
+    ['KeyC', 'Process'],
+    ['KeyC', 'ㅊ'],
+    ['KeyX', 'Process'],
+    ['KeyE', 'ㄷ'],
+  ] as const)(
+    'resends %s by where it sits when a Korean IME reports it as %s',
+    async (code, key) => {
+      // the resent "Process" key copied nothing, and Ctrl+V then pasted what another
+      // program had copied (2026-12-08 report)
+      const real = process.platform
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      try {
+        const body = withEditorFrame(false) as FakeContents & Record<string, unknown>
+        const sendInputEvent = vi.fn()
+        Object.assign(body, { copy: vi.fn(), cut: vi.fn(), sendInputEvent })
+        press(code, { key, control: true, meta: false }, body)
+        await flush()
+        const letter = code.slice(3).toLowerCase()
+        expect(sendInputEvent.mock.calls.map((call) => call[0])).toEqual([
+          { type: 'keyDown', keyCode: letter, modifiers: ['control'] },
+          { type: 'keyUp', keyCode: letter, modifiers: ['control'] },
+        ])
       } finally {
         Object.defineProperty(process, 'platform', { value: real })
       }

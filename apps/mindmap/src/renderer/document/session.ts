@@ -28,6 +28,7 @@ import {
   countPreservedInDocument,
   countPreservedWithTopics,
   deleteSheet,
+  isInternalLink,
   isRecord,
   isUnknownSheetTheme,
   isWritableBranchLine,
@@ -62,6 +63,7 @@ export interface ApplyOptions {
   step: boolean
   /** ids of topics whose picture the user took off */
   removedPictures?: readonly string[]
+  removedHiddenLinks?: readonly string[]
   /** ids of topics whose text format the user changed */
   restyledTopics?: readonly string[]
   /** ids of topics whose line format the user changed (or that took the line format of a new parent) */
@@ -200,6 +202,7 @@ export class DocumentSession {
     }
     const result = reconcileSheet(this.#document, index, state, {
       removedPictures: options.removedPictures,
+      removedHiddenLinks: options.removedHiddenLinks,
       restyledTopics: options.restyledTopics,
       restyledTopicLines: options.restyledTopicLines,
       refilledTopics: options.refilledTopics,
@@ -375,6 +378,10 @@ export class DocumentSession {
   }
 
   // ---- what the editor does not show ----
+
+  hasHiddenLink(key: string, topicId: string): boolean {
+    return isInternalLink(findShown(this.sheet(key).rootTopic, topicId)?.href)
+  }
 
   /**
    * How many elements of the file the editor does not show: the number the

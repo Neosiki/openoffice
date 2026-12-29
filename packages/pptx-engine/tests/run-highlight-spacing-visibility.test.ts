@@ -8,14 +8,12 @@ import { describe, it, expect } from 'vitest'
 import JSZip from 'jszip'
 import { parseSlide } from '../src/parse'
 import {
-  materializeSlide,
   openPptx,
   patchSlideXml,
   patchTextElementXml,
   savePptx,
   setElementFont,
-  setElementHidden,
-  setElementName,
+  setElementNvProps,
 } from '../src/index'
 import type { TextElement } from '../src/types'
 
@@ -78,8 +76,9 @@ describe('highlight and letter spacing on the in-place patch', () => {
     expect(patchTextElementXml(el, el.anchor.originalXml)).toContain('spc="300"')
     const { slide: s2, el: e2 } = parseEl('<a:r><a:rPr spc="-150"/><a:t>x</a:t></a:r>')
     expect(e2.text!.paragraphs[0]!.runs[0]!.letterSpacing).toBe(-1.5)
+    // normal spacing is stated, so it also overrides an inherited one
     setElementFont(s2, e2.id, { letterSpacingPt: 0 })
-    expect(patchTextElementXml(e2, e2.anchor.originalXml)).not.toContain('spc=')
+    expect(patchTextElementXml(e2, e2.anchor.originalXml)).toContain('spc="0"')
   })
 
   it('leaves spc alone when spacing was not edited', () => {
@@ -107,10 +106,11 @@ describe('Selection Pane edits on <p:cNvPr>', () => {
     const type = slide.elements[pos]!.type
     const others = slide.elements.filter((_, i) => i !== pos).map((e) => e.anchor.originalXml)
 
-    expect(setElementHidden(slide, slide.elements[pos]!.id, true)).toBe(true)
-    expect(slide.elements[pos]!.anchor.originalXml).toMatch(/<p:cNvPr\b[^>]*\shidden="1"/)
-    const hiddenSlide = materializeSlide(opened, index)!
+    const hide = setElementNvProps(opened, index, slide.elements[pos]!.id, { hidden: true })
+    const hiddenSlide = opened.deck.slides[index]!
     const hidden = hiddenSlide.elements[pos]!
+    expect(hide?.elementId).toBe(hidden.id)
+    expect(hidden.anchor.originalXml).toMatch(/<p:cNvPr\b[^>]*\shidden="1"/)
     expect(hidden.type).toBe('passthrough')
     expect((hidden as { noChip?: boolean }).noChip).toBe(true)
     // every other element keeps its bytes
@@ -118,18 +118,18 @@ describe('Selection Pane edits on <p:cNvPr>', () => {
       hiddenSlide.elements.filter((_, i) => i !== pos).map((e) => e.anchor.originalXml),
     ).toEqual(others)
 
-    expect(setElementHidden(hiddenSlide, hidden.id, false)).toBe(true)
-    const shown = materializeSlide(opened, index)!.elements[pos]!
+    expect(setElementNvProps(opened, index, hidden.id, { hidden: false })).toBeTruthy()
+    const shown = opened.deck.slides[index]!.elements[pos]!
     expect(shown.type).toBe(type)
     expect(shown.anchor.originalXml).not.toMatch(/\shidden="/)
   })
 
   it('renames an element and saves the new name', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
+    const el = opened.deck.slides[0]!.elements.find((e) => e.anchor?.originalXml)!
+    const renamed = setElementNvProps(opened, 0, el.id, { name: 'Logo & "mark"' })
     const slide = opened.deck.slides[0]!
-    const el = slide.elements.find((e) => e.anchor?.originalXml)!
-    expect(setElementName(slide, el.id, 'Logo & "mark"')).toBe(true)
-    expect(el.name).toBe('Logo & "mark"')
+    expect(slide.elements.find((e) => e.id === renamed?.elementId)?.name).toBe('Logo & "mark"')
     expect(patchSlideXml(slide)).toContain('name="Logo &amp; &quot;mark&quot;"')
     const zip = await JSZip.loadAsync(await savePptx(opened))
     const xml = await zip.file(slide.path)!.async('string')
@@ -140,7 +140,7 @@ describe('Selection Pane edits on <p:cNvPr>', () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
     const slide = opened.deck.slides[0]!
     const el = slide.elements.find((e) => e.anchor?.originalXml)!
-    expect(setElementHidden(slide, el.id, false)).toBe(true)
-    expect(slide.structureDirty).toBeFalsy()
+    expect(setElementNvProps(opened, 0, el.id, { hidden: false })).toBeNull()
+    expect(opened.deck.slides[0]!.structureDirty).toBeFalsy()
   })
 })

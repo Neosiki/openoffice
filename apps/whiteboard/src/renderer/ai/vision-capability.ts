@@ -1,31 +1,27 @@
 /**
- * Determines whether the currently active AI model can accept a PNG image of
- * the whiteboard page alongside the `<whiteboard_page>` text table.
+ * Whether the AI model that will answer can take a PNG image of the whiteboard
+ * page alongside the `<whiteboard_page>` text table.
  */
-import { localModelCapabilities, type AiSettings } from '@genoffice/ai-provider/browser'
+import {
+  getProviderAdapter,
+  localModelCapabilities,
+  modelLacksVision,
+  selectAiProvider,
+  type AiSettings,
+  type AiSubscriptionStatuses,
+} from '@genoffice/ai-provider/browser'
 
-const VISION_CAPABLE_PROVIDERS = new Set<string>([
-  'auto',
-  'claude-subscription',
-  'codex-subscription',
-  'chatgpt-subscription',
-  'anthropic',
-  'openai',
-  'google',
-  'gemini',
-])
-
-export function modelSupportsVision(settings: AiSettings | null | undefined): boolean {
+export function modelSupportsVision(
+  settings: AiSettings | null | undefined,
+  statuses: AiSubscriptionStatuses,
+): boolean {
   if (!settings) return false
-  const caps = localModelCapabilities(settings)
-  if (caps.vision !== undefined) return caps.vision
-  if (settings.provider === 'custom') {
-    const endpoint = settings.customEndpoints?.find((e) => e.id === settings.customEndpoint)
-    if (endpoint?.kind === 'local') {
-      // Conservative default for local endpoints without an explicit vision capability flag.
-      return false
-    }
-    return false
-  }
-  return VISION_CAPABLE_PROVIDERS.has(settings.provider)
+  const { provider } = selectAiProvider(settings, statuses)
+  if (!provider) return false
+  // an endpoint of the user's own counts only when its profile says so: a wrong guess ends the run in an error
+  if (provider === 'custom') return localModelCapabilities(settings).vision === true
+  return (
+    getProviderAdapter(provider).capabilities.vision &&
+    !modelLacksVision(settings.providers?.[provider]?.model ?? '')
+  )
 }

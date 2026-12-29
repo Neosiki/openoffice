@@ -17,7 +17,7 @@
  *   was issued for; a record written before the path was kept has none.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openSecretValue, sealSecretValue } from '../settings-secrets'
 
@@ -48,6 +48,12 @@ export interface ChatGptConnectionRecord {
 export interface ChatGptConnectionStore {
   read(): Promise<ChatGptConnectionRecord>
   write(record: ChatGptConnectionRecord): Promise<void>
+  /**
+   * Put a new installation's host id on disk before its first sign-in, so a
+   * sign-in that fails does not make the next one another host. Leaves an
+   * existing record alone.
+   */
+  keepHost?(): Promise<void>
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -121,12 +127,12 @@ export function storedChatGptConnection(record: ChatGptConnectionRecord): Record
 
 /**
  * The file store in `dataDir`. A missing or unreadable file is a fresh host,
- * whose id is written with the first record saved.
+ * whose id is written before its first sign-in (`keepHost`).
  */
 export function createChatGptConnectionFileStore(dataDir: string): ChatGptConnectionStore {
   const path = join(dataDir, CHATGPT_CONNECTION_FILE)
   let fresh: ChatGptConnectionRecord | undefined
-  return {
+  const store: ChatGptConnectionStore = {
     async read() {
       try {
         return chatGptConnectionOf(JSON.parse(await readFile(path, 'utf8')) as unknown)
@@ -151,7 +157,19 @@ export function createChatGptConnectionFileStore(dataDir: string): ChatGptConnec
       }
       fresh = undefined
     },
+    async keepHost() {
+      try {
+        await access(path)
+      } catch (error) {
+        // only a file that is not there: one that cannot be read now may hold a session
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          const { hostId } = await store.read()
+          await store.write({ hostId })
+        }
+      }
+    },
   }
+  return store
 }
 
 /** A store in memory, for tests and for processes that must not touch the disk */

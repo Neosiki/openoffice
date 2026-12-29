@@ -16,7 +16,7 @@ import type {
 } from './types'
 import {
   parseToolInput,
-  throwIfToolCountOverBudget,
+  callsWithinCap,
   throwIfToolJsonOverBudget,
   type StreamCallbacks,
 } from './protocols/shared'
@@ -286,10 +286,18 @@ export const CODEX_CONFIG_OVERRIDES: readonly string[] = [
  */
 const CODEX_IMAGE_TOOL_OFF = 'features.image_generation=false'
 
-export function codexAppServerLaunchArgs(): string[] {
+/**
+ * Windows' default (elevated) sandbox rejects a profile without `:root` read access, so the
+ * restricted profile never applied there; the MXC sandbox takes it (engineering notes).
+ */
+const CODEX_WINDOWS_SANDBOX = 'windows.sandbox="mxc"'
+
+export function codexAppServerLaunchArgs(platform: NodeJS.Platform = process.platform): string[] {
+  const overrides = [...CODEX_CONFIG_OVERRIDES, CODEX_IMAGE_TOOL_OFF]
+  if (platform === 'win32') overrides.push(CODEX_WINDOWS_SANDBOX)
   return [
     'app-server',
-    ...[...CODEX_CONFIG_OVERRIDES, CODEX_IMAGE_TOOL_OFF].flatMap((override) => ['-c', override]),
+    ...overrides.flatMap((override) => ['-c', override]),
     '--listen',
     'stdio://',
   ]
@@ -373,6 +381,8 @@ class CodexAppServerClient {
     this.child.stderr.on('data', (chunk: Buffer) => {
       this.stderr = appendDiagnostic(this.stderr, chunk)
     })
+    // a broken pipe arrives as an event, and unheard it takes the app down; 'close' reports the end
+    this.child.stdin.on('error', () => undefined)
     this.child.once('error', (error) =>
       this.fail(
         (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -792,8 +802,8 @@ export function parseCodexAppServerTurn(
   }
   const names = new Set(tools.map((tool) => tool.name))
   // the response schema only caps an empty tool list, so cap the parsed turn here
-  throwIfToolCountOverBudget(parsed.toolCalls.length, 'codex-app-server')
-  const toolCalls = parsed.toolCalls.map((call): AgentToolCall => {
+  const { calls: run, leftOut } = callsWithinCap(parsed.toolCalls)
+  const toolCalls = run.map((call): AgentToolCall => {
     if (!call || typeof call !== 'object' || typeof call.name !== 'string') {
       throw new Error('Codex app-server returned an invalid tool call')
     }
@@ -810,6 +820,15 @@ export function parseCodexAppServerTurn(
       ...(error ? { inputError: error } : {}),
     }
   })
+  if (leftOut) {
+    const name = typeof leftOut.call?.name === 'string' ? leftOut.call.name.slice(0, 200) : ''
+    toolCalls.push({
+      id: `codex-${randomUUID()}`,
+      name: name || 'unknown',
+      input: {},
+      inputError: leftOut.error,
+    })
+  }
   if (!parsed.text && toolCalls.length === 0) {
     throw new Error('Codex app-server returned no content')
   }
@@ -882,7 +901,7 @@ const CODEX_PERMISSION_PROFILE = 'genoffice'
  * Codex keeps its own shell tool even when told not to use it, and the plain
  * read-only sandbox still lets that tool read the whole disk. A permission
  * profile confines reads to platform paths plus our temp dir. An explicit
- * `sandbox` would disable the profile, so it is only used in the fallback.
+ * `sandbox` would disable the profile, so only the image fallback uses it.
  */
 export function codexThreadStartParams(
   config: AiProviderConfig,
@@ -1033,21 +1052,39 @@ async function startThreadWithPermissions(
     if (activePermissionProfileId(profileResult) === CODEX_PERMISSION_PROFILE) {
       return threadIdFrom(profileResult)
     }
-  } catch {
-    // Older Codex builds reject the profile keys; fall through to the sandbox.
-    profileResult = undefined
+  } catch (error) {
+    if (purpose === 'chat' && error instanceof AiRunError) throw error
+    if (refusesWithoutProfile(purpose)) throw codexPermissionProfileRequired()
+    // Older Codex builds can reject the profile keys. Image threads keep their fallback.
   }
-  // A user config.toml sandbox_mode or an older Codex ignored the profile. Discard
-  // that thread before falling back so it does not linger under looser permissions.
+  // Discard a thread whose permissions could not be confirmed before it receives any input.
   const abandoned = optionalThreadId(profileResult)
   if (abandoned) {
     await client.request('thread/delete', { threadId: abandoned }).catch(() => undefined)
   }
+  if (refusesWithoutProfile(purpose)) throw codexPermissionProfileRequired()
   return threadIdFrom(
     await client.request(
       'thread/start',
       codexThreadStartParams(config, tempDir, 'read-only', mcpServers, purpose),
     ),
+  )
+}
+
+/**
+ * A chat turn needs the confirmed profile (decision 0216). On Windows a PC without the MXC
+ * sandbox cannot confirm it whatever its Codex version, so a chat there still falls back
+ * to the read-only sandbox rather than leaving Codex unusable.
+ */
+function refusesWithoutProfile(purpose: CodexThreadPurpose): boolean {
+  return purpose === 'chat' && process.platform !== 'win32'
+}
+
+function codexPermissionProfileRequired(): AiRunError {
+  return new AiRunError(
+    'needs-update',
+    'Codex did not confirm the required permission profile. Update Codex and try again.',
+    { provider: 'codex' },
   )
 }
 

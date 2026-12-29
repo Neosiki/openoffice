@@ -17,6 +17,11 @@
  * Coordinate unit: EMU (English Metric Unit, 1 inch = 914400 EMU, 1 px@96dpi = 9525 EMU).
  * Angle unit: 60000ths of a degree (OOXML native), with a convenience `deg` field.
  */
+import type { CustomGeometry } from './custgeom'
+import type { DgmLayoutKey } from './dgm-model'
+import type { StrokePatch } from './generate'
+
+export type { CustomGeometry, GeometryFill } from './custgeom'
 
 // ── Geometry ───────────────────────────────────────────────────────────
 
@@ -126,6 +131,8 @@ export interface ReflectionEffect {
   endPos: number
   /** Offset distance (EMU) */
   dist: number
+  /** Opacity where it ends (0..1, <a:reflection endA>; 0 when the file states none) */
+  endA?: number
 }
 
 /** Outer or inner shadow (<a:outerShdw> / <a:innerShdw>; the most common effectLst entries) */
@@ -163,6 +170,9 @@ export interface RunStyleSource {
 
 export interface TextRun {
   text: string
+  /** Which paragraph and which run of the element's XML it came from; run -1 is the paragraph
+   *  mark (text-source.ts) */
+  src?: [number, number]
   /**
    * Verbatim paragraph child that is not an <a:r> (an <mc:AlternateContent> math
    * block); `text` is its plain-text fallback for layout and display, save emits
@@ -185,6 +195,14 @@ export interface TextRun {
   strikeStyle?: string
   /** Original rPr carried an explicit u="none" — an override of inherited underline the rebuild path must re-emit */
   underlineExplicitNone?: boolean
+  /** Underline colour from <a:uFill><a:solidFill> (absent = the underline follows the text colour) */
+  underlineColor?: ResolvedColor
+  /** The underline colour or the face of one script was set this session: the patch path writes the
+   *  a:uFill / a:latin / a:ea / a:cs child, which it otherwise leaves as the file has it */
+  underlineColorDirty?: boolean
+  latinFontDirty?: boolean
+  eaFontDirty?: boolean
+  csFontDirty?: boolean
   /**
    * Withheld from the model: `label` is the only part a model ever sees, in
    * place of this run's words. The words themselves stay in the document and in
@@ -216,9 +234,8 @@ export interface TextRun {
   fontSizeImplicit?: boolean
   /** Letter spacing <a:rPr spc> (pt, may be negative; PowerPoint stores 1/100pt) */
   letterSpacing?: number
-  /** letterSpacing was set by an edit: the in-place run patch writes (or removes) spc;
-   * an untouched run keeps its bytes */
-  letterSpacingEdited?: boolean
+  /** spc the run takes from its paragraph/level defRPr when it has none of its own (pt); display only, never written back */
+  letterSpacingInherited?: number
   /** Kerning threshold <a:rPr kern> (pt): kern pairs apply only at fontSize ≥ this; 0 = never.
    *  Absent = PowerPoint's 12 pt default (probe-measured: 18 pt kerns, 10 pt does not). */
   kern?: number
@@ -227,6 +244,11 @@ export interface TextRun {
   /** Resolved a:latin family when fontFamily came from the ea/cs bucket: PowerPoint draws the
    *  run's Latin characters with it (prod_026: "ISO 45001" inside Hangul runs sets in Calibri) */
   latinFamily?: string
+  /** Resolved a:ea family of a run that draws with a:latin but holds symbols: PowerPoint sets
+   *  × ° ■ ① and the curly quotes of East Asian text with it, and any the Latin face lacks */
+  eaFamily?: string
+  /** Resolved a:sym family of a run that holds signs of a symbol font (U+F0xx) among other text */
+  symFamily?: string
   /**
    * CJK script hint for substituting fontFamily when it is missing, mirroring
    * PowerPoint: the run's altLang/lang CJK tag wins (prod_043: KR font declared
@@ -235,6 +257,34 @@ export interface TextRun {
    * GB2312 → Microsoft YaHei). Name classification is only the last resort.
    */
   fontScriptHint?: 'ja' | 'ko' | 'sc' | 'tc'
+  /**
+   * The @charset of the a:latin the run's Latin characters are set in, when `fontFamily` came from
+   * another slot. PowerPoint for Windows goes by nothing else to replace a missing Latin face:
+   * Malgun Gothic for charset 129, Calibri for none, whatever the name or the language say.
+   */
+  latinScriptHint?: 'ja' | 'ko' | 'sc' | 'tc'
+  /**
+   * The run's East Asian language: its own altLang/lang, else the nearest inherited level
+   * default that carries a lang. 'none' = tagged with a non-East-Asian language (en-US);
+   * absent = no tag on the run or anywhere in its inheritance chain. PowerPoint for Mac with
+   * a Korean UI applied no East Asian rules to such text (a deck with no lang anywhere broke
+   * Hangul mid-word, like en-US), so layout applies none unless the host passes
+   * `defaultEaLang`. PowerPoint picks East Asian line-breaking rules by this tag, not by the
+   * characters (PowerPoint for Mac probes):
+   * - kinsoku and hanging punctuation use the language's own character sets, and en-US
+   *   text has none ("。" may start a line);
+   * - space-delimited Hangul words stay whole only in Korean-tagged text (an en-US run
+   *   breaks inside the last word that does not fit);
+   * - latinLnBrk="1" splits Latin words mid-word except in Korean-tagged text, where it
+   *   splits Hangul words instead.
+   */
+  eaLang?: 'ja' | 'ko' | 'sc' | 'tc' | 'none'
+  /** The run's own rPr lang / altLang, written back when the run is regenerated so an edit
+   *  does not strip the language its line breaking depends on. */
+  lang?: string
+  altLang?: string
+  /** a:rPr noProof: the spelling check leaves the run alone */
+  noProof?: boolean
   /**
    * Original <a:latin>/<a:ea> typeface text (incl. +mj-lt/+mn-ea theme refs).
    * Present = the user has not changed the font: patches keep the original bytes
@@ -280,8 +330,21 @@ export interface TextRun {
   underlineImplicit?: boolean
   /** Dynamic field <a:fld type="…"> (slidenum/datetime…); text is the cached value */
   field?: string
+  /** The field's id as the file gives it (a braced GUID); a field made here gets a new one on write */
+  fieldId?: string
+  /** The field came in a paste from other text: PowerPoint writes it with an empty <a:pPr/> */
+  fieldCopied?: boolean
   /** Text outline <a:rPr><a:ln> (common in WordArt); width in EMU */
-  outline?: { color: ResolvedColor; widthEmu: number }
+  outline?: {
+    color: ResolvedColor
+    widthEmu: number
+    /** the file states no width (PowerPoint's own form for a colour picked on plain text): none is written back */
+    noWidth?: boolean
+  }
+  /** the outline comes from an inherited list style, not the run: it is drawn, never written on the run */
+  outlineInherited?: boolean
+  /** the outline was set or removed by an edit: write it back instead of keeping the original bytes */
+  outlineDirty?: boolean
   /** Run-level outer shadow (<a:rPr>/defRPr <a:effectLst><a:outerShdw>) */
   shadow?: ShadowEffect
   /** WordArt gradient text fill (<a:rPr><a:gradFill>); color keeps a mid-stop fallback */
@@ -294,9 +357,14 @@ export interface TextRun {
   glow?: GlowEffect
   /** Run-level reflection (<a:rPr><a:effectLst><a:reflection>), rendered as a faded mirror */
   reflection?: boolean
+  /** effects set or removed by an edit, applied to the run's <a:effectLst> on write-back */
+  effectsPatch?: import('./effects-xml').EffectLstPatch
 }
 
 export type TextAlign = 'left' | 'center' | 'right' | 'justify'
+/** a:pPr algn of justified text that is not plain `just`: `dist` opens every letter on every line,
+ *  the other two only ever open spaces */
+export type JustifyKind = 'dist' | 'justLow' | 'thaiDist'
 
 /**
  * Modeled subset of <a:pPr><a:defRPr> (see Paragraph.defRPr). Typefaces keep the raw
@@ -310,6 +378,8 @@ export interface ParagraphDefaultRunProps {
   italic?: boolean
   /** cap: 'all' | 'small' | 'none' */
   cap?: string
+  /** spc (pt) */
+  letterSpacing?: number
   color?: ResolvedColor
   /** Raw <a:solidFill> child (schemeClr/prstClr/srgbClr+mods) captured verbatim so a rebuild
    *  re-emits the theme link and modifiers instead of baking the computed srgbClr. */
@@ -321,7 +391,13 @@ export interface ParagraphDefaultRunProps {
 
 export interface Paragraph {
   runs: TextRun[]
+  /** The paragraph mark (<a:endParaRPr>) after a soft break at the end: the line there is as high as it */
+  endMark?: TextRun
+  /** Which paragraph of the element's XML it came from (text-source.ts) */
+  src?: number
   align?: TextAlign
+  /** With align 'justify': the kind, when it is not the plain one */
+  justifyKind?: JustifyKind
   /** provenance of align: 'paragraph' or the inheritance layer */
   alignSrc?: string
   /** Paragraph base direction (a:pPr rtl): true = RTL base, false = explicit LTR base, absent = inferred from the first strong character */
@@ -406,9 +482,18 @@ export interface Paragraph {
   }
 }
 
+/**
+ * Text that does not lie level (vert of a:bodyPr and a:tcPr). Stacked text, every letter upright
+ * and one on another, comes in two: wordArtVert has its columns from left to right, wordArtVertRtl
+ * from right to left. PowerPoint's Stacked writes the first, or the second where it is Korean.
+ */
+export type TextVert = 'eaVert' | 'vert' | 'vert270' | 'wordArtVert' | 'wordArtVertRtl'
+
 /** Text-box body-level properties */
 export interface TextBody {
   paragraphs: Paragraph[]
+  /** Names the version of the element's XML the `src` of its paragraphs and runs refer to */
+  srcKey?: string
   /** Vertical alignment */
   anchor?: 'top' | 'middle' | 'bottom'
   /** <a:bodyPr anchorCtr="1">: center the text block's bounding box horizontally */
@@ -423,15 +508,17 @@ export interface TextBody {
   lnSpcReduction?: number
   wrap?: boolean
   /** <a:bodyPr vert>: vertical text (Japanese tategaki etc.). Read-only display — write-back keeps original bodyPr bytes */
-  vert?: 'eaVert' | 'vert' | 'vert270' | 'wordArtVert'
+  vert?: TextVert
   /** <a:bodyPr numCol>: body text flows across N columns (fill one, then the next) */
   numCol?: number
   /** <a:bodyPr spcCol>: gap between columns (EMU) */
   spcCol?: number
   /** <a:bodyPr><a:scene3d>+<a:sp3d>: WordArt text extrusion (camera angles in degrees) */
   extrusion3d?: { color: ResolvedColor; depthEmu: number; latDeg: number; lonDeg: number }
-  /** <a:bodyPr><a:prstTxWarp>: WordArt envelope warp (display only; saved via original bytes) */
+  /** <a:bodyPr><a:prstTxWarp>: WordArt envelope warp */
   txWarp?: { prst: string; adj?: Record<string, number> }
+  /** <a:bodyPr><a:scene3d>/<a:sp3d>: 3-D rotation and bevel of the text */
+  scene3d?: Scene3D
 }
 
 // ── Elements ───────────────────────────────────────────────────────────
@@ -470,6 +557,10 @@ export interface PPrDirty {
   rtl?: boolean
   /** marL + indent as a pair (bullet indent linkage) */
   indents?: boolean
+  /** The line-break switches of the paragraph (Paragraph > Asian Typography) */
+  eaLnBrk?: boolean
+  latinLnBrk?: boolean
+  hangingPunct?: boolean
   /** Restrict the patch to these paragraph indices; absent = all paragraphs */
   paraIndices?: number[]
 }
@@ -494,14 +585,20 @@ interface ElementBase {
   dirtyTransform?: boolean
   /** Fill dirty flag: when true, save patches the spPr fill node in place */
   dirtyFill?: boolean
-  /** Stroke dirty flag: when true, save patches the spPr <a:ln> in place */
-  dirtyStroke?: boolean
+  /** Stroke dirty flag: save patches the spPr <a:ln> in place, with the whole model stroke when
+   *  true, else with just the parts that were changed */
+  dirtyStroke?: boolean | StrokePatch
   /** Picture-crop dirty flag: when true, save patches p:blipFill's <a:srcRect> in place */
   dirtySrcRect?: boolean
   /** Paragraph-property dirty flags: on save, surgically patch pPr per <a:p> (run bytes untouched) */
   dirtyPPr?: PPrDirty
   /** Placeholder type (title/body/…), located via layout/master inheritance */
   placeholder?: string
+  /**
+   * Read from the Choice of an <mc:AlternateContent> PowerPoint wraps a shape with
+   * an equation in; edits land there, and its Fallback is a picture of the shape.
+   */
+  mathChoice?: boolean
   /** <p:cNvSpPr txBox="1">: an Insert > Text Box, which stays top-left where an autoshape centers */
   txBox?: boolean
   name?: string
@@ -532,26 +629,13 @@ interface ElementBase {
    * tag, which differs from document order, so index alignment is not possible.
    */
   nvId?: string
+  /** A shape of a diagram's drawing: the id of the point of the data model it draws (`dsp:sp modelId`) */
+  modelId?: string
   /** Connector attachment <a:stCxn>/<a:endCxn>: target shape cNvPr id + connection point index (for move-following) */
   connection?: {
     start?: { id: number; idx: number }
     end?: { id: number; idx: number }
   }
-}
-
-/**
- * <a:custGeom> custom geometry (read-only render; save passes originalXml through,
- * never written back). Each field is a normalized SVG path (M/L/C/Q/Z, coords 0..1
- * relative to the w/h declared by <a:path>; arcTo converted to cubic); the render
- * layer scales it to the element frame.
- */
-export interface CustomGeometry {
-  /** Main fill+stroke path */
-  path?: string
-  /** stroke="0" subpath: fill only (e.g. the pie sector of arc shapes) */
-  fillPath?: string
-  /** fill="none" subpath: stroke only (e.g. guide arcs) */
-  strokePath?: string
 }
 
 /**
@@ -563,6 +647,8 @@ export interface Scene3D {
   cameraPreset: string
   /** <a:camera><a:rot>: overrides the preset's angles when present */
   cameraRot?: { lat: number; lon: number; rev: number }
+  /** <a:camera fov> field of view, 60,000ths of a degree */
+  cameraFov?: number
   /** <a:lightRig rig> preset name (ST_LightRigType) */
   lightRig?: string
   /** <a:lightRig dir>: rig rotation in 45° steps (tl/t/tr/l/r/bl/b/br) */
@@ -579,6 +665,10 @@ export interface Scene3D {
   material?: string
   /** <a:sp3d><a:bevelT>: front-face bevel (width/height EMU, ST_BevelPresetType; defaults 76200/circle) */
   bevelTop?: { wEmu: number; hEmu: number; preset: string }
+  /** <a:sp3d><a:bevelB>: back-face bevel */
+  bevelBottom?: { wEmu: number; hEmu: number; preset: string }
+  /** <a:sp3d contourW> with <a:contourClr>: a line of that width around the 3-D shape; width 0 is the colour alone, not drawn */
+  contour?: { wEmu: number; color: ResolvedColor }
 }
 
 export interface TextElement extends ElementBase {
@@ -607,6 +697,33 @@ export interface TextElement extends ElementBase {
   text?: TextBody
 }
 
+export interface InkTrace {
+  /** RRGGBB */
+  color: string
+  /** brush size, EMU */
+  width: number
+  height: number
+  highlighter?: true
+  /** slide EMU when read, alternating x, y */
+  points: number[]
+}
+
+export interface PictureInk {
+  /** the content part's frame the points were read in; the element's box is this plus `pad` */
+  frame: EmuRect
+  /** half the widest brush, by which the Fallback picture is larger than the frame on each side */
+  pad: { x: number; y: number }
+  traces: InkTrace[]
+}
+
+/** Fraction cropped from each edge (0..1; negative leaves the frame empty past that edge) */
+export interface PictureSrcRect {
+  l: number
+  t: number
+  r: number
+  b: number
+}
+
 export interface PictureElement extends ElementBase {
   type: 'picture'
   /** Picture media path inside the zip (word/ppt/media/imageN.ext) */
@@ -614,7 +731,7 @@ export interface PictureElement extends ElementBase {
   /** Decoded dataURL (for rendering, may be lazy-loaded) */
   dataUrl?: string
   /** Source crop <a:srcRect>: fraction cropped from each edge (0..1) */
-  srcRect?: { l: number; t: number; r: number; b: number }
+  srcRect?: PictureSrcRect
   /** <a:tile> fill mode: the bitmap repeats across the frame instead of stretching to it */
   tile?: true
   /** Whole-image opacity <a:blip><a:alphaModFix amt> (0..1, 1 = opaque; default 1) */
@@ -631,6 +748,8 @@ export interface PictureElement extends ElementBase {
    * the .glb zip path and am3d:rot in 60,000ths of a degree.
    */
   model3d?: { target?: string; rot: { ax: number; ay: number; az: number } }
+  /** Ink (mc:AlternateContent: p:contentPart with an InkML part in the Choice, this picture in the Fallback) */
+  ink?: PictureInk
   /** Picture outline geometry <a:prstGeom> (ellipse avatars/rounded-corner frames etc. from picture styles; rect omitted) */
   presetGeometry?: string
   adjust?: Record<string, number>
@@ -648,6 +767,12 @@ export interface PictureElement extends ElementBase {
   lum?: { bright: number; contrast: number }
   /** <a:blip><a:biLevel> threshold (0-1) on the picture blip */
   biLevel?: number
+  /** Saturation, colour temperature and artistic effect of the imgProps extension; the blip already shows them */
+  imgEffects?: import('./picture-format').PictureImageEffects
+  /** The picture before its image effects: the part this app's blip extension names, else the imgProps layer */
+  layerRef?: string
+  /** The imgProps layer names no part: its effects are in the picture and cannot be taken back */
+  layerBurnt?: true
   stroke?: Stroke
   shadow?: ShadowEffect
   glow?: GlowEffect
@@ -671,6 +796,59 @@ export interface PassthroughElement extends ElementBase {
    * ext (the diagram canvas). Render-only; save still uses the anchor's original bytes.
    */
   previewShapes?: SlideElement[]
+  /**
+   * A diagram in one of this app's own layouts: its items can be replaced
+   * (setDiagramItems), and its preview and cached drawing are a function of the
+   * data part and the frame's size, kept so by syncDiagramFrames.
+   */
+  diagram?: {
+    /** null for a layout this app has no geometry for (`textOnly`) */
+    layout: DgmLayoutKey | null
+    /** another application's layout part, kept as it is; `layout` is the one of this app's it is laid out like */
+    foreign?: true
+    /** the preview is the file's own cached drawing: nothing is laid out again until the parts are edited */
+    cached?: true
+    /** only the text of the items can be changed */
+    textOnly?: true
+    /** which of this app's definitions of the layout the file holds */
+    version: 1 | 2
+    items: Array<{ text: string; children?: unknown[] }>
+    /** the drawing `previewShapes` were built from: the layout's output for the parts and frame then */
+    drawn: string
+    /** where the drawing shows each item that has a shape of its own, in the frame's space (EMU) */
+    nodes?: Array<{
+      path: number[]
+      x: number
+      y: number
+      cx: number
+      cy: number
+      rot?: number
+      own?: true
+      more?: true
+    }>
+    /** the model id of each item, in the order of the outline: an item's name whatever its place */
+    ids?: string[]
+    /** the ids of the items that are assistants of the item they are under */
+    assts?: string[]
+    /** runs right to left: the drawing is the layout's mirror image */
+    rtl?: true
+    /** which accent of the theme its colours part colours it in */
+    accent?: 1 | 2 | 3 | 4 | 5 | 6
+    /** the choice of Change Colors and of SmartArt Styles its parts are, where they are one */
+    colors?: string
+    style?: string
+    /** Recolor Pictures in SmartArt Graphic is on: its pictures are shown in the colours of their shapes */
+    recolor?: true
+    /** the places for pictures the layout has, in the frame's space (EMU); no path for the diagram's one place */
+    slots?: Array<{
+      path?: number[]
+      x: number
+      y: number
+      cx: number
+      cy: number
+      filled: boolean
+    }>
+  }
   /** OLE read-only preview: the preview picture embedded in the graphicFrame (stretched to fill the frame when rendering). */
   previewPicture?: PictureElement
   /** Render nothing (no placeholder chip): unparseable mc:AlternateContent kept only for byte fidelity */
@@ -692,7 +870,10 @@ export interface TableCell {
   text?: TextBody
   /** Cell fill (explicit tcPr fill; table-style inheritance not yet supported) */
   fill?: Fill
+  /** The lines drawn on its four sides, the first of several where neighbours differ (see TableElement.lines) */
   borders?: TableCellBorders
+  /** Lines from corner to corner: `down` from the top left (a:lnTlToBr), `up` from the bottom left */
+  diagonals?: { down?: Stroke; up?: Stroke }
   /** <a:tcPr><a:cell3D>: bevelled cell (width EMU from a:bevel@w, default 76200) */
   bevel?: { widthEmu: number; preset?: string; lightDir?: string }
   /** Horizontal merge span in columns (gridSpan, default 1) */
@@ -711,6 +892,8 @@ export interface TableElement extends ElementBase {
   rowHeights: number[]
   /** rows[r][c], aligned with rowHeights/colWidths */
   rows: TableCell[][]
+  /** Every line of the table, the cells' own and the style's settled (table-lines.ts); without it no line is drawn */
+  lines?: import('./table-style').TableLines
   /** a:tblPr/a:tableStyleId (built-in GUID or a custom style in ppt/tableStyles.xml) */
   styleId?: string
   /** tblPr's region toggles (echoed in the Ribbon's "Table Design") */
@@ -736,6 +919,11 @@ export interface ChartElement extends ElementBase {
   chart: import('./chart').ChartModel
   /** c:userShapes text/shape overlays, already in slide coordinates; render-only (never saved back) */
   userShapes?: TextElement[]
+  /**
+   * A chart of the 2014 extension: the media part its mc:Fallback shows, which is PowerPoint's own
+   * drawing of the chart as it stood when the file was saved. An edit of the chart takes it out.
+   */
+  savedPicture?: string
 }
 
 export type SlideElement =

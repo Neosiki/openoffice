@@ -1,14 +1,14 @@
 # Màn hình Trang chủ: tập tin của bạn ở đâu
 
-Trang chủ là trang khởi đầu của GenOffice: thanh điều hướng bên trái, danh sách tập tin và các thẻ tạo nhanh bên phải.
+Trang chủ là trang khởi đầu của GenOffice: thanh điều hướng bên trái; bên phải là các ô tạo tài liệu mới, nút **Mở tệp** và danh sách tập tin.
 
 ## Điều hướng trên thanh bên
 
-- **Gần đây**: các tập tin bạn đã mở gần đây. Mỗi hàng đều đóng dấu thời điểm — hôm nay, hôm qua hoặc ngày.
+- **Gần đây**: các tập tin bạn đã mở gần đây. Mỗi hàng đều đóng dấu thời điểm — hôm nay, hôm qua hoặc ngày. Trong Cài đặt → Chung, bạn có thể ẩn danh sách trên trang chủ hoặc tắt ghi lịch sử. Bạn cũng có thể xóa danh sách tại đây.
 - **Đã gắn sao**: các tập tin bạn đã gắn sao. Rê chuột lên một hàng tập tin rồi nhấp vào ngôi sao để thêm hoặc bỏ. **Chuyển vào nhóm** trong menu ⋯ xếp các tệp đánh sao vào nhóm có tên; xem Đánh sao lọc theo chúng.
 - **Hướng dẫn sử dụng**: mở sổ tay này.
 - **Ask AI**: bảng cơ sở tri thức — hỏi và nhận câu trả lời trích dẫn từ các tệp đánh sao của bạn (xem dưới).
-- **Dự án**: các thư mục (dự án) mà AI có thể làm việc cùng. Tạo dự án hoặc dùng thư mục có sẵn, rồi mở một dự án để quản lý chỉ dẫn, ghi nhớ, tệp và cuộc trò chuyện của nó. Xem [Dự án](help://projects).
+- **Dự án**: danh sách các thư mục (dự án) bạn làm việc. Tạo dự án mới hoặc dùng thư mục có sẵn. Bấm vào một dự án để mở tab có tài liệu, nội dung dùng chung và các cuộc trò chuyện. Số chỗ cũ và số tài liệu cần kiểm tra hiện cạnh tên. Xem [Dự án](help://projects).
 - **Thư mục**: các thư mục bạn thêm vào thanh bên bằng **Thêm thư mục…**, hoặc kéo vào đó từ trình quản lý tập tin. Mỗi thư mục trở thành một gốc mà bạn có thể mở, tạo thư mục con bên trong, đổi tên và gỡ bỏ; thư mục nào mất kết nối sẽ hiển thị là không khả dụng và có thể gỡ khỏi danh sách. **Thư mục mới** tạo thêm một thư mục nữa.
 - **Hàng dưới cùng**: cho biết AI đã được kết nối hay chưa — **Kết nối AI**, hoặc tên của gói đăng ký đã kết nối — và mở Cài đặt.
 
@@ -16,7 +16,7 @@ Trang chủ là trang khởi đầu của GenOffice: thanh điều hướng bên
 
 ## Danh sách tập tin
 
-Mỗi hàng hiển thị biểu tượng, tên tập tin, thời gian sửa đổi và các thông tin khác. **Menu ⋯** của hàng cung cấp:
+Tên danh sách, các bộ lọc loại (**Tất cả**, ...) và ô tìm kiếm nằm trên cùng một hàng, còn danh sách nằm trong một khung có viền bên dưới. Mỗi hàng hiển thị biểu tượng, tên tập tin, thời gian sửa đổi và các thông tin khác. **Menu ⋯** của hàng cung cấp:
 
 - **Mở**, và **Hiển thị trong thư mục** để xác định vị trí tập tin trong trình quản lý tập tin của bạn.
 - **Sao chép đường dẫn**.
@@ -33,28 +33,29 @@ Chọn ô tick của một hàng, hoặc nhấp ⌘/ctrl, để tạo một vùn
 
 ## Tìm kiếm
 
-Ô tìm kiếm ở trên khớp với hai thứ cùng lúc:
+Ô tìm kiếm trên hàng ngay phía trên danh sách tập tin khớp với hai thứ cùng lúc:
 
 - **Tên tập tin**: lọc nhanh theo tên.
 - **Nội dung tập tin**: GenOffice lập chỉ mục cho tập tin của bạn ở nền (văn bản bên trong docx/odt/xlsx/pptx/pdf/md/html), nên tìm trong phần chữ cũng ra tập tin. Phạm vi và các công tắc nằm trong cài đặt tìm kiếm.
 
-## Thẻ bắt đầu nhanh
+## Tạo mới
 
-Các thẻ phía trên danh sách tạo tài liệu mới trong một bước. Nhấp vào một thẻ sẽ tạo tập tin thuộc loại đó và mở trình soạn thảo tương ứng — bạn có thể viết ngay, hoặc để AI soạn thảo giúp (mỗi trình soạn thảo đều có **nút AI** trên dải ruy-băng, và **Hỏi AI** trong menu ngữ cảnh của vùng đã chọn).
+Các ô nhỏ dưới **Tạo mới** tạo tài liệu mới trong một bước. Mỗi ô hiện biểu tượng và tên định dạng; di chuột lên để xem phần mở rộng. Nhấp vào một ô sẽ tạo tập tin thuộc loại đó và mở trình soạn thảo tương ứng — bạn có thể viết ngay, hoặc để AI soạn thảo giúp (mỗi trình soạn thảo đều có **nút AI** trên dải ruy-băng, và **Hỏi AI** trong menu ngữ cảnh của vùng đã chọn).
 
 Tập tin mới nằm trong thư mục đang được chọn ở thanh bên; nếu không chọn gì thì nó vào thư mục mặc định.
 
-Để ẩn thẻ hoặc đổi thứ tự, hãy chọn trong **Tài liệu mới trên Trang chủ** ở Cài đặt → Chung. Loại bạn tắt chỉ biến mất khỏi thẻ và menu Mới; tệp thuộc loại đó vẫn mở như trước. Ở Trang chủ, ⌘N/Ctrl+N tạo loại đầu tiên còn hiển thị. Tắt một trình soạn thảo trong Cài đặt → Trình soạn thảo và AI thì khác: thẻ và mục menu của nó cũng biến mất, và khi mở tệp của nó sẽ được hỏi trước.
+Để ẩn ô hoặc đổi thứ tự, hãy chọn trong **Tài liệu mới trên Trang chủ** ở Cài đặt → Chung. Loại bạn tắt chỉ biến mất khỏi các ô và menu Mới; tệp thuộc loại đó vẫn mở như trước. Ở Trang chủ, ⌘N/Ctrl+N tạo loại đầu tiên còn hiển thị. Tắt một trình soạn thảo trong Cài đặt → Trình soạn thảo và AI thì khác: ô và mục menu của nó cũng biến mất, và khi mở tệp của nó sẽ được hỏi trước.
 
-Từng thẻ dùng để làm gì:
+Một số ô dùng để làm gì:
 
-- **AI Docs** (.docx): tài liệu văn bản trống trong trình soạn thảo Docs. Tập tin chỉ thực sự được ghi xuống đĩa ở **lần lưu đầu tiên**; tài liệu mới mở với bảng AI đang mở rộng (tắt trong Cài đặt → "Mở bảng AI trong tài liệu mới").
-- **AI Sheets** (.xlsx): bảng tính trống trong trình soạn thảo Sheets. Trước khi bạn lưu, trên đĩa chưa có tập tin nào — tên được dành sẵn cho lần lưu đầu tiên; sau lần AI sinh nội dung đầu tiên, tên tập tin còn có thể được đổi tự động theo nội dung.
-- **AI Slides** (.pptx): bản trình bày trống trong trình soạn thảo Slides.
-- **AI Markdown** (.md): tài liệu Markdown trống trong trình soạn thảo Markdown.
-- **AI HTML** (.html): trang web trống trong trình soạn thảo HTML.
-- **AI PDF** (.pdf): khác với những thẻ còn lại — nó **ngay lập tức** tạo một tập tin PDF trắng thật một trang trong thư mục đích và mở nó như một tập tin bình thường (trình soạn thảo PDF làm việc trên tập tin thật). Phù hợp để thêm chú thích, che nội dung hoặc thêm văn bản; tên tập tin có thể được đổi tự động theo nội dung ở lần lưu đầu tiên.
-- **Mở tệp cục bộ**: bộ chọn tập tin của hệ thống cho Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) và trang web (.html/.htm). Có thể chọn nhiều; mỗi tập tin mở một thẻ riêng. Tệp văn bản (.txt, .json) cũng mở được ở đây — chúng vào thẳng chế độ mã nguồn của trình soạn Markdown.
+- **Tài liệu** (.docx): tài liệu văn bản trống trong trình soạn thảo Docs. Tập tin chỉ thực sự được ghi xuống đĩa ở **lần lưu đầu tiên**; tài liệu mới mở với bảng AI đang mở rộng (tắt trong Cài đặt → "Mở bảng AI trong tài liệu mới").
+- **Bảng tính** (.xlsx): bảng tính trống trong trình soạn thảo Sheets. Trước khi bạn lưu, trên đĩa chưa có tập tin nào — tên được dành sẵn cho lần lưu đầu tiên; sau lần AI sinh nội dung đầu tiên, tên tập tin còn có thể được đổi tự động theo nội dung.
+- **Bản trình bày** (.pptx): bản trình bày trống trong trình soạn thảo Slides.
+- **Markdown** (.md): tài liệu Markdown trống trong trình soạn thảo Markdown.
+- **HTML** (.html): trang web trống trong trình soạn thảo HTML.
+- **PDF** (.pdf): khác với những ô còn lại — nó **ngay lập tức** tạo một tập tin PDF trắng thật một trang trong thư mục đích và mở nó như một tập tin bình thường (trình soạn thảo PDF làm việc trên tập tin thật). Phù hợp để thêm chú thích, che nội dung hoặc thêm văn bản; tên tập tin có thể được đổi tự động theo nội dung ở lần lưu đầu tiên.
+
+Bên dưới các ô, nút **Mở tệp** mở bộ chọn tập tin của hệ thống cho Word (.docx/.doc/.odt), Excel (.xlsx/.xlsm/.xls/.csv/.tsv), PowerPoint (.pptx/.ppt), PDF, Markdown (.md/.markdown) và trang web (.html/.htm). Có thể chọn nhiều; mỗi tập tin mở một thẻ riêng. Tệp văn bản (.txt, .json) cũng mở được ở đây — chúng vào thẳng chế độ mã nguồn của trình soạn Markdown. **Công cụ PDF ›** bên cạnh mở cửa sổ [Công cụ PDF](help://pdf-tools).
 
 > Gợi ý: File ▸ Mới trên dải menu tạo ra cùng những loại tài liệu đó (⌘N/Ctrl+N mặc định tạo tài liệu văn bản); kéo một tập tin vào cửa sổ nghĩa là mở nó.
 
@@ -63,6 +64,6 @@ Từng thẻ dùng để làm gì:
 - Đánh sao tệp trước (loại nào ứng dụng đọc được đều được); đầu bảng đếm kho, và kho rỗng sẽ mời bạn đi đánh sao thứ gì đó.
 - Câu trả lời trích dẫn tệp nguồn; bấm vào trích dẫn để mở tệp trong trình soạn của nó.
 - Cần có một AI đã kết nối; xem [Kết nối gói đăng ký](help://subscription). Hội thoại chỉ sống trong bộ nhớ — đóng ứng dụng là hết.
-- Chọn một dự án dưới ô nhập thì các tệp trong thư mục đó cũng được tìm và đọc, và cuộc trò chuyện được lưu trong thư mục đó để bạn tiếp tục ở trình soạn thảo khác. Khi không chọn dự án, hội thoại chỉ sống trong bộ nhớ như nói ở trên.
+- Ask AI ở Trang chủ không có dự án. Để hỏi về thư mục của một dự án, hãy mở dự án từ **Dự án** và dùng trò chuyện của dự án trong tab đó. Cuộc trò chuyện được lưu trong thư mục nên bạn có thể tiếp tục ở trình soạn thảo khác.
 - Tìm kiếm chạy trên chỉ mục tệp cục bộ, như tìm kiếm của Trang chủ; tệp đã biến mất tự rời khỏi kho.
 - Nhóm chỉ để sắp danh sách Đánh sao — cơ sở tri thức luôn bao mọi tệp được đánh sao.

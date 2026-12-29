@@ -12,6 +12,7 @@ export {
   IconCaret,
   IconNumbered,
   IconOutlineView,
+  IconSplit,
   IconIndentDec,
   IconIndentInc,
   IconTable,

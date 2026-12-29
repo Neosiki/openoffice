@@ -8,11 +8,14 @@
 
 첨부할 수 있는 형식 목록도 여기서 한 벌로 정의한다(`attachable.ts`, 결정 0035). `ATTACHABLE_EXTS`(글자로 읽는 형식과 그림을 합친 한 벌), `ATTACHABLE_IMAGE_EXTS`(그림 확장자), `ATTACHABLE_MAX_BYTES`(50MB)·`ATTACHABLE_IMAGE_MAX_BYTES`(5MB), 형식별 상한 `attachableMaxBytes`(사진이 크기를 차지하는 zip 문서와 PDF는 상한 없음, 결정 0091), 판정 함수 `isAttachableExt`를 내주고, 일곱 편집기(워드·엑셀·PPT·HTML·마인드맵·한글·EPUB)의 메인 프로세스가 이것을 가져다 쓴다. `.epub`도 이 목록에 있다. 다이어그램 네 형식도 이 목록에 있고, `.vsdx`는 없다. 그림 속 다이어그램은 두 겹 확장자(`drawio.svg`·`drawio.png`)로 목록에 든다. 편집기 메인은 첨부의 확장자를 `diagramPictureExtOf(경로) ?? 마지막 확장자`로 정해서, 원본이 든 `.drawio.png`가 그림 길로 새지 않고 글 길로 간다. 화면은 메인이 정한 확장자(`ext`)만 보므로 그림 확장자 목록을 고치지 않는다.
 
-| 형식     | 파일                    | 가리는 자리                                                                                                                                                                                     |
-| -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PPT      | `pptx-redaction.ts`     | 실행(run)의 `<a:rPr>` 안 확장 자리에 표시가 있는 글 구간(필드 포함), 슬라이드 본문과 발표자 노트, 그리고 메모(Comments, Office 365 `txBody` 댓글 포함). 그림의 표시는 글이 없어 모양만 검사한다 |
-| 마크다운 | `markdown-redaction.ts` | 마크다운 편집기가 저장하는 `<span class="redact-span" data-redaction="" data-label="…">` 구간. `.md`, `.markdown`, 그리고 그 편집기가 열고 다른 이름으로 저장하는 `.txt`, `.json`               |
-| HTML     | `html-redaction.ts`     | `data-gx-redact`(요소의 내용), `data-gx-redact-<속성>`(그 속성의 값), `<script>` 안의 `/*gx:redact:이름*/` 뒤 문자열. 색인의 HTML 갈래도 `redactHtmlSource`를 쓴다                              |
+| 형식     | 파일                    | 가리는 자리                                                                                                                                                                                                                                                                                 |
+| -------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PPT      | `pptx-redaction.ts`     | 실행(run)의 `<a:rPr>` 안 확장 자리에 표시가 있는 글 구간(필드 포함), 슬라이드 본문과 발표자 노트, 그리고 메모(Comments, Office 365 `txBody` 댓글 포함). 그림의 표시는 글이 없어 모양만 검사한다                                                                                             |
+| 마크다운 | `markdown-redaction.ts` | 마크다운 편집기가 저장하는 `<span class="redact-span" data-redaction="" data-label="…">` 구간. `.md`, `.markdown`, 그리고 그 편집기가 열고 다른 이름으로 저장하는 `.txt`, `.json`                                                                                                           |
+| HTML     | `html-redaction.ts`     | `data-gx-redact`(요소의 내용), `data-gx-redact-<속성>`(그 속성의 값), `<script>` 안의 `/*gx:redact:이름*/` 뒤 문자열. 색인의 HTML 갈래도 `redactHtmlSource`를 쓴다                                                                                                                          |
+| 워드     | `docx-redaction.ts`     | 실행(run)의 `<w:rPr>` 안(변경 추적의 `w:rPrChange` 포함)에 `go:redact`가 있는 실행 전체. 본문·표·각주·미주·머리말·꼬리말·메모 모두. 이웃한 같은 이름표의 실행은 이름표 하나다. 이름표는 `w:label`, 없으면 `private`이다                                                                     |
+| 한글     | `hwp-redaction.ts`      | 메모 글이 `[<머리말>] <이름표>`(`@genoffice/agent-core/hiding-memo`)인 메모의 앵커. 본문 문단·표 칸·글상자. 엔진 평문 내보내기에서 되살린 줄에서도 가린 글을 모두 이름표로 바꾼다                                                                                                           |
+| 엑셀     | `xlsx-redaction.ts`     | `IeumHide[<n>]_<이름표>` 이름 정의가 가리키는 칸 전체(값·빈 칸·수식 글)는 `{{이름표-NN}}`(읽을 때마다 새로 매기는 값별 번호), 그 칸에 기대는 수식·배열 수식·피벗 표는 `{{이름표+이름표}}`. 따라갈 수 없는 수식(`INDIRECT`·`OFFSET`·이름·표·다른 통합 문서)은 모든 표시에 기대는 것으로 친다 |
 
 ## 맡지 않는 것 (경계)
 
@@ -23,8 +26,8 @@
 - 스캔한 PDF의 글자 인식은 하지 않는다. PDF를 문서로 되살리는 일은 `packages/pdf2docx`다.
 - 다이어그램의 해석(형식 판정, 원본 꺼내기, 압축 쪽 풀기)과 읽기 표 글은 `packages/drawio-model`이 한다. 여기는 `openDiagram`과 `formatDiagramText`를 부를 뿐이다(`diagram.ts`). `.vsdx`는 읽지 않는다(편집기의 가져오기만 있다).
 - 지도 파일의 해석과 개요 글은 `packages/xmind-engine`이 한다. 여기는 `openXmind`와 `sheetsToOutline`을 부를 뿐이다(`xmind.ts`).
+- 녹음 노트(`.voicenote`)의 해석과 AI에게 줄 글은 `packages/voice-note`가 한다(`voicenote.ts`). 소리는 읽지 않는다. 첨부 목록에는 껍데기 앱이 `allowVoiceNotes`를 부른 뒤에만 들어간다(배포 전이라 설치본에서는 부르지 않는다).
 - EPUB 책의 해석(zip 관문, DRM 판정, 장 글 뽑기)은 `packages/epub-engine`이 한다. 여기는 번역을 싣지 않는 진입점 `@genoffice/epub-engine/core`에서 `openEpub`과 `extractChapterText`를 가져와 부를 뿐이다(`epub.ts`). 패키지 루트를 가져오면 이 패키지를 쓰는 모든 편집기가 `pdf2docx` 소스까지 형 검사하게 된다. 출력 모양을 고치려면 엔진 쪽을 고친다.
-- 워드(`.docx`)의 가리기 표시는 처리하지 않는다. 이 저장소에도 원본의 공개 저장소에도 그 표시를 쓰거나 읽는 코드가 없어 모양을 확인하지 못했고, 확인되기 전에 짐작으로 만들지 않는다.
 - 파일을 읽기 전에 "저장하지 않은 변경이 있는 파일인가"를 묻는 일은 호출자가 한다(`packages/electron-utils`의 `assertFileSaved`·`withoutUnsavedFiles`).
 - 터미널 명령어(`packages/cli`)의 읽기는 이 패키지를 지나지 않고, 가리기를 적용하지 않는다.
 - 한글 문서를 고치거나 저장하지 않는다. 그것은 `apps/hwp`의 편집기가 한다. 여기서는 같은 엔진(`@rhwp/core`)으로 열어 글자만 꺼낸다.
@@ -47,6 +50,7 @@
 - **마크다운 구간의 끝을 짐작하지 않는다.** 이 패키지에는 편집기의 마크다운 파서가 없다. 처음 나오는 `</span>`가 확실히 그 구간의 끝일 때만 거기서 닫고(코드·강조·링크 같은 구조가 걸쳐 있지 않을 때), 그 밖에는 읽기를 실패시킨다(`markdown-redaction.ts` 머리 주석의 세 조건). 표시 이름을 글로 언급만 한 파일은 그대로 읽는다.
 - **HTML은 파서가 본 표시를 모두 확인한다.** 편집기의 검사가 놓치는 꼴(값 없는 `data-gx-redact`, 대문자 이름)을 파서(parse5)가 보면 읽기를 실패시킨다.
 - **PPT는 표시의 흔적이 모두 실행이나 그림으로 설명돼야 한다.** 이름이 없거나, 부모가 틀렸거나, 닫히지 않는 표시는 덱 전체를 읽지 않는다. 가린 실행은 글 걷기가 읽기 전에 이름표만 든 실행으로 바뀐다. `ieum-parse-sidecar`로 PPTX를 읽을 때는 호출 시 `REDACT_NS`를 넘기고, 사이드카가 가리기 표식을 감지하면 원문을 돌려주지 않고 `fallbackReason: 'redaction_present'`로 닫힌 쪽 위임을 반환한다. 클라이언트는 그때만 TypeScript `pptx-redaction.ts` 경로로 넘긴다.
+- **워드도 사이드카가 표시의 흔적을 보면 위임한다(결정 0201).** DOCX와 ZIP 기반 `.doc`의 본문·스타일·각주·미주·머리말·꼬리말·메모를 검사한다. 사이드카는 `redaction_present` 응답에 본문과 색인 토큰을 싣지 않는다. TypeScript의 `docx-redaction.ts`가 가린 실행을 이름표로 바꾸거나 처리할 수 없는 형식을 거절한다. 프로토콜 2부터 이 검사를 하며, 버전이 다른 사이드카는 TypeScript로 대체한다.
 - **사이드카 폴백은 인프라 실패에만 허용한다.** `GENOFFICE_PARSE_SIDECAR=0|off`, 바이너리 부재, 기동 실패, 프로세스 비정상 종료, 프로토콜 오류 때만 TypeScript 구현으로 내려간다. 암호 걸림, 매직 바이트 불일치, ZIP 폭탄·ZIP64·경로 탈출, DRM, 인코딩 오류 같은 의미적·보안 거절은 절대 폴백하지 않고 `{ ok: false, error }`로 그대로 거절한다. 경로는 `GENOFFICE_PARSE_SIDECAR_PATH`로 덮어쓸 수 있다.
 - **대화형 사이드카 싱글턴은 종료 시 정리한다.** `stopParseSidecar()`로 앱 종료(`will-quit`·`process.on('exit')`) 시 실행 중인 사이드카를 내려 고아 프로세스를 남기지 않는다.
 - `.epub`은 zip이 아니면 `Content mismatch`로 거부한다. 열리지 않는 책(zip 관문의 거절, EPUB이 아님, DRM)은 `epubToText`가 이유를 담아 던지고 `parseFileToText`에서는 `ok: false`다. 글자 인코딩이 맞지 않는 장은 표시 한 줄을 남기고 빼며, 읽히는 장이 하나도 없는 책은 거절한다. 깨진 글자가 색인이나 모델에 들어가지 않게 한다.
@@ -66,12 +70,16 @@
 - PDF 텍스트 추출은 앱에 이미 실린 `@embedpdf/pdfium`(`pdfium.wasm`)을 기본 경로로 쓴다(`pdf-pdfium.ts`, 결정 0160). WASM 경로는 `GENOFFICE_PDFIUM_WASM_PATH` → `GENOFFICE_PDFIUM_WASM` → `node_modules`의 `@embedpdf/pdfium` → 설치본 `Resources/wasm/pdfium.wasm` → CLI 번들 옆 `../wasm/pdfium.wasm` 순으로 찾는다. `GENOFFICE_PDF_PDFIUM=0|off`이거나 WASM 부재·초기화·트랩 같은 **인프라 실패 때만** 기존 `pdfjs-dist`로 폴백한다. 암호가 걸린 PDF(`FPDF_ERR_PASSWORD`), 지원하지 않는 보안 핸들러(`FPDF_ERR_SECURITY`), 손상된 PDF(`FPDF_ERR_FORMAT` 등)는 절대 `pdfjs-dist`로 폴백하지 않고 `PdfDocumentError`로 거절한다.
 - 설치본에서만 깨지는 문제를 막는 우회가 두 군데 있고, 개발 실행에서는 드러나지 않으므로 지우지 않는다. 폴백 경로의 pdfjs는 `DOMMatrix`가 없으면 import 단계에서 죽어서 순수 JS 대체 구현을 먼저 설치하고, 워커 모듈을 글자 그대로의 경로로 import해 번들에 넣는다. `ppt-to-text`는 의존성을 번들러가 따라가지 못하는 require 뒤에 숨기므로 `globalThis.CFB`와 `cptable`을 먼저 채운 뒤 지연 import한다.
 - 옛 PPT의 글자 디코딩은 Rust 사이드카 경로가 UTF-16LE(코드페이지 1200)와 ASCII/CP1252 레코드(`TextBytesAtom`)를 모두 처리하고, TypeScript 폴백 경로(`ppt-to-text`)는 코드페이지 1200(UTF-16LE)만 지원한다.
+- 옛 OLE2(`.doc`·`.ppt`)를 열 때 `cfb` 0.15가 `Malformed directory (...)`로 거절하면 `extract/ole.rs`의 `open_ole`이 원본 리더를 되찾아 메모리 사본(상한 `MAX_OLE_STREAM_BYTES`, 128 MiB)에서 `extract/cfb_repair.rs`로 디렉터리 형제 트리를 MS-CFB shortlex 순서로 재구성한 뒤 다시 연다. 정상 파일은 직접 스트리밍 경로를 그대로 타고, 원본 파일은 건드리지 않는다(`tests::extract_legacy_doc_and_ppt_repair_misordered_cfb_directory_siblings`).
 - zip으로 된 문서가 `WHOLE_ZIP_READ_MAX_BYTES`(50MB)를 넘으면 `readZipTextParts`로 글이 든 파트(XML·관계·JSON·HTML·평문, 확장자 없는 파트)만 디스크에서 압축된 채 옮겨 작은 zip을 만들고, 나머지 파트는 이름만 남겨 내용을 비운다. 형식별 읽기와 zip 관문은 그 작은 zip에 그대로 돈다. 그 이하는 통째로 읽는다. 읽은 글은 통째로 읽을 때와 같아야 한다(`tests/large-documents.test.ts`). zip64는 거절한다(결정 0091).
 - 한글 문서는 문단을 한 줄로, 표를 행마다 칸을 `|`로 이어 적는다. 병합된 칸은 첫 자리에 적고 걸친 자리는 비우되, 줄 끝에 이어지는 빈 자리는 적지 않는다. 한 칸에 문단이 셋을 넘는 표(글을 배치하려고 쓴 표)는 행으로 적지 않고 칸의 문단을 줄로 푼다. 메모가 있으면 본문·표 뒤에 `### Comments` 블록을 붙인다. 첫 줄은 `- 작성자 (p.N): 첫 줄`이고 이어지는 줄은 두 칸 들여쓰며, 작성자가 없으면 `unknown`, 쪽을 모르면 `(p.N)`을 뺀다. 메모가 없으면 블록을 붙이지 않아 본문 출력이 그대로다.
 - 문단과 표를 따라가는 읽기가 닿지 못한 글자(글상자, 머리말, 표 안의 표 등)는 엔진의 평문 내보내기에서 찾아 제자리에 끼워 넣는다(`withMissingText`). 엔진 평문만 쓰지 않는 이유는 그쪽이 빈 누름틀에 안내 문구를 적고 표를 줄 구분 없이 풀기 때문이다.
 - 엔진 WASM(`rhwp_bg.wasm`, 약 12MB)은 한글 문서를 처음 읽을 때 한 번 올린다. 위치는 `GENOFFICE_RHWP_WASM`, `node_modules`의 `@rhwp/core`, 설치본의 `Resources/wasm` 순으로 찾는다. `@rhwp/core`는 패치해 빌드한 `vendor/rhwp-core`를 가리킨다(결정 0050). 연 문서는 반드시 `free()`한다(WASM 메모리는 저절로 풀리지 않는다).
+- 변경 내용 추적 중에 지운 글은 읽지 않는다. `hwpToText`와 `checkedHwpBytes`가 엔진에 주기 전에 뺀다(`@genoffice/hwp5-wasm/load`의 `hangulFileAsItReads`, 결정 0027).
 - `hwpMemosOf(bytes)`는 저장 검증을 위해 메모를 구조(id·index·author·date·text·place·path·page)로 돌려준다. 받은 바이트를 복사해 엔진에 넘기고 `free()`하며, HWPX는 zip 관문을 먼저 거친다. 엔진이 배열이 아닌 값을 주면 빈 배열이다. 엔진이 모델에 담지 못한 원시 기록은 이 함수에 나오지 않으므로, 저장 손실을 세는 쪽은 `hwpxMemoCountOf`와 함께 본다(결정 0072).
 - 암호가 걸린 한글 문서는 읽지 않고 그렇다고 알린다. 암호를 받는 길은 없다.
+- **한글 메모 목록을 읽지 못하면 그 문서를 읽지 않는다.** 가리기 메모가 그 안에 있을 수 있다. 가리기 메모의 앵커를 정확히 놓을 수 없을 때(위치가 없음, 문단 밖, 여러 문단에 걸침, 머리말·꼬리말·각주 같은 읽지 않는 자리)도 같다. 엑셀은 `IeumHide` 이름이 시트 범위로 풀리지 않으면(`#REF!`, 없는 시트, 수식) 읽지 않는다. 워드는 표시가 실행의 속성 밖에 있거나 닫히지 않거나 다른 접두사로 쓰였으면 읽지 않는다.
+- `hidingMarksOf(파일 이름, 바이트)`는 글을 읽지 않고 가리기 표시가 있는지만 `none`·`marked`·`unknown`으로 답한다(여섯 형식). 양식 스킬의 "원래 문서 그대로 저장" 막기가 쓴다. `unknown`은 표시가 있는 것으로 다룬다.
 
 ## 테스트
 
@@ -79,5 +87,5 @@
 - Rust 사이드카 빌드·시험: `npm run native:build -w @genoffice/file-parse`(`scripts/build-sidecar.mjs`, 경로 치환·MSVC 정적 CRT·로컬 경로 누출 검사 포함), `npm run native:test -w @genoffice/file-parse`(`cargo test`), macOS universal 빌드 `npm run native:build:universal -w @genoffice/file-parse`. Rust 소스를 고쳤으면 release 바이너리를 다시 빌드한 뒤 통합·차분 시험(`tests/sidecar-client.test.ts`, `tests/rust-risk-*.test.ts`)을 돌린다.
 - OOXML 픽스처는 `tests/helpers/fixtures.ts`가 JSZip으로 그때그때 만들어 임시 폴더에 쓴다. ODT 픽스처는 `tests/odt.test.ts`가 손으로 묶거나(글상자 안 표, 각주, 암호 manifest) docx 픽스처를 `docxToOdt`로 바꿔 만든다. 파일로 들어 있는 것은 옛 형식 두 개(`tests/fixtures/legacy-sample.doc`, `legacy-sample.ppt`)뿐이다. `npm run fixtures`는 필요 없다. 한글 문서는 `tests/hwp.test.ts`가 엔진으로 직접 만든다(문단을 모두 만든 뒤 표를 붙인다. 표가 놓인 문단을 나누면 엔진이 표를 옮긴다).
 - 형식 처리를 바꾸면 정상 추출, 깨진 파일이 던지지 않고 `ok: false`가 되는 경우, 글자 원형 보존(앞자리 0, 런 사이 공백)을 덮는다. zip을 여는 경로를 건드리면 `tests/zip-bomb-gate.test.ts`도 함께 본다.
-- 가리기를 바꾸면 형식마다, 표시 종류마다 "가린 글이 결과에 남지 않는다"와 "표시를 처리하지 못하면 원문이 아니라 실패가 나온다"를 덮는다(`tests/redaction.test.ts`). 마크다운은 "끝을 짐작하지 않는다"와 "표시가 될 수 있는 것만 실패한다"를 함께 본다. 지도 읽기는 `tests/xmind.test.ts`, EPUB 읽기와 DRM·손상·인코딩 거절은 `tests/epub.test.ts`. 다이어그램 네 형식·압축 쪽·깨진 파일·원본 없는 그림·`.vsdx`는 `tests/diagram.test.ts`이고, 시험 파일 `tests/fixtures/out.drawio*`는 `packages/drawio-model/tests/fixtures`에서 복사했다.
+- 가리기를 바꾸면 형식마다, 표시 종류마다 "가린 글이 결과에 남지 않는다"와 "표시를 처리하지 못하면 원문이 아니라 실패가 나온다"를 덮는다(`tests/redaction.test.ts`, 워드·한글·엑셀은 `tests/hiding-docx.test.ts`·`hiding-hwp.test.ts`·`hiding-xlsx.test.ts`, 표시 유무는 `hiding-marks.test.ts`). 표시가 없는 파일의 결과가 그대로인지도 본다. 마크다운은 "끝을 짐작하지 않는다"와 "표시가 될 수 있는 것만 실패한다"를 함께 본다. 지도 읽기는 `tests/xmind.test.ts`, EPUB 읽기와 DRM·손상·인코딩 거절은 `tests/epub.test.ts`. 다이어그램 네 형식·압축 쪽·깨진 파일·원본 없는 그림·`.vsdx`는 `tests/diagram.test.ts`이고, 시험 파일 `tests/fixtures/out.drawio*`는 `packages/drawio-model/tests/fixtures`에서 복사했다.
 - Windows에서 원본 코드 그대로도 실패하는 테스트는 없다.

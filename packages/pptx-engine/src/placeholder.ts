@@ -16,12 +16,13 @@
  * written back to the original pptx.
  */
 import { XMLParser } from 'fast-xml-parser'
-import type { Transform, TextAlign } from './types'
-import { type EaScript, type Theme, eaScriptOfLang, resolveFontRef } from './theme'
+import type { JustifyKind, Transform, TextAlign, TextBody, TextVert } from './types'
+import { type Theme, resolveFontRef } from './theme'
 import { resolveColorNode } from './color'
 import {
   asXmlNode,
   decodeNumericCharRefs,
+  percentFraction,
   percentPoints,
   xmlArray,
   type XmlNode,
@@ -35,6 +36,24 @@ const phParser = new XMLParser({
   attributeNamePrefix: '@_',
   isArray: (name) => ['p:sp', 'p:graphicFrame', 'p:pic'].includes(name),
 })
+
+export type EaCharset = 'ja' | 'ko' | 'sc' | 'tc'
+
+const CHARSET_SCRIPT: Record<number, EaCharset> = {
+  128: 'ja', // SHIFTJIS
+  129: 'ko', // HANGUL
+  130: 'ko', // JOHAB
+  134: 'sc', // GB2312
+  136: 'tc', // CHINESEBIG5
+}
+
+/** The East Asian script the `charset` of a font slot (a:latin, a:ea, a:cs) declares. */
+export function charsetScript(slot: unknown): EaCharset | undefined {
+  const node = slot as Record<string, unknown> | undefined
+  if (node?.['@_typeface'] == null) return undefined
+  const n = parseInt(String(node['@_charset'] ?? ''), 10)
+  return Number.isFinite(n) ? CHARSET_SCRIPT[n & 0xff] : undefined
+}
 
 /** Default run/paragraph style for one indent level (from lstStyle's lvlNpPr/defRPr). */
 /** Fields whose inheritance source a level records (see mergeTextStyleChain). */
@@ -52,18 +71,28 @@ export interface LevelTextStyle {
   italic?: boolean
   /** Character casing <a:defRPr cap>: 'all' | 'small' | 'none' */
   cap?: string
+  /** Letter spacing <a:defRPr spc> (pt) */
+  letterSpacing?: number
   color?: string
   /** <a:defRPr><a:effectLst><a:outerShdw> (rare; e.g. watermark text boxes) */
   shadow?: import('./types').ShadowEffect
+  /** <a:defRPr><a:ln> with a solid colour: the outline its runs are drawn with */
+  outline?: { color: string; widthEmu: number }
   latinFont?: string
+  /** The script the character set of a:latin declares (charsetScript) */
+  latinScript?: EaCharset
   eaFont?: string
   /** The level's unresolved ea theme ref (+mj-ea / +mn-ea): a run re-resolves it with its own
    *  script, since an empty theme <a:ea/> picks the per-script font only once the script is known */
   eaFontRef?: string
   csFont?: string
-  /** East Asian script of the level's defRPr lang/altLang (steers empty-ea theme refs on runs without a lang of their own) */
-  eaScript?: EaScript
+  /** Unresolved cs theme ref, re-resolved per run like eaFontRef (empty theme <a:cs/> → per-script font) */
+  csFontRef?: string
+  /** The level's defRPr language tags. A run inherits each of the two by itself. */
+  lang?: string
+  altLang?: string
   align?: TextAlign
+  justifyKind?: JustifyKind
   /** Bullet default (master bodyStyle levels commonly use buChar '•') */
   bullet?: {
     type: 'none' | 'char' | 'number' | 'blip'
@@ -85,8 +114,13 @@ export interface LevelTextStyle {
   }
   /** Paragraph left indent (EMU) */
   marL?: number
+  /** Paragraph right indent (EMU) */
+  marR?: number
   /** First-line indent (EMU, negative = hanging) */
   indent?: number
+  /** <a:tabLst> and the grid past its last stop (EMU) */
+  tabStops?: Array<{ pos: number; algn?: string }>
+  defTabSz?: number
   /** Line/paragraph spacing defaults (lnSpc/spcBef/spcAft from master txStyles; source of inherited line spacing) */
   lineHeight?: number
   lineExact?: number
@@ -114,6 +148,57 @@ export interface MasterTextStyles {
   other?: TextStyleLevels
 }
 
+/** What a bodyPr states about the flow of its text; an absent part is inherited on its own. */
+export interface BodyFlow {
+  /** The autofit choice together with the ratio stored in it */
+  autofit?: Pick<TextBody, 'autofit' | 'fontScale' | 'lnSpcReduction'>
+  wrap?: boolean
+  vert?: TextVert | 'horz'
+  numCol?: number
+  spcCol?: number
+}
+
+const TEXT_VERTS: readonly unknown[] = [
+  'eaVert',
+  'vert',
+  'vert270',
+  'wordArtVert',
+  'wordArtVertRtl',
+] satisfies TextVert[]
+
+export const isTextVert = (value: unknown): value is TextVert => TEXT_VERTS.includes(value)
+
+export function parseBodyFlow(bodyPr: XmlNode): BodyFlow {
+  const flow: BodyFlow = {}
+  if ('a:normAutofit' in bodyPr) {
+    // Ratios PowerPoint worked out beforehand (1/1000 %), taken as they are
+    const node = asXmlNode(bodyPr['a:normAutofit'])
+    const ratio = (k: string): number | undefined => {
+      const v = percentFraction(node[k])
+      return v != null && v > 0 ? v : undefined
+    }
+    const fontScale = ratio('@_fontScale')
+    const lnSpcReduction = ratio('@_lnSpcReduction')
+    flow.autofit = {
+      autofit: 'shrink',
+      ...(fontScale != null ? { fontScale } : {}),
+      ...(lnSpcReduction != null ? { lnSpcReduction } : {}),
+    }
+  } else if ('a:spAutoFit' in bodyPr) flow.autofit = { autofit: 'resize' }
+  else if ('a:noAutofit' in bodyPr) flow.autofit = { autofit: 'none' }
+  if (bodyPr['@_wrap'] != null) flow.wrap = bodyPr['@_wrap'] !== 'none'
+  const vert = bodyPr['@_vert']
+  if (vert === 'horz' || isTextVert(vert)) flow.vert = vert
+  for (const [key, attr] of [
+    ['numCol', '@_numCol'],
+    ['spcCol', '@_spcCol'],
+  ] as const) {
+    const n = parseInt(String(bodyPr[attr] ?? ''), 10)
+    if (Number.isFinite(n)) flow[key] = n
+  }
+  return flow
+}
+
 export interface PlaceholderGeom {
   type: string // ph type, normalized to 'body' when missing
   idx: string // ph idx, '' when missing
@@ -126,6 +211,8 @@ export interface PlaceholderGeom {
   anchorCtr?: boolean
   /** Explicit bodyPr inset attrs (EMU); slide bodyPr attrs missing these inherit per-attribute */
   insets?: { l?: number; t?: number; r?: number; b?: number }
+  /** Autofit, wrapping, direction and columns its bodyPr states */
+  flow?: BodyFlow
   /** Raw spPr node when it carries an explicit fill (parse.ts resolves it with the part's rels) */
   fillSpPr?: unknown
   /** Non-rect <a:prstGeom>: placeholder pictures inherit it as their clip shape */
@@ -135,6 +222,9 @@ export interface PlaceholderGeom {
 /** Placeholder geometry table for one layer (layout or master). */
 export interface PlaceholderMap {
   entries: PlaceholderGeom[]
+  /** Every placeholder in the part, including ones that set nothing and so have no entry.
+   *  The text style chain needs to know the inherited-from placeholder exists. */
+  present?: Array<{ type: string; idx: string }>
 }
 
 const TITLE_TYPES = new Set(['title', 'ctrTitle'])
@@ -226,12 +316,14 @@ export function parsePlaceholderMap(
       frame: false,
     })),
   ]
+  const present: Array<{ type: string; idx: string }> = []
   for (const { node: sp, nvKey, frame } of shapes) {
     const phRaw = asXmlNode(asXmlNode(sp[nvKey])['p:nvPr'])['p:ph']
-    if (!phRaw) continue
+    if (phRaw === undefined) continue
     const ph = asXmlNode(phRaw)
     const type = String(ph['@_type'] ?? 'body')
     const idx = ph['@_idx'] != null ? String(ph['@_idx']) : ''
+    present.push({ type, idx })
     const spPr = asXmlNode(sp['p:spPr'])
     const transform = frame ? parseXfrmNode(sp['p:xfrm']) : parseXfrmNode(spPr['a:xfrm'])
     const textStyle = parseLstStyleLevels(asXmlNode(sp['p:txBody'])['a:lstStyle'], theme, src)
@@ -246,6 +338,8 @@ export function parsePlaceholderMap(
       return Number.isFinite(n) ? [[k, n] as const] : []
     })
     const insets = insEntries.length ? Object.fromEntries(insEntries) : undefined
+    const flow = parseBodyFlow(bodyPrNode)
+    const hasFlow = Object.keys(flow).length > 0
     const hasFill = FILL_TAGS.some((tag) => tag in spPr)
     const prstGeomNode = asXmlNode(spPr['a:prstGeom'])
     const prst = prstGeomNode['@_prst'] != null ? String(prstGeomNode['@_prst']) : undefined
@@ -257,6 +351,7 @@ export function parsePlaceholderMap(
       !anchor &&
       anchorCtr === undefined &&
       !insets &&
+      !hasFlow &&
       !hasFill &&
       !presetGeom
     )
@@ -269,11 +364,12 @@ export function parsePlaceholderMap(
       ...(anchor ? { anchor } : {}),
       ...(anchorCtr !== undefined ? { anchorCtr } : {}),
       ...(insets ? { insets } : {}),
+      ...(hasFlow ? { flow } : {}),
       ...(hasFill ? { fillSpPr: spPr } : {}),
       ...(presetGeom ? { presetGeom } : {}),
     })
   }
-  return { entries }
+  return { entries, present }
 }
 
 // ── lstStyle / txStyles text style parsing ───────────────────────────
@@ -283,6 +379,18 @@ const ALIGN_MAP: Record<string, TextAlign> = {
   ctr: 'center',
   r: 'right',
   just: 'justify',
+  dist: 'justify',
+  justLow: 'justify',
+  thaiDist: 'justify',
+}
+
+/** What an algn attribute says; empty for an absent or unknown one. */
+export function parseAlgn(algn: unknown): { align?: TextAlign; justifyKind?: JustifyKind } {
+  const align = ALIGN_MAP[String(algn ?? '')]
+  if (!align) return {}
+  return align === 'justify' && algn !== 'just'
+    ? { align, justifyKind: algn as JustifyKind }
+    : { align }
 }
 
 /** <a:spcPct val="150000"/> or val="150%" → 150 (%). */
@@ -310,6 +418,25 @@ export interface LstStyleSource {
   foreignPart?: boolean
 }
 
+/** The tab stops (in order) and the default tab size a pPr states. */
+export function parseTabs(pPr: XmlNode): Pick<LevelTextStyle, 'tabStops' | 'defTabSz'> {
+  const defTabSz = parseInt(String(pPr['@_defTabSz'] ?? ''), 10)
+  const tabStops = xmlArray(asXmlNode(pPr['a:tabLst'])['a:tab'])
+    .map((node) => {
+      const tab = asXmlNode(node)
+      return {
+        pos: parseInt(String(tab['@_pos']), 10),
+        ...(tab['@_algn'] ? { algn: String(tab['@_algn']) } : {}),
+      }
+    })
+    .filter((t) => Number.isFinite(t.pos))
+    .sort((a, b) => a.pos - b.pos)
+  return {
+    ...(tabStops.length ? { tabStops } : {}),
+    ...(Number.isFinite(defTabSz) ? { defTabSz } : {}),
+  }
+}
+
 function parseLvlPPr(
   pPrRaw: unknown,
   theme?: Theme,
@@ -318,8 +445,7 @@ function parseLvlPPr(
   if (!pPrRaw || typeof pPrRaw !== 'object') return undefined
   const pPr = asXmlNode(pPrRaw)
   const out: LevelTextStyle = {}
-  const algn = String(pPr['@_algn'] ?? '')
-  if (algn && ALIGN_MAP[algn]) out.align = ALIGN_MAP[algn]
+  Object.assign(out, parseAlgn(pPr['@_algn']))
   const lineHeight = spcPctVal(pPr['a:lnSpc'])
   const lineExact = spcPtsVal(pPr['a:lnSpc'])
   if (lineHeight != null) out.lineHeight = lineHeight
@@ -335,7 +461,7 @@ function parseLvlPPr(
   if (pPr['a:buNone'] !== undefined) out.bullet = { type: 'none' }
   else if (buChar != null) {
     out.bullet = { type: 'char', char: decodeNumericCharRefs(String(buChar)) }
-  } else if (pPr['a:buAutoNum']) {
+  } else if (pPr['a:buAutoNum'] !== undefined) {
     out.bullet = { type: 'number' }
     const an = asXmlNode(pPr['a:buAutoNum'])
     if (an['@_type'] != null) out.bullet.numType = String(an['@_type'])
@@ -356,8 +482,8 @@ function parseLvlPPr(
     if (buFont) out.bullet.font = buFont
     const buColor = resolveColorNode(pPr['a:buClr'], theme)
     if (buColor) out.bullet.color = buColor
-    const buSz = asXmlNode(pPr['a:buSzPct'])['@_val']
-    if (buSz != null) out.bullet.sizePct = (parseInt(String(buSz), 10) || 0) / 1000
+    const buSzPct = percentPoints(asXmlNode(pPr['a:buSzPct'])['@_val'])
+    if (buSzPct != null) out.bullet.sizePct = buSzPct
     const buSzPts = asXmlNode(pPr['a:buSzPts'])['@_val']
     if (buSzPts != null) out.bullet.sizePt = (parseInt(String(buSzPts), 10) || 0) / 100
   }
@@ -365,6 +491,9 @@ function parseLvlPPr(
     const v = parseInt(String(pPr['@_marL']), 10)
     if (!Number.isNaN(v)) out.marL = v
   }
+  const marR = parseInt(String(pPr['@_marR'] ?? ''), 10)
+  if (!Number.isNaN(marR)) out.marR = marR
+  Object.assign(out, parseTabs(pPr))
   if (pPr['@_indent'] != null) {
     const v = parseInt(String(pPr['@_indent']), 10)
     if (!Number.isNaN(v)) out.indent = v
@@ -391,12 +520,24 @@ export function parseDefRPrStyle(
   if (!defRPrRaw || typeof defRPrRaw !== 'object') return undefined
   const defRPr = asXmlNode(defRPrRaw)
   const out: LevelTextStyle = {}
-  if (defRPr['@_sz']) out.fontSize = parseInt(String(defRPr['@_sz']), 10) / 100
+  // sz is integer hundredths of a point; a malformed value (sz="auto", garbage) stays
+  // undefined so the chain keeps looking — a NaN here is != null in mergeTextStyleChain,
+  // blocks every lower layer's real size, and lands on the 1pt save floor (invisible text)
+  const sz = parseInt(String(defRPr['@_sz']), 10)
+  if (Number.isFinite(sz)) out.fontSize = sz / 100
   if (defRPr['@_b'] != null) out.bold = defRPr['@_b'] === '1' || defRPr['@_b'] === 'true'
   if (defRPr['@_i'] != null) out.italic = defRPr['@_i'] === '1' || defRPr['@_i'] === 'true'
   if (defRPr['@_cap'] != null) out.cap = String(defRPr['@_cap'])
+  const spc = parseInt(String(defRPr['@_spc']), 10)
+  if (Number.isFinite(spc)) out.letterSpacing = spc / 100
   const color = resolveColorNode(defRPr['a:solidFill'], theme, phClr)
   if (color) out.color = color
+  const ln = asXmlNode(defRPr['a:ln'])
+  const lnColor = resolveColorNode(ln['a:solidFill'], theme, phClr)
+  if (lnColor) {
+    const w = parseInt(String(ln['@_w'] ?? ''), 10)
+    out.outline = { color: lnColor, widthEmu: Number.isFinite(w) ? w : 9525 }
+  }
   const shdw = asXmlNode(asXmlNode(defRPr['a:effectLst'])['a:outerShdw'])
   const shdwColor = resolveColorNode(shdw, theme, phClr)
   if (shdwColor) {
@@ -409,20 +550,29 @@ export function parseDefRPrStyle(
       blurRad: num('@_blurRad'),
       dist: num('@_dist'),
       dirDeg: num('@_dir') / 60000,
+      ...(shdw['@_sx'] != null ? { sx: num('@_sx') / 100000 } : {}),
+      ...(shdw['@_sy'] != null ? { sy: num('@_sy') / 100000 } : {}),
+      ...(num('@_kx') ? { kxDeg: num('@_kx') / 60000 } : {}),
+      ...(num('@_ky') ? { kyDeg: num('@_ky') / 60000 } : {}),
+      ...(typeof shdw['@_algn'] === 'string' ? { algn: shdw['@_algn'] } : {}),
     }
   }
-  const eaScript = eaScriptOfLang(defRPr['@_altLang']) ?? eaScriptOfLang(defRPr['@_lang'])
-  if (eaScript) out.eaScript = eaScript
+  if (defRPr['@_lang'] != null) out.lang = String(defRPr['@_lang'])
+  if (defRPr['@_altLang'] != null) out.altLang = String(defRPr['@_altLang'])
   const latinAttr = typefaceAttr(defRPr['a:latin'])
-  const latin = resolveFontRef(latinAttr, theme, eaScript)
+  const latin = resolveFontRef(latinAttr, theme)
   if (latin) out.latinFont = latin
+  const latinScript = charsetScript(asXmlNode(defRPr['a:latin']))
+  if (latinScript) out.latinScript = latinScript
   if (latinAttr?.startsWith('+')) out.latinFontRef = latinAttr
   const eaAttr = typefaceAttr(defRPr['a:ea'])
-  const ea = resolveFontRef(eaAttr, theme, eaScript)
+  const ea = resolveFontRef(eaAttr, theme)
   if (ea) out.eaFont = ea
   if (eaAttr?.startsWith('+')) out.eaFontRef = eaAttr
-  const cs = resolveFontRef(typefaceAttr(defRPr['a:cs']), theme, eaScript)
+  const csAttr = typefaceAttr(defRPr['a:cs'])
+  const cs = resolveFontRef(csAttr, theme)
   if (cs) out.csFont = cs
+  if (csAttr?.startsWith('+')) out.csFontRef = csAttr
   return Object.keys(out).length ? out : undefined
 }
 
@@ -466,6 +616,13 @@ export function parseMasterTextStyles(
   } catch {
     return {}
   }
+  // a notes master styles its notes text with <p:notesStyle> alone
+  const notesStyle = parseLstStyleLevels(
+    asXmlNode(doc['p:notesMaster'])['p:notesStyle'],
+    theme,
+    src,
+  )
+  if (notesStyle) return { body: notesStyle }
   const txRaw = asXmlNode(doc['p:sldMaster'])['p:txStyles']
   if (!txRaw) return {}
   const tx = asXmlNode(txRaw)
@@ -487,7 +644,11 @@ export function parseMasterTextStyles(
  *  `<p:ph type="obj" idx="1"/>`), so it stays — but it skips FUNCTION_TYPES, since those
  *  never render slide text and would otherwise donate their style by index collision.
  *  findInMap's geometry step applies the same skip, so style and geometry resolve to the
- *  same placeholder. */
+ *  same placeholder.
+ *  When the layer holds the placeholder this one inherits from (matched by idx) but that
+ *  placeholder has no lstStyle, the chain continues to the next layer — it must not borrow
+ *  a same-type sibling's style (Keynote layouts pair an unstyled body idx="1" with a
+ *  buNone body idx="21"; PowerPoint still shows the master bodyStyle bullets). */
 function findStyleInMap(
   map: PlaceholderMap | undefined,
   type: string | undefined,
@@ -496,6 +657,13 @@ function findStyleInMap(
   if (!map || map.entries.length === 0) return undefined
   const t = type ?? 'body'
   const i = idx ?? ''
+  if (i !== '') {
+    const ids = map.present ?? map.entries
+    const own =
+      ids.find((e) => e.type === t && e.idx === i) ??
+      ids.find((e) => e.idx === i && !FUNCTION_TYPES.has(e.type))
+    if (own) return map.entries.find((e) => e.type === own.type && e.idx === own.idx)?.textStyle
+  }
   const styled = map.entries.filter((e) => e.textStyle)
   let hit = styled.find((e) => e.type === t && e.idx === i)
   if (!hit && i !== '') hit = styled.find((e) => e.idx === i && !FUNCTION_TYPES.has(e.type))
@@ -566,6 +734,34 @@ export function resolvePlaceholderInsets(
   const fromMaster = findInsetsInMap(master, type, idx)
   if (!fromLayout || !fromMaster) return fromLayout ?? fromMaster
   return { ...fromMaster, ...fromLayout }
+}
+
+/** Same matching as findAnchorInMap for what the bodyPr states about the flow of the text. */
+function findFlowInMap(
+  map: PlaceholderMap | undefined,
+  type: string | undefined,
+  idx: string | undefined,
+): BodyFlow | undefined {
+  if (!map || map.entries.length === 0) return undefined
+  const t = type ?? 'body'
+  const i = idx ?? ''
+  const carriers = map.entries.filter((e) => e.flow)
+  let hit = carriers.find((e) => e.type === t && e.idx === i)
+  if (!hit && hasExactEntry(map, t, i)) return undefined
+  if (!hit) hit = carriers.find((e) => e.type === t)
+  if (!hit && TITLE_TYPES.has(t)) hit = carriers.find((e) => TITLE_TYPES.has(e.type))
+  if (!hit && BODY_TYPES.has(t)) hit = carriers.find((e) => BODY_TYPES.has(e.type))
+  return hit?.flow
+}
+
+/** A placeholder's inherited autofit, wrapping, direction and columns: the layout's over the master's. */
+export function resolvePlaceholderFlow(
+  layout: PlaceholderMap | undefined,
+  master: PlaceholderMap | undefined,
+  type: string | undefined,
+  idx: string | undefined,
+): BodyFlow {
+  return { ...findFlowInMap(master, type, idx), ...findFlowInMap(layout, type, idx) }
 }
 
 /** Resolve a placeholder's inherited vertical anchor: layout first, master as fallback. */
@@ -664,14 +860,18 @@ export function mergeTextStyleChain(
       src.italic = from
     }
     if (out.cap == null && lvl.cap != null) out.cap = lvl.cap
+    if (out.letterSpacing == null && lvl.letterSpacing != null)
+      out.letterSpacing = lvl.letterSpacing
     if (out.color == null && lvl.color != null) {
       out.color = lvl.color
       src.color = from
     }
     if (out.shadow == null && lvl.shadow != null) out.shadow = lvl.shadow
+    if (out.outline == null && lvl.outline != null) out.outline = lvl.outline
     if (out.latinFont == null && lvl.latinFont != null) {
       out.latinFont = lvl.latinFont
       if (lvl.latinFontRef != null) out.latinFontRef = lvl.latinFontRef
+      if (lvl.latinScript != null) out.latinScript = lvl.latinScript
       src.latinFont = from
     }
     if (out.eaFont == null && lvl.eaFont != null) {
@@ -681,16 +881,22 @@ export function mergeTextStyleChain(
     }
     if (out.csFont == null && lvl.csFont != null) {
       out.csFont = lvl.csFont
+      if (lvl.csFontRef != null) out.csFontRef = lvl.csFontRef
       src.csFont = from
     }
-    if (out.eaScript == null && lvl.eaScript != null) out.eaScript = lvl.eaScript
+    if (out.lang == null && lvl.lang != null) out.lang = lvl.lang
+    if (out.altLang == null && lvl.altLang != null) out.altLang = lvl.altLang
     if (out.align == null && lvl.align != null) {
       out.align = lvl.align
+      out.justifyKind = lvl.justifyKind
       src.align = from
     }
     if (out.bullet == null && lvl.bullet != null) out.bullet = lvl.bullet
     if (out.marL == null && lvl.marL != null) out.marL = lvl.marL
+    if (out.marR == null && lvl.marR != null) out.marR = lvl.marR
     if (out.indent == null && lvl.indent != null) out.indent = lvl.indent
+    if (out.tabStops == null && lvl.tabStops != null) out.tabStops = lvl.tabStops
+    if (out.defTabSz == null && lvl.defTabSz != null) out.defTabSz = lvl.defTabSz
     if (out.hangingPunct == null && lvl.hangingPunct != null) out.hangingPunct = lvl.hangingPunct
     if (out.latinLnBrk == null && lvl.latinLnBrk != null) out.latinLnBrk = lvl.latinLnBrk
     if (out.eaLnBrk == null && lvl.eaLnBrk != null) out.eaLnBrk = lvl.eaLnBrk

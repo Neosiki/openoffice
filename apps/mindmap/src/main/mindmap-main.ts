@@ -36,17 +36,15 @@ import type { WebContents } from 'electron'
 import {
   RENDERER_SCHEME,
   configuredDefaultSaveDir,
-  confirmOverwriteIfConflicted,
   contextMenuLabels,
   installContextMenu,
   installNavigationGuard,
   installRendererProtocol,
-  isPathOpenElsewhere,
   recordDiskState,
   registerRecoveryEditor,
   registerRendererScheme,
-  shouldDeferAutoSave,
   showSaveDialogWithMemory,
+  splitCopyGuard,
 } from '@genoffice/electron-utils'
 import type {
   RecoveryIdentity,
@@ -56,11 +54,22 @@ import type {
 } from '@genoffice/electron-utils'
 import { getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
 import { openXmind } from '@genoffice/xmind-engine'
+import { importThinkWise, MAX_THINKWISE_BYTES } from './thinkwise'
 import { registerMindmapAiIpc } from './ai-attachments'
 import { registerMindmapImageIpc } from './ai-image'
 import { registerLinkPreviewIpc } from './link-preview'
+import {
+  overwriteDocument,
+  withDocumentWriteLock,
+  type OverwriteGuard,
+} from '@genoffice/electron-utils/atomic-write'
+import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import { atomicWriteFile } from './atomic-write'
-import { grantSaveAsExport, registerMindmapExportIpc } from './export-main'
+import {
+  grantSaveAsExport,
+  registerMindmapExportIpc,
+  setMindmapHeadlessPdfTarget,
+} from './export-main'
 import { registerMindmapHandoffIpc } from './handoff-main'
 import { queueMindmapSeedFor, registerMindmapSeedIpc } from './seed-main'
 import { tm } from './i18n-main'
@@ -102,10 +111,10 @@ export { DONT_SAVE_HOLD_MS as MINDMAP_DONT_SAVE_HOLD_MS } from './recovery-main'
 
 /** The one extension a map is saved with. */
 const MAP_EXTENSION = '.xmind'
-/** FreeMind and Freeplane maps: imported into a new map, never written. */
-const FREEMIND_RE = /\.mm$/i
+/** Source formats imported into a new map. */
+const IMPORT_MAP_RE = /\.(mm|twd)$/i
 /** The files this editor opens: its own maps and the ones it imports. */
-const MAP_FILE_RE = /\.(xmind|mm)$/i
+const MAP_FILE_RE = /\.(xmind|mm|twd)$/i
 /** The largest `.mm` read for an import; a FreeMind map is plain XML. */
 const MAX_FREEMIND_BYTES = 32 * 1024 * 1024
 
@@ -150,7 +159,7 @@ const savePathByWc = new Map<number, string>()
  * written for a view in here, to any path. A view for a new map is never in.
  */
 const unopenedByWc = new Map<number, 'pending' | 'failed'>()
-/** Views whose map was imported from a `.mm`: that file, never written, and its name */
+/** Views whose map was imported from another format: its source path and base name */
 const importByWc = new Map<number, { path: string; title: string }>()
 
 /** Whether anything may be written for this view. */
@@ -190,25 +199,19 @@ function forgetDiskState(wcId: number, path: string): void {
   if (states.size === 0) docDiskStates.delete(wcId)
 }
 
-/** True when this save must stop instead of writing: the sibling copy changed
- *  the disk since this view's last read or write, and either the automatic
- *  save defers or the user chose to keep the disk copy. */
-async function conflictStopsSave(
-  contents: WebContents,
-  path: string,
-  auto: boolean,
-): Promise<boolean> {
-  if (!isPathOpenElsewhere(path)) return false
-  const recorded = docDiskStates.get(contents.id)?.get(path)
-  if (auto) return shouldDeferAutoSave(path, recorded)
-  return (
-    (await confirmOverwriteIfConflicted({
-      parent: BrowserWindow.fromWebContents(contents),
-      path,
-      recorded,
-      lang: getUiLang(),
-    })) === 'cancel'
-  )
+/**
+ * The conflict check of a save onto the view's own file (`overwriteDocument`):
+ * a change by the sibling copy makes an automatic save stand down and a manual
+ * one ask, and so does what another writer left while the save waited.
+ */
+function ownFileGuard(contents: WebContents, path: string, auto: boolean): OverwriteGuard {
+  return splitCopyGuard({
+    parent: BrowserWindow.fromWebContents(contents),
+    path,
+    recorded: () => docDiskStates.get(contents.id)?.get(path),
+    auto,
+    lang: getUiLang(),
+  })
 }
 
 /** Fired after a save lands on a NEW path (untitled first save / Save As): the shell syncs tab title, recents, projects */
@@ -490,7 +493,7 @@ function fileNameBase(name: string | undefined): string {
     .trim()
 }
 
-/** An imported map's first save: an `.xmind` of the same name beside its `.mm`. */
+/** An imported map's first save suggests an `.xmind` beside the original file. */
 function importSaveAsDefault(wcId: number): string | undefined {
   const imported = importByWc.get(wcId)
   if (!imported) return undefined
@@ -513,7 +516,7 @@ async function resolveSaveTarget(
   const win =
     BrowserWindow.fromWebContents(e.sender) ?? BrowserWindow.getFocusedWindow() ?? undefined
   // a restored map whose file is gone is offered that file's old place, an
-  // imported map the place of the .mm it came from
+  // imported map the place of its source file
   const restoredPath = current
     ? undefined
     : (viewSaveAsDefault(e.sender.id) ?? importSaveAsDefault(e.sender.id))
@@ -559,14 +562,15 @@ function bytesOf(value: unknown): Uint8Array | null {
 
 /**
  * The view's map now lives at `target` (just written): later saves go there,
- * a reload loads it, its recovery copies are done, and the shell hears of a
- * new path.
+ * a reload loads it, its recovery copies are done, the shell hears of a new
+ * path, and whoever follows the content hears of the save.
  */
-async function adoptWrittenPath(
+function adoptWrittenPath(
   contents: WebContents,
   target: string,
   previousPath: string | undefined,
-): Promise<void> {
+  auto: boolean,
+): void {
   const wcId = contents.id
   savePathByWc.set(wcId, target)
   // keep the reload path in sync: a stale openPathByWc would make a
@@ -578,10 +582,11 @@ async function adoptWrittenPath(
   dirtyByWc.delete(wcId)
   // the map is on disk: its recovery copies have done their part
   viewSaved(wcId)
-  // Refresh the record for the written bytes; the view no longer edits a moved-away path
-  await rememberDiskState(wcId, target)
+  // the view no longer edits a moved-away path
   if (previousPath && previousPath !== target) forgetDiskState(wcId, previousPath)
   if (previousPath !== target) fileSavedHook?.(contents, target)
+  // the hook may have moved a new file into a folder: the path is the view's now
+  noteDocumentWritten({ path: savePathByWc.get(wcId) ?? target, webContentsId: wcId, auto })
 }
 
 let ipcRegistered = false
@@ -597,9 +602,19 @@ function registerMindmapIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(wcId)?.has(path)) {
       throw new Error('mindmap: path not granted to this view')
     }
-    if (FREEMIND_RE.test(path)) return importFreeMind(wcId, path)
+    const notifyHeadless = (result: OpenFileResult): OpenFileResult => {
+      const cb = headlessOpenCallbacks.get(wcId)
+      if (cb) {
+        if (result.status === 'ok' || result.status === 'import') cb(true)
+        else cb(false, `mindmap did not open (${result.status})`)
+      }
+      return result
+    }
+    if (IMPORT_MAP_RE.test(path)) return notifyHeadless(await importMap(wcId, path))
     // A recovery copy left for this file is settled before any of the map is loaded.
-    const restored = await resolveViewOpen(wcId, path, parentWindowOf(e.sender))
+    const restored = headlessOpenCallbacks.has(wcId)
+      ? null
+      : await resolveViewOpen(wcId, path, parentWindowOf(e.sender))
     let bytes: Uint8Array | null
     try {
       bytes = new Uint8Array(await readFile(path))
@@ -615,33 +630,33 @@ function registerMindmapIpc(): void {
           // the file still opens: it stays the save target
           savePathByWc.set(wcId, path)
           await rememberDiskState(wcId, path, bytes)
-          return { status: 'ok', bytes: restored, restored: 'file' }
+          return notifyHeadless({ status: 'ok', bytes: restored, restored: 'file' })
         }
         // The file is gone or no longer opens, so it is not written over: the
         // map is untitled, its first save offers the old place, and its copies
         // keep replacing the restored one.
         savePathByWc.delete(wcId)
         viewRestoredUntitled(wcId, path)
-        return { status: 'ok', bytes: restored, restored: 'untitled' }
+        return notifyHeadless({ status: 'ok', bytes: restored, restored: 'untitled' })
       }
       console.warn(`[mindmap] the recovery copy does not open (${copy.status}); the file opens`)
     }
     if (!bytes) {
       refuseWrites(wcId)
-      return { status: 'unreadable' }
+      return notifyHeadless({ status: 'unreadable' })
     }
     const opened = await openXmind(bytes)
     if (opened.status !== 'ok') {
       console.warn(`[mindmap] the file did not open (${opened.status}): ${opened.detail}`)
       refuseWrites(wcId)
-      return { status: opened.status }
+      return notifyHeadless({ status: opened.status })
     }
     // Seen open, here: only now is the path a save target. This also covers a
     // reload of a view whose file opens again after it was replaced on disk.
     unopenedByWc.delete(wcId)
     savePathByWc.set(wcId, path)
     await rememberDiskState(wcId, path, bytes)
-    return { status: 'ok', bytes }
+    return notifyHeadless({ status: 'ok', bytes })
   })
 
   ipcMain.handle(MINDMAP_CHANNELS.save, async (e, request: unknown): Promise<SaveMindmapResult> => {
@@ -678,13 +693,6 @@ function registerMindmapIpc(): void {
     const mode: SaveMode = rawMode === 'saveAs' ? 'saveAs' : 'save'
     // Request input is untrusted: only an explicit automatic-save flag counts
     const auto = (request as { auto?: unknown } | null)?.auto === true
-    // A copy pair saving onto the map's own path settles the conflict first
-    if (mode === 'save') {
-      const current = savePathByWc.get(wcId)
-      if (current && (await conflictStopsSave(e.sender, current, auto))) {
-        return done({ ok: false, error: 'external-modified' })
-      }
-    }
     try {
       const target = await resolveSaveTarget(
         e,
@@ -699,11 +707,26 @@ function registerMindmapIpc(): void {
         return done({ ok: true, export: { format: target.kind, path: target.path } })
       }
       const previousPath = savePathByWc.get(wcId)
-      await atomicWriteFile(
-        target.path,
-        Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-      )
-      await adoptWrittenPath(e.sender, target.path, previousPath)
+      const write = async (): Promise<void> => {
+        await atomicWriteFile(
+          target.path,
+          Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        )
+        // before the lock is free: the record is of these bytes, not of the next writer's
+        await rememberDiskState(wcId, target.path)
+      }
+      if (mode === 'save' && target.path === previousPath) {
+        const guard = ownFileGuard(e.sender, target.path, auto)
+        const saved = await overwriteDocument(target.path, guard, async () => {
+          // renamed or closed while this save asked or waited: this is not its file any more
+          if (savePathByWc.get(wcId) !== target.path) throw new Error('external-modified')
+          await write()
+        })
+        if (!saved) return done({ ok: false, error: 'external-modified' })
+      } else {
+        await withDocumentWriteLock(target.path, write)
+      }
+      adoptWrittenPath(e.sender, target.path, previousPath, auto)
       return done({ ok: true, path: target.path })
     } catch (err) {
       return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
@@ -740,7 +763,8 @@ function registerMindmapIpc(): void {
         const written = await write(wcId, `${base || tm('untitledFile')}${MAP_EXTENSION}`, bytes)
         // no project chosen, or a save that asked where landed meanwhile
         if (!written || savePathByWc.has(wcId)) return { ok: false, skipped: true }
-        await adoptWrittenPath(e.sender, written, undefined)
+        await rememberDiskState(wcId, written)
+        adoptWrittenPath(e.sender, written, undefined, false)
         return { ok: true, path: written }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -802,7 +826,10 @@ function registerMindmapIpc(): void {
   ipcMain.on(MINDMAP_CHANNELS.recoveryCopyNowDone, (e) => copyNowWaiters.get(e.sender.id)?.())
 
   // the AI panel's attachments and the provisional name of an untitled map (T12)
-  registerMindmapAiIpc({ hasFile: (wcId) => savePathByWc.has(wcId) })
+  registerMindmapAiIpc({
+    hasFile: (wcId) => savePathByWc.has(wcId),
+    filePathOf: (wcId) => savePathByWc.get(wcId) ?? openPathByWc.get(wcId),
+  })
   // the AI panel's pictures: search result or generated file → bytes for the renderer
   registerMindmapImageIpc({
     filePathOf: (wcId) => savePathByWc.get(wcId) ?? null,
@@ -820,24 +847,26 @@ function registerMindmapIpc(): void {
 }
 
 /**
- * A `.mm` for the renderer to import: its bytes, read and never written. The
- * map it becomes is untitled, so it may be saved, and only where the person
- * picks; a file too large or not there opens nothing.
+ * FreeMind is parsed by the renderer; ThinkWise is converted here. Both open
+ * as untitled maps that can be saved to a new path.
  */
-async function importFreeMind(wcId: number, path: string): Promise<OpenFileResult> {
+async function importMap(wcId: number, path: string): Promise<OpenFileResult> {
+  const title = basename(path).replace(IMPORT_MAP_RE, '')
+  const importer = /\.twd$/i.test(path) ? 'thinkwise' : 'freemind'
+  const maxBytes = importer === 'thinkwise' ? MAX_THINKWISE_BYTES : MAX_FREEMIND_BYTES
   let bytes: Uint8Array
   try {
-    if ((await stat(path)).size > MAX_FREEMIND_BYTES) throw new Error('too large')
+    if ((await stat(path)).size > maxBytes) throw new Error('too large')
     bytes = new Uint8Array(await readFile(path))
+    if (importer === 'thinkwise') bytes = await importThinkWise(bytes, title)
   } catch {
     refuseWrites(wcId)
     return { status: 'unreadable' }
   }
   unopenedByWc.delete(wcId)
   savePathByWc.delete(wcId)
-  const title = basename(path).replace(FREEMIND_RE, '')
   importByWc.set(wcId, { path, title })
-  return { status: 'import', importer: 'freemind', bytes, title }
+  return { status: 'import', importer, bytes, title }
 }
 
 /** The view's file did not open: it has no save target and gets none. */
@@ -894,6 +923,9 @@ const VIEW_PREFERENCES = {
   sandbox: true,
 } as const
 
+/** Headless PDF export notifications keyed by webContentsId: triggered once openFile succeeds. */
+const headlessOpenCallbacks = new Map<number, (ok: boolean, reason?: string) => void>()
+
 /** A map tab for the shell. `openPath` null or left out: a new, untitled map. */
 export function createMindmapView(openPath?: string | null): WebContentsView {
   registerMindmapIpc()
@@ -903,6 +935,75 @@ export function createMindmapView(openPath?: string | null): WebContentsView {
   grantAndTrack(view.webContents, openPath)
   void view.webContents.loadURL(mindmapRendererUrl())
   return view
+}
+
+/**
+ * Dialog-free PDF export for mind map files via a hidden renderer
+ * window, reusing the File menu's own snapshot -> HTML -> printToPDF pipeline.
+ */
+export async function exportMindmapPdfHeadless(
+  input: string,
+  outPath: string,
+  timeoutMs = 180_000,
+): Promise<void> {
+  registerMindmapIpc()
+  const win = new BrowserWindow({
+    show: false,
+    width: 1200,
+    height: 850,
+    webPreferences: {
+      preload: runtime.preloadPath,
+      ...VIEW_PREFERENCES,
+      backgroundThrottling: false,
+    },
+  })
+  const wc = win.webContents
+  const wcId = wc.id
+  grantAndTrack(wc, input)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let poll: ReturnType<typeof setInterval> | undefined
+  try {
+    const report = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      let settled = false
+      const finish = (result: { ok: boolean; error?: string }): void => {
+        if (settled) return
+        settled = true
+        if (poll) clearInterval(poll)
+        resolve(result)
+      }
+      setMindmapHeadlessPdfTarget(wcId, { outPath, done: finish })
+      headlessOpenCallbacks.set(wcId, (ok, reason) => {
+        headlessOpenCallbacks.delete(wcId)
+        if (!ok) {
+          finish({ ok: false, error: reason ?? 'mindmap file could not be opened' })
+          return
+        }
+        // Trigger export once the renderer mounts the loaded map; retry periodically
+        // until the renderer answers exportPdf (large maps take a few frames to lay out).
+        setTimeout(() => {
+          if (!settled && !wc.isDestroyed()) sendMindmapExportRequest(wc, 'pdf')
+        }, 300)
+        poll = setInterval(() => {
+          if (!settled && !wc.isDestroyed()) sendMindmapExportRequest(wc, 'pdf')
+        }, 700)
+      })
+      wc.on('render-process-gone', (_event, details) =>
+        finish({ ok: false, error: `mindmap renderer stopped (${details.reason})` }),
+      )
+      timer = setTimeout(
+        () => finish({ ok: false, error: `mindmap export timed out after ${timeoutMs}ms` }),
+        timeoutMs,
+      )
+      void wc.loadURL(mindmapRendererUrl())
+    })
+    if (!report.ok) throw new Error(report.error ?? 'mindmap export failed')
+  } finally {
+    if (timer) clearTimeout(timer)
+    if (poll) clearInterval(poll)
+    headlessOpenCallbacks.delete(wcId)
+    setMindmapHeadlessPdfTarget(wcId, null)
+    if (!win.isDestroyed()) win.destroy()
+  }
 }
 
 /** Standalone window mode: `npm run dev -w @genoffice/mindmap`, a map path passed via argv */

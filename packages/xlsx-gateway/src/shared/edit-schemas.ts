@@ -9,6 +9,7 @@ export const richRunSchema = z
     bold: z.boolean(),
     italic: z.boolean(),
     underline: z.boolean(),
+    underlineStyle: z.enum(['double', 'singleAccounting', 'doubleAccounting']).optional(),
     strikethrough: z.boolean(),
     color: z.string().optional(),
     size: z.number().positive().optional(),
@@ -152,6 +153,8 @@ export const workbookStyleEditSchema = z
     borderBottom: styleEditBorderSchema.optional(),
     borderLeft: styleEditBorderSchema.optional(),
     borderRight: styleEditBorderSchema.optional(),
+    borderDiagonalDown: styleEditBorderSchema.optional(),
+    borderDiagonalUp: styleEditBorderSchema.optional(),
   })
   .strict()
 
@@ -161,6 +164,13 @@ export const workbookStyleEditSchema = z
 export const CHART_TEXT_WIRE_MAX = 255
 
 export const CHART_CATEGORY_WIRE_MAX = 1_024
+/// A chart part repeats the cells it shows. A long column's copy is larger than
+/// the sheet it comes from, and Excel and this app read the cells anyway. Past
+/// this many values in all its series, a chart has the references alone: its
+/// series come with empty `values` and `categories`.
+export const CHART_COPY_MAX_VALUES = 100_000
+/// Excel's own limit.
+export const CHART_SERIES_MAX = 255
 
 export const workbookChartEditSchema = z
   .object({
@@ -226,9 +236,12 @@ export const workbookChartEditSchema = z
         z
           .object({
             name: z.string().max(CHART_TEXT_WIRE_MAX),
-            values: z.array(z.number().finite()).max(1_000),
+            values: z.array(z.number().finite()).max(CHART_COPY_MAX_VALUES),
             valuesRef: z.string().max(512).optional(),
-            categories: z.array(z.string().max(CHART_CATEGORY_WIRE_MAX)).max(1_000).optional(),
+            categories: z
+              .array(z.string().max(CHART_CATEGORY_WIRE_MAX))
+              .max(CHART_COPY_MAX_VALUES)
+              .optional(),
             categoriesRef: z.string().max(512).optional(),
             color: hexColorSchema.optional(),
             /// Combo charts: plot group the series joins. A fully-tagged set
@@ -240,7 +253,7 @@ export const workbookChartEditSchema = z
           .strict(),
       )
       .min(1)
-      .max(24)
+      .max(CHART_SERIES_MAX)
       .optional(),
     /// Per-series rewrite of name and/or data (refs + caches travel together
     /// so the file and the on-screen render stay in sync).
@@ -251,9 +264,12 @@ export const workbookChartEditSchema = z
             index: z.number().int().min(0).max(255),
             name: z.string().max(CHART_TEXT_WIRE_MAX).optional(),
             valuesRef: z.string().max(512).optional(),
-            values: z.array(z.number().finite()).max(1_000).optional(),
+            values: z.array(z.number().finite()).max(CHART_COPY_MAX_VALUES).optional(),
             categoriesRef: z.string().max(512).optional(),
-            categories: z.array(z.string().max(CHART_CATEGORY_WIRE_MAX)).max(1_000).optional(),
+            categories: z
+              .array(z.string().max(CHART_CATEGORY_WIRE_MAX))
+              .max(CHART_COPY_MAX_VALUES)
+              .optional(),
           })
           .strict()
           .refine(
@@ -264,7 +280,7 @@ export const workbookChartEditSchema = z
             { message: 'A series edit needs a name or data.' },
           ),
       )
-      .max(24)
+      .max(CHART_SERIES_MAX)
       .optional(),
   })
   .strict()

@@ -7,10 +7,12 @@ PDF düzenleyicisinin beş şerit sekmesi vardır: **Giriş / Açıklama / Düze
 - Sol kenar çubuğu: **küçük resimler** (atlamak için tıklayın, görünen aralık vurgulanır) ya da **anahat** (varsa yer imleri).
 - Yakınlaştırma: sağ alttaki oran denetimi; ctrl+tekerlek yakınlaştırmayı kademelendirir.
 - Açılış yakınlaştırması: Görünüm sekmesindeki **Açılışta**, yeni açılan bir PDF’nin hangi görünümle başlayacağını belirler: genişliğe sığdır, sayfaya sığdır veya %50 ile %200 arası bir yakınlaştırma. Yakınlaştırmasını kendiniz değiştirdiğiniz bir PDF o yakınlaştırmayla yeniden açılır.
-- Görünümü taşıma: **El aracını** (Giriş ve Görünüm sekmeleri) açın ve sayfayı yukarı, aşağı ve yanlara taşımak için sürükleyin. Açıkken sürüklemek metin seçmez ve düz bir tıklama yine bağlantıyı izler. Orta düğme (tekerlek) basılıyken sürüklemek, araç olmadan görünümü taşır. Esc veya başka bir araç seçmek onu kapatır. Metin seçili değilken H tuşu onu açar ve kapatır.
+- Görünümü taşıma: **El aracını** (Giriş ve Görünüm sekmeleri) açın ve sayfayı yukarı, aşağı ve yanlara taşımak için sürükleyin. Açıkken sürüklemek metin seçmez ve düz bir tıklama yine bağlantıyı izler. Orta düğme (tekerlek) basılıyken sürüklemek, araç olmadan görünümü taşır. Esc veya başka bir araç seçmek onu kapatır. Metin seçili değilken H tuşu onu açar ve kapatır. Orta düğmeye bir kez tıklamak otomatik kaydırmayı başlatır.
 - Döndürme: Sayfa menüsünden sayfa başına ya da tüm sayfalar; döndürmeler kaydetmede geri yazılır.
 - Arama: ctrl+F ile tam metin, tüm eşleşmeler vurgulanır.
-- Şifreli PDF'ler: bir parola istemi (kendi küçük penceresi) onları açar; parola yalnızca bu oturum için kullanılır. Böyle bir belgeyi düzenleyip kaydedebilirsiniz; kaydetme parolasını korur. **Açıklama → Koru** parolayı ve okuyucuların neler yapabileceğini ayarlar, değiştirir veya kaldırır.
+- Değiştirme: değiştirme satırını açmak için arama çubuğunun solundaki oka tıklayın veya ctrl+H tuşlarına basın. **Değiştir** geçerli eşleşmeyi, **Tümünü değiştir** tüm belgeyi değiştirir; tek bir geri alma hepsini eski hâline getirir. Yeni metnin uzunluğu farklıysa satırın kalanı kayar, ancak hiçbir şey sonraki satıra geçmez. Sonuçta, bir satırın metin alanının dışına taşabileceği veya yandaki metnin üzerine binebileceği sayfalar belirtilir. Taranmış resimlerdeki sözcükler değiştirilmez.
+- Şifreli PDF'ler: bir parola istemi (kendi küçük penceresi) onları açar; parola yalnızca bu oturum için kullanılır. Böyle bir belgeyi düzenleyip kaydedebilirsiniz; kaydetme parolasını korur. **Belgeyi çevir** ile oluşturulan çevrilmiş PDF aynı parolayı ve kısıtlamaları korur; Markdown ve EPUB dosyalarında parola olmaz. **Açıklama → Koru** parolayı ve okuyucuların neler yapabileceğini ayarlar, değiştirir veya kaldırır.
+- **Görünüm** sekmesinde **Sun** düğmesini seçin veya ilk sayfadan tam ekranda başlamak için F5 tuşuna basın. Ctrl+F5 geçerli sayfadan başlatır. Önceki veya sonraki sayfaya geçmek için Page Up ve Page Down tuşlarını, çıkmak için Esc tuşunu kullanın.
 
 ## Metin seçimi ve işaretleme (Açıklama)
 
@@ -32,10 +34,10 @@ Başvuru:
 
 ## Çizim araçları (Açıklama)
 
-Altı araç: **mürekkep, dikdörtgen, elips, ok, not**, ayrıca Açıklama sekmesindeki **karartma kutusu**.
+Çizim araçları: **mürekkep, dikdörtgen, elips, çizgi, ok, not**, ayrıca Açıklama sekmesindeki **karartma kutusu**.
 
 - Her araç bir aç-kapadır: hazırlamak için tıklayın; **bir şekil yerleşince kendini bırakır** (sürdürmek için araca tekrar tıklayın); hazır durumdaki araca tıklamak da onu bırakır.
-- Mürekkep çizgi kalınlığını izler; dikdörtgen/elips/ok sürüklenerek çizilir; renkler çizim paletinden gelir.
+- Mürekkep çizgi kalınlığını izler; dikdörtgen/elips/çizgi/ok sürüklenerek çizilir; renkler çizim paletinden gelir.
 - Yerleştirilmiş şekiller seçilebilir, silinebilir, sürüklenebilir ve (dikdörtgen/elips) yeniden boyutlandırılabilir.
 - **Karartma, iş akışının tamamı** (bir metin satırını gizlemek):
 
@@ -45,6 +47,16 @@ Altı araç: **mürekkep, dikdörtgen, elips, ok, not**, ayrıca Açıklama sekm
   3. **Karartmayı uygula** düğmesine tıklayıp onaylayın — sonuç, kaplanan metnin ve resimlerin fiziksel olarak kaldırıldığı (üzerinin örtülmediği) bir çalışma kopyasıdır ve geri alınamaz; özgün belgeye dokunulmaz.
 
   Hata mı yaptınız? İşaretleri temizle düğmesi geçerli işaretleri siler, böylece yeniden çizebilirsiniz.
+
+## Kalem ve el yazısı (Açıklama)
+
+Açıklama sekmesinde elle yazmak için dört araç vardır: **Kalem ▾**, **Serbest vurgulayıcı**, **Not metin kutusu** ve **Silgi**. Seçtiğiniz kalem ve ayarlar bu bilgisayarda hatırlanır; yazdıklarınız kaydettiğinizde dosyaya girer.
+
+- **Kalem**: ▾ içinden **Dolma kalem** veya **Tükenmez kalem**, kalınlık ve renk seçin. Dolma kalem, kalem tabletindeki baskıya göre kalınlaşır ya da incelir; tükenmez kalem hep aynı kalınlıkta yazar.
+- **Serbest vurgulayıcı**: metne bağlı olmadan elle yarı saydam bir çizgi çeker. Sonunda kısa bir an durursanız çizgi düzleşir. Renk ve kalınlığı sağ tıklayarak seçersiniz.
+- **Not metin kutusu**: kutu yerleştirmek için sayfaya tıklayın ve yazın. Yazı tipi, boyut, metin rengi ve kalın seçilebilir. Kutuyu taşımak için sürükleyin, genişliğini değiştirmek için sağ kenarını sürükleyin, metni düzenlemek için çift tıklayın. Diğer PDF uygulamaları onu açıklama olarak gösterir ve belgenin metni değişmez. Belgeye metin koyan **Metin ekle** aracından farklıdır. Yanıtı olan bir kutu yalnızca taşınabilir veya silinebilir. Başka bir uygulama kutuyu düzenleyip kendi yazı tipiyle yeniden çizerse ğ, ş, ı gibi Türkçe harfler ve Latin dışı yazılar bozuk görünebilir.
+- **Silgi**: dokunduğu çizgileri tamamen siler; dosyaya kaydedilmiş el yazısı, şekiller ve vurgular da buna dahildir. İmzaları asla silmez ve notu olan vurguları atlar; bunları silmek için üzerlerine tıklayın.
+- Başka bir uygulamada yazılmış el yazısının yalnızca bazı çizgilerini silerseniz kalanı bu uygulamanın yöntemiyle yeniden çizilir ve biraz farklı görünebilir.
 
 ## Yapışkan notlar ve açıklama dizileri
 
@@ -65,13 +77,15 @@ Altı araç: **mürekkep, dikdörtgen, elips, ok, not**, ayrıca Açıklama sekm
 - **Resim imza**: imza olarak bir resim yerleştirin.
 - Kaydedilmiş imzalar yeniden kullanılabilir.
 - **Sertifikayla imzala** (Açıklama sekmesi): sistem deposundan ya da bir .p12/.pfx dosyasından sertifikayla imzalayın; isterseniz imzayı sayfada gösterin ve isterseniz belgeyi sonraki değişikliklere karşı onaylayın.
-- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar.
+- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar. İmzalı bir PDF'yi değiştirip kaydetmek imzasını geçersiz kılar. Bundan önce size sorulur ve otomatik kaydetme dosyaya dokunmaz. İmzalı dosyayı korumak için **Farklı kaydet** komutunu kullanın.
 - Belgenin üstündeki bir şerit var olan imzaları listeler; **İmzaları görüntüle** her birinin geçerliliğini, kapsamını ve sertifika zincirini gösterir. İptal denetimi (CRL/OCSP) yapılmaz.
 
 ## Sayfa işlemleri (Sayfa)
 
 - **Döndür / sil / yeniden sırala**: sıralamak için küçük resimleri sürükleyin; silme onay ister.
 - **Birkaç sayfa birden**: birkaç sayfa seçmek için küçük resimlere Ctrl ile veya Shift ile tıklayın. Delete onları kaldırır; Ctrl+C, Ctrl+X ve Ctrl+V onları kopyalar, keser ve yapıştırır. Kopyalanan sayfalar başka bir PDF sekmesine de yapıştırılabilir ve bir yapıştırma hemen dosyaya kaydedilir. Küçük resimler kapalıysa sayfa alanının sol kenarındaki düğme onları geri getirir.
+- **Resimleri sayfa olarak ekleme**: dosya yöneticisinden resim dosyalarını (JPG, PNG, WebP, GIF, BMP) sürükleyin. Küçük resimlerin arasına bırakılırsa o yere girer; ana görünümdeki bir sayfaya bırakılırsa üst yarıdan önüne, alt yarıdan arkasına girer. Her resim, yanındaki sayfa boyutunda bir sayfa olur; geniş bir resimse yatay olur. Sonuç hemen dosyaya kaydedilir.
+- **PDF’leri sayfa olarak ekleme**: dosya yöneticisinden PDF dosyalarını sürükleyip küçük resimlerin arasına bırakın; her PDF’nin tüm sayfaları özgün boyutlarıyla o yere girer. Aynı anda birkaç dosya, PDF ve resimler karışık olsa bile, bırakıldıkları sırayla girer (PDF tüm sayfalarıyla, resim tek sayfa olarak). Parolalı bir PDF parolasını sorar; İptal yalnızca o dosyayı atlar, diğerleri yine girer. Eklenemeyen dosya olursa bir bildirim kaç tane olduğunu söyler. Ana görünüme bırakılan PDF eskisi gibi yeni bir sekmede açılır; resimlerle birlikte bırakılırsa resimler sayfa olur, PDF’ler yeni sekmelerde açılır. Açık belge salt okunursa ya da parolalıysa hiçbir şey eklenmez ve bir bildirim nedenini açıklar. Sonuç hemen dosyaya kaydedilir ve tek bir Geri al (Ctrl+Z) o bırakmanın eklediği her şeyi kaldırır.
 - **Sayfa içe aktar**: başka bir PDF'ten sayfalar alın. **Boş sayfa ekle** boş bir sayfa ekler.
 - **Sayfaları değiştir** bir aralığı başka yerden gelen sayfalarla değiştirir; **Sayfaları kırp** kırpar, tümüne uygulama seçeneğiyle.
 - **Sayfa boyutu** her sayfayı tek bir kâğıt boyutuna ölçekler; **Sırayı ters çevir** belgeyi baştan sona tersine çevirir.

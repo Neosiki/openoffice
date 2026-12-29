@@ -40,7 +40,11 @@ import {
   safeExternalUrl,
   writeJsonAtomic,
 } from '@genoffice/electron-utils'
-import { aiRunRefusal } from '@genoffice/electron-utils/ai-run-guard'
+import { aiRunRefusal, checkedToolResult } from '@genoffice/electron-utils/ai-run-guard'
+import {
+  ACP_TOOL_RESULT_CHANNEL,
+  createAcpToolBroker,
+} from '@genoffice/electron-utils/acp-tool-channels'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { screenMediaCall } from './screen-media-call'
 import {
@@ -51,8 +55,9 @@ import {
   analyzeMediaTool,
   aiToolCapabilities,
   abortMediaCalls,
+  abortToolCall,
   documentMediaRoots,
-  withMediaCallSignal,
+  withToolCallSignal,
   type AiToolCallContext,
   type AiToolCapabilities,
 } from '@genoffice/ai-search'
@@ -169,6 +174,7 @@ export function registerAiIpc(): void {
       broadcastToWindows('ai:settings-changed')
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     broadcast: broadcastToWindows,
     loginWindowText: (provider) => aiSubscriptionLoginWindowText(getUiLang(), provider),
     // the ChatGPT sign-in is the app's own (decision 0081): OpenAI's page in the system browser
@@ -204,6 +210,11 @@ export function registerAiIpc(): void {
     appendRunFailure(entry)
   })
 
+  const acpToolBroker = createAcpToolBroker()
+  ipcMain.handle(ACP_TOOL_RESULT_CHANNEL, (event, raw: unknown) => {
+    acpToolBroker.resolve(event.sender.id, raw)
+  })
+
   ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
     // per-request settings get the same schema check as the persisted ones: a
     // compromised renderer could otherwise hand cliPath/baseUrl straight to
@@ -222,11 +233,12 @@ export function registerAiIpc(): void {
       if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
     }
     // a free provider is only ever the explicit selection, never what `auto` lands on
-    const refusal = aiRunRefusal({
+    const run = {
       senderId: event.sender.id,
       provider: settings.provider,
       model: settings.providers[settings.provider as keyof typeof settings.providers]?.model ?? '',
-    })
+    }
+    const refusal = aiRunRefusal(run)
     if (refusal) {
       send({ requestId, type: 'error', error: refusal })
       return
@@ -242,6 +254,7 @@ export function registerAiIpc(): void {
         controller.abort()
         abortMediaCalls(senderId)
       },
+      owner: senderId,
     })
     try {
       await runAiStream({
@@ -250,8 +263,26 @@ export function registerAiIpc(): void {
         statuses: sharedSubscriptionStatuses(),
         signal: controller.signal,
         send,
+        onAcpToolCall: async (toolCall) => {
+          const callId = globalThis.crypto.randomUUID()
+          const pending = acpToolBroker.waitForResult({
+            senderId: event.sender.id,
+            requestId,
+            callId,
+            signal: controller.signal,
+          })
+          send({ requestId, type: 'acp-tool-call', callId, toolCall })
+          const result = await pending
+          return checkedToolResult(run, {
+            id: toolCall.id,
+            name: toolCall.name,
+            output: result.output,
+            ...(result.isError ? { isError: true } : {}),
+          })
+        },
       })
     } finally {
+      acpToolBroker.cancelRequest(requestId)
       unregisterJob()
       unwatchSender()
       activeAiStreams.delete(requestId)
@@ -264,24 +295,37 @@ export function registerAiIpc(): void {
     abortMediaCalls(event.sender.id)
   })
 
-  // Search tools (content + images), Serper with DuckDuckGo fallback
-  ipcMain.handle('ai:web-search', async (_event, query: string, maxResults?: number) => {
-    try {
-      return await webSearchTool(
-        AI_SETTINGS_PATH(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 6,
-      )
-    } catch (err) {
-      return { results: [], method: 'error', error: String(err) }
-    }
+  ipcMain.handle('ai:tool-cancel', (event, callId: unknown) => {
+    if (typeof callId !== 'string' || callId.trim() === '') return
+    abortToolCall(event.sender.id, callId)
   })
 
+  // Search tools (content + images), Serper with DuckDuckGo fallback
+  ipcMain.handle(
+    'ai:web-search',
+    async (event, query: string, maxResults?: number, callId?: unknown) => {
+      const id = typeof callId === 'string' && callId.trim() !== '' ? callId.trim() : undefined
+      try {
+        return await withToolCallSignal(event.sender, id, (signal) =>
+          webSearchTool(
+            AI_SETTINGS_PATH(),
+            String(query),
+            typeof maxResults === 'number' ? maxResults : 6,
+            { signal },
+          ),
+        )
+      } catch (err) {
+        return { results: [], method: 'error', error: String(err) }
+      }
+    },
+  )
+
   // Read one web page as text (the read_url tool), paged by character offset.
-  // A long download ends with the window or when the window's AI run is stopped.
-  ipcMain.handle('ai:read-url', async (event, url: string, offset?: number) => {
+  // A long download ends with the window, per-call cancel (ai:tool-cancel), or Stop.
+  ipcMain.handle('ai:read-url', async (event, url: string, offset?: number, callId?: unknown) => {
+    const id = typeof callId === 'string' && callId.trim() !== '' ? callId.trim() : undefined
     try {
-      return await withMediaCallSignal(event.sender, (signal) =>
+      return await withToolCallSignal(event.sender, id, (signal) =>
         readUrlTool(AI_SETTINGS_PATH(), String(url), typeof offset === 'number' ? offset : 0, {
           signal,
         }),
@@ -364,7 +408,12 @@ export function registerSlidesOnlyAiIpc(): void {
               imageSize: op.imageSize ? String(op.imageSize) : undefined,
               transparentBackground: op.transparentBackground === true,
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )
@@ -383,7 +432,12 @@ export function registerSlidesOnlyAiIpc(): void {
               mediaUrls: (op.mediaUrls ?? []).map(String),
               requirements: String(op.requirements ?? ''),
             },
-            { mediaRoots: slidesMediaRoots(event.sender.id), context: screenToolContext(), signal },
+            {
+              mediaRoots: slidesMediaRoots(event.sender.id),
+              context: screenToolContext(),
+              owner: { senderId: event.sender.id },
+              signal,
+            },
           ),
         (error) => ({ error, errorCode: 'unavailable' as const }),
       )

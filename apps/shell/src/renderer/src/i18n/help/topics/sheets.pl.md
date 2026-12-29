@@ -2,6 +2,8 @@
 
 Sheets to edytor arkuszy kalkulacyjnych; obliczenia obsługuje osobny proces silnika napisanego w Rust (awaria w nim nie wywróci aplikacji). Otwiera i zapisuje pliki .xlsx; pliki .csv i .tsv otwierają się jako tabele.
 
+**Recenzja → Hasło otwarcia** (`.xlsx`, `.xlsm`). Zmiany zostaną zastosowane po zapisaniu. Zapisane wcześniej kopie zachowają dotychczasowe hasła.
+
 ## Interfejs
 
 - **Wstążka**: osiem kart, opisanych po kolei poniżej.

@@ -16,9 +16,10 @@ import './styles.css'
 import './ai-panel.css'
 import '@genoffice/ui/ai-panel.css'
 import './dialog-theme.css'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installMiddleAutoscroll, installScreenTips } from '@genoffice/ui'
 
 installScreenTips()
+installMiddleAutoscroll()
 
 function applyTheme(theme: UiTheme): void {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme')

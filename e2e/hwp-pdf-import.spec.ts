@@ -102,7 +102,7 @@ test('File > Import PDF in a Hangul tab imports a picked PDF into a new Hangul t
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'hwp-import-pdf-menu' })
   const { app, page } = launched
   try {
-    await page.locator('.quick-card', { hasText: 'AI HWP' }).click()
+    await page.locator('.quick-card', { hasText: 'HWP' }).click()
     const first = await waitForPageWithUrl(app, '://hwp/')
     await first.waitForSelector('.hwp-app[data-phase="ready"]', { timeout: 90_000 })
     const firstStudio = await studioFrame(first)

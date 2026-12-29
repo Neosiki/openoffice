@@ -20,6 +20,8 @@ export interface CtxItem {
   sub?: Array<CtxItem | null>
   /** Row of color swatches rendered under the label instead of a clickable item ('none' = the clear square) */
   swatches?: string[]
+  /** The swatch that is the color now */
+  swatch?: string
   onSwatch?: (color: string) => void
 }
 
@@ -100,12 +102,12 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
     }
   }, [onClose])
 
-  const swatchRow = (swatches: string[], onSwatch?: (color: string) => void) => (
+  const swatchRow = (swatches: string[], onSwatch?: (color: string) => void, now?: string) => (
     <div className="ctx-swatches-row">
       {swatches.map((c) => (
         <button
           key={c}
-          className={`ctx-swatch ${c === 'none' ? 'ctx-swatch-none' : ''}`}
+          className={`ctx-swatch ${c === 'none' ? 'ctx-swatch-none' : ''}${c === now ? ' on' : ''}`}
           style={c === 'none' ? undefined : { background: c }}
           data-tip={c}
           aria-label={c}
@@ -117,6 +119,13 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
           {c === 'none' ? '✕' : ''}
         </button>
       ))}
+    </div>
+  )
+
+  const swatchItem = (item: CtxItem, key: number) => (
+    <div key={key} className="ctx-swatches">
+      <span className="ctx-swatches-label">{item.label}</span>
+      {swatchRow(item.swatches!, item.onSwatch, item.swatch)}
     </div>
   )
 
@@ -148,10 +157,7 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
         item === null ? (
           <div key={i} className="ctx-sep" />
         ) : item.swatches ? (
-          <div key={i} className="ctx-swatches">
-            <span className="ctx-swatches-label">{item.label}</span>
-            {swatchRow(item.swatches, item.onSwatch)}
-          </div>
+          swatchItem(item, i)
         ) : item.sub ? (
           <div
             key={i}
@@ -170,7 +176,13 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
             {openSub === i && (
               <div ref={subRef} className="ctx-menu ctx-submenu" style={subStyle}>
                 {item.sub.map((it, j) =>
-                  it === null ? <div key={j} className="ctx-sep" /> : plainItem(it, j),
+                  it === null ? (
+                    <div key={j} className="ctx-sep" />
+                  ) : it.swatches ? (
+                    swatchItem(it, j)
+                  ) : (
+                    plainItem(it, j)
+                  ),
                 )}
               </div>
             )}

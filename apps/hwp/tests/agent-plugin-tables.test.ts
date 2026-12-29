@@ -1147,6 +1147,17 @@ describe('what the user selected', () => {
     expect(plugin.selection()).toEqual({ ok: false, reason: 'unsupported' })
   })
 
+  it('leaves out a merged cell that only reaches into the block, as the editor does', () => {
+    // row 3 has 활동 and one cell over the columns 2 to 4
+    const { plugin, selectCells } = openForm((doc) => {
+      doc.insertTextInCellByPath(0, 1, cellPath(9), 0, '병합된 칸')
+    })
+    selectCells({ startRow: 0, startCol: 2, endRow: 2, endCol: 3 })
+    expect(texts(plugin.selection())).toEqual(['소속', '비고', '기존 내용'])
+    selectCells({ startRow: 1, startCol: 0, endRow: 2, endCol: 1 })
+    expect(texts(plugin.selection())).toEqual(['연락처', '활동', '병합된 칸'])
+  })
+
   it('treats a selection of no characters as none', () => {
     const { plugin, select } = openForm()
     select(inBody(0, 2), inBody(0, 2))
@@ -1350,6 +1361,32 @@ describe('changing the selected part', () => {
     if (!read.ok) throw new Error('expected a selection')
     expect(plugin.replaceSelection(read.segments, ['새'])).toMatchObject({ ok: true })
     expect(cells()['2.4']).toBe('새 내용')
+  })
+
+  it('changes only the selected cell text font in one undo step', () => {
+    const editor = openForm()
+    const path = cellPath(7)
+    const before = JSON.parse(editor.doc().getCellCharPropertiesAtByPath(0, 1, path, 0))
+    const afterRange = JSON.parse(editor.doc().getCellCharPropertiesAtByPath(0, 1, path, 2))
+    editor.select(inCell(7, 0), inCell(7, 2))
+    const shown = editor.plugin.readMobileSelectionFonts()
+    expect(shown?.families).toContain(before.fontFamily)
+    if (!shown) throw new Error('expected a selection')
+    editor.select(inCell(7, 1), inCell(7, 2))
+    expect(editor.plugin.setMobileSelectionFont(shown, '나눔고딕')).toEqual({
+      ok: false,
+      reason: 'changed',
+    })
+    expect(editor.steps()).toBe(0)
+    editor.select(inCell(7, 0), inCell(7, 2))
+    expect(editor.plugin.setMobileSelectionFont(shown, '나눔고딕')).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    const props = JSON.parse(editor.doc().getCellCharPropertiesAtByPath(0, 1, path, 0))
+    expect(props.fontFamilies.slice(0, 2)).toEqual(['나눔고딕', '나눔고딕'])
+    expect(props.bold).toBe(before.bold)
+    expect(JSON.parse(editor.doc().getCellCharPropertiesAtByPath(0, 1, path, 2))).toEqual(
+      afterRange,
+    )
   })
 
   it('writes one text into each cell of a block', () => {

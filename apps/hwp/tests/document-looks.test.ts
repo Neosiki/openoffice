@@ -30,6 +30,7 @@ import {
   contrastRatio,
   textColorOnFill,
   rowEdgesAfterAdding,
+  paragraphBorderOf,
 } from '../studio-plugin/document-looks.mjs'
 
 describe('the lines new rows of a table get', () => {
@@ -409,6 +410,11 @@ describe('the mark a line hangs under', () => {
       ['※ 참고', null, 2],
       ['① 선택지', null, 2],
       ['ㄱ. 보기', null, 3],
+      [' ㅇ 추진 배경', null, 3],
+      ['ㅁ 개요', null, 2],
+      ['o 일정', null, 2],
+      ['ㅇㅇ 사업', null, 0],
+      ['or 다음', null, 0],
       ['1. 운영', null, 3],
       ['본문 한 줄', null, 0],
       ['「법」에 따라', null, 0],
@@ -458,5 +464,18 @@ describe('the diagonal of a cell', () => {
     expect(CELL_DIAGONALS.up).toEqual({ diagonalSlash: 2, diagonalBackSlash: 0 })
     expect(CELL_DIAGONALS.both).toEqual({ diagonalSlash: 2, diagonalBackSlash: 2 })
     expect(CELL_DIAGONALS.none).toEqual({ diagonalSlash: 0, diagonalBackSlash: 0 })
+  })
+})
+
+describe('paragraph borders', () => {
+  it('puts the room between a line and the words on the sides with a line only', () => {
+    const top = paragraphBorderOf({ sides: 'top', line: 'solid', gapMm: 1.5 })
+    // left, right, top, bottom in the engine's unit: 1.5 mm is 425
+    expect(top.borderSpacing).toEqual([0, 0, 425, 0])
+    expect(paragraphBorderOf({ sides: 'box', gap_mm: 1 }).borderSpacing).toEqual([
+      283, 283, 283, 283,
+    ])
+    expect(paragraphBorderOf({ sides: 'bottom' })).not.toHaveProperty('borderSpacing')
+    expect(() => paragraphBorderOf({ sides: 'top', gapMm: 11 })).toThrow(/gap_mm/)
   })
 })

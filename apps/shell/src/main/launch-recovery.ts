@@ -6,7 +6,7 @@ import {
   type RecoveryIdentity,
   type RecoveryLaunchDecision,
 } from '@genoffice/electron-utils'
-import type { DocumentTabKind } from '../shared/tabs-api'
+import type { SessionTabKind } from '../shared/tabs-api'
 import type { SplitOrientation } from '../shared/split-view-api'
 import type {
   RecoveryChoice,
@@ -57,12 +57,14 @@ export type PlannedOpen =
   | { type: 'file' }
   /** a copy opened as an untitled document (an untitled copy, or one whose original is gone) */
   | { type: 'untitledCopy'; copy: RecoveryIdentity; saveAsDefaultPath?: string }
+  /** a project's own tab: no file and no copy */
+  | { type: 'project'; projectId: string }
 
-/** one document tab the launch puts in the strip, unloaded */
+/** one tab the launch puts in the strip, unloaded */
 export interface PlannedTab {
   /** stable within one launch: front, split, remove and replace refer to it */
   key: string
-  kind: DocumentTabKind
+  kind: SessionTabKind
   title: string
   filePath?: string
   open: PlannedOpen
@@ -182,6 +184,12 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
           filePath: tab.filePath,
           open: { type: 'file' },
         })
+        keyByIndex.set(index, key)
+        return
+      }
+      if (tab.projectId) {
+        const open: PlannedOpen = { type: 'project', projectId: tab.projectId }
+        tabs.push({ key, kind: 'project', title: '', open })
         keyByIndex.set(index, key)
         return
       }
@@ -650,7 +658,7 @@ export interface LiveSessionInput {
    */
   untitledOf: (tab: {
     id: string
-    kind: DocumentTabKind
+    kind: SessionTabKind
     filePath?: string
   }) => SessionUntitledCopy | undefined
 }
@@ -663,7 +671,7 @@ export interface LiveSessionInput {
  */
 export function liveSessionSource(input: LiveSessionInput): SessionSnapshotSource {
   const untitled = new Map<string, SessionUntitledCopy>()
-  const withoutWorkingFile = <T extends { id: string; kind: DocumentTabKind; filePath?: string }>(
+  const withoutWorkingFile = <T extends { id: string; kind: SessionTabKind; filePath?: string }>(
     tab: T,
   ): T => {
     const copy = input.untitledOf(tab)

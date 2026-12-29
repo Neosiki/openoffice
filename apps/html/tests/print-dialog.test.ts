@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultOptions, type PageSize } from '@genoffice/print-layout/plan'
 import { LANGS } from '@genoffice/i18n'
+import { SAVE_IMAGES_DEST, SAVE_PDF_DEST, SYSTEM_DIALOG } from '@genoffice/ui'
 
 vi.mock('../src/renderer/i18n/locale', async () => {
   const { createI18n } = await import('@genoffice/i18n')
@@ -59,17 +60,53 @@ function type(el: HTMLInputElement, value: string) {
   })
 }
 
-function fakeApi(pages: PageSize[] | Error = [A4, A4, A4]) {
+function selectValue(el: HTMLSelectElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
+const DEFAULT_JOB = { deviceName: '', copies: 1, collate: true, duplex: 'simplex' }
+
+function fakeApi(
+  pages: PageSize[] | Error = [A4, A4, A4],
+  opts: { initialPage?: number; withPreviewFaces?: boolean } = {},
+) {
   return {
     printJobPages: vi.fn(async () =>
       pages instanceof Error
         ? { ok: false as const, error: pages.message }
-        : { ok: true as const, pages },
+        : {
+            ok: true as const,
+            pages,
+            ...(opts.initialPage !== undefined ? { initialPage: opts.initialPage } : {}),
+          },
     ),
     printLayout: {
       preview: vi.fn(async () => ({ ok: true as const, faces: [] })),
+      ...(opts.withPreviewFaces
+        ? {
+            previewFaces: vi.fn(async ({ faceIndices }: { faceIndices: number[] }) => ({
+              ok: true as const,
+              totalFaces: Array.isArray(pages) ? pages.length : 0,
+              faceSizes: Array.isArray(pages) ? pages : [],
+              faces: faceIndices.map((index) => ({
+                index,
+                png: new Uint8Array([1, 2, 3]),
+                widthPt: A4.widthPt,
+                heightPt: A4.heightPt,
+              })),
+            })),
+            closePreview: vi.fn(async () => {}),
+          }
+        : {}),
       print: vi.fn(async () => ({ ok: true }) as { ok: true } | { ok: true; canceled: true }),
       savePdf: vi.fn(async () => ({ ok: true as const, path: 'C:/out.pdf' })),
+      saveImages: vi.fn(async () => ({
+        ok: true as const,
+        paths: ['C:/out-01.png', 'C:/out-02.png'],
+      })),
       cancel: vi.fn(async () => {}),
       onProgress: vi.fn(() => () => {}),
       getLabelSpec: vi.fn(async () => null),
@@ -78,7 +115,10 @@ function fakeApi(pages: PageSize[] | Error = [A4, A4, A4]) {
   }
 }
 
-async function mount(api = fakeApi()) {
+async function mount(
+  api = fakeApi(),
+  extra: Partial<Pick<HtmlPrintDialogProps, 'cursorProbe' | 'fallbackPage'>> = {},
+) {
   const props = {
     api: api as unknown as HtmlPrintDialogProps['api'],
     documentText: vi.fn(() => DOC),
@@ -86,6 +126,7 @@ async function mount(api = fakeApi()) {
     onPlainPrint: vi.fn(),
     onClose: vi.fn(),
     onNotice: vi.fn(),
+    ...extra,
   }
   act(() => root.render(createElement(HtmlPrintDialog, props)))
   await settle()
@@ -96,18 +137,32 @@ const pick = (value: string) =>
   $$<HTMLInputElement>('input[data-pl="range"]').find((r) => r.value === value)!
 
 describe('the HTML print dialog', () => {
-  it('prints all pages with nothing changed exactly as before', async () => {
+  it('prints all pages with nothing changed exactly as before when system dialog is chosen', async () => {
     const { props, api } = await mount()
     expect($('[role="dialog"]')).not.toBeNull()
     expect($$<HTMLInputElement>('input[data-pl="range"]').map((r) => r.value)).toEqual([
       'all',
+      'current',
       'custom',
     ])
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
     await click($('button[data-pl="print"]'))
     expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(props.onPlainPrint).toHaveBeenCalledTimes(1)
     expect(api.printLayout.print).not.toHaveBeenCalled()
     expect(api.printLayout.savePdf).not.toHaveBeenCalled()
+  })
+
+  it('sends duplex job through printLayout when an in-app printer is chosen', async () => {
+    const { props, api } = await mount()
+    selectValue($<HTMLSelectElement>('select[data-print="duplex"]')!, 'longEdge')
+    await click($('button[data-pl="print"]'))
+    expect(props.onPlainPrint).not.toHaveBeenCalled()
+    expect(api.printLayout.print).toHaveBeenCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page' },
+      job: { ...DEFAULT_JOB, duplex: 'longEdge' },
+    })
   })
 
   it('counts the pages once per dialog, from the document as the print serializes it', async () => {
@@ -132,6 +187,7 @@ describe('the HTML print dialog', () => {
     expect(api.printLayout.print).toHaveBeenCalledWith({
       options,
       editor: { html: DOC, suggestedName: 'page' },
+      job: DEFAULT_JOB,
     })
     expect(props.onPlainPrint).not.toHaveBeenCalled()
     expect(props.onClose).toHaveBeenCalledTimes(1)
@@ -139,6 +195,7 @@ describe('the HTML print dialog', () => {
 
   it('prints a typed range on the arranged route even with the options at their defaults', async () => {
     const { props, api } = await mount()
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
     await click(pick('custom'))
     type($<HTMLInputElement>('input[data-pl="range-text"]')!, '2-3')
     await click($('button[data-pl="print"]'))
@@ -183,7 +240,8 @@ describe('the HTML print dialog', () => {
   it('saves the arranged PDF with the suggested name and says so', async () => {
     const { props, api } = await mount()
     await click($('input[data-pl="reverse"]'))
-    await click($('button[data-pl="save-pdf"]'))
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SAVE_PDF_DEST)
+    await click($('button[data-pl="print"]'))
     expect(api.printLayout.savePdf).toHaveBeenCalledWith({
       options: { ...createDefaultOptions(), reverse: true },
       editor: { html: DOC, suggestedName: 'page' },
@@ -191,9 +249,71 @@ describe('the HTML print dialog', () => {
     expect(props.onNotice).toHaveBeenCalledWith('Saved the arranged result as PDF.')
   })
 
+  it('saves arranged images when Save as images is selected', async () => {
+    const { props, api } = await mount()
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SAVE_IMAGES_DEST)
+    await click($('button[data-pl="print"]'))
+    expect(api.printLayout.saveImages).toHaveBeenCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page' },
+      image: { format: 'png', quality: 90, bundle: 'files' },
+    })
+    expect(props.onNotice).toHaveBeenCalledWith('Saved as images (2).')
+  })
+
   it('says when the pages could not be counted', async () => {
     await mount(fakeApi(new Error('no window')))
     expect(host.textContent).toContain('Could not count the pages to print: no window')
+  })
+
+  it('opens on the cursor page, prints Current page with clean HTML, and lets preview navigation win', async () => {
+    const PROBE_HTML =
+      '<p id="__genoffice_print_cursor__">page</p><a href="#__genoffice_print_cursor__" style="display:none" aria-hidden="true"></a>'
+    const api = fakeApi([A4, A4, A4, A4, A4], { initialPage: 3, withPreviewFaces: true })
+    const { props } = await mount(api, {
+      cursorProbe: () => ({ cursorHtml: PROBE_HTML, cursorMarkerId: '__genoffice_print_cursor__' }),
+    })
+
+    expect(api.printJobPages).toHaveBeenCalledWith({
+      html: DOC,
+      cursorHtml: PROBE_HTML,
+      cursorMarkerId: '__genoffice_print_cursor__',
+    })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('3')
+
+    // Choosing Current page prints page 3 with clean HTML (never the probe HTML).
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(props.onPlainPrint).not.toHaveBeenCalled()
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 3, to: 3 }] },
+    })
+
+    // Switching back to All, turning to page 4, then choosing Current prints page 4.
+    await click(pick('all'))
+    await click($('button[data-pl="live-next"]'))
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('4')
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 4, to: 4 }] },
+    })
+  })
+
+  it('uses fallbackPage when printJobPages has no initialPage, and falls back to page 1 otherwise', async () => {
+    const api = fakeApi([A4, A4, A4, A4], { withPreviewFaces: true })
+    await mount(api, { fallbackPage: 2 })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('2')
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 2, to: 2 }] },
+    })
   })
 })
 

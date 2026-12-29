@@ -93,6 +93,11 @@ function hasClosest(value: ClearSelectionKeyEvent['target']): value is Element {
   return value != null && typeof (value as Element).closest === 'function'
 }
 
+/** A selected chart, picture or shape itself, not the text being typed in it. */
+export function isObjectKeyTarget(target: ClearSelectionKeyEvent['target']): boolean {
+  return hasClosest(target) && target.matches('.shape-editable')
+}
+
 /** Univer's formula bar: the one skipped host Excel's formula-bar keys must still reach. */
 export function isFormulaBarKeyTarget(target: ClearSelectionKeyEvent['target']): boolean {
   return hasClosest(target) && target.closest('[data-u-comp="formula-bar"]') !== null

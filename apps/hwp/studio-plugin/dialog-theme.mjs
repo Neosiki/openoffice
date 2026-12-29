@@ -502,12 +502,15 @@ export const DIALOG_THEME_CSS = `
   gap: 2px;
   padding: 6px 12px 0;
   background: var(--ieum-dialog-surface-sunken);
-  border-bottom: 1px solid var(--ieum-dialog-line);
+  /* The line is drawn inside the strip, under the open tab. The editor lets the strip scroll
+     sideways, and a tab reaching over a border made it scroll up and down as well. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--ieum-dialog-line);
 }
 
 :root[${DIALOG_THEME_ATTRIBUTE}] .dialog-tab {
   position: relative;
-  margin-bottom: -1px;
+  margin-bottom: 0;
   padding: 7px 15px 8px;
   border: 1px solid transparent;
   border-bottom: none;

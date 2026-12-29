@@ -57,6 +57,8 @@ export interface KbFile {
   name: string
   ext: string
   sizeBytes: number
+  /** a Google Drive copy kept from the AI in use (`createDriveKnowledge`): the rest is empty */
+  withheld?: true
 }
 
 /** search result as the model sees it */
@@ -223,8 +225,15 @@ const KB_SCOPES_MAX = 16
  */
 export type KbStarredReach = 'all' | 'none' | { group: string }
 
+/**
+ * Whose scope it is: a window by its webContents id, or work of the main process that has no
+ * window by its task id. A request of a window always comes with the number main knows it by,
+ * so no window can name a scope of such work.
+ */
+export type ScopeOwner = number | string
+
 interface HeldScope {
-  owner: number
+  owner: ScopeOwner
   starred: KbStarredReach
   /** a project folder the run may also read (spec 5.5); the project tools re-check it on every call */
   projectId: ProjectId | null
@@ -245,7 +254,7 @@ export class KbRunScopes {
   ) {}
 
   /** a scope for one run of `owner` (a webContents id) over `group`; refuses a group with no starred files */
-  open(owner: number, group: unknown, groupOf: ReadonlyMap<string, string>): string {
+  open(owner: ScopeOwner, group: unknown, groupOf: ReadonlyMap<string, string>): string {
     return this.hold({ owner, starred: { group: checkedGroup(group, groupOf) }, projectId: null })
   }
 
@@ -255,7 +264,7 @@ export class KbRunScopes {
    * has checked that the project is listed and its folder exists.
    */
   openProject(
-    owner: number,
+    owner: ScopeOwner,
     projectId: ProjectId,
     starred: KbStarredReach = 'none',
     groupOf: ReadonlyMap<string, string> = new Map(),
@@ -268,16 +277,14 @@ export class KbRunScopes {
   private hold(held: HeldScope): string {
     const scope = this.newScope()
     this.scopes.set(scope, held)
-    while (this.scopes.size > this.max) {
-      const oldest = this.scopes.keys().next().value
-      if (oldest === undefined) break
-      this.scopes.delete(oldest)
-    }
+    // work without a window closes its own, and may wait hours for an answer with it open
+    const ofWindows = [...this.scopes].filter(([, { owner }]) => typeof owner === 'number')
+    for (const [oldest] of ofWindows.slice(0, -this.max)) this.scopes.delete(oldest)
     return scope
   }
 
   /** the held scope a call names; undefined when it names none; throws for any other value */
-  private heldFor(owner: number, raw: unknown): HeldScope | undefined {
+  private heldFor(owner: ScopeOwner, raw: unknown): HeldScope | undefined {
     const scope = raw && typeof raw === 'object' ? (raw as { scope?: unknown }).scope : undefined
     if (scope === undefined) return undefined
     const held = typeof scope === 'string' ? this.scopes.get(scope) : undefined
@@ -286,7 +293,7 @@ export class KbRunScopes {
   }
 
   /** the run is over; only the window that opened a scope can close it */
-  close(owner: number, scope: unknown): void {
+  close(owner: ScopeOwner, scope: unknown): void {
     if (typeof scope === 'string' && this.scopes.get(scope)?.owner === owner) {
       this.scopes.delete(scope)
     }
@@ -299,7 +306,7 @@ export class KbRunScopes {
    * group is the scope's group right now. Anything else: refused.
    */
   narrow(
-    owner: number,
+    owner: ScopeOwner,
     raw: unknown,
     paths: readonly string[],
     groupOf: () => ReadonlyMap<string, string>,
@@ -316,7 +323,7 @@ export class KbRunScopes {
    * The project folder the call's scope also reads, or null (no scope, or a
    * starred-only scope). A scope main does not hold is refused, as in `narrow`.
    */
-  projectOf(owner: number, raw: unknown): ProjectId | null {
+  projectOf(owner: ScopeOwner, raw: unknown): ProjectId | null {
     return this.heldFor(owner, raw)?.projectId ?? null
   }
 }

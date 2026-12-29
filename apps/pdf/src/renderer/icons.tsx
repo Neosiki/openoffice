@@ -89,6 +89,11 @@ export const IconEllipse = () => (
     <ellipse cx="12" cy="12" rx="7.5" ry="5.57" />
   </Icon>
 )
+export const IconLine = () => (
+  <Icon>
+    <path d="M4.5 19.2 L19.5 4.8" />
+  </Icon>
+)
 export const IconArrow = () => (
   <Icon>
     <path d="M4.5 19.2 L19.5 4.8" />
@@ -302,6 +307,12 @@ export const IconSpread = () => (
     <rect x="13" y="6" width="6.5" height="12" rx="1" />
   </Icon>
 )
+export const IconSpreadCover = () => (
+  <Icon>
+    <rect x="4.5" y="6" width="6.5" height="12" rx="1" strokeDasharray="2 2" />
+    <rect x="13" y="6" width="6.5" height="12" rx="1" />
+  </Icon>
+)
 export const IconSinglePage = () => (
   <Icon>
     <rect x="6.81" y="4.5" width="10.38" height="15" rx="1.15" />
@@ -331,6 +342,12 @@ export const IconRotateR = () => (
   <Icon>
     <path d="M15.72 10.3 L19.47 10.3 L19.47 6.55" />
     <path d="M19.25 9.98 A 7.5 7.5 0 1 0 19.47 12.98" />
+  </Icon>
+)
+export const IconRotate180 = () => (
+  <Icon>
+    <path d="M4.8 15.5 V12.2 A7.2 7.2 0 0 1 19.2 12.2 V17.5" />
+    <path d="M16.2 14.5 L19.2 17.5 L22.2 14.5" />
   </Icon>
 )
 export const IconDeletePage = () => (
@@ -468,6 +485,15 @@ export const IconBlankPages = () => (
     <rect x="4.5" y="4.5" width="10" height="14" rx="1" strokeDasharray="2.2 1.8" />
     <circle cx="15.5" cy="14.5" r="3.2" />
     <path d="M17.8 16.8 L20.2 19.2" />
+  </Icon>
+)
+/** Redact personal information: a page whose lines are blacked out */
+export const IconPiiMask = () => (
+  <Icon>
+    <rect x="4.5" y="4.5" width="15" height="15" rx="1" />
+    <path d="M8.5 9.6 H15.5 M8.5 13.9 H15.5" />
+    <rect x="7.6" y="8.5" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
+    <rect x="7.6" y="12.8" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
   </Icon>
 )
 /** Make smaller: a page pressed in from both sides */
@@ -811,3 +837,40 @@ export function IconLink({ size = 16 }: { size?: number }): ReactElement {
     </Icon>
   )
 }
+
+/** Organize pages: 2x2 page thumbnails grid */
+export const IconOrganizePages = () => (
+  <Icon>
+    <rect x="4.5" y="4.5" width="6.2" height="6.2" rx="1" />
+    <rect x="13.3" y="4.5" width="6.2" height="6.2" rx="1" />
+    <rect x="4.5" y="13.3" width="6.2" height="6.2" rx="1" />
+    <rect x="13.3" y="13.3" width="6.2" height="6.2" rx="1" strokeDasharray="2 1.5" />
+  </Icon>
+)
+
+/** Interleave merge: alternating odd/even sheets */
+export const IconInterleave = () => (
+  <Icon>
+    <rect x="4.5" y="5" width="11" height="4.2" rx="0.8" />
+    <rect x="8.5" y="10" width="11" height="4.2" rx="0.8" />
+    <rect x="4.5" y="15" width="11" height="4.2" rx="0.8" />
+  </Icon>
+)
+
+/** Scan PDF OCR: frame corners with scanned text lines */
+export const IconOcrPdf = () => (
+  <Icon>
+    <path d="M4.5 8.5 V5.5 A1 1 0 0 1 5.5 4.5 H8.5 M15.5 4.5 H18.5 A1 1 0 0 1 19.5 5.5 V8.5 M19.5 15.5 V18.5 A1 1 0 0 1 18.5 19.5 H15.5 M8.5 19.5 H5.5 A1 1 0 0 1 4.5 18.5 V15.5" />
+    <path d="M8 9.5 H16 M8 12.5 H14.5 M8 15.5 H12.5" />
+  </Icon>
+)
+
+/** Documents to PDF: document sheets converting to PDF */
+export const IconDocsToPdf = () => (
+  <Icon>
+    <path d="M5.5 4.5 H11.5 L14.5 7.5 V15.5 A1 1 0 0 1 13.5 16.5 H5.5 A1 1 0 0 1 4.5 15.5 V5.5 A1 1 0 0 1 5.5 4.5 Z" />
+    <path d="M11.5 4.5 V7.5 H14.5 M7.5 10.5 H11.5 M7.5 13 H10.5" />
+    <path d="M15.5 12 H19.5 M17.7 10.2 L19.5 12 L17.7 13.8" />
+    <rect x="13" y="15" width="6.5" height="4.5" rx="0.8" />
+  </Icon>
+)
