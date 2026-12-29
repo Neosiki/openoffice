@@ -48,7 +48,7 @@ export interface MarkdownPageRange {
 export function parseMarkdownPageRange(text: string, pageCount: number): MarkdownPageRange | null {
   const trimmed = text.trim()
   if (!trimmed) return null
-  const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(trimmed)
+  const match = /^(\d+)(?:\s*[-‐–—~～〜]\s*(\d+))?$/.exec(trimmed)
   if (!match) return null
   const from = Number(match[1])
   const to = match[2] ? Number(match[2]) : from

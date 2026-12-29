@@ -37,6 +37,13 @@ describe('the page range field', () => {
     expect(parseMarkdownPageRange('1-5', 5)).toEqual({ from: 1, to: 5 })
   })
 
+  it('reads the dashes people type for a range', () => {
+    for (const text of ['2~4', '2 ～ 4', '2〜4', '2–4', '2—4'])
+      expect(parseMarkdownPageRange(text, 5), text).toEqual({ from: 2, to: 4 })
+    for (const text of ['~4', '2~', '4~2', '2~6'])
+      expect(parseMarkdownPageRange(text, 5), text).toBeNull()
+  })
+
   it('treats an empty field as all pages', () => {
     expect(parseMarkdownPageRange('', 5)).toBeNull()
     expect(parseMarkdownPageRange('   ', 5)).toBeNull()
