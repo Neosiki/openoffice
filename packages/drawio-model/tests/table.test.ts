@@ -158,3 +158,10 @@ describe('plain-text table', () => {
     expect(text).toContain('Page: Second (p2)')
   })
 })
+
+describe('the signs HTML has names for', () => {
+  it('are read in a label', () => {
+    expect(htmlLabelToText('Start &rarr; End<br>A &middot; B')).toBe('Start → End\nA · B')
+    expect(htmlLabelToText('&ge; 25&deg;C &unknown; &amp;rarr;')).toBe('≥ 25°C &unknown; &rarr;')
+  })
+})
