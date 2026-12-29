@@ -93,6 +93,18 @@ const AI_DEFAULT_INDIGO_HEX = /#(?:6366f1|4f46e5|4338ca|3730a3|8b5cf6|7c3aed|a85
 const PURPLE_CYAN_GRADIENT_RE =
   /linear-gradient\s*\([^)]*(?:#(?:6366f1|4f46e5|8b5cf6|7c3aed|a855f7|3b82f6|2563eb)|purple|indigo|violet)[^)]*(?:#(?:06b6d4|22d3ee|38bdf8|0ea5e9|14b8a6)|cyan|aqua)[^)]*\)/gi
 
+/** `rgb(99, 102, 241)` and `rgb(99 102 241 / 50%)` as `#6366f1`, the way the patterns know colours. */
+function rgbAsHex(styleText: string): string {
+  return styleText.replace(
+    /rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/][^()]*)?\)/gi,
+    (_whole, ...parts: string[]) =>
+      `#${parts
+        .slice(0, 3)
+        .map((part) => Math.min(255, Number(part)).toString(16).padStart(2, '0'))
+        .join('')}`,
+  )
+}
+
 const DECORATIVE_EMOJI_RE = /[✨🚀🎯⚡🔥💡🎉📌✅]/gu
 
 const CJK_CHAR_RE = /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/gu
@@ -122,12 +134,13 @@ function makeFinding(
 
 function auditCommonTextAndStyle(
   text: string,
-  styleText: string,
+  writtenStyle: string,
   headingOrButtonTexts: readonly string[],
   ctx: QualityAuditContext,
   location?: string,
 ): QualityFinding[] {
   const findings: QualityFinding[] = []
+  const styleText = rgbAsHex(writtenStyle)
   const req = extractRequestedAesthetics(ctx.userPrompt)
   const sourceCorpus = `${ctx.userPrompt ?? ''}\n${ctx.attachmentText ?? ''}`
   let seq = 1

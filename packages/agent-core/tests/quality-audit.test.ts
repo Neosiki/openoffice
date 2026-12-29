@@ -84,3 +84,16 @@ describe('static quality audit core', () => {
     expect(codes).toContain('palette_overuse')
   })
 })
+
+describe('colours written as rgb()', () => {
+  const codes = (css: string) => auditHtmlQuality(`<style>a{${css}}</style>`).map((f) => f.code)
+
+  it('are known as the same colours', () => {
+    for (const css of [
+      'background: linear-gradient(90deg, rgb(99, 102, 241), rgb(6, 182, 212))',
+      'background: linear-gradient(90deg, rgba(99,102,241,.9) 0%, rgb(6 182 212 / 80%) 100%)',
+    ])
+      expect(codes(css), css).toEqual(['default_indigo', 'purple_cyan_gradient'])
+    expect(codes('background: linear-gradient(90deg, rgb(1, 2, 3), rgb(6, 182, 212))')).toEqual([])
+  })
+})
