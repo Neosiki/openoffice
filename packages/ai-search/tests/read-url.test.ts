@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { htmlToText } from '../src/html-text'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -674,6 +675,23 @@ describe('readUrlTool GitHub addresses', () => {
     expect(result).toMatchObject({ ok: false, errorCode: 'http_error', status: 404 })
     if (result.ok) throw new Error('expected failure')
     expect(result.error).toContain('404')
+  })
+})
+
+describe('choices of a form in read_url', () => {
+  it('puts each on its own line', () => {
+    const page =
+      '<fieldset><legend>지역</legend><select><option>서울</option><option>부산</option>' +
+      '<option>대구</option></select></fieldset><menu><li>열기</li><li>닫기</li></menu>끝'
+    expect(htmlToText(page, 'https://example.com/').text.split('\n')).toEqual([
+      '지역',
+      '서울',
+      '부산',
+      '대구',
+      '열기',
+      '닫기',
+      '끝',
+    ])
   })
 })
 
