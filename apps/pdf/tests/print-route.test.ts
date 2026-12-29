@@ -54,6 +54,14 @@ function routes() {
 }
 
 describe('printTargets', () => {
+  it('reads the dashes and separators people type for a range', () => {
+    const read = (customText: string) =>
+      printTargets({ mode: 'custom', customText, pageCount: 9, currentPage: 1, pickedPages: [] })
+    for (const text of ['1~3, 5', '1～3、5', '1 〜 3；5', '1—3;5'])
+      expect(read(text), text).toEqual({ ok: true, pages: [1, 2, 3, 5] })
+    for (const text of ['~3', '1~', '3~1', '1~10']) expect(read(text), text).toEqual({ ok: false })
+  })
+
   it('maps each range to the 1-based pages the current print path received before', () => {
     expect(printTargets(input({ mode: 'all' }))).toEqual({ ok: true, pages: undefined })
     expect(printTargets(input({ mode: 'current' }))).toEqual({ ok: true, pages: [4] })
