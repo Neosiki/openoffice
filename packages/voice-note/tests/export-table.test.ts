@@ -131,6 +131,26 @@ describe('the Excel file', () => {
     expect(/sheet name="([^"]*)"/.exec(book)![1]).toBe('What was  said   all of it, wor')
   })
 
+  it('does not leave an apostrophe at the end after the name is cut to 31', async () => {
+    const table = { ...LABELS.table, transcript: `${'a'.repeat(30)}'more` }
+    const bytes = await noteToXlsx(note, { ...LABELS, table }, SPOKEN)
+    const book = await (await JSZip.loadAsync(bytes)).file('xl/workbook.xml')!.async('string')
+    const name = /sheet name="([^"]*)"/.exec(book)![1]!
+    expect(name.startsWith("'")).toBe(false)
+    expect(name.endsWith("'")).toBe(false)
+    expect(name.length).toBeLessThanOrEqual(31)
+  })
+
+  it('counts the 31-character sheet-name limit in UTF-16 units', async () => {
+    const table = { ...LABELS.table, transcript: '😀'.repeat(20) }
+    const bytes = await noteToXlsx(note, { ...LABELS, table }, SPOKEN)
+    const book = await (await JSZip.loadAsync(bytes)).file('xl/workbook.xml')!.async('string')
+    const name = /sheet name="([^"]*)"/.exec(book)![1]!
+    expect(name.length).toBeLessThanOrEqual(31)
+    expect(name.length % 2).toBe(0)
+    expect([...name].every((character) => character === '😀')).toBe(true)
+  })
+
   it('begins on the right in Arabic and Hebrew', async () => {
     const views = async (labels: typeof LABELS) => {
       const zip = await JSZip.loadAsync(await noteToXlsx(note, labels, ALL))

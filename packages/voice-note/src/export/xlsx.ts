@@ -147,10 +147,16 @@ function cutLong(cells: Cell[]): Cell[][] {
   return [[...beside, text.slice(0, at)], ...cutLong([...beside, text.slice(at).trimStart()])]
 }
 
-/** What a sheet may be called. */
+/** What a sheet may be called. Excel counts 31 UTF-16 units, and refuses a leading or trailing apostrophe. */
 function sheetName(name: string, at: number): string {
-  const allowed = name.replace(/[[\]:*?/\\]/g, ' ').replace(/^'+|'+$/g, '')
-  return [...allowed].slice(0, 31).join('').trim() || `Sheet${at + 1}`
+  let allowed = name.replace(/[[\]:*?/\\]/g, ' ').replace(/^'+|'+$/g, '')
+  if (allowed.length > 31) {
+    allowed = allowed.slice(0, 31)
+    // Do not leave half of a surrogate pair at the cut.
+    const last = allowed.charCodeAt(allowed.length - 1)
+    if (last >= 0xd800 && last <= 0xdbff) allowed = allowed.slice(0, -1)
+  }
+  return allowed.replace(/^'+|'+$/g, '').trim() || `Sheet${at + 1}`
 }
 
 const xml = (text: string): string =>
