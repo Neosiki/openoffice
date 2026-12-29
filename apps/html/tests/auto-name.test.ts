@@ -33,6 +33,13 @@ describe('deriveAutoFileName', () => {
     )
   })
 
+  it('reads the signs HTML has names for', () => {
+    expect(deriveAutoFileName('<title>Report &ndash; A &middot; B</title>')).toBe(
+      'Report \u2013 A · B',
+    )
+    expect(deriveAutoFileName('<title>a &unknown; b</title>')).toBe('a &unknown; b')
+  })
+
   it('returns empty for an empty document', () => {
     expect(deriveAutoFileName('')).toBe('')
   })
