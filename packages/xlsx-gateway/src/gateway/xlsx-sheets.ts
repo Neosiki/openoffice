@@ -289,7 +289,8 @@ export function parseSheetElements(workbookXml: string): SheetElement[] {
       // The relationships namespace is conventionally bound to "r", but any
       // prefix is legal — fall back to whatever prefix the producer chose.
       relationshipId:
-        readAttribute(xml, 'r:id') ?? /(?:^|\s)[A-Za-z_][\w.-]*:id="([^"]*)"/.exec(xml)?.[1],
+        readAttribute(xml, 'r:id') ??
+        /(?:^|\s)[A-Za-z_][\w.-]*:id=(?:"([^"]*)"|'([^']*)')/.exec(xml)?.slice(1).find(Boolean),
     })
   }
   return elements
@@ -618,7 +619,11 @@ export function definedNamesReferenceSheet(
 }
 
 export function readAttribute(elementXml: string, name: string): string | undefined {
-  return new RegExp(`(?:^|\\s)${escapeRegExp(name)}="([^"]*)"`).exec(elementXml)?.[1]
+  // XML allows either quote style; Excel writes ", some producers write '.
+  const match = new RegExp(`(?:^|\\s)${escapeRegExp(name)}=(?:"([^"]*)"|'([^']*)')`).exec(
+    elementXml,
+  )
+  return match?.[1] ?? match?.[2]
 }
 
 export function escapeRegExp(input: string): string {
