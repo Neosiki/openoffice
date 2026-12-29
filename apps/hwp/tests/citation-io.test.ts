@@ -1253,3 +1253,10 @@ ER  -
     expect(preview.duplicates).toHaveLength(2)
   })
 })
+
+describe('list numbers in front of a reference', () => {
+  it.each(['[1]', '[12] ', '(1) ', '1. ', '1) '])('leaves out "%s"', (number) => {
+    const res = parseDocumentReferenceLines([`${number}홍길동(2020). 읽기의 힘. 창비.`])
+    expect(res.entries[0]?.authors).toEqual([{ literal: '홍길동' }])
+  })
+})

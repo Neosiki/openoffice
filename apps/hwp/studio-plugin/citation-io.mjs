@@ -1812,7 +1812,7 @@ export function exportBibliography(entries, format, options = {}) {
 // Document Reference List Rule Parser
 // ---------------------------------------------------------------------------
 
-const LEADING_NUMBER_RE = /^(?:\[\d+\]|\(\d+\)|\d+[.)])\s+/
+const LEADING_NUMBER_RE = /^(?:\[\d+\]\s*|(?:\(\d+\)|\d+[.)])\s+)/
 const INLINE_DOI_URL_RE = /https?:\/\/(?:dx\.)?doi\.org\/([^\s,;)\]]+)/i
 const INLINE_DOI_PREFIX_RE = /\bdoi:\s*([^\s,;)\]]+)/i
 const INLINE_URL_RE = /https?:\/\/[^\s<>)\]]+/i
