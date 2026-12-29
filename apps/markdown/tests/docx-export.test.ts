@@ -241,3 +241,15 @@ describe('legacy HTML content degrades to plain runs in docx export', () => {
     expect(parsed.blocks.every((b) => b.format?.align !== 'center')).toBe(true)
   })
 })
+
+describe('first number of an exported list', () => {
+  it('is the one the document has, on the level of the list', async () => {
+    const editor = createEditor('3. three\n4. four\n   7. seven\n\ntext\n\n1. one')
+    const mapping = await mapDocToSaveBlocks(editor.getJSON(), noImages)
+    expect(mapping.options.numbering?.restartNums?.map((r) => r.startOverrides)).toEqual([
+      { 0: 3, 1: 1, 2: 1, 3: 1, 4: 1 },
+      { 0: 1, 1: 7, 2: 1, 3: 1, 4: 1 },
+      { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 },
+    ])
+  })
+})
