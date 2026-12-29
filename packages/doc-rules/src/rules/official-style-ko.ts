@@ -110,17 +110,18 @@ export const OFFICIAL_STYLE_RULES: RuleSet = {
 
 /**
  * High-precision list of administrative wording pairs from the MOIS plain-language
- * administrative manual. Kept concise and unambiguous to avoid false positives.
+ * administrative manual. Kept concise and unambiguous to avoid false positives; a short
+ * one counts only where a word begins, since 금일 is in 입금일 and 출금일 too.
  */
 export const OFFICIAL_WORDING_PAIRS: readonly {
   pattern: RegExp
   term: string
   plain: string
 }[] = [
-  { pattern: /금일(?=[은는이가의를에\s.,)]|$)/, term: '금일', plain: '오늘' },
-  { pattern: /금번(?=[은는이가의를에\s.,)]|$)/, term: '금번', plain: '이번' },
-  { pattern: /익일(?=[은는이가의를에\s.,)]|$)/, term: '익일', plain: '다음 날' },
-  { pattern: /상기(?=[의\s])/, term: '상기', plain: '위의' },
+  { pattern: /(?<![가-힣])금일(?=[은는이가의를에\s.,)]|$)/, term: '금일', plain: '오늘' },
+  { pattern: /(?<![가-힣])금번(?=[은는이가의를에\s.,)]|$)/, term: '금번', plain: '이번' },
+  { pattern: /(?<![가-힣])익일(?=[은는이가의를에\s.,)]|$)/, term: '익일', plain: '다음 날' },
+  { pattern: /(?<![가-힣])상기(?=[의\s])/, term: '상기', plain: '위의' },
   { pattern: /만전을\s*기하/, term: '만전을 기하-', plain: '최선을 다하-' },
   { pattern: /철저를\s*기하/, term: '철저를 기하-', plain: '철저히 하-' },
   { pattern: /적의\s*조치/, term: '적의 조치', plain: '적절한 조치' },
@@ -130,7 +131,7 @@ export const OFFICIAL_WORDING_PAIRS: readonly {
   { pattern: /엄수할\s*것/, term: '엄수할 것', plain: '꼭 지켜 주시기 바랍니다' },
   { pattern: /시행코자/, term: '시행코자', plain: '시행하고자' },
   { pattern: /우천\s*시/, term: '우천 시', plain: '비가 오면' },
-  { pattern: /제반(?=\s)/, term: '제반', plain: '여러' },
+  { pattern: /(?<![가-힣])제반(?=\s)/, term: '제반', plain: '여러' },
   // the humbling '-오-' is not used in official writing; the honorific '-시-' is
   { pattern: /하오니/, term: '하오니', plain: '하니' },
   { pattern: /드리오니/, term: '드리오니', plain: '드리니' },

@@ -145,6 +145,16 @@ describe('OFFICIAL_STYLE_RULES', () => {
     expect(ids).toContain('official.closing-mark')
   })
 
+  it('does not find old wording inside another word', () => {
+    const wordingOf = (text: string) =>
+      audit(baseProfile({ paragraphs: [{ index: 0, text }] }), OFFICIAL_STYLE_RULES)
+        .findings.find((f) => f.id === 'official.archaic-wording')
+        ?.places.map((p) => p.label)
+    for (const text of ['입금일은 매월 25일입니다.', '출금일, 송금일 안내', '경제반 편성'])
+      expect(wordingOf(text), text).toBeUndefined()
+    expect(wordingOf('(금일) 회의')).toEqual(['금일 → 오늘'])
+  })
+
   it('names the humbling -오- of old letters with its plain form', () => {
     const profile = baseProfile({
       paragraphs: [{ index: 0, text: '1. 행사를 운영하고자 하오니 결재하여 주시기 바랍니다.' }],
