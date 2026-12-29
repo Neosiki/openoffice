@@ -76,7 +76,7 @@ function collapse(value: string): string {
   return value.replace(/\s+/g, ' ')
 }
 
-/** All visible text of a subtree, whitespace collapsed. */
+/** All visible text of a subtree, whitespace collapsed; only a line break or a block parts words. */
 function textOf(element: T.Element): string {
   const parts: string[] = []
   const stack: T.Node[] = [...element.childNodes].reverse()
@@ -84,10 +84,11 @@ function textOf(element: T.Element): string {
     const node = stack.pop()!
     if (isTextNode(node)) parts.push(node.value)
     else if (isElement(node) && !DROPPED.has(node.tagName)) {
+      if (node.tagName === 'br' || BLOCK.has(node.tagName)) parts.push(' ')
       stack.push(...[...node.childNodes].reverse())
     }
   }
-  return collapse(parts.join(' ')).trim()
+  return collapse(parts.join('')).trim()
 }
 
 /** An http(s) absolute address for a link, or undefined when it cannot be one. */
