@@ -48,6 +48,11 @@ export function deriveNameFromPrompt(prompt: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
 }
 
+/** At most `MAX_TITLE_NAME` characters, without splitting an emoji. */
+function cut(name: string): string {
+  return name.slice(0, MAX_TITLE_NAME).replace(/[\ud800-\udbff]$/, '')
+}
+
 const MIN_TITLE_NAME = 2
 const MAX_TITLE_NAME = 60
 
@@ -62,8 +67,12 @@ export function derivePageTitleName(html: string): string {
 
 /** File name for an AI-generated untitled document: <title>, else the first <h1>, else the first words of the body */
 export function deriveAutoFileName(html: string): string {
-  const title = textOf(html, 'title') || textOf(html, 'h1')
-  if (title) return title.slice(0, 60)
-  const body = textOf(html, 'body') || html.replace(/<[^>]*>/g, ' ')
-  return decode(body).replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ').slice(0, 60)
+  // a picture's own title, a style sheet and a script are no words of the page
+  const page = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(svg|style|script|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+  const title = textOf(page, 'title') || textOf(page, 'h1')
+  if (title) return cut(title)
+  const body = textOf(page, 'body') || decode(page.replace(/<[^>]*>/g, ' '))
+  return cut(body.replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' '))
 }

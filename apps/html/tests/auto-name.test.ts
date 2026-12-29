@@ -6,6 +6,24 @@ import {
 } from '../src/renderer/document/auto-name'
 
 describe('deriveAutoFileName', () => {
+  it('does not take the title of an inline icon, a style sheet or a script for a name', () => {
+    const icon = '<svg viewBox="0 0 9 9"><title>Menu icon</title><path d="M0 0"/></svg>'
+    expect(deriveAutoFileName(`<body>${icon}<h1>Spring sale</h1></body>`)).toBe('Spring sale')
+    expect(
+      deriveAutoFileName(
+        '<body><style>.a > .b { color: red }</style><script>let x = 1</script><p>Hello there</p></body>',
+      ),
+    ).toBe('Hello there')
+    expect(deriveAutoFileName('<!-- <title>Draft</title> --><p>Real words</p>')).toBe('Real words')
+  })
+
+  it('reads an escaped character once and cuts no emoji in half', () => {
+    expect(deriveAutoFileName('<body><p>Use &amp;lt;b&amp;gt; here</p></body>')).toBe(
+      'Use &lt;b&gt; here',
+    )
+    expect(deriveAutoFileName(`<title>${'x'.repeat(59)}🎉</title>`)).toBe('x'.repeat(59))
+  })
+
   it('prefers the document title', () => {
     const html =
       '<html><head><title> Riverside &amp; Books </title></head><body><h1>Hero</h1></body></html>'
