@@ -39,9 +39,11 @@ const unitBytes = (unit: SplitSizeUnit) => (unit === 'MB' ? MB : KB)
 
 /** Bytes from the typed size; 0 (refused by `checkOptions`) when it is not a positive number */
 export function sizeToBytes(text: string, unit: SplitSizeUnit): number {
-  const trimmed = text.trim().replace(',', '.')
+  const trimmed = text.trim()
   if (trimmed === '') return 0
-  const value = Number(trimmed)
+  // a comma stands between thousands ("1,500") or before a fraction ("2,5")
+  const isGrouped = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/.test(trimmed)
+  const value = Number(isGrouped ? trimmed.replaceAll(',', '') : trimmed.replace(',', '.'))
   if (!Number.isFinite(value) || value <= 0) return 0
   return Math.round(value * unitBytes(unit))
 }
