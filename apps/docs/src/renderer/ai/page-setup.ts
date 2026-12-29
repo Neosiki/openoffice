@@ -187,6 +187,10 @@ const PAGE_NUMBER_FORMATS = new Set([
   'upperRoman',
   'lowerLetter',
   'upperLetter',
+  'numberInDash',
+  'ganada',
+  'chosung',
+  'koreanDigital',
   'decimalEnclosedCircle',
   'decimalFullWidth',
   'chineseCounting',
@@ -262,7 +266,8 @@ export const PAGE_SETUP_TOOL: AgentToolDef = {
       },
       pageNumberFormat: {
         type: 'string',
-        description: 'decimal, lowerRoman, upperRoman, lowerLetter, upperLetter, ...',
+        description:
+          'decimal, numberInDash (- 1 -), lowerRoman, upperRoman, lowerLetter, upperLetter, ganada, ...',
       },
     },
   },

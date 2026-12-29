@@ -325,3 +325,11 @@ describe('unsaved section breaks', () => {
     expect(patchPendingSectPr(editor, sections, 0, LETTER_SECT_PR)).toBe(false)
   })
 })
+
+describe('page number formats of Korean documents', () => {
+  it.each(['numberInDash', 'ganada', 'chosung', 'koreanDigital'])('accepts %s', (format) => {
+    expect(resolvePageSetup({ pageNumberFormat: format }, section())).toMatchObject({
+      pgNum: { fmt: format },
+    })
+  })
+})
