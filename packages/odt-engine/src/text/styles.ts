@@ -390,7 +390,8 @@ export function updateOdtStyles(rctx: OoxmlToOdfContext): void {
     if (now === undefined || now === entry.xml) continue
     const style = rctx.doc.styles.common(entry.odfName, 'paragraph')
     if (!style) continue
-    const margin = twips(style.properties['style:paragraph-properties']?.['fo:margin-left']) ?? 0
+    const props = style.properties['style:paragraph-properties']
+    const margin = twips(props?.['fo:margin-left'] ?? props?.['fo:margin']) ?? 0
     const { para, text } = styleDiff(rctx, entry.xml, now, margin)
     if (!Object.keys(para).length && !Object.keys(text).length) continue
     patchStyle(rctx, style, stylesXml, prefixes, para, text)

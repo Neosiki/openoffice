@@ -96,15 +96,16 @@ export function paraFormatFromOdf(
     f.align = ALIGN_FROM_ODF[align]
     if (align === 'justify' && pp['fo:text-align-last'] === 'justify') f.align = 'distribute'
   }
-  const left = twips(pp['fo:margin-left'])
+  const shorthand = pp['fo:margin']
+  const left = twips(pp['fo:margin-left'] ?? shorthand)
   if (left !== undefined) f.indentLeft = left
-  const right = twips(pp['fo:margin-right'])
+  const right = twips(pp['fo:margin-right'] ?? shorthand)
   if (right !== undefined) f.indentRight = right
   const first = twips(pp['fo:text-indent'])
   if (first !== undefined) f.indentFirstLine = first
-  const before = twips(pp['fo:margin-top'])
+  const before = twips(pp['fo:margin-top'] ?? shorthand)
   if (before !== undefined) f.spaceBefore = Math.max(0, before)
-  const after = twips(pp['fo:margin-bottom'])
+  const after = twips(pp['fo:margin-bottom'] ?? shorthand)
   if (after !== undefined) f.spaceAfter = Math.max(0, after)
   const lh = pp['fo:line-height']
   const lhPct = percent(lh)

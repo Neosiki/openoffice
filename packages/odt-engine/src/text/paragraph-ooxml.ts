@@ -101,7 +101,7 @@ export function paragraphStyleInfo(
             ] ?? {}),
           },
     tabStops: resolved?.tabStops ?? null,
-    marginLeft: twips(pp['fo:margin-left']) ?? 0,
+    marginLeft: twips(pp['fo:margin-left'] ?? pp['fo:margin']) ?? 0,
     breakAfter: pp['fo:break-after'] === 'page',
   }
 }
