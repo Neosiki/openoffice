@@ -72,7 +72,7 @@ export function extractWikiTargets(text: string): string[] {
       continue
     }
     if (inFence) continue
-    const clean = line.replace(/`[^`\n]*`/g, ' ')
+    const clean = line.replace(CODE_SPAN_RE, ' ')
     for (const match of clean.matchAll(WIKI_TARGET_RE)) {
       const target = match[1]!
       if (!seen.has(target)) {
@@ -83,6 +83,9 @@ export function extractWikiTargets(text: string): string[] {
   }
   return out
 }
+
+// Inline code: a run of backticks, closed by a run of the same length.
+const CODE_SPAN_RE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g
 
 // Match the editor's WIKI_LINK_RE after an even number of backslashes.
 // Embedded links share the same opening brackets and target syntax.
@@ -117,7 +120,7 @@ export function extractTags(text: string): string[] {
     }
     if (inFence) continue
     const clean = line
-      .replace(/`[^`\n]*`/g, ' ')
+      .replace(CODE_SPAN_RE, ' ')
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')

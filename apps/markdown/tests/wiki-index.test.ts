@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   MAX_GRAPH_NODES,
+  extractTags,
   extractWikiTargets,
   nodeVaultFs,
   wikiBacklinks,
@@ -242,5 +243,13 @@ describe('concurrent builds of one vault', () => {
     ])
     expect(peak).toBe(1)
     for (const g of [a, b, c]) expect(g.nodes).toHaveLength(20)
+  })
+})
+
+describe('inline code of more than one backtick', () => {
+  it('holds no link and no tag', () => {
+    const line = '``[[예시]]`` and `` `[[둘]]` #태그 `` but [[진짜]] #실제, `` open [[열림]]'
+    expect(extractWikiTargets(line)).toEqual(['진짜', '열림'])
+    expect(extractTags(line)).toEqual(['실제'])
   })
 })
