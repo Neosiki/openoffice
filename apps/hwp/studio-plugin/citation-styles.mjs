@@ -35,8 +35,8 @@ export const DEFAULT_BIBLIOGRAPHY_TITLE_EN = 'References'
 
 const HANGUL_RE = /[\uAC00-\uD7A3]/
 const HANGUL_ONLY_RE = /^[\uAC00-\uD7A3\u3131-\u318E\s]+$/
-const BARE_PAGES_RE = /^\d+(?:\s*[-–—]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—]\s*\d+)?)*$/
-const PLURAL_PAGES_RE = /[-–—,]/
+const BARE_PAGES_RE = /^\d+(?:\s*[-–—~～〜]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–—~～〜]\s*\d+)?)*$/
+const PLURAL_PAGES_RE = /[-–—~～〜,]/
 const FOUR_DIGIT_YEAR_RE = /\b(\d{4})\b/
 const IN_PRESS_RE = /^(?:in\s+press|forthcoming|인쇄\s*중|출간\s*예정)$/i
 const NO_DATE_RE = /^(?:n\.?\s*d\.?|no\s+date|연도\s*미상|미상)$/i
@@ -755,7 +755,7 @@ export function formatLocator(locator, style = DEFAULT_CITATION_STYLE, lang = 'e
     return trimmed
   }
 
-  const normalized = trimmed.replace(/\s*[-–—]\s*/g, '-').replace(/\s*,\s*/g, ', ')
+  const normalized = trimmed.replace(/\s*[-–—~～〜]\s*/g, '-').replace(/\s*,\s*/g, ', ')
   if (lang === 'ko') {
     return `${normalized}쪽`
   }
@@ -832,14 +832,14 @@ function isSameAsSoleAuthorOrg(authors, candidate) {
 function formatKoPages(pages) {
   const trimmed = cleanStr(pages)
   if (!trimmed) return ''
-  return BARE_PAGES_RE.test(trimmed) ? `${trimmed.replace(/\s*[-–—]\s*/g, '-')}쪽` : trimmed
+  return BARE_PAGES_RE.test(trimmed) ? `${trimmed.replace(/\s*[-–—~～〜]\s*/g, '-')}쪽` : trimmed
 }
 
 function formatEnPages(pages) {
   const trimmed = cleanStr(pages)
   if (!trimmed) return ''
   if (!BARE_PAGES_RE.test(trimmed)) return trimmed
-  const normalized = trimmed.replace(/\s*[-–—]\s*/g, '-')
+  const normalized = trimmed.replace(/\s*[-–—~～〜]\s*/g, '-')
   return `${PLURAL_PAGES_RE.test(normalized) ? 'pp.' : 'p.'} ${normalized}`
 }
 

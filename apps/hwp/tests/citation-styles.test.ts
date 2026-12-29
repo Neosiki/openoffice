@@ -587,6 +587,9 @@ describe('in-text citations, locators, and multi-entry grouping', () => {
   it('formats locators cleanly without doubling existing prefixes', () => {
     expect(formatLocator('23', 'apa', 'ko')).toBe('23쪽')
     expect(formatLocator('23-25', 'apa', 'ko')).toBe('23-25쪽')
+    expect(formatLocator('23~25', 'apa', 'ko')).toBe('23-25쪽')
+    expect(formatLocator('23 ～ 25, 30', 'apa', 'ko')).toBe('23-25, 30쪽')
+    expect(formatLocator('23~25', 'apa', 'en')).toBe('pp. 23-25')
     expect(formatLocator('23쪽', 'apa', 'ko')).toBe('23쪽')
     expect(formatLocator('제2장', 'apa', 'ko')).toBe('제2장')
 
