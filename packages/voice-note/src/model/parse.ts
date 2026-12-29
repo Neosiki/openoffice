@@ -77,7 +77,10 @@ class Reader {
       return id
     }
     this.damaged = true
-    return newId()
+    let fresh = newId()
+    while (taken.has(fresh)) fresh = newId()
+    taken.add(fresh)
+    return fresh
   }
 
   version(value: unknown): number {
