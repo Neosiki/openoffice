@@ -23,6 +23,10 @@ export type LinkInputKind = 'empty' | 'opens' | 'kept' | 'internal'
 export function linkFromInput(typed: string): string | null {
   const address = typed.trim()
   if (address === '') return null
+  // `localhost:5173` matches a scheme-shaped prefix, but the part after the colon is a port.
+  if (/^(?:\[[0-9a-f:.]+\]|[a-z0-9.-]+):\d{1,5}(?:[/?#]|$)/i.test(address)) {
+    return `https://${address}`
+  }
   return /^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`
 }
 
