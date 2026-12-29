@@ -66,15 +66,19 @@ export function decodeDataUrl(url: string): { bytes: Buffer; mime: string | null
   // This function's contract is `null` for malformed URLs - the caller turns
   // that into "malformed or oversized data URL" - so trap the throw here
   // instead of leaking "URIError: URI malformed" through every caller.
+  // A base64 payload may carry its `+`, `/` and `=` as escapes too; Buffer would
+  // drop the `%` and take the two digits for data.
   let decodedPayload = payload
-  if (!isBase64) {
+  if (!isBase64 || payload.includes('%')) {
     try {
       decodedPayload = decodeURIComponent(payload)
     } catch {
       return null
     }
   }
-  const bytes = isBase64 ? Buffer.from(payload, 'base64') : Buffer.from(decodedPayload, 'utf8')
+  const bytes = isBase64
+    ? Buffer.from(decodedPayload, 'base64')
+    : Buffer.from(decodedPayload, 'utf8')
   if (bytes.length > MAX_REMOTE_IMAGE_BYTES) return null
   return { bytes, mime }
 }

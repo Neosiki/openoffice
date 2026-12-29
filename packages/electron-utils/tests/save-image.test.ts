@@ -60,6 +60,14 @@ describe('decodeDataUrl', () => {
     expect(decodeDataUrl('data:,hello')?.bytes.toString()).toBe('hello')
   })
 
+  it('undoes the escapes of a base64 payload', () => {
+    const bytes = Buffer.from([0xfb, 0xff, 0xbe, 0x01])
+    const escaped = encodeURIComponent(bytes.toString('base64'))
+    expect(escaped).toContain('%')
+    expect(decodeDataUrl(`data:image/png;base64,${escaped}`)?.bytes).toEqual(bytes)
+    expect(decodeDataUrl('data:image/png;base64,QUJD%')).toBeNull()
+  })
+
   it('is not exponential on a comma-less data URL', () => {
     // A `;[^,]*` parameter run can cover the remaining text in one iteration
     // or in many, so with no comma the engine tried every split: ~4x per 4
