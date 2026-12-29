@@ -4,6 +4,7 @@ export const th = {
   windowTitle: 'ดูตัวอย่างด่วน',
   openInEditor: 'เปิดใน GenOffice',
   revealInFolder: 'แสดงในโฟลเดอร์',
+  deleteFile: 'ย้ายไปที่ถังขยะ',
   close: 'ปิด',
   prevFile: 'ไฟล์ก่อนหน้า (↑)',
   nextFile: 'ไฟล์ถัดไป (↓)',

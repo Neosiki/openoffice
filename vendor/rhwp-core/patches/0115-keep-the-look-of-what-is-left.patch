@@ -1,0 +1,546 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(edit): what a deletion leaves keeps its own look (0115)
+
+Joining two paragraphs gave the text of the second the shape and the style of the
+first, whatever had been selected. Hangul 2024 does that only when the selection
+begins inside the first paragraph; when it begins at its start, or the first one
+is blank, the paragraph that is left is the second one, as it was.
+
+- Paragraph::join_rest_of_selection and join_following choose the look; every
+  range deletion and join (body, cell, header and footer, note) goes through them.
+- A paragraph that loses all of its text keeps the letters' look at its end, not
+  at its beginning.
+- Undo puts the look of the blank paragraph back (BlankParaLook).
+---
+diff --git a/src/document_core/commands/footnote_ops.rs b/src/document_core/commands/footnote_ops.rs
+index b4a2cb37..201e6959 100644
+--- a/src/document_core/commands/footnote_ops.rs
++++ b/src/document_core/commands/footnote_ops.rs
+@@ -4,7 +4,7 @@ use super::super::helpers::{
+     build_tab_def_from_json, json_has_border_keys, json_has_tab_keys, parse_json_i16_array,
+     parse_para_shape_mods,
+ };
+-use super::formatting::{para_shape_mods_affect_text_flow, restore_para_meta};
++use super::formatting::{para_shape_mods_affect_text_flow, restore_blank_look, restore_para_meta};
+ use crate::document_core::DocumentCore;
+ use crate::error::HwpError;
+ use crate::model::control::Control;
+@@ -684,9 +684,9 @@ impl DocumentCore {
+                 }
+             }
+         };
+-        if let Some(meta) = restore_meta {
+-            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
+-        }
++        let look = restore_meta.and_then(|meta| {
++            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++        });
+ 
+         // 새 문단 삽입
+         let new_para_idx = fn_para_idx + 1;
+@@ -694,8 +694,26 @@ impl DocumentCore {
+             let ctrl =
+                 &mut self.document.sections[section_idx].paragraphs[para_idx].controls[control_idx];
+             match ctrl {
+-                Control::Footnote(f) => f.paragraphs.insert(new_para_idx, new_para),
+-                Control::Endnote(e) => e.paragraphs.insert(new_para_idx, new_para),
++                Control::Footnote(f) => {
++                    if let Some(look) = look {
++                        restore_blank_look(
++                            &mut f.paragraphs[fn_para_idx],
++                            look,
++                            &self.document.doc_info.para_shapes,
++                        );
++                    }
++                    f.paragraphs.insert(new_para_idx, new_para);
++                }
++                Control::Endnote(e) => {
++                    if let Some(look) = look {
++                        restore_blank_look(
++                            &mut e.paragraphs[fn_para_idx],
++                            look,
++                            &self.document.doc_info.para_shapes,
++                        );
++                    }
++                    e.paragraphs.insert(new_para_idx, new_para);
++                }
+                 _ => {}
+             }
+         }
+@@ -755,9 +773,8 @@ impl DocumentCore {
+                     }
+                     merge_offset = f.paragraphs[fn_para_idx - 1].text.chars().count();
+                     let removed = f.paragraphs.remove(fn_para_idx);
+-                    removed_meta =
+-                        super::super::helpers::removed_para_meta_field(&removed.capture_meta());
+-                    f.paragraphs[fn_para_idx - 1].merge_from(&removed);
++                    let (_, meta) = f.paragraphs[fn_para_idx - 1].join_following(&removed);
++                    removed_meta = super::super::helpers::removed_para_meta_field(&meta);
+                 }
+                 Control::Endnote(e) => {
+                     if fn_para_idx >= e.paragraphs.len() {
+@@ -768,9 +785,8 @@ impl DocumentCore {
+                     }
+                     merge_offset = e.paragraphs[fn_para_idx - 1].text.chars().count();
+                     let removed = e.paragraphs.remove(fn_para_idx);
+-                    removed_meta =
+-                        super::super::helpers::removed_para_meta_field(&removed.capture_meta());
+-                    e.paragraphs[fn_para_idx - 1].merge_from(&removed);
++                    let (_, meta) = e.paragraphs[fn_para_idx - 1].join_following(&removed);
++                    removed_meta = super::super::helpers::removed_para_meta_field(&meta);
+                 }
+                 _ => {
+                     return Err(HwpError::RenderError(
+diff --git a/src/document_core/commands/formatting.rs b/src/document_core/commands/formatting.rs
+index e2cf5fe1..2fe740b6 100644
+--- a/src/document_core/commands/formatting.rs
++++ b/src/document_core/commands/formatting.rs
+@@ -145,19 +145,41 @@ fn body_paragraph_box_for_para_shape(
+ /// 새 문단은 앞 문단의 첫 줄 기록(bit 20)을 물려받는다. 돌려준 문단 모양의 들여쓰기가
+ /// 다르면 [`restamp_indentation`] 으로 기록도 고친다. 그대로 두면 재조판이 옛 기록을
+ /// "들여쓰기를 적용하지 않은 문단"으로 읽는다.
++///
++/// [ieum] 병합이 앞의 빈 문단 모양까지 바꿨으면 그 모양을 돌려준다. 호출자가 다시 나눈 앞 문단에
++/// [`restore_blank_look`] 으로 되돌린다.
++#[must_use]
+ pub(super) fn restore_para_meta(
+     para: &mut crate::model::paragraph::Paragraph,
+-    meta: crate::model::paragraph::ParaMeta,
++    mut meta: crate::model::paragraph::ParaMeta,
+     para_shapes: &[crate::model::style::ParaShape],
+-) {
++) -> Option<crate::model::paragraph::BlankParaLook> {
+     let indent = |id: u16| {
+         para_shapes
+             .get(usize::from(id))
+             .map_or(0, |shape| shape.indent)
+     };
++    let survivor = meta.survivor.take().map(|look| *look);
+     let (old_indent, new_indent) = (indent(para.para_shape_id), indent(meta.para_shape_id));
+     para.apply_meta(meta);
+     restamp_indentation(&mut para.line_segs, old_indent, new_indent);
++    survivor
++}
++
++/// [ieum] 병합하기 전 빈 문단의 모양을 되돌린다(`restore_para_meta` 의 짝).
++pub(super) fn restore_blank_look(
++    para: &mut crate::model::paragraph::Paragraph,
++    look: crate::model::paragraph::BlankParaLook,
++    para_shapes: &[crate::model::style::ParaShape],
++) {
++    let indent = |id: u16| {
++        para_shapes
++            .get(usize::from(id))
++            .map_or(0, |shape| shape.indent)
++    };
++    let (old_indent, new_indent) = (indent(para.para_shape_id), indent(look.para_shape_id));
++    para.restore_blank_look(look);
++    restamp_indentation(&mut para.line_segs, old_indent, new_indent);
+ }
+ 
+ // 폭 변경 재조판은 저장 줄의 vpos·tag를 이어받지 않는다. 문단 흐름을 잇는
+diff --git a/src/document_core/commands/header_footer_ops.rs b/src/document_core/commands/header_footer_ops.rs
+index db421abc..4924edb6 100644
+--- a/src/document_core/commands/header_footer_ops.rs
++++ b/src/document_core/commands/header_footer_ops.rs
+@@ -4,7 +4,8 @@ use super::clipboard::{
+     clip_paragraph_text_range_for_clipboard, strip_structural_controls_for_text_clipboard,
+ };
+ use super::formatting::{
+-    char_shape_mods_affect_text_flow, para_shape_mods_affect_text_flow, restore_para_meta,
++    char_shape_mods_affect_text_flow, para_shape_mods_affect_text_flow, restore_blank_look,
++    restore_para_meta,
+ };
+ use crate::document_core::helpers::{
+     build_tab_def_from_json, json_has_border_keys, json_has_tab_keys, parse_char_shape_mods,
+@@ -496,8 +497,10 @@ impl DocumentCore {
+                 )));
+             }
+             let mut new_para = paragraphs[hf_para_idx].split_at(char_offset);
+-            if let Some(meta) = restore_meta {
+-                restore_para_meta(&mut new_para, meta, &para_shapes);
++            if let Some(look) =
++                restore_meta.and_then(|meta| restore_para_meta(&mut new_para, meta, &para_shapes))
++            {
++                restore_blank_look(&mut paragraphs[hf_para_idx], look, &para_shapes);
+             }
+             paragraphs.insert(hf_para_idx + 1, new_para);
+         }
+@@ -556,8 +559,8 @@ impl DocumentCore {
+             }
+             merge_offset = paragraphs[hf_para_idx - 1].text.chars().count();
+             let removed = paragraphs.remove(hf_para_idx);
+-            removed_meta = super::super::helpers::removed_para_meta_field(&removed.capture_meta());
+-            paragraphs[hf_para_idx - 1].merge_from(&removed);
++            let (_, meta) = paragraphs[hf_para_idx - 1].join_following(&removed);
++            removed_meta = super::super::helpers::removed_para_meta_field(&meta);
+         }
+ 
+         let prev_idx = hf_para_idx - 1;
+diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
+index 54caa884..1fc13646 100644
+--- a/src/document_core/commands/text_editing.rs
++++ b/src/document_core/commands/text_editing.rs
+@@ -5,7 +5,7 @@ use super::super::helpers::{
+ };
+ use super::super::queries::rendering::FocusedPageTreePatch;
+ use super::clipboard::text_to_split_logical_offset;
+-use super::formatting::restore_para_meta;
++use super::formatting::{restore_blank_look, restore_para_meta};
+ use crate::document_core::{
+     ActiveFieldInfo, DeferredPaginationDescriptor, DeferredPaginationTargetStatus, DocumentCore,
+ };
+@@ -278,7 +290,7 @@ fn delete_cell_range(
+             first_objects,
+         );
+         let next = paragraphs.remove(start_para + 1);
+-        paragraphs[start_para].merge_from(&next);
++        paragraphs[start_para].join_rest_of_selection(&next);
+     }
+     Ok(true)
+ }
+@@ -391,7 +403,7 @@ fn delete_cell_range_logical(
+         paragraphs.drain(start_para + 1..end_para);
+         delete_logical_cell_boundary(&mut paragraphs[start_para], first_boundary);
+         let next = paragraphs.remove(start_para + 1);
+-        paragraphs[start_para].merge_from(&next);
++        paragraphs[start_para].join_rest_of_selection(&next);
+     }
+     Ok(true)
+ }
+@@ -4811,7 +4835,8 @@ impl DocumentCore {
+                         .paragraphs
+                         .remove(start_para + 1);
+                     self.remove_composed_paragraph(section_idx, start_para + 1);
+-                    self.document.sections[section_idx].paragraphs[start_para].merge_from(&next);
++                    self.document.sections[section_idx].paragraphs[start_para]
++                        .join_rest_of_selection(&next);
+                     self.inherit_text_reflowed_table_controls(
+                         section_idx,
+                         start_para,
+@@ -5029,8 +5054,14 @@ impl DocumentCore {
+             let mut new_para = empty_paragraph_after_table_anchor(
+                 &self.document.sections[section_idx].paragraphs[para_idx],
+             );
+-            if let Some(meta) = restore_meta {
+-                restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
++            if let Some(look) = restore_meta.and_then(|meta| {
++                restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++            }) {
++                restore_blank_look(
++                    &mut self.document.sections[section_idx].paragraphs[para_idx],
++                    look,
++                    &self.document.doc_info.para_shapes,
++                );
+             }
+             self.document.sections[section_idx]
+                 .paragraphs
+@@ -5147,8 +5178,14 @@ impl DocumentCore {
+             // square-OLE wrap도 merge의 역연산으로 문단을 되살리는 경로다. Enter의
+             // 기본 상속은 유지하되, merge undo가 준 원래 문단 메타는 모든 생성 분기에서
+             // 동일하게 적용해야 한다 (Task #2342 review).
+-            if let Some(meta) = restore_meta {
+-                restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
++            if let Some(look) = restore_meta.and_then(|meta| {
++                restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++            }) {
++                restore_blank_look(
++                    &mut self.document.sections[section_idx].paragraphs[para_idx],
++                    look,
++                    &self.document.doc_info.para_shapes,
++                );
+             }
+             self.document.sections[section_idx]
+                 .paragraphs
+@@ -5264,8 +5301,14 @@ impl DocumentCore {
+                 true,
+             );
+         }
+-        if let Some(meta) = restore_meta {
+-            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
++        if let Some(look) = restore_meta.and_then(|meta| {
++            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++        }) {
++            restore_blank_look(
++                &mut self.document.sections[section_idx].paragraphs[para_idx],
++                look,
++                &self.document.doc_info.para_shapes,
++            );
+         }
+ 
+         // 새 문단을 현재 문단 뒤에 삽입
+@@ -5927,10 +5970,9 @@ impl DocumentCore {
+                 })
+             })
+             .flatten();
+-        let removed_meta =
+-            super::super::helpers::removed_para_meta_field(&current_para.capture_meta());
+-        let merge_point =
+-            self.document.sections[section_idx].paragraphs[prev_idx].merge_from(&current_para);
++        let (merge_point, removed_meta) =
++            self.document.sections[section_idx].paragraphs[prev_idx].join_following(&current_para);
++        let removed_meta = super::super::helpers::removed_para_meta_field(&removed_meta);
+         if was_no_stored {
+             crate::document_core::hwp5_edit_session::preserve_hwp5_synthetic_line_seg_provenance(
+                 &mut self.document.sections[section_idx].paragraphs[prev_idx],
+@@ -6312,8 +6354,21 @@ impl DocumentCore {
+                 true,
+             );
+         }
+-        if let Some(meta) = restore_meta {
+-            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
++        if let Some(look) = restore_meta.and_then(|meta| {
++            restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++        }) {
++            let para_shapes = self.document.doc_info.para_shapes.clone();
++            restore_blank_look(
++                self.get_cell_paragraph_mut(
++                    section_idx,
++                    parent_para_idx,
++                    control_idx,
++                    cell_idx,
++                    cell_para_idx,
++                )?,
++                look,
++                &para_shapes,
++            );
+         }
+ 
+         // 새 문단을 셀/글상자에 삽입
+@@ -6476,12 +6531,12 @@ impl DocumentCore {
+                         HwpError::RenderError("지정된 표 컨트롤에 캡션이 없습니다".to_string())
+                     })?;
+                     let removed = cap.paragraphs.remove(cell_para_idx);
+-                    removed_meta = removed.capture_meta();
+-                    merge_point = cap.paragraphs[prev_idx].merge_from(&removed);
++                    (merge_point, removed_meta) =
++                        cap.paragraphs[prev_idx].join_following(&removed);
+                 } else {
+                     let removed = table.cells[cell_idx].paragraphs.remove(cell_para_idx);
+-                    removed_meta = removed.capture_meta();
+-                    merge_point = table.cells[cell_idx].paragraphs[prev_idx].merge_from(&removed);
++                    (merge_point, removed_meta) =
++                        table.cells[cell_idx].paragraphs[prev_idx].join_following(&removed);
+                 }
+             }
+             Some(Control::Shape(shape)) if cell_idx == 65534 => {
+@@ -6489,14 +6544,14 @@ impl DocumentCore {
+                     HwpError::RenderError("지정된 도형 컨트롤에 캡션이 없습니다".to_string())
+                 })?;
+                 let removed = cap.paragraphs.remove(cell_para_idx);
+-                removed_meta = removed.capture_meta();
+-                merge_point = cap.paragraphs[prev_idx].merge_from(&removed);
++                (merge_point, removed_meta) =
++                    cap.paragraphs[prev_idx].join_following(&removed);
+             }
+             Some(Control::Shape(shape)) => {
+                 if let Some(tb) = super::super::helpers::get_textbox_at_mut(shape, cell_idx) {
+                     let removed = tb.paragraphs.remove(cell_para_idx);
+-                    removed_meta = removed.capture_meta();
+-                    merge_point = tb.paragraphs[prev_idx].merge_from(&removed);
++                    (merge_point, removed_meta) =
++                        tb.paragraphs[prev_idx].join_following(&removed);
+                 } else {
+                     return Err(HwpError::RenderError(
+                         "지정된 Shape 컨트롤에 텍스트 박스가 없습니다".to_string(),
+@@ -6506,8 +6561,8 @@ impl DocumentCore {
+             Some(Control::Picture(pic)) => {
+                 if let Some(ref mut cap) = pic.caption {
+                     let removed = cap.paragraphs.remove(cell_para_idx);
+-                    removed_meta = removed.capture_meta();
+-                    merge_point = cap.paragraphs[prev_idx].merge_from(&removed);
++                    (merge_point, removed_meta) =
++                        cap.paragraphs[prev_idx].join_following(&removed);
+                 } else {
+                     return Err(HwpError::RenderError(
+                         "지정된 그림 컨트롤에 캡션이 없습니다".to_string(),
+@@ -8174,8 +8229,14 @@ impl DocumentCore {
+                         true,
+                     );
+                 }
+-                if let Some(meta) = restore_meta {
+-                    restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes);
++                if let Some(look) = restore_meta.and_then(|meta| {
++                    restore_para_meta(&mut new_para, meta, &self.document.doc_info.para_shapes)
++                }) {
++                    restore_blank_look(
++                        &mut paragraphs[cell_para_idx],
++                        look,
++                        &self.document.doc_info.para_shapes,
++                    );
+                 }
+                 paragraphs.insert(cell_para_idx + 1, new_para);
+                 break;
+@@ -8312,12 +8373,11 @@ impl DocumentCore {
+                     .first()
+                     .map(|seg| seg.vertical_pos);
+                 let removed = paragraphs.remove(cell_para_idx);
+-                removed_meta = Some(removed.capture_meta());
+                 let previous = &mut paragraphs[prev_idx];
+                 let was_no_stored =
+                     is_hwp5 && crate::renderer::para_has_no_stored_line_segs(previous);
+                 merge_point = logical_paragraph_length(previous);
+-                previous.merge_from(&removed);
++                removed_meta = Some(previous.join_following(&removed).1);
+                 if was_no_stored {
+                     crate::document_core::hwp5_edit_session::preserve_hwp5_synthetic_line_seg_provenance(
+                         previous, true,
+diff --git a/src/model/paragraph.rs b/src/model/paragraph.rs
+index 33c12d70..8a694aff 100644
+--- a/src/model/paragraph.rs
++++ b/src/model/paragraph.rs
+@@ -319,6 +319,23 @@ pub struct ParaMeta {
+     pub raw_header_extra: Vec<u8>,
+     /// TAB 확장 데이터 — 문단 전체가 통째로 이동하므로 분할 없이 그대로 옮긴다.
+     pub tab_extended: Vec<[u16; 7]>,
++    /// [ieum] 빈 문단이 뒤 문단의 모양을 이어받은 병합이면 이어받기 전 자기 모양.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub survivor: Option<Box<BlankParaLook>>,
++    /// [ieum] 병합으로 사라진 문단이 비어 있었으면 그 문단 끝의 글자 모양. 나누기는 앞 문단의 모양을
++    /// 물려주므로 되돌린 빈 줄의 글자 크기가 달라진다.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub blank_char_shape: Option<u32>,
++}
++
++/// [ieum] 뒤 문단과 합쳐지며 바뀐 빈 문단의 모양(병합 undo 복원용).
++#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
++pub struct BlankParaLook {
++    pub para_shape_id: u16,
++    pub style_id: u8,
++    pub numbering_restart: Option<NumberingRestart>,
++    /// `(start_pos, char_shape_id)`
++    pub char_shapes: Vec<(u32, u32)>,
+ }
+ 
+ /// 문단 번호 시작 방식
+@@ -2518,7 +2535,10 @@ impl Paragraph {
+         // 보존해야 한다. 첫 ref 를 남기면 삽입+서식 적용을 undo 한 뒤 삽입 런의 서식이
+         // 원문 오른쪽에 새어 남는다. 반대로 문단 끝까지 삭제한 경우에는 오른쪽 텍스트가
+         // 없으므로 기존 동작대로 첫 ref 를 보존한다.
+-        let preserve_right_shape = del_end < text_len;
++        //
++        // [ieum] 문단의 글을 모두 지웠으면 문단 끝의 글자 모양이 남는다(한컴 한글 2024). 첫 글자의 모양을
++        // 남기면 크기가 섞인 문단을 지우고 다시 쓸 때 한컴과 다른 크기로 써진다.
++        let preserve_right_shape = del_end < text_len || self.text.is_empty();
+         let mut deduped = Vec::<CharShapeRef>::with_capacity(self.char_shapes.len());
+         for cs in self.char_shapes.drain(..) {
+             if let Some(previous) = deduped.last_mut() {
+@@ -2612,9 +2632,103 @@ impl Paragraph {
+             numbering_restart: self.numbering_restart,
+             raw_header_extra: self.raw_header_extra.clone(),
+             tab_extended: self.tab_extended.clone(),
++            survivor: None,
++            blank_char_shape: self
++                .is_blank()
++                .then(|| self.char_shapes.last().map(|shape| shape.char_shape_id))
++                .flatten(),
+         }
+     }
+ 
++    /// [ieum] 글도 자리를 차지하는 개체도 없는 문단.
++    fn is_blank(&self) -> bool {
++        self.text.is_empty()
++            && self.orphan_field_ends.is_empty()
++            && self
++                .controls
++                .iter()
++                .all(|control| matches!(control, Control::SectionDef(_) | Control::ColumnDef(_)))
++    }
++
++    /// [ieum] 사람이 글을 지우거나 문단 사이를 지워 뒤 문단을 잇는 병합. 한컴 한글 2024는 앞 문단이
++    /// 비어 있으면(빈 줄이거나, 처음부터 골라 지워 비었거나) 뒤 문단의 문단 모양·스타일·글자 모양을
++    /// 남긴다. 쪽 나눔은 앞 문단의 것이다. 앞 문단에 글이 있으면 앞 문단의 모양이 남는다.
++    ///
++    /// 돌려주는 것은 병합 지점과, undo 가 분할할 때 되돌릴 정보다.
++    pub(crate) fn join_following(&mut self, next: &Paragraph) -> (usize, ParaMeta) {
++        let mut removed = next.capture_meta();
++        if !self.is_blank() {
++            return (self.merge_from(next), removed);
++        }
++        removed.survivor = Some(Box::new(BlankParaLook {
++            para_shape_id: self.para_shape_id,
++            style_id: self.style_id,
++            numbering_restart: self.numbering_restart,
++            char_shapes: self
++                .char_shapes
++                .iter()
++                .map(|shape| (shape.start_pos, shape.char_shape_id))
++                .collect(),
++        }));
++        self.para_shape_id = next.para_shape_id;
++        self.style_id = next.style_id;
++        self.numbering_restart = next.numbering_restart;
++        // 다시 줄을 나눌 때의 본보기도 뒤 문단의 줄이다. 들여쓰기 표시(bit 20)가 문단 모양과 맞아야 한다.
++        // 자리는 앞 문단의 것이다.
++        if let Some(line) = next.line_segs.first() {
++            let top = self
++                .line_segs
++                .first()
++                .map_or(line.vertical_pos, |own| own.vertical_pos);
++            self.replace_line_segs(vec![LineSeg {
++                text_start: 0,
++                vertical_pos: top,
++                ..line.clone()
++            }]);
++        }
++        let merge_point = self.merge_from(next);
++        // 뒤 문단도 비었으면 병합은 글자 모양을 옮기지 않는다. 남는 문단 끝은 뒤 문단의 것이다.
++        if next.is_blank() {
++            if let Some(end) = next.char_shapes.last() {
++                let at = self.controls.len() as u32 * CTRL_CHAR_CODE_UNITS;
++                self.char_shapes.retain(|shape| shape.start_pos < at);
++                self.char_shapes.push(CharShapeRef {
++                    start_pos: at,
++                    char_shape_id: end.char_shape_id,
++                });
++            }
++        }
++        (merge_point, removed)
++    }
++
++    /// [ieum] 골라 지운 두 문단을 잇는다. 뒤 문단이 남김없이 지워졌으면 이은 자리의 문단 끝은 앞 글의
++    /// 글자 모양이다(한컴 한글 2024). 앞 문단의 지운 글에서 남은 끝 모양을 두지 않는다.
++    pub(crate) fn join_rest_of_selection(&mut self, rest: &Paragraph) {
++        let keeps_own_look = !self.is_blank();
++        self.join_following(rest);
++        if keeps_own_look && rest.is_blank() && !self.text.is_empty() && self.controls.is_empty() {
++            let end: u32 = self.text.chars().map(Self::char_stream_len).sum();
++            if self.char_shapes.len() > 1 {
++                self.char_shapes.retain(|shape| shape.start_pos < end);
++            }
++        }
++    }
++
++    /// [ieum] `join_following` 이 바꾼 빈 문단의 모양을 되돌린다. 병합 undo 가 다시 나눈 앞 문단에 쓴다.
++    pub(crate) fn restore_blank_look(&mut self, look: BlankParaLook) {
++        self.para_shape_id = look.para_shape_id;
++        self.style_id = look.style_id;
++        self.numbering_restart = look.numbering_restart;
++        self.char_shapes = look
++            .char_shapes
++            .into_iter()
++            .map(|(start_pos, char_shape_id)| CharShapeRef {
++                start_pos,
++                char_shape_id,
++            })
++            .collect();
++    }
++
+     /// 캡처한 메타데이터를 되돌린다 — 병합 undo 의 `split_at` 직후에 호출한다.
+     pub fn apply_meta(&mut self, meta: ParaMeta) {
+         self.para_shape_id = meta.para_shape_id;
+@@ -2624,6 +2738,14 @@ impl Paragraph {
+         self.numbering_restart = meta.numbering_restart;
+         self.raw_header_extra = meta.raw_header_extra;
+         self.tab_extended = meta.tab_extended;
++        if let Some(shape) = meta.blank_char_shape.filter(|_| self.is_blank()) {
++            let start_pos = self.char_shapes.last().map_or(0, |last| last.start_pos);
++            self.char_shapes.pop();
++            self.char_shapes.push(CharShapeRef {
++                start_pos,
++                char_shape_id: shape,
++            });
++        }
+     }
+ 
+     /// char_offset 위치에서 문단을 분할한다.

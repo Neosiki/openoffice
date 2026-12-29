@@ -11,6 +11,8 @@
  * (RC4 / RC4 CryptoAPI) and hands back a plain .xls.
  */
 import officeCrypto from 'officecrypto-tool'
+import { open } from 'node:fs/promises'
+import { normalizeOle2FreeSlots } from './ole2-padding'
 
 const CFB_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
 const ENCRYPTED_STREAM_UTF16 = Buffer.from('EncryptedPackage', 'utf16le')
@@ -24,6 +26,17 @@ const EXCEL_DEFAULT_PASSWORD = 'VelvetSweatshop'
 
 export function isCfbHeader(bytes: Uint8Array): boolean {
   return bytes.length >= 8 && Buffer.from(bytes.buffer, bytes.byteOffset, 8).equals(CFB_MAGIC)
+}
+
+export async function fileHasCfbHeader(path: string): Promise<boolean> {
+  const file = await open(path, 'r')
+  try {
+    const head = Buffer.alloc(8)
+    const { bytesRead } = await file.read(head, 0, head.length, 0)
+    return isCfbHeader(head.subarray(0, bytesRead))
+  } finally {
+    await file.close()
+  }
 }
 
 /** ECMA-376 encrypted OOXML: CFB magic + an EncryptedPackage stream in the directory. */
@@ -60,7 +73,11 @@ export class OfficeDecryptError extends Error {
  */
 export async function decryptOfficeFile(bytes: Buffer, password: string): Promise<Buffer> {
   try {
-    return await officeCrypto.decrypt(bytes, { password })
+    const plain = await officeCrypto.decrypt(bytes, { password })
+    const normalized = normalizeOle2FreeSlots(plain)
+    return normalized
+      ? Buffer.from(normalized.buffer, normalized.byteOffset, normalized.byteLength)
+      : plain
   } catch (err) {
     const message = String((err as Error)?.message ?? err)
     if (message.includes('password is incorrect')) {

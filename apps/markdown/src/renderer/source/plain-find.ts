@@ -92,7 +92,7 @@ export function buildFindTarget(
       view.focus()
     },
     replaceOne(index, replacement) {
-      if (ranges.length === 0) return
+      if (view.state.readOnly || ranges.length === 0) return
       // positions move once a replacement lands, so re-scan before indexing
       scan()
       const r = ranges[index]
@@ -103,7 +103,7 @@ export function buildFindTarget(
       })
     },
     replaceAll(replacement) {
-      if (ranges.length === 0) return
+      if (view.state.readOnly || ranges.length === 0) return
       if (scan() === 0) return
       view.dispatch({
         changes: ranges.map((r) => ({ from: r.from, to: r.to, insert: replacement })),

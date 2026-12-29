@@ -1,0 +1,27 @@
+// Keys of the "look" part of the pdf strings: ways to look at the pages, the paper color, the groups of the More sheet, the reference pane.
+// zh holds the key set; every key starts with `pdfLook`.
+export const zh = {
+  pdfLookGroupFind: '跳转',
+  pdfLookGroupRead: '阅读',
+  pdfLookGroupDocument: '文档',
+  pdfLookTitle: '查看方式',
+  pdfLookView: '视图',
+  pdfLookPages: '原始页面',
+  pdfLookText: '仅文字',
+  pdfLookSpread: '页面排列',
+  pdfLookOne: '单页',
+  pdfLookTwo: '双页',
+  pdfLookCover: '封面单独',
+  pdfLookFlow: '翻页方向',
+  pdfLookDown: '上下连续',
+  pdfLookAcross: '左右逐页',
+  pdfLookPagesOf: '第 {first}–{last} 页，共 {count} 页',
+  pdfLookPaper: '纸张颜色',
+  pdfLookWhite: '白色',
+  pdfLookCream: '米色',
+  pdfLookDark: '深色',
+  pdfLookSample: '文',
+  pdfLookSide: '并排查看',
+  pdfLookSidePane: '参考窗格',
+  pdfLookSwap: '交换两侧页面',
+} as const

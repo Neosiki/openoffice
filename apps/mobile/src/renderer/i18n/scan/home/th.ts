@@ -1,0 +1,36 @@
+import type { zh } from './zh'
+
+export const th = {
+  scanHomeActionDocument: 'เอกสาร',
+  scanHomeActionBook: 'หนังสือ',
+  scanHomeActionPhotos: 'นำเข้าจากรูปภาพ',
+  scanHomeDraftsHeading: 'งานสแกนที่ค้างไว้',
+  scanHomeDraftPages: '{n} หน้า',
+  scanHomeDraftExported: 'ส่งออกแล้ว',
+  scanHomeDraftMenu: 'เมนูของ {name}',
+  scanHomeDraftDelete: 'ลบ',
+  scanHomeDraftDeleteConfirm: 'ลบ "{name}" อย่างถาวรหรือไม่? ไม่สามารถย้อนกลับได้',
+  scanHomeDraftDeletedToast: 'ลบชุดสแกนแล้ว',
+  scanHomeMlKitDeclinedHint:
+    'ปฏิเสธคำแนะนำตัวสแกนของ Google แล้ว: เอกสารจะนำเข้ารูปภาพและปิดการรู้จำข้อความ',
+  scanStorageTitle: 'งานสแกนที่ค้างไว้',
+  scanStorageSummary: '{count} ชุด · {size}',
+  scanStorageDeleteAll: 'ลบทั้งหมด',
+  scanStorageDeleteAllAria: 'ลบงานสแกนที่ค้างไว้ทั้งหมด',
+  scanStorageDeleteAllTitle: 'ลบงานสแกนที่ค้างไว้ทั้งหมดหรือไม่?',
+  scanStorageDeleteAllBody:
+    'จะลบชุดสแกนที่บันทึกไว้ {count} ชุด ({size}) อย่างถาวร ไม่สามารถย้อนกลับได้',
+  scanShortcutDisabledToast: 'เปิดใช้เครื่องมือ PDF ในการตั้งค่าเพื่อใช้งานการสแกนเอกสาร',
+  scanHomeDraftDeleteBusy: 'ไม่สามารถลบชุดสแกนที่กำลังเปิดอยู่หรือกำลังถ่ายภาพได้',
+  scanStorageDeleteAllPartial: 'เพิ่มพื้นที่แล้ว {size} คงชุดสแกนที่กำลังใช้งานไว้ {remaining} ชุด',
+  scanStorageDeleteAllBusy: 'ไม่สามารถลบชุดสแกนที่กำลังใช้งานอยู่ {remaining} ชุดได้',
+  scanHomeNewHeading: 'สแกนใหม่',
+  scanHomeActionDocumentDesc: 'ถ่ายเอกสารกระดาษทีละหน้า',
+  scanHomeActionBookDesc: 'แยกหน้าคู่และปรับหน้าที่โค้งให้เรียบ',
+  scanHomeActionPhotosDesc: 'เลือกหลายรูปจากคลังรูปภาพ',
+  scanHomeKeepHint: 'หน้าที่สแกนจะอยู่ในอุปกรณ์นี้เป็นชุดสแกน ปิดแล้วกลับมาทำต่อภายหลังได้',
+  scanHomeDraftPageOne: '1 หน้า',
+  scanRecovered: 'แอปปิดไประหว่างสแกน เก็บไว้ {n} หน้าในชุด "{name}"',
+  scanRecoveredInsert: 'แอปปิดไปก่อนแทรกหน้าลงใน PDF เก็บไว้ {n} หน้าในชุด "{name}"',
+  scanRecoveredUnread: 'อ่านไม่ได้ {n} หน้า',
+} as const satisfies Record<keyof typeof zh, string>

@@ -66,7 +66,11 @@ describe('template font list', () => {
   })
 
   it('gives every Korean family a regular face', () => {
-    for (const family of TEMPLATE_FONTS.filter((f) => f.script === 'korean')) {
+    // a static weight that is its own family ("Pretendard SemiBold") ships that weight only
+    const weightFamily = (name: string) => /\s(?:Thin|Light|Medium|SemiBold)$/.test(name)
+    for (const family of TEMPLATE_FONTS.filter(
+      (f) => f.script === 'korean' && !weightFamily(f.family),
+    )) {
       expect(
         family.faces.some((face) => face.weight === 400),
         family.family,

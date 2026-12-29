@@ -10,6 +10,18 @@ Der HTML-Editor öffnet .html / .htm mit zwei Modi: **Vorschau** (die gerenderte
 - **Zoom**: Strg+Radrad / Ziehen skaliert die Vorschau; Strg+Z in der Vorschau macht die letzte Änderung rückgängig.
 - **Vor der KI verbergen**: im Quelltextmodus mit der rechten Maustaste auf eine Auswahl klicken — Elementinhalte, Attributwerte, Skript-Strings — und das Modell sieht einen Platzhalter; die gerenderte Seite ändert sich nie (Details im KI-Panel-Kapitel).
 
+## Folien bearbeiten
+
+Die Folienliste links ist die Gliederung der Präsentation selbst: Jede Miniatur wird von der Seite gezeichnet, und die angezeigte Folie ist in der Liste hervorgehoben.
+
+- **Zwischen Folien wechseln**: Klicken Sie auf eine Miniatur und wechseln Sie dann mit den Pfeiltasten (oder Bild auf/Bild ab, Pos1/Ende) zur vorherigen, nächsten, ersten oder letzten Folie. Der Fokus wandert mit der Liste, und die Liste scrollt mit, damit die aktuelle Miniatur sichtbar bleibt.
+- **Folien hinzufügen, kopieren und löschen**: Klicken Sie mit der rechten Maustaste auf eine Miniatur (oder drücken Sie Umschalt+F10 bzw. die Menütaste) für Neue Folie, Duplizieren, Nach oben, Nach unten und Löschen. Dieselben Aktionen haben Tasten: Strg/Befehl+M oder Eingabe fügt eine Folie nach der aktuellen ein, Strg/Befehl+D dupliziert sie, Entf oder Rücktaste löscht sie, und Strg/Befehl+Umschalt+Pfeil oben/unten verschiebt sie. Sie können eine Miniatur auch an eine neue Stelle ziehen; eine Linie zeigt die Zielposition, und Escape bricht das Ziehen ab. Die letzte Folie lässt sich nicht löschen.
+- **Vergrößerte Folie verschieben**: Eine Folie wird in ihrer eigenen Größe gezeichnet und passend skaliert. Nach dem Vergrößern können Sie scrollen oder die Leertaste (bzw. die mittlere Maustaste) gedrückt halten und die Ansicht ziehen. Bei gehaltener Leertaste erscheint ein Greifcursor; ein kurzer Druck auf die Leertaste scrollt auf einer normalen Seite weiterhin nach unten.
+- **Text und Elemente bearbeiten**: Doppelklicken Sie auf den Text einer Folie, um ihn direkt zu bearbeiten; Eingabe (oder Umschalt+Eingabe) fügt einen Zeilenumbruch ein (`<br>`). Elemente lassen sich mit Strg/Befehl+C/X/V/D kopieren, ausschneiden, einfügen und duplizieren; ist nichts ausgewählt, wird Eingefügtes in die angezeigte Folie gesetzt. Der Stilbereich öffnet sich als Spalte neben der Folie und verdeckt sie daher nie.
+- **Suchen und rückgängig machen**: Strg/Befehl+F durchsucht den Quelltext und springt zu der Folie mit dem Treffer; beim Schließen der Suche kehrt die Ansicht in ihren vorherigen Zustand zurück. Rückgängig und Wiederholen springen ebenfalls zu der Folie, die sie geändert haben.
+- **Notizen**: Der Streifen unter der Folie enthält die Notizen der angezeigten Folie. Sie werden an der Stelle gespeichert, die die Seite selbst für Notizen nutzt (`data-notes` oder ein `aside.notes`-Element, wie die Präsentation es bereits verwendet), und beim Klicken woandershin oder mit Strg/Befehl+Eingabe übernommen. Der Streifen lässt sich einklappen und an seiner Oberkante in der Höhe verändern.
+- **Präsentieren**: F5 startet die Präsentation im Vollbild ab der angezeigten Folie, Strg+F5 oder Umschalt+F5 zeigt sie im Tab, und Escape oder F5 beendet sie. Die Tasten wirken sofort, ohne vorher auf die Folie zu klicken.
+
 ## Die Werkzeugleiste
 
 Klicken Sie in der Vorschau auf ein beliebiges Element, und eine Werkzeugleiste schwebt darüber:

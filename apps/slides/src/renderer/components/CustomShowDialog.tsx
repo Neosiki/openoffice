@@ -2,8 +2,8 @@
  * Custom show management dialog — modeled on PowerPoint "Slide Show → Custom Shows".
  *
  * Left column: show list (new/delete/play); right side: the selected show's name, included-page
- * checkboxes and order adjustment. Data is owned by App (persisted per document to localStorage);
- * this only sends back the whole new list.
+ * checkboxes and order adjustment. Data is owned by App, which writes it into the file when the
+ * dialog closes; this only sends back the whole new list.
  */
 import React, { useState } from 'react'
 import { useI18n } from '../i18n/locale'

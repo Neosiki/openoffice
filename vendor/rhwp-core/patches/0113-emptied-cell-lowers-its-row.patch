@@ -1,0 +1,44 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(table): count an emptied cell among those edited (0113)
+
+The rows of a table keep the heights they had when the file was opened, except
+those whose text the engine has wrapped again. A paragraph without text did not
+count as wrapped. In an .hwp, the row of a cell whose text was deleted got lower
+line by line and sprang back to its first height with the last letter, and blank
+lines taken out of an empty cell left the row as tall as before.
+
+- A paragraph the session edited and left empty counts as well.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/renderer/height_measurer.rs |   10 +++++++++-
+ 1 files changed, 9 insertions(+), 1 deletions(-)
+
+diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
+index 74d7691..ddcf945 100644
+--- a/src/renderer/height_measurer.rs
++++ b/src/renderer/height_measurer.rs
+@@ -1145,6 +1145,10 @@ pub(crate) fn stored_table_height_is_stale(
+ }
+ 
+ /// 다시 짠 칸 글이 있는 행. 행을 병합한 칸은 걸친 행 모두에 든다.
++///
++/// [ieum] 빈 문단의 줄에는 공백 규칙이 없어 `paragraph_lines_reflowed`가 거짓이다. 칸 글을 모두
++/// 지웠거나 빈 칸의 빈 줄을 지운 행도 다시 짠 행으로 센다. 세지 않으면 글을 지우는 동안 낮아지던
++/// 행이 마지막 글자를 지울 때 문서를 연 때의 높이로 되돌아간다.
+ fn reflowed_rows_with_storage<S: crate::storage::Storage>(
+     table: &crate::model::table::Table,
+     row_count: usize,
+@@ -1156,7 +1160,11 @@ fn reflowed_rows_with_storage<S: crate::storage::Storage>(
+         let last = first
+             .saturating_add(cell.row_span.max(1) as usize)
+             .min(row_count);
+-        if first < last && cell.paragraphs.iter().any(paragraph_lines_reflowed) {
++        let is_reflowed = |paragraph: &crate::model::paragraph::Paragraph| {
++            paragraph_lines_reflowed(paragraph)
++                || (paragraph.cell_lines_edited && paragraph.text.is_empty())
++        };
++        if first < last && cell.paragraphs.iter().any(is_reflowed) {
+             for row in &mut rows[first..last] {
+                 *row = true;
+             }

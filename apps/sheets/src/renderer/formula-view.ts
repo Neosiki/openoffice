@@ -19,10 +19,11 @@ import {
 } from '@univerjs/core'
 import { CoverContentCommand } from '@univerjs/docs-ui'
 import { RENDER_RAW_FORMULA_KEY } from '@univerjs/preset-sheets-core'
+import { FormulaDataModel } from '@univerjs/engine-formula'
 import { BEFORE_CELL_EDIT, INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets'
 import { IEditorBridgeService } from '@univerjs/sheets-ui'
 
-import type { LazyWorkbookState, UniverRuntime } from './univer-state'
+import { fileFormulaText, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 
 /// Formula-view sheets for blank/demo workbooks (no LazyWorkbookState).
 const demoFormulaViewSheets = new Set<string>()
@@ -55,12 +56,30 @@ export function indexedFormulaText(
   column: number,
 ): string | undefined {
   if (!state) return undefined
-  if ((state.editJournal.structuralOps.get(sheetId)?.length ?? 0) > 0) return undefined
-  if (state.editJournal.cells.get(sheetId)?.has(`${row}:${column}`)) return undefined
-  return (
-    state.formulaText.get(sheetId)?.get(`${row}:${column}`) ??
-    state.sharedFormulaGroups.get(sheetId)?.textAt(row, column)
-  )
+  if (state.live) return state.live.textAt(sheetId, row, column)
+  if (state.editJournal.cells.get(sheetId)?.get(`${row}:${column}`)?.hasValue) return undefined
+  return fileFormulaText(state, sheetId, row, column)
+}
+
+/// Univer's API, its clipboard and its fill ask the formula model for the text
+/// of a formula. The ones the app keeps (live-formulas.ts) it has to be told.
+export function installFormulaTextLookup(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: { readonly current: LazyWorkbookState | null },
+): { dispose(): void } {
+  const model = runtime.univer.__getInjector().get(FormulaDataModel)
+  const own = model.getFormulaStringByCell.bind(model)
+  model.getFormulaStringByCell = (row, column, sheetId, unitId) => {
+    const text = own(row, column, sheetId, unitId)
+    const state = lazyWorkbookRef.current
+    if (text || !state?.live?.ready || unitId !== `file-${state.file.sha256}`) return text
+    return state.live.textAt(sheetId, row, column) ?? null
+  }
+  return {
+    dispose() {
+      model.getFormulaStringByCell = own
+    },
+  }
 }
 
 export function installFormulaViewInterceptor(

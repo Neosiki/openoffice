@@ -64,6 +64,7 @@ function isTocPage(page: IrPage): boolean {
 function pageStatus(page: IrPage, toc: boolean): PageStatus {
   if (page.ocrRecovered) return 'ocr'
   if (page.scanned) return 'scanned'
+  if (page.lost) return 'lost'
   if (page.degraded) return 'degraded'
   return toc ? 'toc' : 'text'
 }
@@ -260,13 +261,15 @@ export function buildDocumentTree(input: BuildTreeInput): DocumentTree {
   const textRuns = (d: TextDraft): InlineRun[] => {
     const lines: Line[] = []
     const seams = new Set<number>()
+    const wordSeams = new Set<number>()
     for (const [k, seg] of d.segments.entries()) {
       if (k > 0) seams.add(lines.length)
+      if (seg.continuesWord) wordSeams.add(lines.length)
       lines.push(...seg.lines)
     }
     // IR-stitched blocks arrive as two segments too (segmentsOf), so every
     // page seam gets the seam hyphen rule
-    const runs = linesToRuns(lines, runContext(d.pageIndex), seams)
+    const runs = linesToRuns(lines, runContext(d.pageIndex), seams, wordSeams)
     if (d.tocLabel && d.role === 'paragraph') runs.push({ kind: 'text', text: ` ${d.tocLabel}` })
     if (hasStrayMarker(lines)) failedPages.add(pageNumberOf(d.pageIndex))
     return runs

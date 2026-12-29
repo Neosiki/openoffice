@@ -211,3 +211,28 @@ describe('newlines inside string literals', () => {
     expect(guardLiteralNewlines(second)).toBe(second)
   })
 })
+
+describe('a table name that is still being typed', () => {
+  it('leaves nothing behind for the formulas read after it', () => {
+    // Univer remembers what it has read: another number each time.
+    let number = 0
+    const read = (lexer: LexerTreeBuilder) => {
+      number += 1
+      const nodes = lexer.sequenceNodesBuilder(`=INDEX(C2:C60,2)+SUM(T[Price],${number})`) ?? []
+      const tokens = nodes.map((node) => (typeof node === 'string' ? node : node.token))
+      return tokens.filter((token) => token !== String(number))
+    }
+    const expected = read(new LexerTreeBuilder())
+    expect(expected).toContain('C2:C60')
+    for (const half of ['=OFFSET(Table1[', '=OFFSET(Table1[[#Data],', '=A1]']) {
+      const local = new LexerTreeBuilder()
+      local.treeBuilder(half)
+      expect(read(local)).not.toEqual(expected)
+      const wrap = wrapLexer(local)
+      expect(read(local)).toEqual(expected)
+      local.sequenceNodesBuilder(half)
+      expect(read(local)).toEqual(expected)
+      wrap.dispose()
+    }
+  })
+})

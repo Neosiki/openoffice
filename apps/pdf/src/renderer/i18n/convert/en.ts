@@ -40,6 +40,7 @@ export const en = {
   cvOpenFolder: 'Open folder',
   cvClose: 'Close',
   cvWarnPageAsImage: 'Pages placed as pictures because their text could not be read: {pages}',
+  cvWarnPageLost: 'Pages left out because they are missing from the PDF file: {pages}',
   cvWarnScannedHint: 'Scanned pages can become text if you read them with AI first.',
   cvWarnAllPagesAsImages:
     'Every page was placed as a picture. Reading the pages with AI first can turn them into text.',
@@ -63,6 +64,9 @@ export const en = {
   cvErrFailed: 'The conversion failed.',
   cvPageImageAlt: 'Page {page}',
   imgExportWholePages: 'Whole pages',
+  imgExportCurrentPage: 'Only the current page',
+  imgExportCurrentPageTip: 'Export the page you are viewing as one PNG file',
+  imgExportCurrentPageJpgTip: 'Export the page you are viewing as one JPG file',
   imgExportEmbedded: 'Only the pictures in the pages',
   imgExportEmbeddedTip:
     'Save the pictures placed in the pages as PNG files at their original resolution',

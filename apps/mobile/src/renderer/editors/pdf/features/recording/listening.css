@@ -1,0 +1,110 @@
+/* Listening to a recording: the bar at the bottom, and the list when there are several. */
+.m-pdf-listen {
+  flex: none;
+  padding: var(--m-space-1) calc(var(--m-space-3) + var(--m-safe-right))
+    calc(var(--m-space-1) + var(--m-safe-bottom)) calc(var(--m-space-3) + var(--m-safe-left));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.m-pdf-listen-row {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  min-height: var(--m-row-h);
+}
+
+.m-pdf-listen-play.mobile-icon-btn {
+  flex: none;
+  border-radius: var(--m-radius-full);
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+}
+
+.m-pdf-listen-time {
+  flex: none;
+  font-size: var(--m-text-body-s);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-pdf-listen-line {
+  --m-listen-at: 0%;
+
+  position: relative;
+  flex: 1;
+  min-width: var(--m-hit);
+  height: var(--m-hit);
+  /* the head stays within the line at both ends */
+  margin-inline: var(--m-space-2);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.m-pdf-listen-track {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: var(--m-space-1);
+  transform: translateY(-50%);
+  border-radius: var(--m-radius-full);
+  background: var(--border-strong);
+  overflow: hidden;
+}
+
+.m-pdf-listen-track::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--m-listen-at);
+  background: var(--m-primary);
+}
+
+.m-pdf-listen-head {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: var(--m-listen-at);
+  width: var(--m-space-4);
+  height: var(--m-space-4);
+  margin-inline-start: calc(-1 * var(--m-space-2));
+  transform: translateY(-50%);
+  border-radius: var(--m-radius-full);
+  background: var(--m-primary);
+}
+
+.m-pdf-listen-problem {
+  margin: var(--m-space-2) 0 0;
+  color: var(--danger);
+  font-size: var(--m-text-body-s);
+}
+
+.m-pdf-listened {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.m-pdf-recordings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.m-pdf-recording {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-recording > .ds-list-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-pdf-recording-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+}

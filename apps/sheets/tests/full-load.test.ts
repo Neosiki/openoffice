@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startFullLoad } from '../src/renderer/full-load'
 import type { LazyWorkbookState, UniverRuntime } from '../src/renderer/univer-state'
@@ -36,7 +36,10 @@ function manualPreload(state: LazyWorkbookState) {
 describe('startFullLoad', () => {
   beforeEach(() => {
     vi.mocked(preloadEntireWorkbook).mockReset()
+    // A window that reads by ranges, as the phone app's does.
+    vi.stubGlobal('window', { desktopApi: {} })
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it('runs one preload for concurrent requests and hands every caller the same load', async () => {
     const state = lazyState()

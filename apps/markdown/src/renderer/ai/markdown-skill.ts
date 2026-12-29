@@ -70,7 +70,7 @@ const AGENT_SYSTEM_PROMPT = [
   '- The root is the document title (or the focus topic when the user named one — also pass it as `focus`); its children are the main sections/headings, then key concepts, 2-5 per node, 2-4 levels deep;',
   "- Labels are short phrases (2-8 words) in the document's own language and wording, taken from its headings and key sentences — never invent topics the document does not cover;",
   "- Cite each node's source with `block` (a block index from the current block list); omit it for nodes that span several blocks. Only cite indexes that exist;",
-  '- generate_mindmap does not modify the document. After it returns, reply with one short sentence (e.g. that the map is ready and branches can be expanded).',
+  "- generate_mindmap does not modify the document. After it returns, reply with one short sentence (e.g. that the map is ready and branches can be expanded). If the user wants the map inside the document, point at the card's insert button — it writes the map in as an editable mermaid diagram.",
   '',
   '## Conversation',
   '- Answer questions about the document directly, without editing it.',
@@ -79,24 +79,30 @@ const AGENT_SYSTEM_PROMPT = [
 ].join('\n')
 
 const IMAGE_GEN_OFF_NOTE =
-  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery.'
+  '\n\nNote: generate_image is currently unavailable (no image provider: no Codex or Google Antigravity subscription connected and no image API key in Settings). Do not call or promise it; use image_search for imagery. If the user uses a ChatGPT plan: making images needs the Codex program signed in with the same ChatGPT account (Settings > AI > Codex); the direct ChatGPT connection in the app cannot make images because OpenAI does not allow it. Tell the user this when they ask for an image.'
+
+/** the connection takes no second request for the text (Antigravity, decision 0192): the model writes through its own tools */
+const WRITER_OFF_NOTE =
+  '\n\nNote: write_document is unavailable on this connection, and the instructions above that send long content to it do not apply. Write long content yourself with apply_ops insertContent, section by section in document order, one call per section, each after the last block of the section before it.'
 
 export function createMarkdownSkill(
   getEditor: () => Editor | null,
   fm?: FrontmatterAccess,
   /** live predicate (an image route can run: a connected subscription or a media API key); false hides generate_image */
   imageGenAvailable?: () => boolean,
-  /** streaming long-form writer behind write_document (panel-owned: progress chip, partial keep/discard) */
+  /** streaming long-form writer behind write_document (panel-owned: progress chip, partial keep/discard);
+      undefined while the connection takes no one-off text request, which hides write_document */
   getWriter?: () => AiDocWriter | undefined,
 ): AgentSkill {
+  const writerOff = (): boolean => getWriter !== undefined && getWriter() === undefined
   return {
     id: 'markdown',
     // live: the predicate is re-read before every model request
     get systemPrompt() {
       const base =
-        imageGenAvailable?.() === false
-          ? AGENT_SYSTEM_PROMPT + IMAGE_GEN_OFF_NOTE
-          : AGENT_SYSTEM_PROMPT
+        AGENT_SYSTEM_PROMPT +
+        (writerOff() ? WRITER_OFF_NOTE : '') +
+        (imageGenAvailable?.() === false ? IMAGE_GEN_OFF_NOTE : '')
       // only when the open document actually withholds something, so a
       // document without spans pays nothing and the model is not told to
       // look for markers that are not there
@@ -105,9 +111,10 @@ export function createMarkdownSkill(
       return labels.length > 0 ? `${base}\n\n${placeholderInstruction(labels)}` : base
     },
     get tools() {
-      return imageGenAvailable?.() === false
-        ? AGENT_TOOLS.filter((t) => t.name !== 'generate_image')
-        : AGENT_TOOLS
+      const hidden = new Set<string>()
+      if (imageGenAvailable?.() === false) hidden.add('generate_image')
+      if (writerOff()) hidden.add('write_document')
+      return hidden.size > 0 ? AGENT_TOOLS.filter((t) => !hidden.has(t.name)) : AGENT_TOOLS
     },
     buildContext: () => {
       const editor = getEditor()

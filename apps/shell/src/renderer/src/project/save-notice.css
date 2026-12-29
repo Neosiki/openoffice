@@ -1,0 +1,108 @@
+/* The line above a document in which a shared value was changed by hand. The outer box is
+ * laid out in window px where main says, so it takes back the zoom of the frame around it;
+ * the inner one is zoomed by the interface scale like the rest of the chrome. */
+
+.save-notice {
+  position: fixed;
+  z-index: 4;
+  zoom: calc(1 / var(--ui-scale, 1));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: var(--surface-subtle);
+}
+
+.save-notice-line {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 16px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 20px;
+  zoom: var(--ui-scale, 1);
+}
+
+/* the buttons go below the text where both do not fit beside each other */
+.save-notice-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.save-notice-body p {
+  flex: 1 1 320px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.save-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.save-notice-line button {
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.save-notice-line button:hover {
+  background: var(--bg-hover);
+}
+
+.save-notice-line .save-notice-main {
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.save-notice-line .save-notice-main:hover {
+  background: var(--surface-subtle);
+}
+
+.save-notice-line .save-notice-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
+.save-notice-line button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* for a screen reader only */
+.save-notice-said {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

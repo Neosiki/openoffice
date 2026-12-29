@@ -6,9 +6,13 @@ Edytor PDF ma pięć kart na wstążce: **Narzędzia główne / Adnotacje / Edyc
 
 - Lewy pasek boczny: **miniatury** (kliknij, aby przejść, widoczny zakres wyróżniony) albo **spis treści** (zakładki, jeśli są).
 - Powiększenie: regulator współczynnika w prawym dolnym rogu; ctrl+kółko zmienia powiększenie stopniowo.
+- Powiększenie przy otwieraniu: opcja **Przy otwieraniu** na karcie Widok wybiera początkowy widok nowo otwieranego pliku PDF: dopasowanie do szerokości, dopasowanie do strony albo powiększenie od 50% do 200%. Plik PDF, w którym samodzielnie zmieniono powiększenie, otwiera się ponownie w tym powiększeniu.
+- Przesuwanie widoku: włącz **Narzędzie Rączka** (karty Narzędzia główne i Widok) i przeciągaj, aby przesuwać stronę w każdą stronę. Gdy jest włączone, przeciąganie nie zaznacza tekstu, a zwykłe kliknięcie nadal otwiera łącze. Przeciąganie z wciśniętym środkowym przyciskiem (kółkiem) przesuwa widok bez narzędzia. Esc lub wybór innego narzędzia je wyłącza. Gdy żaden tekst nie jest zaznaczony, H je włącza i wyłącza. Jedno kliknięcie środkowym przyciskiem uruchamia automatyczne przewijanie.
 - Obracanie: dla jednej strony lub wszystkich z menu Strony; obroty są zapisywane w pliku przy zapisie.
 - Wyszukiwanie: ctrl+F na pełnym tekście z podświetleniem wszystkich trafień.
-- Zaszyfrowane pliki PDF: otwiera je monit o haśle (we własnym małym oknie); hasło jest używane tylko w tej sesji.
+- Zamiana: kliknij strzałkę po lewej stronie paska wyszukiwania lub naciśnij ctrl+H, aby otworzyć wiersz zamiany. **Zamień** zmienia bieżące wystąpienie, a **Zamień wszystko** cały dokument; wystarczy jedno cofnięcie. Jeśli nowy tekst ma inną długość, reszta wiersza się przesuwa, ale nic nie przechodzi do następnego wiersza. Wynik podaje strony, na których wiersz może wyjść poza obszar tekstu lub zasłonić sąsiedni tekst. Słowa na zeskanowanych obrazach nie są zamieniane.
+- Zaszyfrowane pliki PDF: otwiera je monit o haśle (we własnym małym oknie); hasło jest używane tylko w tej sesji. Taki dokument można edytować i zapisywać; zapis zachowuje hasło. PDF przetłumaczony poleceniem **Tłumaczenie dokumentu** zachowuje to samo hasło i ograniczenia; pliki Markdown i EPUB nie mają hasła. **Adnotacje → Chroń** ustawia, zmienia lub usuwa hasło oraz to, co wolno czytelnikom.
+- Na karcie **Widok** wybierz **Prezentuj** lub naciśnij F5, aby rozpocząć od pierwszej strony na pełnym ekranie. Ctrl+F5 rozpoczyna od bieżącej strony. Klawisze Page Up i Page Down przechodzą do poprzedniej i następnej strony. Naciśnij Esc, aby zakończyć.
 
 ## Zaznaczanie tekstu i oznaczanie (Adnotacje)
 
@@ -18,7 +22,7 @@ Spróbuj na dowolnym akapicie:
 
 ![Pasek adnotacji po zaznaczeniu tekstu](img/pdf-highlight.png)
 
-2. Wybierz **wyróżnienie** (żółta próbka otwiera paletę kolorów), **podkreślenie** albo **przekreślenie**; **Zapytaj AI** wysyła zaznaczenie razem z Twoim pytaniem do panelu AI.
+2. Wybierz jeden z trzech kolorów **wyróżnienia** albo **podkreślenie**, **falistą** linię lub **przekreślenie**. Aby zmienić kolor wyróżnienia, kliknij go prawym przyciskiem i wybierz nowy. Po podkreśleniu, linii falistej lub przekreśleniu na pasku otwiera się rząd kolorów: kliknij inny kolor, aby go zmienić, a kolejne oznaczenie też będzie w tym kolorze. **Zapytaj AI** wysyła zaznaczenie razem z Twoim pytaniem do panelu AI.
 3. Aby cofnąć adnotację, zaznacz przeciągnięciem ten sam fragment i kliknij aktywny przycisk na pasku (przełącznik w stylu Worda), albo zaznacz go i naciśnij Usuń.
 
 Oczekiwane działanie:
@@ -30,10 +34,10 @@ Oczekiwane działanie:
 
 ## Narzędzia rysowania (Adnotacje)
 
-Sześć narzędzi: **tusz, prostokąt, elipsa, strzałka, notatka**, a ponadto **ramka zaciemniania** w karcie Adnotacje.
+Narzędzia do rysowania: **tusz, prostokąt, elipsa, linia, strzałka, notatka**, a ponadto **ramka zaciemniania** w karcie Adnotacje.
 
 - Każde narzędzie jest przełącznikiem: kliknij, aby je włączyć; **wyłącza się samo, gdy tylko zostanie umieszczona figura** (aby kontynuować, kliknij narzędzie ponownie); kliknięcie już włączonego narzędzia również je wyłącza.
-- Tusz podąża za grubością pociągnięcia; prostokąt, elipsę i strzałkę rysuje się przez przeciągnięcie; kolory pochodzą z palety rysowania.
+- Tusz podąża za grubością pociągnięcia; prostokąt, elipsę, linię i strzałkę rysuje się przez przeciągnięcie; kolory pochodzą z palety rysowania.
 - Umieszczone figury można zaznaczyć, usunąć, przeciągnąć oraz (prostokąt i elipsę) przeskalować.
 - **Zaciemnianie, cały przepływ** (na przykład ukrycie wiersza tekstu):
 
@@ -43,6 +47,16 @@ Sześć narzędzi: **tusz, prostokąt, elipsa, strzałka, notatka**, a ponadto *
   3. Kliknij **Zastosuj zaczernienia** i potwierdź — powstanie kopia robocza, w której zakryty tekst i obrazy są fizycznie usunięte (a nie tylko przykryte), a operacji nie można cofnąć; oryginalny dokument pozostaje nietknięty.
 
   Pomyliłeś się? Przycisk wyczyszczenia oznaczeń kasuje bieżące oznaczenia, więc możesz narysować od nowa.
+
+## Pióro i pismo odręczne (Adnotacje)
+
+Karta Adnotacje ma cztery narzędzia do pisania odręcznego: **Pióro ▾**, **Zakreślacz odręczny**, **Pole tekstowe adnotacji** i **Gumka**. Wybrane pióro i ustawienia zostają zapamiętane na tym komputerze, a to, co napiszesz, trafia do pliku przy zapisie.
+
+- **Pióro**: w ▾ wybierz **Pióro wieczne** lub **Długopis**, grubość i kolor. Pióro wieczne zmienia grubość zależnie od nacisku na tablecie graficznym; długopis pisze zawsze tą samą grubością.
+- **Zakreślacz odręczny**: rysuje odręcznie półprzezroczystą linię, niezależnie od tekstu. Zatrzymaj się na końcu, a linia stanie się prosta. Kolor i grubość wybierasz prawym przyciskiem myszy.
+- **Pole tekstowe adnotacji**: kliknij stronę, aby wstawić pole, i pisz. Można wybrać czcionkę, rozmiar, kolor tekstu i pogrubienie. Przeciągnij pole, aby je przesunąć, przeciągnij prawą krawędź, aby zmienić szerokość, i kliknij dwukrotnie, aby poprawić tekst. Inne aplikacje PDF pokazują je jako adnotację, a tekst dokumentu się nie zmienia. To inne narzędzie niż **Dodaj tekst**, które wstawia tekst do dokumentu. Pole z odpowiedziami można tylko przesunąć lub usunąć. Jeśli inna aplikacja zmieni pole i narysuje je od nowa własną czcionką, polskie znaki, takie jak ą czy ł, oraz pisma niełacińskie mogą wyświetlać się błędnie.
+- **Gumka**: usuwa w całości dotknięte linie, także pismo, kształty i zakreślenia już zapisane w pliku. Nigdy nie usuwa podpisów i pomija zakreślenia z notatką; kliknij je, aby je usunąć.
+- Gdy zetrzesz tylko część linii pisma z innej aplikacji, reszta zostanie narysowana na nowo w sposób tej aplikacji i może wyglądać trochę inaczej.
 
 ## Przypięte notatki i wątki komentarzy
 
@@ -63,12 +77,15 @@ Sześć narzędzi: **tusz, prostokąt, elipsa, strzałka, notatka**, a ponadto *
 - **Podpis obrazkowy**: umieść obraz jako podpis.
 - Zapisane podpisy można wykorzystywać ponownie.
 - **Podpis certyfikatem** (karta Adnotacje): podpisz certyfikatem z magazynu systemowego lub z pliku .p12/.pfx; opcjonalnie pokaż podpis na stronie i opcjonalnie certyfikuj dokument przed późniejszymi zmianami.
-- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku.
+- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku. Zmiana podpisanego pliku PDF i zapisanie go unieważnia podpis. Wcześniej pojawia się pytanie, a autozapis nie rusza tego pliku. Aby zachować podpisany plik, użyj **Zapisz jako**.
 - Baner nad dokumentem wylicza istniejące podpisy; **Pokaż podpisy** prezentuje ważność, zakres i łańcuch certyfikatów każdego. Odwołania (CRL/OCSP) nie są sprawdzane.
 
 ## Operacje na stronach (Strony)
 
 - **Obróć / usuń / zmień kolejność**: przeciągaj miniatury, aby zmienić kolejność; usuwanie wymaga potwierdzenia.
+- **Wiele stron naraz**: klikaj miniatury z wciśniętym Ctrl lub Shift, aby zaznaczyć kilka stron. Delete je usuwa; Ctrl+C, Ctrl+X i Ctrl+V kopiują, wycinają i wklejają. Skopiowane strony można też wkleić na innej karcie PDF, a wklejenie jest od razu zapisywane w pliku. Jeśli miniatury są zamknięte, otwiera je przycisk przy lewej krawędzi obszaru stron.
+- **Obrazy jako strony**: przeciągnij pliki obrazów (JPG, PNG, WebP, GIF, BMP) z menedżera plików. Upuszczone między miniaturami trafiają w to miejsce; upuszczone na stronę w widoku głównym trafiają przed nią z górnej połowy lub za nią z dolnej. Każdy obraz staje się stroną wielkości sąsiedniej strony, poziomą dla szerokiego obrazu. Wynik jest od razu zapisywany w pliku.
+- **PDF jako strony**: przeciągnij pliki PDF z menedżera plików i upuść je między miniaturami; wszystkie strony każdego PDF trafiają w to miejsce w oryginalnym rozmiarze. Kilka plików naraz, także PDF i obrazy razem, trafia w kolejności upuszczenia (PDF wszystkimi stronami, obraz jedną stroną). PDF chroniony hasłem prosi o hasło; Anuluj pomija tylko ten plik, a reszta i tak trafia do dokumentu. Jeśli jakichś plików nie udało się dodać, komunikat podaje ich liczbę. PDF upuszczony na widok główny otwiera się jak dotąd w nowej karcie; upuszczony razem z obrazami — obrazy stają się stronami, a pliki PDF otwierają się w nowych kartach. Jeśli otwarty dokument jest tylko do odczytu lub chroniony hasłem, nic nie zostaje dodane, a komunikat wyjaśnia dlaczego. Wynik jest od razu zapisywany w pliku, a jedno Cofnij (Ctrl+Z) usuwa wszystko, co dodało to upuszczenie.
 - **Importuj strony**: wciągnij strony z innego pliku PDF. **Wstaw pustą stronę** dodaje pustą stronę.
 - **Zamień strony** podmienia cały zakres na strony skąd indziej; **Przytnij strony** przycina krawędzie, z opcją zastosowania tego do wszystkich stron.
 - **Rozmiar strony** skaluje wszystkie strony do jednego rozmiaru papieru; **Odwróć kolejność** odwraca dokument od końca do początku.
@@ -80,7 +97,9 @@ Sześć narzędzi: **tusz, prostokąt, elipsa, strzałka, notatka**, a ponadto *
 ## Eksport i drukowanie
 
 - **Eksportuj jako Word… / PowerPoint… / Excel…** w menu Plik albo te same trzy z **Konwertuj PDF** na wstążce — wszystko lokalnie, bez wysyłania na serwer. Plik .pptx wychodzi ze slajdem na stronę, a .xlsx z arkuszem na stronę. Każdy z nich pyta, gdzie zapisać.
-- **Drukuj**: bieżąca kolejność i obroty przez okno systemowe; obsługiwane są zakresy stron.
+- **PDF na HWP** w menu **Konwertuj PDF** na wstążce zamienia PDF w dokument HWP w nowej karcie HWP. Wybierz **Importuj** (가져오기) w oknie importu PDF, które pokaże karta; dokument powstaje w tej karcie, a pierwsze zapisanie pyta, gdzie umieścić plik .hwp lub .hwpx. Sam PDF zostaje bez zmian, a konwersja odbywa się na tym komputerze. To, czy tekst trafi jako akapity płynące przez strony, czy jako stałe pola tekstowe, wybiera się w opcjach (환경 설정) karty HWP, w sekcji importu PDF.
+- Tę samą konwersję można też rozpocząć z karty HWP. Wybierz PDF poleceniem **Plik** ▸ **Importuj PDF…**, a otworzy się nowa karta HWP z tym samym oknem importu PDF. Dokument karty, w której użyto menu, zostaje bez zmian.
+- **Drukuj**: bieżąca kolejność i obroty przez okno systemowe. Można wydrukować zakres stron lub strony zaznaczone w miniaturach, a w sekcji **Układ stron** wybrać kilka stron na arkusz, broszurę, skalę szarości i inne.
 
 ## Zapisywanie
 
@@ -102,7 +121,7 @@ Dopóki nad zaznaczonym tekstem widać pasek adnotacji, jeden klawisz od razu wy
 | Enter   | Otwarcie pola **Zapytaj AI**           |
 
 - Klawisze działają tak samo przy koreańskiej lub dowolnej innej metodzie wprowadzania. Są pomijane, gdy piszesz w polu tekstowym albo trzymasz Ctrl lub Alt.
-- W dokumencie zablokowanym przed edycją (chronionym hasłem) H, U, S i N nic nie robią i pokazują powód, tak jak przyciski paska.
+- W dokumencie zablokowanym przed edycją (hasło właściciela zabrania zmian) H, U, S i N nic nie robią i pokazują powód, tak jak przyciski paska.
 
 ## Karty fragmentów
 
@@ -127,6 +146,9 @@ Naciśnij **E** lub **T** albo żetony wyjaśnienia i tłumaczenia w polu **Zapy
 - **Przetłumacz tę stronę** (lub **Przetłumacz resztę**, gdy część jest gotowa) wysyła stronę jednym kliknięciem, gdy korzystasz z subskrypcji; obok przycisku widać nazwę docelowej AI. Przy połączeniu rozliczanym za użycie pierwsze kliknięcie na karcie najpierw pyta „pobierze za to opłatę · Przetłumacz / Anuluj”.
 - Kliknij dwukrotnie przetłumaczony akapit, aby go edytować. Edytowane akapity są przechowywane jako zwykły tekst i trafiają bez zmian do przetłumaczonych plików PDF, Markdown i EPUB. **Przetłumacz ponownie** przy akapicie wysyła tylko ten akapit i najpierw pyta, jeśli był edytowany.
 - Najechanie myszą na przetłumaczony akapit obrysowuje jego miejsce na stronie źródłowej. Szerokość kolumny i rozmiar tekstu można zmieniać. **Przetłumacz wszystkie strony…** otwiera okno **Przetłumacz dokument**, którego format **Tylko zachowaj (bez pliku)** zachowuje tłumaczenie bez zapisywania pliku.
+- Nowo przetłumaczone akapity są połączone zdanie po zdaniu. Najechanie na przetłumaczone zdanie zaznacza to zdanie na stronie oryginału, a najechanie na zdanie oryginału podświetla jego tłumaczenie. Tam, gdzie zdania nie da się znaleźć na stronie, oraz w akapitach przetłumaczonych wcześniej lub poprawionych przez Ciebie połączenie pozostaje akapitami.
+- Pasek nad kolumną przełącza między **Tłumaczenie** a **Proste wyjaśnienie**. Proste wyjaśnienie pisze tekst od nowa codziennymi słowami i krótkimi zdaniami, dla dzieci, osób starszych lub uczących się języka; fakty, liczby i nazwy zostają bez zmian. Wybór jest zapamiętywany, a przełączenie niczego nie wysyła. Gdy widać wyjaśnienie, przyciski strony i akapitu oraz edycja działają na nim.
+- W prostym wyjaśnieniu **Wyjaśnij prosto wszystkie strony…** otwiera okno **Przetłumacz dokument** z rodzajem **Proste wyjaśnienie**. Wyjaśnienie jest dłuższe od oryginału, więc nie może stać się przetłumaczonym PDF; zapisuje się je jako Markdown lub EPUB. Po włączeniu **Oryginał, potem wyjaśnienie** po każdym akapicie oryginału jest jego wyjaśnienie; po wyłączeniu plik zawiera tylko wyjaśnienie. Język to na początku język interfejsu; może to być też język dokumentu.
 
 ## Wyróżnianie przez AI
 

@@ -40,7 +40,7 @@
  * character border there.
  */
 
-import { asXmlNode, escapeXmlAttr, xmlArray, type XmlNode } from './xml-utils'
+import { asXmlNode, escapeXmlAttr, unescapeXml, xmlArray, type XmlNode } from './xml-utils'
 
 /**
  * A fixed URI for our extension. Office's convention is that the `uri` is a
@@ -110,6 +110,13 @@ export function readRedactLabel(node: unknown): string | undefined {
   if (!ext) return undefined
   const label = asXmlNode(ext[REDACT_EL])['@_label']
   return typeof label === 'string' && label !== '' ? label : undefined
+}
+
+/** The label of the last mark in raw bytes: that of the run they lead up to the text of. */
+export function redactLabelIn(xml: string): string | undefined {
+  const marks = [...xml.matchAll(new RegExp(`<${REDACT_EL}\\b[^>]*\\slabel="([^"]*)"`, 'g'))]
+  const label = marks.at(-1)?.[1]
+  return label ? unescapeXml(label) : undefined
 }
 
 /** Our `<a:ext>` as raw bytes, whether self-closing or paired. */

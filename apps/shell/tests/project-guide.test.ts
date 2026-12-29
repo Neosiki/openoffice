@@ -16,14 +16,22 @@ import { join, parse } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   ProjectFolderFile,
+  ProjectSharedContext,
   ProjectTrustAnswer,
   ProjectTrustPrompt,
 } from '@genoffice/project-store'
-import { readAppSettings, readProjectsSettings, writeAppSetting } from '../src/main/app-settings'
+import type { StoredBundle } from '@genoffice/project-store/bundle-api'
+import {
+  readAppSettings,
+  readProjectsSettings,
+  updateProjectsSettings,
+  writeAppSetting,
+} from '../src/main/app-settings'
 import {
   INSTRUCTIONS_LIMIT_CHARS,
   MEMORY_SOFT_LIMIT_CHARS,
   ProjectGuide,
+  type ContextAsking,
   type ProjectGuideDeps,
 } from '../src/main/projects/project-guide'
 import { ProjectWriteGuard } from '../src/main/projects/write-guard'
@@ -109,6 +117,26 @@ describe('settings', () => {
   it('reads a broken file as an empty registry', async () => {
     writeFileSync(settingsPath, '{broken')
     expect(await makeGuide().listProjects()).toEqual([])
+  })
+
+  it('sees at once what something else wrote, and a file that is readable again', async () => {
+    const guide = makeGuide()
+    const folder = join(base, 'Trip')
+    mkdirSync(folder)
+    const added = await guide.addFolder(folder, never)
+    if (added.status !== 'added') throw new Error(added.status)
+    const { id } = added.project
+    expect(guide.projectRoot(id)).toBe(added.project.path)
+
+    const written = readFileSync(settingsPath, 'utf8')
+    writeFileSync(settingsPath, written.replaceAll('Trip', 'Journey'))
+    expect(guide.projectRoot(id)).toBe(added.project.path.replace('Trip', 'Journey'))
+    writeFileSync(settingsPath, '{broken')
+    expect(guide.projectRoot(id)).toBeNull()
+    writeFileSync(settingsPath, written)
+    expect(guide.projectRoot(id)).toBe(added.project.path)
+    rmSync(settingsPath)
+    expect(guide.projectRoot(id)).toBeNull()
   })
 })
 
@@ -462,6 +490,169 @@ describe('trust (spec 5.10)', () => {
       status: 'ok',
       trust: 'without',
     })
+  })
+})
+
+describe('shared content (bundle.json)', () => {
+  const ASKING: ContextAsking = { kind: 'docs', docPath: null, hiding: false }
+  const ITEMS = [{ name: 'Date', kind: 'date' as const, text: '21 March 2027' }]
+  const date = (value: string) => ({
+    id: 'k3v9',
+    name: 'Date',
+    kind: 'date' as const,
+    value,
+    was: [],
+  })
+  const bundle = (value: string) => JSON.stringify({ version: 1, shared: [date(value)] })
+  const setDate = (value: string) => (now: StoredBundle) => ({ ...now, shared: [date(value)] })
+
+  async function withProject(extra: Partial<ProjectGuideDeps> = {}) {
+    const guide = makeGuide(extra)
+    const root = folder('workshop')
+    const added = await addOk(guide, root, never)
+    return { guide, root, id: added.project.id }
+  }
+
+  async function contextOf(guide: ProjectGuide, id: string, asking?: ContextAsking) {
+    const result = await guide.readContext(id, asking)
+    if (result.status !== 'ok') throw new Error(result.status)
+    return result.context
+  }
+
+  it('is shown before a folder is trusted, and is reason enough to ask', async () => {
+    const guide = makeGuide()
+    const root = folder('received')
+    writeData(
+      root,
+      'bundle.json',
+      JSON.stringify({
+        shared: [
+          date('2027-03-21'),
+          { id: 'b', name: 'Budget', kind: 'amount', value: 1180000, currency: 'KRW', ai: false },
+          { id: 'c', name: 'Place', kind: 'text', value: 'Civic Center, 3F', short: 'Center' },
+          { id: 'd', name: 'Length', kind: 'duration', value: 'P3D' },
+        ],
+      }),
+    )
+    const ask = answer('use')
+    const added = await addOk(guide, root, ask)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(ask.mock.calls[0]![0]).toMatchObject({
+      instructions: null,
+      shared: [
+        { name: 'Date', kind: 'date', text: '2027-03-21' },
+        { name: 'Budget', kind: 'amount', text: '1,180,000 KRW' },
+        { name: 'Place', kind: 'text', text: 'Civic Center, 3F', short: 'Center' },
+      ],
+    })
+    // what was just shown is no change
+    expect((await contextOf(guide, added.project.id)).notices).toEqual([])
+  })
+
+  it('asks nothing for a bundle.json that holds none', async () => {
+    const guide = makeGuide()
+    const root = folder('roles')
+    writeData(
+      root,
+      'bundle.json',
+      JSON.stringify({ documents: [{ path: 'a.docx', role: 'made', by: 'person' }] }),
+    )
+    await addOk(guide, root, never)
+  })
+
+  it('tells a change made outside the app once, and none the app made', async () => {
+    const { guide, root, id } = await withProject()
+    await guide.updateBundle(id, setDate('2027-03-13'))
+    await guide.updateBundle(id, setDate('2027-03-21'))
+    expect((await contextOf(guide, id)).notices).toEqual([])
+    writeData(root, 'bundle.json', bundle('2027-03-28'))
+    expect((await contextOf(guide, id)).notices).toEqual([{ kind: 'shared-changed' }])
+    expect((await contextOf(guide, id)).notices).toEqual([])
+    // the hash outlives the app
+    expect((await contextOf(makeGuide(), id)).notices).toEqual([])
+  })
+
+  it('still tells a change from outside after the app wrote on top of it', async () => {
+    const { guide, root, id } = await withProject()
+    await guide.updateBundle(id, setDate('2027-03-13'))
+    writeData(root, 'bundle.json', bundle('2027-03-28'))
+    await guide.updateBundle(id, (now) => ({ ...now, dismissed: ['date:2027-01-01'] }))
+    await guide.updateBundle(id, (now) => ({ ...now, dismissed: [] }))
+    expect((await contextOf(guide, id)).notices).toEqual([{ kind: 'shared-changed' }])
+    expect((await contextOf(guide, id)).notices).toEqual([])
+    await guide.updateBundle(id, setDate('2027-03-21'))
+    expect((await contextOf(guide, id)).notices).toEqual([])
+  })
+
+  it('does not take the app’s own write for one from outside while it is under way', async () => {
+    const { guide, id } = await withProject()
+    const heard: unknown[] = []
+    let writing = true
+    const requests = (async () => {
+      while (writing) heard.push(...(await contextOf(guide, id)).notices)
+    })()
+    for (let i = 10; i < 30; i++) await guide.updateBundle(id, setDate(`2027-03-${i}`))
+    writing = false
+    await requests
+    expect(heard).toEqual([])
+  })
+
+  it('goes into a request as the injected judge says, for the window that asks', async () => {
+    const sharedForAi = vi.fn(async (): Promise<ProjectSharedContext> => ({
+      items: ITEMS,
+      withheld: false,
+    }))
+    const { guide, root, id } = await withProject({ sharedForAi })
+    const asking: ContextAsking = { kind: 'hwp', docPath: join(root, 'a.hwp'), hiding: null }
+    expect((await contextOf(guide, id, asking)).shared).toEqual({ items: ITEMS, withheld: false })
+    expect(sharedForAi.mock.calls).toEqual([[{ id, root }, asking]])
+    sharedForAi.mockResolvedValueOnce({ items: [], withheld: false })
+    expect(await contextOf(guide, id, asking)).not.toHaveProperty('shared')
+    // held back is held back, whatever came with it
+    sharedForAi.mockResolvedValueOnce({ items: ITEMS, withheld: true })
+    expect((await contextOf(guide, id, asking)).shared).toEqual({ items: [], withheld: true })
+  })
+
+  it('is not even asked about in a project used without its instructions', async () => {
+    const sharedForAi = vi.fn(async (): Promise<ProjectSharedContext> => ({
+      items: ITEMS,
+      withheld: false,
+    }))
+    const { guide, root, id } = await withProject({ sharedForAi })
+    writeData(root, 'bundle.json', bundle('2027-03-21'))
+    await guide.decideTrust(id, 'without', never)
+    const context = await contextOf(guide, id, ASKING)
+    expect(context).not.toHaveProperty('shared')
+    expect(context.notices).toEqual([])
+    expect(sharedForAi).not.toHaveBeenCalled()
+  })
+
+  it('stays out of a request when nobody can judge, and the request says that there is some', async () => {
+    const failing: ProjectGuideDeps['sharedForAi'][] = [
+      undefined,
+      async () => Promise.reject(new Error('worker gone')),
+      () => {
+        throw new Error('no service')
+      },
+    ]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { guide: first, root, id } = await withProject()
+    expect(await contextOf(first, id, ASKING)).not.toHaveProperty('shared')
+    writeData(root, 'bundle.json', bundle('2027-03-21'))
+    for (const sharedForAi of failing) {
+      const guide = makeGuide({ sharedForAi })
+      const context = await contextOf(guide, id, ASKING)
+      expect(context.shared).toEqual({ items: [], withheld: true })
+      expect(JSON.stringify(context)).not.toContain('2027-03-21')
+    }
+    // a caller that does not say who asks gets as little
+    const sharedForAi = vi.fn(async () => ({ items: ITEMS, withheld: false }))
+    expect((await contextOf(makeGuide({ sharedForAi }), id)).shared).toEqual({
+      items: [],
+      withheld: true,
+    })
+    expect(sharedForAi).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
 
@@ -907,12 +1098,19 @@ describe('selection (spec 5.2)', () => {
     )
   })
 
-  it('keeps the home choice', async () => {
+  it('gives home no project, and leaves the choice an older app kept as it is', async () => {
     const guide = makeGuide()
     const added = await addOk(guide, folder('p'), never)
-    expect((await guide.getSelection({ kind: 'home' })).projectId).toBeNull()
-    await guide.setSelection({ kind: 'home' }, added.project.id)
-    expect((await makeGuide().getSelection({ kind: 'home' })).projectId).toBe(added.project.id)
+    const other = await addOk(guide, folder('q'), never)
+    const kept = () => readProjectsSettings(settingsPath).homeProjectId
+    updateProjectsSettings(settingsPath, (settings) => {
+      settings.homeProjectId = added.project.id
+    })
+    const none = { projectId: null, initialChatId: null }
+    expect(await makeGuide().getSelection({ kind: 'home' })).toEqual(none)
+    expect(await guide.setSelection({ kind: 'home' }, other.project.id)).toEqual(none)
+    expect(await guide.setSelection({ kind: 'home' }, null)).toEqual(none)
+    expect(kept()).toBe(added.project.id)
   })
 
   it('hints at an unregistered project folder above the document and adopts it on request', async () => {

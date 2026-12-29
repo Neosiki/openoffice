@@ -129,6 +129,10 @@ describe('expandAsteriskFill', () => {
 
   it('applies a text-section fill to string values (dot leaders)', () => {
     expect(expandAsteriskFill('@*.', 'Total', 20, measure)).toBe(`Total${'.'.repeat(10)}`)
+    // Rounded as Excel rounds it, from the 15 digits it has: 8,670.525.
+    expect(expandAsteriskFill('*x#,##0.00', 8670.524999999998, 25, measure)).toMatch(
+      /^x+8,670\.53$/,
+    )
     // A numeric-only pattern leaves text alone.
     expect(expandAsteriskFill('0*-', 'abc', 20, measure)).toBeNull()
   })

@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   __hanjaTest,
   conversionTarget,
@@ -9,7 +9,7 @@ import {
   parseDictionary,
   wordAtEnd,
 } from '../studio-plugin/hanja.mjs'
-import { compactHanja, hanjaNotice } from '../scripts/hanja-dict.mjs'
+import { compactHanja, download, hanjaNotice } from '../scripts/hanja-dict.mjs'
 
 const SOURCE = [
   '# Copyright (c) 2005,2006 Choe Hwanjin',
@@ -30,6 +30,39 @@ const SOURCE = [
 
 const DICT_TEXT = compactHanja(SOURCE)
 const dict = parseDictionary(DICT_TEXT)
+
+describe('the download of the dictionary', () => {
+  const ADDRESS = 'https://example.test/hanja.txt'
+  const answers = (...all: (Response | Error)[]) => {
+    const fetch = vi.fn(async () => {
+      const next = all.length > 1 ? all.shift()! : all[0]!
+      if (next instanceof Error) throw next
+      return next
+    })
+    vi.stubGlobal('fetch', fetch)
+    return fetch
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is asked for again when the server has a bad moment', async () => {
+    const fetch = answers(
+      new Response('', { status: 503 }),
+      new TypeError('fetch failed'),
+      new Response('학:學:배울 학'),
+    )
+    expect((await download(ADDRESS, 5, 1)).toString('utf8')).toBe('학:學:배울 학')
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('is given up after some times, and at once when there is no such file', async () => {
+    const busy = answers(new Response('', { status: 503 }))
+    await expect(download(ADDRESS, 3, 1)).rejects.toThrow(`503 from ${ADDRESS}`)
+    expect(busy).toHaveBeenCalledTimes(3)
+    const gone = answers(new Response('', { status: 404 }))
+    await expect(download(ADDRESS, 3, 1)).rejects.toThrow(`404 from ${ADDRESS}`)
+    expect(gone).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('the dictionary the build writes', () => {
   it('keeps whole-syllable readings, in order, without duplicates', () => {

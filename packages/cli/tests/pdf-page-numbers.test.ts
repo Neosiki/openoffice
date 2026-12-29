@@ -33,6 +33,18 @@ describe('PDF page list integer validation', () => {
   it('preserves requested order and removes duplicates', () => {
     expect(parsePageList('3, 1-3, 5', 5)).toEqual([3, 1, 2, 5])
   })
+  it('keeps first-occurrence order across repeated and partially overlapping ranges', () => {
+    expect(parsePageList('7-9,3-8,1-4,7-9,10', 10)).toEqual([7, 8, 9, 3, 4, 5, 6, 1, 2, 10])
+  })
+  it('expands a large repeated selection without returning duplicate pages', () => {
+    const spec = Array(10).fill('1-20000').join(',')
+    expect(parsePageList(spec, 20000)).toEqual(Array.from({ length: 20000 }, (_, i) => i + 1))
+  })
+  it('still rejects an out-of-range span after a valid repeated selection', () => {
+    expect(() => parsePageList('1-3,2-3,4', 3)).toThrowError(
+      expect.objectContaining({ reason: 'out_of_range', detail: { valid_range: [1, 3] } }),
+    )
+  })
   it('accepts a single page at the safe integer boundary without rounding', () => {
     expect(parsePageList('9007199254740991')).toEqual([9007199254740991])
   })

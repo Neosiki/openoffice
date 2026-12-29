@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   SUBSCRIPTION_INSTALL_COMMANDS,
   SUBSCRIPTION_INSTALL_URLS,
+  SUBSCRIPTION_INSTALL_WINDOW_NOTE,
   SUBSCRIPTION_LOGIN_ARGS_ENV,
   SUBSCRIPTION_LOGIN_EXE_ENV,
   SUBSCRIPTION_LOGOUT_TIMEOUT_MS,
@@ -302,20 +303,29 @@ describe('launchSubscriptionInstall', () => {
     expect(SUBSCRIPTION_INSTALL_COMMANDS).toEqual({
       'claude-code': 'irm https://claude.ai/install.ps1 | iex',
       codex: 'winget install OpenAI.Codex',
+      antigravity: 'irm https://antigravity.google/cli/install.ps1 | iex',
+      copilot: 'winget install GitHub.Copilot',
     })
   })
 
   it('the command line is a constant per provider, built from the vendor command alone', () => {
     // PowerShell by full path: `start` looks for a bare name in the working directory first
+    const note = `Write-Host '${SUBSCRIPTION_INSTALL_WINDOW_NOTE}'; `
     expect(subscriptionInstallCommandLine('claude-code', WINDOWS)).toBe(
-      `start "" "${POWERSHELL}" -NoLogo -NoExit -Command "irm https://claude.ai/install.ps1 | iex"`,
+      `start "" "${POWERSHELL}" -NoLogo -NoExit -Command "${note}irm https://claude.ai/install.ps1 | iex"`,
     )
     expect(subscriptionInstallCommandLine('codex', WINDOWS)).toBe(
-      `start "" "${POWERSHELL}" -NoLogo -NoExit -Command "winget install OpenAI.Codex"`,
+      `start "" "${POWERSHELL}" -NoLogo -NoExit -Command "${note}winget install OpenAI.Codex"`,
     )
     expect(subscriptionInstallCommandLine('codex', { SystemRoot: 'D:\\WinNT' })).toBe(
-      'start "" "D:\\WinNT\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoExit -Command "winget install OpenAI.Codex"',
+      `start "" "D:\\WinNT\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoExit -Command "${note}winget install OpenAI.Codex"`,
     )
+  })
+
+  it('the window note fits inside both quotings untouched', () => {
+    // Claude's script prints nothing while it downloads; the note keeps the window from looking stuck
+    expect(SUBSCRIPTION_INSTALL_WINDOW_NOTE).toMatch(/^[\x20-\x7e]+$/)
+    expect(SUBSCRIPTION_INSTALL_WINDOW_NOTE).not.toMatch(/['"`$%^&|<>;]/)
   })
 
   it('a system directory that is not a full path never reaches the command line', () => {
@@ -413,7 +423,12 @@ describe('launchSubscriptionInstall', () => {
     for (const url of Object.values(SUBSCRIPTION_INSTALL_URLS)) {
       expect(url).toMatch(/^https:\/\//)
     }
-    expect(Object.keys(SUBSCRIPTION_INSTALL_URLS).sort()).toEqual(['claude-code', 'codex'])
+    expect(Object.keys(SUBSCRIPTION_INSTALL_URLS).sort()).toEqual([
+      'antigravity',
+      'claude-code',
+      'codex',
+      'copilot',
+    ])
   })
 })
 
@@ -437,7 +452,10 @@ function commandRecorder(end: (child: FakeCommand) => void = (child) => child.fi
   return {
     calls,
     spawn: (command, args, options) => {
-      const child = new FakeCommand(4322)
+      // No pid: a timed-out command is ended by the real tree kill, and an invented
+      // number can be a live process here (on Linux even a thread of the npm that
+      // runs this suite, which then dies with exit code 137).
+      const child = new FakeCommand(undefined)
       calls.push({ command, args, options: options as Record<string, unknown>, child })
       setImmediate(() => end(child))
       return child

@@ -4,10 +4,13 @@
  * item callbacks dispatch into the extracted action modules.
  */
 import { canEditPoints } from './edit-points'
-import type { PictureRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderNode } from '@genoffice/pptx-render'
+import { fillSmartArtPicture, smartArtPictureTarget } from './smartart-picture'
 import type { ActionCtx } from './action-context'
+import type { ViewRibbon } from './use-view-tools'
 import type { CtxItem } from './components/ContextMenu'
 import { isEditableText } from './konva-adapter'
+import { pathPointMenuItems } from './path-point-menu'
 import { restoreEditSelection } from './TextEditOverlay'
 import * as clipboardActions from './clipboard-actions'
 import * as slideActions from './slide-actions'
@@ -18,11 +21,53 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
+import { chartTypeChoice } from './components/ChartTypeDialog'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
-import { saveDefaultShapeStyle, shapeStyleOf } from './default-shape'
 import { layoutLabel } from './layout-names'
-import { t } from './i18n/locale'
+import { t, type StringKey } from './i18n/locale'
 import { groupSections, setAllCollapsed } from './section-groups'
+import { GUIDE_SWATCHES } from './guide-colors'
+
+/** A guide's own menu, as in PowerPoint */
+export function guideItems(view: ViewRibbon, guide: number): Array<CtxItem | null> {
+  return [
+    { label: t('appCtxAddVGuide'), onClick: () => view.addGuide('v') },
+    { label: t('appCtxAddHGuide'), onClick: () => view.addGuide('h') },
+    null,
+    {
+      label: t('appCtxGuideColor'),
+      swatches: GUIDE_SWATCHES,
+      onSwatch: (color) => view.colorGuide(guide, color),
+    },
+    null,
+    { label: t('appCtxDeleteGuide'), onClick: () => view.removeGuide(guide) },
+  ]
+}
+
+export const gridAndGuides = (view: ViewRibbon): CtxItem => {
+  const toggle = (
+    label: StringKey,
+    what: 'showGrid' | 'showGuides' | 'smartGuides' | 'snapToGrid',
+  ): CtxItem => ({
+    label: t(label),
+    checked: view[what],
+    onClick: () => view.set({ [what]: !view[what] }),
+  })
+  return {
+    label: t('appCtxGridAndGuides'),
+    sub: [
+      { label: t('appCtxAddVGuide'), onClick: () => view.addGuide('v') },
+      { label: t('appCtxAddHGuide'), onClick: () => view.addGuide('h') },
+      null,
+      toggle('appCtxSmartGuides', 'smartGuides'),
+      toggle('ribbonGuides', 'showGuides'),
+      toggle('ribbonGridlines', 'showGrid'),
+      toggle('appCtxSnapToGrid', 'snapToGrid'),
+      null,
+      { label: t('appCtxGridOptions'), onClick: view.openGridOptions },
+    ],
+  }
+}
 
 export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   const { ctxMenu, slides, sections, selectedIds, slide, current } = ctx
@@ -196,6 +241,9 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       },
     ]
   }
+  if (ctxMenu.kind === 'pathPoint') return pathPointMenuItems(ctxMenu.rows, ctxMenu.exit)
+  if (ctxMenu.kind === 'canvas' && ctxMenu.guide !== undefined)
+    return guideItems(ctx.view, ctxMenu.guide)
   if (ctxMenu.kind === 'canvas') {
     // PowerPoint's blank-canvas menu order; cut/copy are placeholders (nothing is selected)
     return [
@@ -209,8 +257,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       },
       null,
       { label: t('ribbonRuler'), checked: ctx.showRuler, onClick: ctx.toggleRuler },
-      { label: t('ribbonGridlines'), checked: ctx.showGrid, onClick: ctx.toggleGrid },
-      { label: t('ribbonGuides'), checked: ctx.showGuides, onClick: ctx.toggleGuides },
+      gridAndGuides(ctx.view),
       null,
       { label: t('appCtxNewSlide'), onClick: () => void slideActions.addSlide(ctx) },
       ...layoutItems(ctx, current),
@@ -239,6 +286,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         onClick: native('paste'),
       },
       null,
+      ...(ctx.editingCell ? [...cellItems(ctx), null] : []),
       { label: t('ribbonBold'), hint: '⌘B', onClick: onSel(() => styleActions.onFormat('bold')) },
       {
         label: t('ribbonItalic'),
@@ -251,20 +299,17 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         onClick: onSel(() => styleActions.onFormat('underline')),
       },
       null,
-      // Cell edits have no caret-paragraph bullet path (onParagraphFormat would restyle the whole table)
-      ...(ctx.editingCell
-        ? []
-        : [
-            {
-              label: t('ribbonBullets'),
-              onClick: onSel(() => styleActions.onParagraphFormat(ctx, { bullet: 'char' })),
-            } as CtxItem,
-            {
-              label: t('ribbonNumbering'),
-              onClick: onSel(() => styleActions.onParagraphFormat(ctx, { bullet: 'number' })),
-            } as CtxItem,
-            null,
-          ]),
+      { label: t('appCtxFontDlg'), hint: '⌘T', onClick: onSel(ctx.textDialogs.openFont) },
+      { label: t('appCtxParagraphDlg'), onClick: onSel(ctx.textDialogs.openParagraph) },
+      {
+        label: t('ribbonBullets'),
+        onClick: onSel(() => styleActions.onParagraphFormat(ctx, { bullet: 'char' })),
+      },
+      {
+        label: t('ribbonNumbering'),
+        onClick: onSel(() => styleActions.onParagraphFormat(ctx, { bullet: 'number' })),
+      },
+      null,
       { label: t('appCtxHyperlink'), onClick: onSel(() => void insertActions.openLinkDialog(ctx)) },
       {
         // Withhold the selection from the model. Disabled on a bare caret, like Cut/Copy above:
@@ -290,8 +335,8 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
   }
   const node = slide?.nodes.find((n) => n.sourceId === ctxMenu.targetId)
   const single = selectedIds.length === 1
+  const chartType = chartTypeChoice(node?.type === 'chart' ? node.styleInfo : null)
   const pictureIds = selectedIds.length ? selectedIds : [ctxMenu.targetId]
-  const cell = ctxMenu.cell
   // Group: multi-select and all are text/shape/picture
   const canGroup =
     selectedIds.length >= 2 &&
@@ -299,136 +344,45 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       const n = slide?.nodes.find((nn) => nn.sourceId === id)
       return n && (n.type === 'text' || n.type === 'shape' || n.type === 'picture')
     })
-  // Ungroup: single selection and it's a group
-  const canUngroup = single && node?.type === 'group'
+  const smartArtPicture = single ? smartArtPictureTarget(ctx) : null
+  // Ungroup: single selection and it's a group; a diagram becomes the shapes it is drawn with
+  const canUngroup = single && node?.type === 'group' && !node.locked
   const canRegroup =
     !!slide && !!arrangeActions.regroupCandidates(ctx.ungroupedSets, slide, selectedIds)
-  const tableItems: Array<CtxItem | null> = cell
+  // a cell that was not among those picked has been picked by the right click
+  const cells = ctx.tableSelection?.cells ?? []
+  const anchorItem = (label: StringKey, anchor: 'top' | 'middle' | 'bottom'): CtxItem => ({
+    label: t(label),
+    onClick: () => void tableActions.setTableCellsAnchor(ctx, ctxMenu.targetId, cells, anchor),
+  })
+  const tableItems: Array<CtxItem | null> = ctxMenu.cell
     ? [
-        {
-          label: t('appCtxInsertRowAbove'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row, true),
-        },
-        {
-          label: t('appCtxInsertRowBelow'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row),
-        },
-        {
-          label: t('appCtxInsertColLeft'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col, true),
-        },
-        {
-          label: t('appCtxInsertColRight'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col),
-        },
-        {
-          label: t('appCtxDeleteRow'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-row', cell.row),
-        },
-        {
-          label: t('appCtxDeleteCol'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-col', cell.col),
-        },
+        ...cellItems(ctx),
         null,
-        {
-          label: t('appCtxMergeRight'),
-          onClick: () =>
-            void tableActions.tableMergeOp(
-              ctx,
-              ctxMenu.targetId,
-              'merge-right',
-              cell.row,
-              cell.col,
-            ),
-        },
-        {
-          label: t('appCtxMergeDown'),
-          onClick: () =>
-            void tableActions.tableMergeOp(ctx, ctxMenu.targetId, 'merge-down', cell.row, cell.col),
-        },
-        {
-          label: t('appCtxCellAnchorTop'),
-          onClick: () =>
-            void window.slidesApi
-              .setTableCellAnchor({
-                slideIndex: current,
-                sourceId: ctxMenu.targetId,
-                row: cell.row,
-                col: cell.col,
-                anchor: 'top',
-              })
-              .then((r) => r && ctx.applySlide(current, r)),
-        },
-        {
-          label: t('appCtxCellAnchorMiddle'),
-          onClick: () =>
-            void window.slidesApi
-              .setTableCellAnchor({
-                slideIndex: current,
-                sourceId: ctxMenu.targetId,
-                row: cell.row,
-                col: cell.col,
-                anchor: 'middle',
-              })
-              .then((r) => r && ctx.applySlide(current, r)),
-        },
-        {
-          label: t('appCtxCellAnchorBottom'),
-          onClick: () =>
-            void window.slidesApi
-              .setTableCellAnchor({
-                slideIndex: current,
-                sourceId: ctxMenu.targetId,
-                row: cell.row,
-                col: cell.col,
-                anchor: 'bottom',
-              })
-              .then((r) => r && ctx.applySlide(current, r)),
-        },
-        {
-          label: t('appCtxSplitCell'),
-          disabled: (() => {
-            const tbl = slide?.nodes.find((n) => n.sourceId === ctxMenu.targetId)
-            const cr =
-              tbl?.type === 'table'
-                ? tbl.cells.find((c) => c.row === cell.row && c.col === cell.col)
-                : undefined
-            return !((cr?.gridSpan ?? 1) > 1 || (cr?.rowSpan ?? 1) > 1)
-          })(),
-          onClick: () =>
-            void tableActions.tableMergeOp(ctx, ctxMenu.targetId, 'split', cell.row, cell.col),
-        },
+        anchorItem('appCtxCellAnchorTop', 'top'),
+        anchorItem('appCtxCellAnchorMiddle', 'middle'),
+        anchorItem('appCtxCellAnchorBottom', 'bottom'),
         null,
         {
           label: t('appCtxCellShading'),
           swatches: [...TABLE_SHADING_COLORS, 'none'],
-          onSwatch: (c) =>
-            void window.slidesApi
-              .editTableStyle({
-                slideIndex: current,
-                sourceId: ctxMenu.targetId,
-                shadingColor: c,
-                cells: [{ row: cell.row, col: cell.col }],
-              })
-              .then((r) => {
-                if (!r) return
-                ctx.applySlide(current, r.slide)
-                if (r.sourceId) ctx.setSelectedIds([r.sourceId])
-              }),
+          onSwatch: (color) => ctx.table!.shadeCells(color),
         },
         null,
       ]
     : []
   const isLine = !!(node as { line?: unknown } | undefined)?.line
-  const defaultStyle = single ? shapeStyleOf(node) : undefined
+  const defaultLabel = single && defaultObjectLabel(node)
+  const lockable = arrangeActions.lockTargets(ctx)
+  const lockRow = (locked: boolean): CtxItem[] =>
+    lockable.some((n) => !!n.locked !== locked)
+      ? [
+          {
+            label: t(locked ? 'appCtxLock' : 'appCtxUnlock'),
+            onClick: () => void arrangeActions.toggleLock(ctx, locked),
+          },
+        ]
+      : []
   const zOrder = (dir: 'front' | 'back' | 'forward' | 'backward') => ({
     label: t(
       dir === 'front'
@@ -441,8 +395,9 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     ),
     onClick: () => void arrangeActions.reorderSelected(ctx, ctxMenu.targetId, dir),
   })
-  // PowerPoint's shape/picture menu order; rotate/flip and align/distribute (ribbon-only
-  // in PowerPoint) follow the Format entry, Delete stays last
+  // WPS-style shape/picture menu: Delete sits with the clipboard group so it is findable
+  // without scrolling, and rotate/flip and align/distribute (ribbon-only in PowerPoint)
+  // collapse into flyouts to keep the menu shorter than the viewport
   return [
     ...tableItems,
     { label: t('appCtxCut'), hint: '⌘X', onClick: () => void clipboardActions.cutSelected(ctx) },
@@ -453,9 +408,45 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       disabled: !ctx.hasClipboard,
       onClick: () => void clipboardActions.pasteClipboard(ctx),
     },
+    {
+      label: t('appCtxDelete'),
+      hint: '⌫',
+      danger: true,
+      onClick: () => void clipboardActions.deleteSelected(ctx),
+    },
     null,
     ...(node && isEditableText(node)
       ? [{ label: t('appCtxEditText'), onClick: () => ctx.startEdit(ctxMenu.targetId) } as CtxItem]
+      : []),
+    // a real diagram's text is its list of items
+    ...(single && node?.type === 'group' && node.smartArt
+      ? [
+          {
+            label: t('appCtxEditText'),
+            disabled: !!node.locked,
+            onClick: () => ctx.openSmartArtText(ctxMenu.targetId),
+          } as CtxItem,
+          // the picture place of the item picked, or the diagram's own one
+          ...(smartArtPicture
+            ? [
+                {
+                  label: t('ribbonReplacePicture'),
+                  disabled: !!node.locked,
+                  sub: [
+                    {
+                      label: t('ribbonPicChangeFile'),
+                      onClick: () =>
+                        void fillSmartArtPicture(
+                          ctx,
+                          smartArtPicture.sourceId,
+                          smartArtPicture.path,
+                        ),
+                    },
+                  ],
+                } as CtxItem,
+              ]
+            : []),
+        ]
       : []),
     // Connectors are endpoint-based (p:cxnSp): swapping their prstGeom would
     // orphan the connection metadata, so they keep their existing menu.
@@ -513,6 +504,9 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
       disabled: !single,
       sub: [zOrder('back'), zOrder('backward')],
     },
+    // both for a selection of locked and free ones
+    ...lockRow(true),
+    ...lockRow(false),
     ...(node?.type !== 'table'
       ? [
           {
@@ -527,6 +521,33 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
           {
             label: t('appCtxHyperlink'),
             onClick: () => void insertActions.openLinkDialog(ctx),
+          } as CtxItem,
+        ]
+      : []),
+    ...(node?.type === 'chart'
+      ? [
+          {
+            label: t('ribbonChangeChartType'),
+            disabled: !single,
+            // PowerPoint's categories, a rule between them
+            sub: chartType.categories.flatMap((category, i) => [
+              ...(i > 0 ? [null] : []),
+              ...category.groups.flatMap((group) =>
+                group.kinds.map((k) => ({
+                  label: t(k.label),
+                  checked: k.kind === chartType.current,
+                  onClick: () => {
+                    if (k.kind !== chartType.current)
+                      void styleActions.onEditChart(ctx, { kind: k.kind })
+                  },
+                })),
+              ),
+            ]),
+          } as CtxItem,
+          {
+            label: t('ribbonEditData'),
+            disabled: !single,
+            onClick: () => void styleActions.openChartDataDialog(ctx),
           } as CtxItem,
         ]
       : []),
@@ -559,11 +580,11 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
           } as CtxItem,
         ]
       : []),
-    ...(defaultStyle
+    ...(defaultLabel
       ? [
           {
-            label: t('appCtxSetDefaultShape'),
-            onClick: () => saveDefaultShapeStyle(defaultStyle),
+            label: t(defaultLabel),
+            onClick: () => void insertActions.setAsDefault(ctx, ctxMenu.targetId),
           } as CtxItem,
         ]
       : []),
@@ -584,74 +605,93 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     !isLine
       ? [
           {
-            label: t('appCtxRotateLeft90'),
-            onClick: () => void arrangeActions.rotateSelected(ctx, -90),
+            label: t('appCtxRotate'),
+            sub: [
+              {
+                label: t('appCtxRotateLeft90'),
+                onClick: () => void arrangeActions.rotateSelected(ctx, -90),
+              },
+              {
+                label: t('appCtxRotateRight90'),
+                onClick: () => void arrangeActions.rotateSelected(ctx, 90),
+              },
+              null,
+              {
+                label: t('appCtxFlipH'),
+                onClick: () => void arrangeActions.flipSelected(ctx, 'h'),
+              },
+              {
+                label: t('appCtxFlipV'),
+                onClick: () => void arrangeActions.flipSelected(ctx, 'v'),
+              },
+            ],
           } as CtxItem,
-          {
-            label: t('appCtxRotateRight90'),
-            onClick: () => void arrangeActions.rotateSelected(ctx, 90),
-          } as CtxItem,
-          null,
-          {
-            label: t('appCtxFlipH'),
-            onClick: () => void arrangeActions.flipSelected(ctx, 'h'),
-          } as CtxItem,
-          {
-            label: t('appCtxFlipV'),
-            onClick: () => void arrangeActions.flipSelected(ctx, 'v'),
-          } as CtxItem,
-          null,
         ]
       : []),
     ...(selectedIds.length >= 1
       ? [
           {
-            label: t('appCtxAlignLeft'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'left'),
-          } as CtxItem,
-          {
-            label: t('appCtxAlignCenterH'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'center-h'),
-          } as CtxItem,
-          {
-            label: t('appCtxAlignRight'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'right'),
-          } as CtxItem,
-          {
-            label: t('appCtxAlignTop'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'top'),
-          } as CtxItem,
-          {
-            label: t('appCtxAlignCenterV'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'center-v'),
-          } as CtxItem,
-          {
-            label: t('appCtxAlignBottom'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'bottom'),
+            label: t('ribbonAlignMenu'),
+            sub: [
+              {
+                label: t('appCtxAlignLeft'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'left'),
+              },
+              {
+                label: t('appCtxAlignCenterH'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'center-h'),
+              },
+              {
+                label: t('appCtxAlignRight'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'right'),
+              },
+              {
+                label: t('appCtxAlignTop'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'top'),
+              },
+              {
+                label: t('appCtxAlignCenterV'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'center-v'),
+              },
+              {
+                label: t('appCtxAlignBottom'),
+                onClick: () => void arrangeActions.alignSelected(ctx, 'bottom'),
+              },
+              ...(selectedIds.length >= 3
+                ? [
+                    null,
+                    {
+                      label: t('appCtxDistributeH'),
+                      onClick: () => void arrangeActions.alignSelected(ctx, 'distribute-h'),
+                    },
+                    {
+                      label: t('appCtxDistributeV'),
+                      onClick: () => void arrangeActions.alignSelected(ctx, 'distribute-v'),
+                    },
+                  ]
+                : []),
+            ],
           } as CtxItem,
         ]
       : []),
-    ...(selectedIds.length >= 3
+    ...(selectedIds.length >= 2
       ? [
           {
-            label: t('appCtxDistributeH'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'distribute-h'),
+            label: t('ribbonSameWidth'),
+            onClick: () => void arrangeActions.alignSelected(ctx, 'same-w'),
           } as CtxItem,
           {
-            label: t('appCtxDistributeV'),
-            onClick: () => void arrangeActions.alignSelected(ctx, 'distribute-v'),
+            label: t('ribbonSameHeight'),
+            onClick: () => void arrangeActions.alignSelected(ctx, 'same-h'),
+          } as CtxItem,
+          {
+            label: t('ribbonSameSize'),
+            onClick: () => void arrangeActions.alignSelected(ctx, 'same-size'),
           } as CtxItem,
         ]
       : []),
     null,
     { label: t('ribbonNewComment'), onClick: () => ctx.newComment() },
-    null,
-    {
-      label: t('appCtxDelete'),
-      hint: '⌫',
-      danger: true,
-      onClick: () => void clipboardActions.deleteSelected(ctx),
-    },
   ]
 }
 
@@ -690,4 +730,26 @@ function nodeTypeName(node: { type: string } | undefined): string {
     default:
       return t('paneFormatShape')
   }
+}
+
+/** "Set as Default …", by what new objects can take after the object; not after a placeholder */
+function defaultObjectLabel(node: RenderNode | undefined): StringKey | undefined {
+  if ((node?.type !== 'shape' && node?.type !== 'text') || node.placeholder) return undefined
+  if (node.line) return 'appCtxSetDefaultLine'
+  return node.txBox ? 'appCtxSetDefaultTextBox' : 'appCtxSetDefaultShape'
+}
+
+/** Rows, columns and merging, for the cells picked or the one typed in */
+function cellItems({ table }: ActionCtx): Array<CtxItem | null> {
+  return [
+    { label: t('appCtxInsertRowAbove'), onClick: () => table.insert('above') },
+    { label: t('appCtxInsertRowBelow'), onClick: () => table.insert('below') },
+    { label: t('appCtxInsertColLeft'), onClick: () => table.insert('left') },
+    { label: t('appCtxInsertColRight'), onClick: () => table.insert('right') },
+    { label: t('appCtxDeleteRow'), danger: true, onClick: () => table.remove('rows') },
+    { label: t('appCtxDeleteCol'), danger: true, onClick: () => table.remove('cols') },
+    null,
+    { label: t('ribbonTblMergeCells'), disabled: !table.canMerge, onClick: table.merge },
+    { label: `${t('ribbonTblSplitCells')}…`, onClick: table.openSplit },
+  ]
 }

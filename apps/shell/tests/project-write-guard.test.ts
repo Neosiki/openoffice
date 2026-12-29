@@ -141,6 +141,25 @@ describe('data writes', () => {
     expect(readFileSync(join(outside, 'victim.jsonl'), 'utf8')).toBe('keep')
   })
 
+  it('changes no file that has a second hard link, nor takes in its text', async () => {
+    await guard.updateData(root, 'instructions.md', () => 'mine')
+    writeFileSync(join(outside, 'victim.md'), 'private')
+    try {
+      linkSync(join(outside, 'victim.md'), join(root, '.ieumoffice', 'memory.md'))
+    } catch {
+      return
+    }
+    const seen: unknown[] = []
+    await expect(
+      guard.updateData(root, 'memory.md', (current) => {
+        seen.push(current)
+        return `${current}!`
+      }),
+    ).rejects.toBeInstanceOf(ProjectWriteRefused)
+    expect(seen).toEqual([])
+    expect(readFileSync(join(outside, 'victim.md'), 'utf8')).toBe('private')
+  })
+
   it('serializes writes to one file in arrival order', async () => {
     const order: string[] = []
     const first = guard.updateData(root, 'memory.md', async (current) => {
@@ -171,6 +190,46 @@ describe('data writes', () => {
     const result = await guard.updateData(root, 'memory.md', () => null)
     expect(result.written).toBe(false)
     expect(existsSync(join(root, '.ieumoffice'))).toBe(false)
+  })
+
+  it('holds a file: other writes to it wait, and holding alone creates nothing', async () => {
+    let waiting: Promise<void> | undefined
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      waiting = guard.writeData(root, 'bundle.json', 'later')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(await file.stat()).toBeNull()
+      expect(existsSync(join(root, '.ieumoffice'))).toBe(false)
+      await file.write('now')
+      expect(await file.read()).toBe('now')
+      expect((await file.stat())?.size).toBe(3)
+    })
+    await waiting
+    expect(readFileSync(join(root, '.ieumoffice', 'bundle.json'), 'utf8')).toBe('later')
+  })
+
+  it('sets a held file aside under another name of its folder only', async () => {
+    const data = join(root, '.ieumoffice')
+    await guard.writeData(root, 'bundle.json', 'broken')
+    await guard.writeData(root, 'bundle.json.broken', 'an older one')
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      await expect(file.setAside('../bundle.json')).rejects.toBeInstanceOf(ProjectWriteRefused)
+      await file.setAside('bundle.json.broken')
+      await file.write('new')
+    })
+    expect(readFileSync(join(data, 'bundle.json.broken'), 'utf8')).toBe('broken')
+    expect(readFileSync(join(data, 'bundle.json'), 'utf8')).toBe('new')
+    expect(readdirSync(data).sort()).toEqual(['bundle.json', 'bundle.json.broken'])
+  })
+
+  it('refuses every step on a held file that is a link', async () => {
+    mkdirSync(join(root, '.ieumoffice'))
+    writeFileSync(join(outside, 'target.json'), 'keep')
+    if (!linkFile(join(outside, 'target.json'), join(root, '.ieumoffice', 'bundle.json'))) return
+    await guard.holdData(root, 'bundle.json', async (file) => {
+      const steps = [file.stat(), file.read(), file.setAside('x.json'), file.write('x')]
+      for (const step of await Promise.allSettled(steps)) expect(step.status).toBe('rejected')
+    })
+    expect(readFileSync(join(outside, 'target.json'), 'utf8')).toBe('keep')
   })
 
   it('removes a data file and refuses removal outside', async () => {

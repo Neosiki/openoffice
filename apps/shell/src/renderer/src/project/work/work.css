@@ -1,0 +1,305 @@
+/* Documents handed to the AI: the lines above the documents, the plan, the questions.
+   Rows, notices, buttons and fields are those of the tab (project.css). */
+
+.work-notices .project-notice {
+  margin-bottom: 16px;
+}
+
+.work-notices .project-notice > span {
+  flex: 1 1 240px;
+}
+
+.work-notices strong {
+  font-weight: 600;
+}
+
+/* they go to a line of their own together */
+.work-notice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+:is(.work-notices, .work-plan, .work-row-text):lang(ko) {
+  word-break: keep-all;
+}
+
+/* room for the longest state beside it, so that a line keeps its height as it goes on */
+.project-row-text.work-row-text {
+  flex-basis: 200px;
+}
+
+.work-arrow {
+  display: inline-block;
+}
+
+[dir='rtl'] .work-arrow {
+  transform: scaleX(-1);
+}
+
+/* ---- the plan ---- */
+
+/* no menu at its end */
+.project-row.work-planned {
+  padding-inline-end: 16px;
+}
+
+.work-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.work-choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--accent);
+}
+
+.work-choice:has(input:disabled) {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.work-choice-name {
+  display: block;
+  font-weight: 600;
+}
+
+.work-choice-hint {
+  display: block;
+  color: var(--text-secondary);
+}
+
+/* in sight however long the plan is, and out to the edges the rings of focus need */
+.work-start {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 12px 16px;
+  margin: 0 -8px -24px;
+  padding: 12px 8px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.work-ways {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.work-ways legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* what the keyboard goes to does not hide behind it */
+.project-main:has(.work-start) {
+  scroll-padding-bottom: 176px;
+}
+
+@media (max-width: 860px), (max-height: 720px) {
+  .work-start {
+    position: static;
+  }
+
+  .project-main:has(.work-start) {
+    scroll-padding-bottom: 0;
+  }
+}
+
+.project-button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- the questions ---- */
+
+.work-said {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.work-questions .ai-qcard-field {
+  padding: 12px 16px;
+}
+
+.work-questions .ai-qcard-field + .ai-qcard-field {
+  border-top: 1px solid var(--border);
+}
+
+.work-questions .ai-qcard-field :is(button, input, textarea) {
+  font-family: inherit;
+}
+
+.work-questions .ai-qcard-field-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.work-questions .ai-qcard-opt,
+.work-questions .ai-qcard-input:not(textarea) {
+  min-height: 28px;
+}
+
+.work-questions .ai-qcard-opt-selected,
+.work-questions .ai-qcard-opt-selected:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.work-questions :is(button, input, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---- the settings ---- */
+
+.work-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 16px;
+}
+
+label.work-set {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+.work-set + .work-set {
+  border-top: 1px solid var(--border);
+}
+
+.work-set-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.work-set-name {
+  display: block;
+  font-size: 14px;
+}
+
+.work-set-line,
+.work-set-text p {
+  display: block;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.work-set > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.work-set-link {
+  margin-inline-start: -8px;
+}
+
+.work-set-pick {
+  flex: 0 1 auto;
+  max-width: 280px;
+}
+
+.work-set-pick .gs-dd-btn {
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.work-set-pick .gs-dd-pop {
+  max-width: min(480px, 90vw);
+}
+
+.work-set-pick .gs-dd-item {
+  min-height: 28px;
+  font-size: 13px;
+  text-align: start;
+}
+
+/* ---- the draft of the instructions ---- */
+
+.work-about {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.work-about label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.work-about .settings-text {
+  min-height: 96px;
+}
+
+.project-pick.is-out {
+  color: var(--text-tertiary);
+}
+
+.work-draft-said {
+  flex: 1 1 240px;
+}
+
+.work-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+}
+
+[dir='rtl'] .work-rule {
+  padding: 8px 16px 8px 8px;
+}
+
+.work-rule .work-choice {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.work-rule-text {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.work-rule-text > span {
+  display: block;
+}
+
+.work-rule-note {
+  display: block;
+  font-size: 13px;
+}
+
+.settings-text.work-rule-field {
+  min-height: 56px;
+}
+
+:is(.work-draft, .work-set, .settings-pane):lang(ko) {
+  word-break: keep-all;
+}

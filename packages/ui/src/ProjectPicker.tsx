@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
-import type { ProjectId, ProjectListItem } from '@genoffice/project-store'
+import type { ProjectFolderApi, ProjectId, ProjectListItem } from '@genoffice/project-store'
 import { aiModelPopoverStyle } from './AiModelPicker'
 import { revealInList, useDismissablePopover } from './popover-dismiss'
 import {
@@ -19,6 +19,7 @@ import {
   IconFolderAdd,
   IconFolderOpen,
   IconNoProject,
+  IconOpenProject,
   IconPin,
   IconPlus,
   IconProjectFolder,
@@ -63,6 +64,18 @@ export interface ProjectPickerProps {
   readonly onOpenInFileManager: (projectId: ProjectId) => void
   /** Drops the list entry only; the folder and its files stay */
   readonly onRemoveFromList: (projectId: ProjectId) => void
+  /**
+   * Opens the chosen project's own tab. Left out, the window's bridge is asked;
+   * a window without one shows no button.
+   */
+  readonly onOpenProject?: ((projectId: ProjectId) => void) | undefined
+}
+
+/** Every AI panel's window has the bridge call, so its panel need not pass anything */
+function openThroughBridge(): ((projectId: ProjectId) => void) | undefined {
+  const bridge = (globalThis as { projectFolderApi?: Partial<ProjectFolderApi> }).projectFolderApi
+  if (typeof bridge?.openProjectScreen !== 'function') return undefined
+  return (projectId) => void bridge.openProjectScreen?.({ projectId }).catch(() => undefined)
 }
 
 /** DOM id of a row, for the search field's aria-activedescendant */
@@ -79,8 +92,9 @@ export function projectPickerOptionId(listId: string, index: number): string {
  * project" with nothing typed asks for the name in the search field. Hovering a
  * row shows pin/unpin, open folder and remove from list. A missing folder is
  * dimmed with "Folder missing" and asks the caller to relocate it. The search
- * field drives ↑/↓/Home/End/Enter/Esc. Every action is a callback; nothing
- * here reads or writes projects.
+ * field drives ↑/↓/Home/End/Enter/Esc. Beside a chosen project a small button
+ * opens its own tab. Every other action is a callback; nothing here reads or
+ * writes projects.
  */
 export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
   const { lang, projects, selectedId, disabled = false } = props
@@ -372,6 +386,7 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
   const showNameHint = askName && !query.trim()
   const hintId = `${listId}-hint`
   const ariaLabel = projectPanelText(lang, 'chipAria', { name: chipText })
+  const openProject = props.onOpenProject ?? openThroughBridge()
 
   return (
     <div className="ai-project-picker">
@@ -396,6 +411,17 @@ export function ProjectPicker(props: ProjectPickerProps): React.JSX.Element {
           <IconCaretDown />
         </span>
       </button>
+      {selectedId !== null && openProject && (
+        <button
+          type="button"
+          className="ai-project-open"
+          aria-label={projectPanelText(lang, 'openProject')}
+          data-tip={projectPanelText(lang, 'openProject')}
+          onClick={() => openProject(selectedId)}
+        >
+          <IconOpenProject size={13} />
+        </button>
+      )}
       {open && (
         <div
           ref={popRef}

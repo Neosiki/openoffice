@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  csvToXlsxBufferForOpen,
   decodeCsvBuffer,
   isNumericCell,
   MAX_CSV_COLS,
@@ -50,6 +51,17 @@ describe('parseCsv with explicit delimiters', () => {
     expect(parseCsv('"a""b",c', ',')).toEqual([['a"b', 'c']])
   })
 
+  it('keeps an explicitly quoted empty field as one empty cell', async () => {
+    // `""` is a real A1 in Excel; a bare blank line is still a dropped row
+    expect(parseCsv('""', ',')).toEqual([['']])
+    expect(parseCsv('""\n', ',')).toEqual([['']])
+    expect(parseCsv('a\r\n\r\n""\r\n\r\n', ',')).toEqual([['a'], [''], ['']])
+    expect(parseCsv('\n', ',')).toEqual([])
+    expect(parseCsv('"",x', ',')).toEqual([['', 'x']])
+    expect((await csvToXlsxBufferForOpen('""')).empty).toBe(false)
+    expect((await csvToXlsxBufferForOpen('\n')).empty).toBe(true)
+  })
+
   it('keeps line breaks inside quoted fields', () => {
     expect(parseCsv('"a\nb",c\n1,2', ',')).toEqual([
       ['a\nb', 'c'],
@@ -90,6 +102,22 @@ describe('sniffDelimiter', () => {
     expect(sniffDelimiter('a;b;c\n1;2;3')).toBe(';')
     expect(sniffDelimiter('a\tb\tc\n1\t2\t3')).toBe('\t')
     expect(sniffDelimiter('plain text without delimiters')).toBe(',')
+  })
+
+  it('counts complete records across quoted line breaks and ignores empty lines', () => {
+    const text = 'key,notes\r\n\r\n1,"one;two\r\nthree"\r\n2,a;b;c;d;e'
+    expect(sniffDelimiter(text)).toBe(',')
+    expect(parseCsv(text)[3]).toEqual(['2', 'a;b;c;d;e'])
+  })
+
+  it('keeps the frequency fallback for an ambiguous or uneven sample', () => {
+    expect(sniffDelimiter('a,b;c\n1,2;3')).toBe(',')
+    expect(sniffDelimiter('Title\na;b;c\n1;2;3')).toBe(';')
+  })
+
+  it('disregards the partial record at the sample limit', () => {
+    const csv = 'id,notes\n1,red;blue;green;yellow\n' + 'x'.repeat(65_536) + ',tail'
+    expect(sniffDelimiter(csv)).toBe(',')
   })
 
   it('ignores delimiters inside quoted fields', () => {

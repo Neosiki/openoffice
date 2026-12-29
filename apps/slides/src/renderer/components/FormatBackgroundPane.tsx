@@ -8,13 +8,14 @@
  */
 import { useRef, useState } from 'react'
 import type { RenderSlide } from '@genoffice/pptx-render'
+import type { ThemeColorPick } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
 
 /** Background op without the fields App fills in (slideIndex / sourceSlideIndex / fitWidthPx). */
 export type BgPaneOp =
-  | { kind: 'solid'; color: string }
+  | { kind: 'solid'; color: string; scheme?: ThemeColorPick }
   | { kind: 'gradient'; from: string; to: string; angleDeg?: number; radial?: boolean }
   | { kind: 'image'; mode: 'stretch' | 'tile'; pick?: boolean }
   | { kind: 'reset' }
@@ -55,6 +56,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
   const gradRadial = bg?.kind === 'gradient' && !!bg.radial
   const imageMode = bg?.kind === 'image' ? (bg.mode ?? 'stretch') : 'stretch'
 
+  const solidPick = useRef<{ hex: string; theme?: ThemeColorPick | undefined } | null>(null)
   // The native color dialog fires change repeatedly while dragging; debounce before IPC
   const timer = useRef<number | null>(null)
   const debounced = (op: BgPaneOp) => {
@@ -73,7 +75,13 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
   /** Re-apply the current slide's background fill (for "apply to all"). */
   const currentFillOp = (): BgPaneOp | null => {
     if (!bg) return null
-    if (bg.kind === 'solid') return { kind: 'solid', color: toHex6(bg.color) }
+    if (bg.kind === 'solid') {
+      const color = toHex6(bg.color)
+      // the pick this color comes from says whether it is one of the theme
+      const { hex, theme } = solidPick.current ?? {}
+      const linked = theme && hex?.toLowerCase() === color.toLowerCase()
+      return { kind: 'solid', color, ...(linked ? { scheme: theme } : {}) }
+    }
     if (bg.kind === 'gradient') return gradientOp(gradFrom, gradTo, gradAngle, gradRadial)
     if (bg.kind === 'image') return { kind: 'image', mode: imageMode, pick: false }
     return null
@@ -138,7 +146,10 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
               <ColorWell
                 value={solidColor}
                 label={t('paneFormatSolidFill')}
-                onPick={(hex) => debounced({ kind: 'solid', color: hex })}
+                onPick={(hex, theme) => {
+                  solidPick.current = { hex, theme }
+                  debounced({ kind: 'solid', color: hex, ...(theme ? { scheme: theme } : {}) })
+                }}
               />
             </div>
           )}

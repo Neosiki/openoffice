@@ -5,7 +5,7 @@
  * and the deck's unsaved state is left as it is.
  */
 import type { IpcMain } from 'electron'
-import { savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
+import { partSize, savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
 
 /**
  * Any redaction mark anywhere in the deck's slides: a run's or an element's
@@ -33,11 +33,19 @@ export function deckHasRedaction(opened: Pick<OpenedPptx, 'deck'>): boolean {
   return false
 }
 
-/** The deck's bytes and its redaction answer, or null when this view has no deck */
+/**
+ * The deck's bytes and its redaction answer, or null when this view has no deck, or one that would
+ * have more than `most` bytes: its pictures and films alone tell, and nothing is written for that.
+ */
 export async function deckTemplateBytes(
   opened: OpenedPptx | undefined,
+  most = Infinity,
 ): Promise<{ bytes: Uint8Array; redacted: boolean } | null> {
   if (!opened) return null
+  let media = 0
+  for (const [path, part] of opened.archive.entries.parts())
+    if (path.startsWith('ppt/media/')) media += partSize(part)
+  if (media > most) return null
   return { bytes: await savePptx(opened), redacted: deckHasRedaction(opened) }
 }
 
@@ -46,9 +54,10 @@ export function registerSlidesTemplateBytesIpc(
   ipc: Pick<IpcMain, 'handle'>,
   openedOf: (webContentsId: number) => OpenedPptx | undefined,
 ): void {
-  ipc.handle('slides:template-bytes', async (e) => {
+  ipc.handle('slides:template-bytes', async (e, most?: unknown) => {
     try {
-      return await deckTemplateBytes(openedOf(e.sender.id))
+      const limit = typeof most === 'number' ? most : undefined
+      return await deckTemplateBytes(openedOf(e.sender.id), limit)
     } catch {
       return null
     }

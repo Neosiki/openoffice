@@ -1,0 +1,91 @@
+From: pblsketch <239486537+pblsketch@users.noreply.github.com>
+Subject: [PATCH] fix(pdf): drop trailing blank runs of a one-line paragraph (0103)
+
+Hancom writes the blank after a word as a run of its own. At the end of a line in
+a narrow cell it wrapped and pushed the rows below down by a line.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/parser/pdf/structured_lowering.rs | 38 ++++++++++++++++++++++++++++++++++-
+ tests/cases/pdf_hancom_table_text.rs  | 15 ++++++++++++++
+ 2 files changed, 52 insertions(+), 1 deletion(-)
+
+diff --git a/src/parser/pdf/structured_lowering.rs b/src/parser/pdf/structured_lowering.rs
+index e9b08e6277d21645e354db1a03a95878971c996b..4499e34c61b1e91233683c1f08d0101905197f27 100644
+--- a/src/parser/pdf/structured_lowering.rs
++++ b/src/parser/pdf/structured_lowering.rs
+@@ -932,6 +932,37 @@ fn deep_overlap(flow: &[FlowItem], cell_top: f32) -> bool {
+     false
+ }
+ 
++/// Blank runs after the last visible run of a one-line paragraph have no ink,
++/// and in a narrow cell they wrap to a line of their own that pushes the rows
++/// below down. A later line of the same paragraph keeps its word separators.
++fn without_trailing_blank_runs(
++    page: &ExtractedPage,
++    lines: &[TextLine],
++    allocation: Allocation<'_>,
++) -> Result<Option<Vec<TextLine>>, String> {
++    let [line] = lines else {
++        return Ok(None);
++    };
++    let blank = |i: &usize| page.spans[*i].text.chars().all(char::is_whitespace);
++    let keep = line
++        .indices
++        .iter()
++        .rposition(|i| !blank(i))
++        .map_or(0, |last| last + 1);
++    if keep == 0 || keep == line.indices.len() || line.source_ranges.len() != line.indices.len() {
++        return Ok(None);
++    }
++    let mut line = allocation.clone_record(line).map_err(message)?;
++    line.indices.truncate(keep);
++    line.source_ranges.truncate(keep);
++    line.right = line
++        .indices
++        .iter()
++        .map(|&i| page.spans[i].bbox.x - page.media_box.0 + page.spans[i].bbox.width)
++        .fold(f32::NEG_INFINITY, f32::max);
++    allocation.collect([line]).map(Some).map_err(message)
++}
++
+ fn paragraph(
+     page: &ExtractedPage,
+     doc: &mut Document,
+@@ -943,7 +974,12 @@ fn paragraph(
+     typography: &std::cell::RefCell<Vec<Value>>,
+ ) -> Result<FlowItem, String> {
+     let allocation = Allocation(&page.import_budget);
+-    let lines = &proposal.lines;
++    let trimmed = if fixed_line_height {
++        without_trailing_blank_runs(page, &proposal.lines, allocation)?
++    } else {
++        None
++    };
++    let lines = trimmed.as_deref().unwrap_or(&proposal.lines);
+     let first = lines.first().ok_or("paragraph has no lines")?;
+     let cell_x = number(&cell_box["x"])?;
+     let cell_width = number(&cell_box["width"])?;
+diff --git a/tests/cases/pdf_hancom_table_text.rs b/tests/cases/pdf_hancom_table_text.rs
+index 96774fdb7259d29abc21f719e10a30db726b341d..f53f78881d25d3b9bd29b4a866c939b7f808cc02 100644
+--- a/tests/cases/pdf_hancom_table_text.rs
++++ b/tests/cases/pdf_hancom_table_text.rs
+@@ -190,3 +190,18 @@ fn rows_that_run_deep_into_each_other_are_kept_inside_their_cell() {
+     assert_eq!(cell_texts(found[0])[1..], ["UPPER", "LOWER", "LAST"]);
+     assert!(box_texts(controls(&core)).is_empty(), "no copy on the page");
+ }
++
++/// Hancom writes the blank after a word as a run of its own.
++#[test]
++fn a_blank_run_that_ends_a_cell_line_does_not_open_another_line() {
++    // "MMMMMMMMMMM" is 91.63pt: its blank ends 0.6pt before the cell does.
++    let rows = show(55., 230., 10., "MMMMMMMMMMM") + &show(146.63, 230., 10., " ");
++    let core = import(&format!(
++        "{GRID}{rows}{}{}",
++        show(60., 206., 10., "BELOW"),
++        other_cells()
++    ));
++    let found = tables(&core);
++    assert_eq!(found.len(), 1);
++    assert_eq!(cell_texts(found[0])[0], "MMMMMMMMMMM\nBELOW");
++}

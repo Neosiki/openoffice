@@ -96,19 +96,35 @@ describe('unsigned Windows builds can update', () => {
   })
 })
 
-describe('macOS builds carry no Apple Developer ID', () => {
-  it('signs ad hoc, notarizes nothing and keeps hardened runtime off', () => {
+describe('macOS signing (decision 0196)', () => {
+  it('without GENOFFICE_MAC_SIGN signs ad hoc, notarizes nothing and keeps hardened runtime off', () => {
     // ad hoc ('-'), not null: Apple Silicon refuses to run an unsigned binary,
     // and without the setting electron-builder would pick a keychain identity
     const config = loadBuilderConfig({
       APPLE_ID: 'someone@example.test',
       CSC_NAME: 'Developer ID Application: Someone',
+      CSC_LINK: 'certificate.p12',
     })
     expect(config.mac.identity).toBe('-')
     expect(config.mac.notarize).toBe(false)
     // signed ad hoc, library validation would reject the Electron frameworks
     expect(config.mac.hardenedRuntime).toBe(false)
     expect(config.dmg.sign).toBe(false)
+  })
+
+  it('with GENOFFICE_MAC_SIGN=1 signs with the Developer ID, hardened runtime on, and notarizes', () => {
+    const config = loadBuilderConfig({ GENOFFICE_MAC_SIGN: '1' })
+    // no fixed identity: electron-builder takes the one in CSC_LINK
+    expect(config.mac.identity).toBeUndefined()
+    expect(config.mac.hardenedRuntime).toBe(true)
+    expect(config.mac.notarize).toBe(true)
+    // the microphone, for the recorder and the processes of the app, once voice notes are released
+    const voice = require(join(SHELL, 'voice-packaging.cjs')).voiceReleased()
+    expect(config.mac.entitlements).toBe(
+      voice ? 'build/entitlements.mac.voice.plist' : 'build/entitlements.mac.plist',
+    )
+    expect(config.dmg.sign).toBe(true)
+    expect(config.afterAllArtifactBuild).toBe('build/notarize-dmg.js')
   })
 
   it('still ships the zip and its feed beside the dmg, arm64 only', () => {

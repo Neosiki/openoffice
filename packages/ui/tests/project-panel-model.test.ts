@@ -255,6 +255,7 @@ describe('notice and event text', () => {
   const NOTICES: ProjectNotice[] = [
     { kind: 'instructions-changed', files: ['instructions', 'agents'] },
     { kind: 'memory-changed' },
+    { kind: 'shared-changed' },
     { kind: 'memory-long', chars: 9000, limit: 8000 },
     { kind: 'instructions-truncated', chars: 40000, limit: 32000 },
     { kind: 'unwritable' },
@@ -266,6 +267,7 @@ describe('notice and event text', () => {
     expect(views.map((v) => v.text)).toEqual([
       '지침이 바뀌었습니다',
       '기억이 바뀌었습니다',
+      '공통 내용이 이 앱 밖에서 바뀌었습니다',
       '기억이 길어졌습니다',
       '지침이 길어 뒤쪽이 빠졌습니다',
       '이 폴더에 쓸 수 없어 대화·기억이 저장되지 않습니다',
@@ -274,12 +276,21 @@ describe('notice and event text', () => {
     expect(views.map((v) => v.action)).toEqual([
       { type: 'view', section: 'instructions' },
       { type: 'view', section: 'memory' },
+      { type: 'view' },
       { type: 'consolidate' },
       undefined,
       undefined,
       undefined,
     ])
-    expect(views.map((v) => v.tone)).toEqual(['info', 'info', 'info', 'info', 'warning', 'info'])
+    expect(views.map((v) => v.tone)).toEqual([
+      'info',
+      'info',
+      'info',
+      'info',
+      'info',
+      'warning',
+      'info',
+    ])
   })
 
   it('never names the sync service', () => {
