@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { linkAddress } from './link-address'
 import type { ReactElement } from 'react'
 import type { TFunc } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
@@ -30,13 +31,14 @@ export function LinkDialog({
   const dialogRef = useModalDialog(onCancel)
 
   const pageNum = Number(page)
-  const urlValid = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url.trim()) || url.trim().startsWith('www.')
+  const address = linkAddress(url)
+  const urlValid = address !== null
   const pageValid =
     page.trim() !== '' && Number.isInteger(pageNum) && pageNum >= 1 && pageNum <= pageCount
   // exactly one target: the field the user cleared last loses
   const target: { url: string } | { destPage: number } | null =
     urlValid && !pageValid
-      ? { url: url.trim().startsWith('www.') ? `https://${url.trim()}` : url.trim() }
+      ? { url: address }
       : pageValid && !urlValid
         ? { destPage: pageNum }
         : null
