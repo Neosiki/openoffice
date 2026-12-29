@@ -1155,6 +1155,18 @@ fn stroke_eraser_hits_what_it_touches() {
 }
 
 #[test]
+fn stroke_eraser_follows_a_tapering_trail() {
+    // Radius 10 at x=0 and 1 at x=100: at x=90 the trail is about 1.9 wide.
+    let trail = [[0.0, 0.0, 10.0], [100.0, 0.0, 1.0]];
+    let stroke = Target::Path(path(&[p(85.0, 5.0), p(95.0, 5.0)], 0.5));
+    let rect = Target::Rect {
+        rect: [88.0, 4.0, 92.0, 6.0],
+    };
+    assert!(hit_targets(&[stroke, rect], &trail).is_empty());
+    assert!(erase_parts(&[path(&[p(85.0, 5.0), p(95.0, 5.0)], 0.5)], &trail)[0].is_none());
+}
+
+#[test]
 fn partial_eraser_cuts_a_stroke_in_two_and_keeps_widths() {
     let mut line = path(&[p(0.0, 0.0), p(50.0, 0.0), p(100.0, 0.0)], 2.0);
     line.widths = Some(vec![1.0, 2.0, 3.0]);

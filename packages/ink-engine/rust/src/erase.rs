@@ -7,9 +7,7 @@
 //! see NOTICE. Here the cut ends are found by bisection and only the original vertices and
 //! the cut ends are kept, so a cut stroke does not grow extra points.
 
-use crate::geom::{
-    Point, distance_to_segment, point_in_polygon, polyline_length, segment_distance,
-};
+use crate::geom::{distance_to_segment, point_in_polygon, polyline_length, segments_cross, Point};
 use serde::{Deserialize, Serialize};
 
 /// A pen stroke's centre line. `widths`, when present, gives the width at each point;
@@ -111,10 +109,19 @@ fn outside_trail(p: Point, trail: &[Capsule]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+fn outside_capsule(p: Point, c: &Capsule) -> f64 {
+    let (d, t) = distance_to_segment(p, c.a, c.b);
+    d - (c.ra + (c.rb - c.ra) * t)
+}
+
 fn segment_hits_trail(a: Point, b: Point, reach: f64, trail: &[Capsule]) -> bool {
-    trail
-        .iter()
-        .any(|c| segment_distance(a, b, c.a, c.b) <= c.ra.max(c.rb) + reach)
+    trail.iter().any(|c| {
+        segments_cross(a, b, c.a, c.b)
+            || outside_capsule(a, c) <= reach
+            || outside_capsule(b, c) <= reach
+            || distance_to_segment(c.a, a, b).0 <= c.ra + reach
+            || distance_to_segment(c.b, a, b).0 <= c.rb + reach
+    })
 }
 
 fn ring_hit(ring: &[Point], trail: &[Capsule]) -> bool {

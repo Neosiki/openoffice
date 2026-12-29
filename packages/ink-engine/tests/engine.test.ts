@@ -204,6 +204,39 @@ describe('ink engine', () => {
     ]
     expect(hitTargets(targets, [50, -20, 3, 50, 20, 3])).toEqual([0])
     expect(hitTargets(targets, [230, 10, 1])).toEqual([1])
+    // A trail that shrinks from radius 10 to 1 is only about 1.9 wide at x=90.
+    // The stroke-wide test used the thick end and hit ink the thin end never reached.
+    const taper = [0, 0, 10, 100, 0, 1]
+    expect(
+      hitTargets(
+        [
+          {
+            kind: 'path',
+            points: [
+              [85, 5],
+              [95, 5],
+            ],
+            width: 0.5,
+          },
+        ],
+        taper,
+      ),
+    ).toEqual([])
+    expect(hitTargets([{ kind: 'rect', rect: [88, 4, 92, 6] }], taper)).toEqual([])
+    expect(
+      eraseParts(
+        [
+          {
+            points: [
+              [85, 5],
+              [95, 5],
+            ],
+            width: 0.5,
+          },
+        ],
+        taper,
+      )[0],
+    ).toBeNull()
     const parts = eraseParts(
       [
         {
