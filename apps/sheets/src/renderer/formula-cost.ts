@@ -64,6 +64,10 @@ function argPairs(kind: 'if' | 'ifs-lead' | 'lookup', argCount: number): [number
   return pairs
 }
 
+// Scan both kinds together. A double quote inside a sheet name is not a
+// string delimiter, and an apostrophe inside a string does not start a name.
+const QUOTED_SPAN = /'(?:[^']|'')*'|"(?:[^"]|"")*"/g
+
 /// Largest referenced-cell count inside one expression fragment; 0 when the
 /// fragment contains no reference (scalar criteria — no array context).
 function largestReferenceCells(
@@ -72,22 +76,18 @@ function largestReferenceCells(
   sheets: readonly FormulaCostSheet[],
 ): number {
   let largest = 0
-  const segments = fragment.split('"')
-  for (let index = 0; index < segments.length; index += 2) {
-    for (const match of (segments[index] ?? '').matchAll(
-      new RegExp(FORMULA_REFERENCE_PATTERN.source, 'giu'),
-    )) {
-      const qualifier = match[2]
-      const token = (match[3] ?? '').toUpperCase()
-      const targetName =
-        qualifier === undefined
-          ? hostSheet
-          : (sheets.find((sheet) => qualifierMatches(qualifier, sheet.name))?.name ?? '')
-      const target = sheets.find((sheet) => sheet.name === targetName)
-      const rows = target?.rows ?? MAX_SHEET_ROWS
-      const columns = target?.columns ?? MAX_SHEET_COLUMNS
-      largest = Math.max(largest, referenceCellCount(token, rows, columns))
-    }
+  const references = fragment.replace(QUOTED_SPAN, (span) => (span.startsWith("'") ? span : ' '))
+  for (const match of references.matchAll(new RegExp(FORMULA_REFERENCE_PATTERN.source, 'giu'))) {
+    const qualifier = match[2]
+    const token = (match[3] ?? '').toUpperCase()
+    const targetName =
+      qualifier === undefined
+        ? hostSheet
+        : (sheets.find((sheet) => qualifierMatches(qualifier, sheet.name))?.name ?? '')
+    const target = sheets.find((sheet) => sheet.name === targetName)
+    const rows = target?.rows ?? MAX_SHEET_ROWS
+    const columns = target?.columns ?? MAX_SHEET_COLUMNS
+    largest = Math.max(largest, referenceCellCount(token, rows, columns))
   }
   return largest
 }
@@ -166,10 +166,9 @@ export function estimateQuadraticCost(
 ): number {
   let cost = 0
   const pattern = /[A-Za-z_][A-Za-z0-9_.]*(?=\s*\()/g
-  for (const match of formula.matchAll(pattern)) {
-    // Skip names inside string literals (odd number of quotes before them).
-    const before = formula.slice(0, match.index)
-    if ((before.match(/"/g)?.length ?? 0) % 2 === 1) continue
+  // Preserve offsets for splitArguments, which reads the original formula.
+  const code = formula.replace(QUOTED_SPAN, (span) => ' '.repeat(span.length))
+  for (const match of code.matchAll(pattern)) {
     const preceding = match.index === 0 ? '' : (formula[match.index - 1] ?? '')
     if (/[A-Za-z0-9_.$!]/.test(preceding)) continue
     const name = match[0].toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.)+/, '')
