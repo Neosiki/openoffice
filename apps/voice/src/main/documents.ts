@@ -72,6 +72,8 @@ export function safeFileName(title: string): string {
     .replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .slice(0, 80)
+    // not half of a character the cut went through, which no file name can hold
+    .replace(/[\ud800-\udbff]$/, '')
     .replace(/^[. ]+|[. ]+$/g, '')
   return name || tm('noteFiles')
 }
