@@ -749,6 +749,36 @@ PB  - Science Press`
   })
 })
 
+describe('reference addresses with parentheses in them', () => {
+  const read = (line: string) => parseDocumentReferenceLines([line]).entries[0]
+
+  it('keeps a DOI with parentheses whole and still reads the journal', () => {
+    const line = 'Huang, C. (2020). Clinical features. The Lancet, 395(10223), 497-506. '
+    for (const doi of [
+      'https://doi.org/10.1016/S0140-6736(20)30183-5',
+      'doi:10.1016/S0140-6736(20)30183-5.',
+    ]) {
+      expect(read(line + doi)).toMatchObject({
+        type: 'article',
+        containerTitle: 'The Lancet',
+        volume: '395',
+        pages: '497-506',
+        doi: '10.1016/S0140-6736(20)30183-5',
+      })
+    }
+  })
+
+  it('keeps an address with parentheses whole', () => {
+    const entry = read('Kim, C. (2020). A page. Press. https://example.com/a_(b)')
+    expect(entry?.url).toBe('https://example.com/a_(b)')
+  })
+
+  it('leaves out a parenthesis around the address', () => {
+    const entry = read('Kim, C. (2020). A page. Press (https://example.com/a).')
+    expect(entry?.url).toBe('https://example.com/a')
+  })
+})
+
 describe('document reference list rule parser', () => {
   it('parses Korean academic, APA, Chicago, IEEE, and MLA lines and isolates unparsed lines', () => {
     const lines = [

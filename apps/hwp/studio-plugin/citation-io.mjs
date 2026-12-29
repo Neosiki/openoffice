@@ -1813,9 +1813,9 @@ export function exportBibliography(entries, format, options = {}) {
 // ---------------------------------------------------------------------------
 
 const LEADING_NUMBER_RE = /^(?:\[\d+\]|\(\d+\)|\d+[.)])\s+/
-const INLINE_DOI_URL_RE = /https?:\/\/(?:dx\.)?doi\.org\/([^\s,;)\]]+)/i
-const INLINE_DOI_PREFIX_RE = /\bdoi:\s*([^\s,;)\]]+)/i
-const INLINE_URL_RE = /https?:\/\/[^\s<>)\]]+/i
+const INLINE_DOI_URL_RE = /https?:\/\/(?:dx\.)?doi\.org\/([^\s,;\]]+)/i
+const INLINE_DOI_PREFIX_RE = /\bdoi:\s*([^\s,;\]]+)/i
+const INLINE_URL_RE = /https?:\/\/[^\s<>\]]+/i
 const KO_THESIS_RE = /(박사\s*학위\s*논문|석사\s*학위\s*논문|학위\s*논문)/
 const EN_THESIS_RE =
   /(?:unpublished\s+)?(?:doctoral\s+dissertation|ph\.?\s*d\.?\s*(?:dissertation|thesis)|master'?s\s+thesis)/i
@@ -1835,6 +1835,23 @@ function stripTrailingPunct(str) {
   return str.replace(/[.,;:\s]+$/, '').trim()
 }
 
+/**
+ * Split an address off the text it was found in: the sentence's own punctuation and a closing
+ * parenthesis that was not opened inside the address are not part of it.
+ */
+function splitAddress(raw) {
+  let depth = 0
+  let end = raw.length
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '(') depth += 1
+    else if (raw[i] === ')' && --depth < 0) {
+      end = i
+      break
+    }
+  }
+  return { address: raw.slice(0, end).replace(/[.,;]+$/, ''), rest: raw.slice(end) }
+}
+
 function extractTrailingIdentifiers(line) {
   let working = line
   let doi
@@ -1842,20 +1859,23 @@ function extractTrailingIdentifiers(line) {
 
   const doiUrlMatch = INLINE_DOI_URL_RE.exec(working)
   if (doiUrlMatch) {
-    doi = doiUrlMatch[1].replace(/[.,;]+$/, '')
-    working = `${working.slice(0, doiUrlMatch.index)} ${working.slice(doiUrlMatch.index + doiUrlMatch[0].length)}`
+    const { address, rest } = splitAddress(doiUrlMatch[1])
+    doi = address
+    working = `${working.slice(0, doiUrlMatch.index)} ${rest}${working.slice(doiUrlMatch.index + doiUrlMatch[0].length)}`
   } else {
     const doiPrefixMatch = INLINE_DOI_PREFIX_RE.exec(working)
     if (doiPrefixMatch) {
-      doi = doiPrefixMatch[1].replace(/[.,;]+$/, '')
-      working = `${working.slice(0, doiPrefixMatch.index)} ${working.slice(doiPrefixMatch.index + doiPrefixMatch[0].length)}`
+      const { address, rest } = splitAddress(doiPrefixMatch[1])
+      doi = address
+      working = `${working.slice(0, doiPrefixMatch.index)} ${rest}${working.slice(doiPrefixMatch.index + doiPrefixMatch[0].length)}`
     }
   }
 
   const urlMatch = INLINE_URL_RE.exec(working)
   if (urlMatch) {
-    url = urlMatch[0].replace(/[.,;]+$/, '')
-    working = `${working.slice(0, urlMatch.index)} ${working.slice(urlMatch.index + urlMatch[0].length)}`
+    const { address, rest } = splitAddress(urlMatch[0])
+    url = address
+    working = `${working.slice(0, urlMatch.index)} ${rest}${working.slice(urlMatch.index + urlMatch[0].length)}`
   }
 
   return {
