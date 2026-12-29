@@ -56,10 +56,12 @@ export function entryType(file: { name: string; mimeType: string }): DriveEntryT
   if (plan.kind === 'none') return 'other'
   switch (plan.extension) {
     case '.docx':
+    case '.odt':
       return 'document'
     case '.xlsx':
     case '.xlsm':
     case '.xls':
+    case '.ods':
     case '.csv':
     case '.tsv':
       return 'spreadsheet'
@@ -76,6 +78,8 @@ export function entryType(file: { name: string; mimeType: string }): DriveEntryT
     case '.htm':
       return 'html'
     case '.xmind':
+    case '.mm':
+    case '.twd':
       return 'mindmap'
     case '.hwp':
     case '.hwpx':
@@ -84,8 +88,10 @@ export function entryType(file: { name: string; mimeType: string }): DriveEntryT
       return 'epub'
     case '.drawio':
     case '.dio':
+    case '.vsdx':
       return 'diagram'
     case '.whiteboard':
+    case '.excalidraw':
       return 'whiteboard'
     default:
       return 'other'

@@ -20,11 +20,14 @@ export const GOOGLE_EXPORTS: Readonly<Record<string, { mime: string; extension: 
 
 /** Extensions the app's editors open; a Drive file outside this list is listed but not opened */
 export const OPENABLE_EXTENSIONS: readonly string[] = [
-  // the same set the shell routes to an editor (apps/shell/src/main/app-routing.ts)
+  // the set the shell routes to an editor (apps/shell/src/main/app-routing.ts), without the
+  // formats of editors a person may have turned off (pictures, voice notes)
   '.docx',
+  '.odt',
   '.xlsx',
   '.xlsm',
   '.xls',
+  '.ods',
   '.csv',
   '.tsv',
   '.pptx',
@@ -36,17 +39,22 @@ export const OPENABLE_EXTENSIONS: readonly string[] = [
   '.html',
   '.htm',
   '.xmind',
+  '.mm',
+  '.twd',
   '.hwp',
   '.hwpx',
   '.epub',
   '.drawio',
   '.dio',
+  '.vsdx',
   '.whiteboard',
+  '.excalidraw',
 ]
 
 /** The upload type for an extension the app saves; octet-stream lets Drive keep its own guess */
 const UPLOAD_MIME: Readonly<Record<string, string>> = {
   '.docx': DOCX_MIME,
+  '.odt': 'application/vnd.oasis.opendocument.text',
   '.xlsx': XLSX_MIME,
   '.pptx': PPTX_MIME,
   '.pdf': 'application/pdf',
