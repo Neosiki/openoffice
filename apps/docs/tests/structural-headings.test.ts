@@ -220,3 +220,46 @@ describe('collectStructuralHeadings: negative shapes', () => {
     ).toEqual([])
   })
 })
+
+describe('Korean lines with letters that have case', () => {
+  const headingsOf = (...lines: string[]) => {
+    const doc = new Editor({
+      extensions: editorExtensions,
+      content: { type: 'doc', content: lines.map((line) => para([text(line)])) },
+    })
+    const found = collectStructuralHeadings(doc.state.doc).map((h) => [h.text, h.level])
+    doc.destroy()
+    return found
+  }
+
+  it('are no headings in capitals because of an acronym', () => {
+    expect(
+      headingsOf(
+        'AI 도입을 먼저 검토한다',
+        '예산은 따로 정한다.',
+        'Ⅲ단계는 내년에 시작한다',
+        '끝.',
+      ),
+    ).toEqual([])
+    expect(headingsOf('AI POLICY 2026', 'The policy starts next year.')).toEqual([
+      ['AI POLICY 2026', 1],
+    ])
+  })
+
+  it('are headings when the signs Ⅰ, Ⅱ number them, above those with digits', () => {
+    expect(
+      headingsOf(
+        'Ⅰ. 추진 배경',
+        '지난해 수요가 늘어 새 계획이 필요하다.',
+        '1. 현황',
+        '이용자는 매년 늘고 있다.',
+        'Ⅱ 추진 계획',
+        '세 단계로 나누어 추진한다.',
+      ),
+    ).toEqual([
+      ['Ⅰ. 추진 배경', 1],
+      ['1. 현황', 2],
+      ['Ⅱ 추진 계획', 1],
+    ])
+  })
+})

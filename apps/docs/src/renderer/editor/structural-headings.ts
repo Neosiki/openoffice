@@ -54,6 +54,9 @@ function isRoman(token: string): boolean {
 }
 
 function numberPrefix(text: string): { kind: NumberKind; rest: string } | null {
+  // the signs Ⅰ–Ⅻ, each one character, often with no dot behind them
+  const sign = /^[\u2160-\u216b](?:\s*[.)])?(?=\s|$)/.exec(text)
+  if (sign) return { kind: 'roman', rest: text.slice(sign[0].length) }
   const match = /^([A-Z0-9]{1,7})\.(?=\s|$)/.exec(text)
   if (!match) return null
   const token = match[1]
@@ -121,8 +124,12 @@ function allCaps(node: PmNode): boolean {
     const text = child.text ?? ''
     const marked = capsMarked(child)
     for (const char of text) {
-      // only letters that have case count as evidence; CJK text never qualifies
-      if (char.toLowerCase() === char.toUpperCase()) continue
+      // only letters that have case count as evidence; CJK text never qualifies,
+      // nor does an acronym in the middle of it
+      if (char.toLowerCase() === char.toUpperCase()) {
+        if (/\p{L}/u.test(char)) caps = false
+        continue
+      }
       sawCased = true
       if (!marked && char !== char.toUpperCase()) caps = false
     }
