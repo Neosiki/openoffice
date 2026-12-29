@@ -105,7 +105,11 @@ export function ignoreLineFor(relPath: string): string {
     .filter((segment) => segment !== '')
     .join('/')
   // A name holding `*` cannot be written literally; `?` matches that one character.
-  return `/${clean.replace(/\*/g, '?')}`
+  // Nor can blanks at the end of the line, which reading the line trims away.
+  const literal = clean
+    .replace(/\*/g, '?')
+    .replace(/\s+$/u, (blanks) => '?'.repeat([...blanks].length))
+  return `/${literal}`
 }
 
 function linesOf(text: string): string[] {

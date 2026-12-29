@@ -118,6 +118,15 @@ describe('ignore lines', () => {
   it('removes a hand-written line for the same path with or without the leading slash', () => {
     expect(removeIgnoreLine('reports/a.docx\n*.tmp\n', 'reports/a.docx')).toBe('*.tmp\n')
   })
+
+  it('hides a name that ends in spaces, which a read of the line would trim away', () => {
+    for (const name of ['notes ', 'drafts/plan  ', 'memo\u00a0']) {
+      const added = addIgnoreLine('', name)
+      expect(compileIgnore(added, { caseInsensitive: false }).ignores(name)).toBe(true)
+      expect(addIgnoreLine(added, name)).toBe(added)
+      expect(removeIgnoreLine(added, name)).toBe('')
+    }
+  })
 })
 
 describe('isAiVisiblePath', () => {
