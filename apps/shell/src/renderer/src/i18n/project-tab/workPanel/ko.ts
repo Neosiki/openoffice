@@ -1,0 +1,87 @@
+import type { en } from './en'
+
+/** A bracketed particle becomes the one that fits the word before it (`work-text.ts`) */
+export const ko = {
+  title: '일 맡기기',
+
+  lineStarted: '문서 {count}개를 쓰기 시작했습니다.',
+  lineMade: '{name}을(를) 만들었습니다.',
+  lineMadeAsHwpx: '{name}을(를) 만들었습니다. .hwp로는 만들 수 없어 .hwpx로 만들었습니다.',
+  lineAsking: '{name}에 물어볼 것이 {count}개 있습니다.',
+  lineStopped: '문서 {count}개를 멈췄습니다.',
+  lineStoppedWhy: '문서 {count}개를 멈췄습니다. 까닭: {why}.',
+  lineAllMade: '새 문서 {count}개를 모두 만들었습니다.',
+  lineAnswerFailed: '마무리 답을 쓰지 못했습니다.',
+  lineGone:
+    '{name}을(를) 찾을 수 없습니다. 지웠거나, 이름을 바꿨거나, 다른 곳으로 옮긴 것 같습니다.',
+
+  ruleTitle: '지침에 넣을까요?',
+  ruleAddress: '인터넷 주소가 들어 있습니다. 직접 부탁한 것이 맞는지 확인해 주세요.',
+  ruleTake: '넣기',
+  ruleDismiss: '넣지 않기',
+  ruleTaken: '넣음',
+  ruleDismissed: '넣지 않음',
+
+  ownTalkAi: '이 프로젝트의 대화에는 {name}을(를) 쓰기로 정해 두었습니다.',
+  ownWriteAi: '이 프로젝트의 문서 쓰기에는 {name}을(를) 쓰기로 정해 두었습니다.',
+
+  draftOffer: 'AI로 초안 만들기',
+  draftOfferLead:
+    '이 프로젝트에는 아직 지침이 없습니다. 있는 문서를 보고 AI가 초안을 만들 수 있습니다.',
+  draftTitle: '지침 초안 만들기',
+  draftLead:
+    'AI가 고른 문서의 앞부분을 읽고, 이 프로젝트에서 일하는 방식을 문장으로 제안합니다. 지침에 넣을 문장은 그다음에 고릅니다.',
+  draftPicked: '{count}개 고름(최대 {most}개)',
+  draftMake: '초안 만들기',
+  draftAbout: '어떤 일을 하는 프로젝트인가요?',
+  draftAboutLead:
+    'AI가 읽을 수 있는 문서가 없습니다. 하는 일을 적어 주시면 그것으로 초안을 만듭니다.',
+  draftAboutHint: '예: 해마다 봄 워크숍을 열고 안내문과 보고서를 만듭니다',
+  draftRunning: '문서 {count}개를 읽고 문장을 찾고 있습니다…',
+  draftRunningAbout: '적어 주신 내용으로 문장을 쓰고 있습니다…',
+  draftGoesOn: '이 화면을 나가도 계속합니다.',
+  draftUnread: '고른 문서를 읽지 못했습니다',
+  draftFilesGone: '고른 문서를 지금은 읽을 수 없습니다. 다른 문서를 골라 주세요.',
+  draftNoTools: '지금 고른 AI 모델은 초안을 만들 수 없습니다. 설정에서 다른 AI를 골라 주세요.',
+  draftOtherFiles: '다른 문서 고르기',
+  rulesTitle: '지침에 넣을 문장',
+  rulesLead: '문서 {count}개를 읽고 찾았습니다. 넣을 문장을 고르고, 필요하면 고쳐 주세요.',
+  rulesLeadAbout: '적어 주신 내용으로 쓴 문장입니다. 넣을 문장을 고르고, 필요하면 고쳐 주세요.',
+  rulesNone: '지침으로 삼을 만한 문장을 찾지 못했습니다.',
+  ruleFromMore: '{names} 외 {count}개',
+  ruleLeftOut: '인터넷 주소가 있어 고르지 않았습니다',
+  ruleHolds: '인터넷 주소가 들어 있습니다',
+  ruleField: '문장',
+  ruleInvalid: '한 문장을 {most}자까지 적어 주세요.',
+  ruleOpen: '고치던 문장이 있습니다. 먼저 [바꾸기]나 [취소]를 눌러 주세요.',
+  rulesFoot: '넣은 문장은 설정의 지침에서 언제든 고칠 수 있습니다.',
+  rulesAdd: '고른 문장 {count}개 넣기',
+  rulesAdded: '문장 {count}개를 지침에 넣었습니다.',
+
+  whenWriting: '문서를 쓸 때',
+  ask: '시작 전에 계획 보기',
+  askHint: '나눈 일을 보여 주고 [시작]을 기다립니다.',
+  cap: '동시에 쓸 문서',
+  capHint: '자동은 PC의 남은 메모리를 보고 정합니다.',
+  capAuto: '자동',
+  capUpTo: '{count}개까지',
+  awake: '쓰는 동안 PC가 잠들지 않게 하기',
+  awakeHint: '화면은 꺼질 수 있습니다.',
+  notify: '끝나거나 물어볼 것이 생기면 알리기',
+  notifyHint: 'GenOffice가 앞에 있지 않을 때만 알립니다.',
+  settingFailed: '바꾼 것을 저장하지 못해 전의 값으로 되돌렸습니다.',
+
+  ais: '쓸 AI',
+  talkAi: '대화',
+  talkAiHint: '일을 나누고 답합니다.',
+  talkAiApp: '설정에서 고른 AI',
+  writeAi: '문서 쓰기',
+  writeAiHint: '맡긴 문서를 씁니다.',
+  writeAiSame: '대화와 같은 AI',
+  aiCannotWrite: '{name} · 문서를 만들 수 없음',
+  writeAiNoTools: '이 모델은 문서를 만들 수 없습니다. 다른 AI를 골라 주세요.',
+  aiUnusable:
+    '이 AI는 지금 쓸 수 없습니다. 연결하거나 다른 AI를 골라 주세요. 저절로 다른 AI로 바꾸지 않습니다.',
+  bothCompanies: '문서 내용이 두 회사에 모두 갑니다: {names}.',
+  alwaysAsks: '{name}(으)로 쓸 때는 늘 계획을 보이고 한 번에 하나씩 씁니다.',
+} satisfies Record<keyof typeof en, string>

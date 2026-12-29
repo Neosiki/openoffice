@@ -188,7 +188,12 @@ export function percentileInc(sorted: readonly number[], k: number): number | nu
   const rank = (sorted.length - 1) * k
   const lower = Math.floor(rank)
   const upper = Math.min(lower + 1, sorted.length - 1)
-  return sorted[lower]! + (sorted[upper]! - sorted[lower]!) * (rank - lower)
+  const low = sorted[lower]!
+  const high = sorted[upper]!
+  const fraction = rank - lower
+  const span = high - low
+  // Opposite finite extremes can overflow their difference even when the result is finite.
+  return Number.isFinite(span) ? low + span * fraction : low * (1 - fraction) + high * fraction
 }
 
 function aggregate(name: string, values: number[], k: number | undefined): number | null {
@@ -282,7 +287,7 @@ export function evaluateArithmetic(expression: string): number | null {
       position += 1
       return value
     }
-    const match = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(source.slice(position))
+    const match = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(source.slice(position))
     if (!match) return Number.NaN
     position += match[0].length
     return Number(match[0])

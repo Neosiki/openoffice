@@ -8,7 +8,6 @@ export const ms = {
   newNameLabel: 'Nama projek baharu',
   create: 'Cipta',
   cancel: 'Batal',
-  backToList: 'Semua projek',
   projectNameLabel: 'Nama projek',
   saveName: 'Simpan nama',
   renameHint: 'Nama folder kekal sama.',
@@ -81,7 +80,7 @@ export const ms = {
   ignoredEmpty: 'Tiada.',
   restoreAria: 'Buat asal: {name}',
   chatsDesc:
-    'Sembang dalam projek ini. Klik satu untuk menyambungnya dalam panel AI dokumen yang terakhir menggunakannya.',
+    'Sembang dalam projek ini. Klik satu untuk menyambungnya dalam panel AI dokumen yang terakhir menggunakannya. Sembang tanpa dokumen disambung dalam tab projek.',
   actionFailed: 'Tidak berjaya. Sila cuba lagi.',
   loadFailed: 'Projek tidak dapat dibaca.',
   addExistingFolder: 'Guna folder sedia ada',

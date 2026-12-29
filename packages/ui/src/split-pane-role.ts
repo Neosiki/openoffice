@@ -18,6 +18,11 @@ export interface SplitPaneBridge {
   requestFocus(): void
   /** fallback ping: this view gained focus */
   reportFocus(): void
+  /**
+   * the shell hands the split of this view's own document to the editor (창 나누기); absent
+   * with an older preload; returns the unsubscribe
+   */
+  onDocumentSplit?(handler: (orientation: 'side' | 'stack') => void): () => void
 }
 
 /** Key of the bridge an editor's preload exposes on its window object. */

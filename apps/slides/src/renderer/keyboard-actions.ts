@@ -6,29 +6,87 @@
  */
 import { deleteSelectedVertex } from './edit-points-actions'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
-import type { ActionCtx, EditingState } from './action-context'
-import type { EditTransformMultiOp } from '../shared/ipc'
-import { FIT_WIDTH, NUDGE_STEP_PX } from './app-constants'
-import { isConnectorNode, isEditableText } from './konva-adapter'
+import { shortcutLetterOf } from '@genoffice/ui'
+import type { ActionCtx, EditingCellState, EditingState } from './action-context'
+import { focusedElement, pageTextSelected, standbyEditor } from './active-edit'
+import { nudge, nudgeOf } from './nudge'
+import { isEditableText } from './konva-adapter'
 import * as clipboardActions from './clipboard-actions'
 import * as arrangeActions from './arrange-actions'
 import * as slideActions from './slide-actions'
 import * as showActions from './show-actions'
 import * as styleActions from './style-actions'
 import { flushActiveEdit } from './file-actions'
+import { canSmartArtAction, diagramOf, smartArtNodeAction } from './smartart-design'
 import { shouldRouteHistoryToDeck } from './undo-routing'
 import { rangeSelection } from '../shared/slide-selection'
 import { nextPreset, prevPreset } from './zoom-steps'
+import { repeatLast } from './repeat-action'
+import * as tableActions from './table-actions'
+import {
+  adjacentTableCell,
+  makeTableCellSelection,
+  selectAllTableCells,
+  type CellNavDir,
+  type CellCoord,
+} from './table-selection'
+import { cellBeside, targetIn, wholeLines } from './table-target'
 
 /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
-function inTextField(): boolean {
-  const el = document.activeElement as HTMLElement | null
+export function inTextField(): boolean {
+  const el = focusedElement()
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 }
 
 /** The text edit overlay (shape text or table cell) is the one contentEditable the format shortcuts act in */
 function inEditorOverlay(): boolean {
-  return !!document.activeElement?.closest('.slide-text-editor')
+  return !!focusedElement()?.closest('.slide-text-editor')
+}
+
+/** Whether the keys are for the slide: no field and no control has the focus */
+const onSlide = (): boolean => focusedElement() === document.body
+
+const inOrder = (a: CellCoord, b: CellCoord) => a.row - b.row || a.col - b.col
+
+export type TypeTarget = { shape: EditingState } | { cell: EditingCellState }
+
+/**
+ * Where what is typed goes, measured on PowerPoint for Windows: after the text of the one shape
+ * selected, or of the first cell of a table; with cells selected, in place of the text of the first
+ * of them, whichever way they were selected.
+ */
+export function typeTarget({
+  slide,
+  selectedIds,
+  tableSelection,
+  findNodeCtx,
+}: Pick<ActionCtx, 'slide' | 'selectedIds' | 'tableSelection' | 'findNodeCtx'>): TypeTarget | null {
+  const first = (cells: CellCoord[]) => {
+    const { row, col } = [...cells].sort(inOrder)[0]!
+    return { row, col }
+  }
+  const picked = tableSelection?.cells.length ? tableSelection : null
+  if (picked && slide?.nodes.some((n) => n.sourceId === picked.sourceId && n.type === 'table')) {
+    return { cell: { sourceId: picked.sourceId, ...first(picked.cells), selectAll: true } }
+  }
+  const at = selectedIds.length === 1 ? findNodeCtx(selectedIds[0]!) : null
+  if (!at) return null
+  const { node, groupId } = at
+  const { sourceId } = node
+  if (isEditableText(node)) return { shape: { sourceId, ...(groupId ? { groupId } : {}) } }
+  if (node.type !== 'table' || groupId || !node.cells.length) return null
+  return { cell: { sourceId, ...first(node.cells) } }
+}
+
+/** Opens the editor there. */
+export function startTyping(
+  ctx: Pick<ActionCtx, 'setEditing' | 'setEditingCell' | 'setTableSelection'>,
+  target: TypeTarget,
+  entry: { selectAll?: boolean; clear?: boolean } = {},
+): void {
+  if ('shape' in target) return ctx.setEditing({ ...target.shape, ...entry })
+  ctx.setTableSelection?.(null)
+  ctx.setEditingCell({ session: tableActions.nextCellSession(), ...target.cell, ...entry })
 }
 
 const ALIGN_KEYS: Record<string, 'left' | 'center' | 'right' | 'justify'> = {
@@ -61,27 +119,13 @@ export function slideRailHasFocus(): boolean {
   return !!document.activeElement?.closest('.slide-list, .outline-pane, .sorter-view')
 }
 
-/**
- * How a key pressed on a lone selected text shape opens the edit session (PowerPoint):
- * a printable character replaces the whole text, Enter leaves the caret after it, F2
- * selects all of it. IME start key is 'Process' with length>1 and naturally excluded.
- */
-function editEntry(e: KeyboardEvent, ctx: ActionCtx): Partial<EditingState> | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null
-  if (e.key.length === 1) return { replaceWith: e.key }
-  if (e.key !== 'Enter' && e.key !== 'F2') return null
-  if (e.shiftKey || e.defaultPrevented || ctx.masterItems || ctx.viewMode === 'reading') return null
-  return e.key === 'F2' ? { selectAll: true } : {}
+/** Whether the key opens the text of what is selected, all of it selected (PowerPoint) */
+function opensText(e: KeyboardEvent, ctx: ActionCtx): boolean {
+  if (e.key !== 'Enter' && e.key !== 'F2') return false
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return false
+  return !ctx.masterItems && ctx.viewMode !== 'reading'
 }
 
-/** One Shift+arrow step on a side; shrinking never drops below one step (or the side's current size if already thinner) */
-function resizeBy(size: number, dir: number): number {
-  return dir > 0
-    ? size + NUDGE_STEP_PX
-    : Math.max(Math.min(size, NUDGE_STEP_PX), size - NUDGE_STEP_PX)
-}
-
-// Shortcuts: ⌘/Ctrl+Z undo, ⇧⌘Z / Ctrl+Y redo, ⌘/Ctrl+=/-/0 zoom,
 // Delete/Backspace delete selection, arrow keys nudge selection
 export function handleGlobalKeydown(
   ctx: ActionCtx,
@@ -90,6 +134,7 @@ export function handleGlobalKeydown(
 ): void {
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
   const mod = e.metaKey || e.ctrlKey
+  const letter = shortcutLetterOf(e)
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx
   // F5 show from start / ⇧F5 from current slide
@@ -121,8 +166,7 @@ export function handleGlobalKeydown(
   if (
     mod &&
     !e.altKey &&
-    ((!mac && !e.shiftKey && (e.key === 'm' || e.key === 'M')) ||
-      (mac && e.metaKey && e.shiftKey && (e.key === 'n' || e.key === 'N')))
+    ((!mac && !e.shiftKey && letter === 'm') || (mac && e.metaKey && e.shiftKey && letter === 'n'))
   ) {
     if (e.defaultPrevented || ctx.viewMode === 'reading' || ctx.masterItems || ctx.cropTarget)
       return
@@ -133,41 +177,67 @@ export function handleGlobalKeydown(
     return
   }
   // Undo/redo (menu accelerators normally intercept; fallback for shell/menuless scenarios)
-  if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
-    if (editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))) return
+  if (mod && !e.altKey && (letter === 'z' || letter === 'y')) {
+    // the text being edited has taken its own steps by now
+    if (e.defaultPrevented) return
+    const elsewhere = editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))
+    if (elsewhere && !inEditorOverlay()) return
     e.preventDefault()
-    void (e.shiftKey ? ctx.redo() : ctx.undo())
+    void (letter === 'y' || e.shiftKey ? ctx.redo() : ctx.undo())
     return
   }
-  if (mod && !e.altKey && (e.key === 'y' || e.key === 'Y')) {
-    if (editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))) return
+  // F4 repeats the last repeatable action (PowerPoint); inside the text editor it hits
+  // the current selection, in other fields the key is left alone
+  if (e.key === 'F4' && !mod && !e.altKey && !e.shiftKey) {
+    if (e.defaultPrevented || (inField && !inEditorOverlay())) return
+    if (ctx.viewMode === 'reading' || ctx.masterItems || ctx.cropTarget) return
+    if (repeatLast(ctx)) e.preventDefault()
+    return
+  }
+  // Alt+F10 shows/hides the selection pane (PowerPoint)
+  if (e.key === 'F10' && e.altKey && !mod && !e.shiftKey) {
+    if (ctx.viewMode === 'reading' || ctx.masterItems) return
     e.preventDefault()
-    void ctx.redo()
+    ctx.toggleSelectionPane()
     return
   }
   // ⌘F find/replace
-  if (mod && !e.altKey && (e.key === 'f' || e.key === 'F')) {
-    if (editing) return
+  if (mod && !e.altKey && letter === 'f') {
+    if (editing || ctx.editingCell) return
     e.preventDefault()
     ctx.setFindOpen(true)
     return
   }
   // ⌘K: annotate the selection with an AI edit
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
-    if (editing || inField || selectedIds.length === 0) return
+  if (mod && !e.altKey && !e.shiftKey && letter === 'k') {
+    if (editing || ctx.editingCell || inField || selectedIds.length === 0) return
     e.preventDefault()
     ctx.openAskPopover()
     return
   }
   // ⌘P print
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
-    if (editing || inField) return
+  if (mod && !e.altKey && !e.shiftKey && letter === 'p') {
+    if (editing || ctx.editingCell || inField) return
     e.preventDefault()
     ctx.setPrintDlgOpen(true)
     return
   }
-  // PowerPoint text formatting: ⌘L/E/R/J align, ⌘]/⌘[ ±1 pt, ⇧⌘>/⇧⌘< grow/shrink
-  // font, ⌘B/I/U. Inside the edit overlay they hit the selection (B/I/U stay
+  // Paste Special: Ctrl+Alt+V, ⌃⌘V on a Mac
+  if (
+    letter === 'v' &&
+    !e.shiftKey &&
+    (mac ? e.metaKey && e.ctrlKey && !e.altKey : e.ctrlKey && e.altKey) &&
+    (!inField || inEditorOverlay()) &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget
+  ) {
+    e.preventDefault()
+    ctx.textDialogs.openPasteSpecial()
+    return
+  }
+  // PowerPoint text formatting: ⌘L/E/R/J align, ⌘T font dialog, ⌘]/⌘[ ±1 pt, ⇧⌘>/⇧⌘<
+  // grow/shrink font, ⌘B/I/U. Inside the edit overlay they hit the selection (B/I/U stay
   // native there); with shapes selected they change the whole shapes; any other
   // field keeps its native keys.
   if (
@@ -180,11 +250,15 @@ export function handleGlobalKeydown(
   ) {
     const inEditor = !!(editing || ctx.editingCell) && inEditorOverlay()
     if (inEditor || (!inField && selectedIds.length > 0)) {
-      const lower = e.key.toLowerCase()
-      const align = e.shiftKey ? undefined : ALIGN_KEYS[lower]
+      const align = !e.shiftKey && letter ? ALIGN_KEYS[letter] : undefined
       if (align) {
         e.preventDefault()
         styleActions.onAlign(ctx, align)
+        return
+      }
+      if (!e.shiftKey && letter === 't') {
+        e.preventDefault()
+        ctx.textDialogs.openFont()
         return
       }
       const step = fontSizeStepFor(e)
@@ -193,7 +267,7 @@ export function handleGlobalKeydown(
         styleActions.onFontSizeStep(ctx, step)
         return
       }
-      const toggle = e.shiftKey ? undefined : TOGGLE_KEYS[lower]
+      const toggle = !e.shiftKey && letter ? TOGGLE_KEYS[letter] : undefined
       if (toggle && !inEditor) {
         e.preventDefault()
         styleActions.onTextToggle(ctx, toggle)
@@ -220,12 +294,12 @@ export function handleGlobalKeydown(
   if (editing || inField) return
   // ⌘C/⌘X with text dragged in plain DOM (e.g. AI panel, focus on body): let the
   // native copy run instead of hijacking it for the slide/element clipboard
-  if (mod && !e.altKey && !e.shiftKey && ['c', 'C', 'x', 'X'].includes(e.key)) {
-    const sel = window.getSelection()
-    if (sel && !sel.isCollapsed) return
+  if (mod && !e.altKey && !e.shiftKey && (letter === 'c' || letter === 'x')) {
+    if (pageTextSelected()) return
   }
-  // An open overlay (menu, dialog, popover, crop, media, draw mode) owns Escape outright
-  if (e.key === 'Escape' && ctx.overlayOpen) return
+  // An open overlay (menu, dialog, popover, crop, media, draw mode) owns Escape outright, and so does
+  // a field of the ribbon, which gives up the focus on it
+  if (e.key === 'Escape' && (ctx.overlayOpen || e.defaultPrevented)) return
   // Esc: drop the ink pen/highlighter/eraser back to the select tool (PowerPoint behavior)
   if (e.key === 'Escape' && ctx.inkTool !== 'select') {
     e.preventDefault()
@@ -236,6 +310,13 @@ export function handleGlobalKeydown(
   if (e.key === 'Escape' && ctx.brushMode) {
     e.preventDefault()
     ctx.setBrushMode(null)
+    ctx.setStatus('')
+    return
+  }
+  // Esc: disarm the animation painter
+  if (e.key === 'Escape' && ctx.animPainter) {
+    e.preventDefault()
+    ctx.setAnimPainter(null)
     ctx.setStatus('')
     return
   }
@@ -251,7 +332,7 @@ export function handleGlobalKeydown(
     return
   }
   // Element clipboard (text editing uses the native clipboard, not intercepted)
-  if (mod && !e.altKey && (e.key === 'v' || e.key === 'V')) {
+  if (mod && !e.altKey && letter === 'v') {
     if (e.shiftKey) {
       // ⌘⇧V: paste format
       e.preventDefault()
@@ -260,6 +341,34 @@ export function handleGlobalKeydown(
     }
     e.preventDefault()
     void clipboardActions.pasteClipboard(ctx)
+    return
+  }
+  // Esc steps out of a pick inside a chart: the point, then its series, then the chart
+  if (e.key === 'Escape' && ctx.chartPick) {
+    e.preventDefault()
+    const { sourceId, row, pt } = ctx.chartPick
+    ctx.setChartPick(pt == null ? null : { sourceId, row })
+    return
+  }
+  // Esc leaves the item picked inside a diagram and keeps the diagram selected
+  if (e.key === 'Escape' && ctx.smartArtPick) {
+    e.preventDefault()
+    ctx.setSmartArtPick(null)
+    return
+  }
+  // Enter and F2 on a diagram edit the text of the item picked, or of the first one
+  if ((e.key === 'Enter' || e.key === 'F2') && !mod && !e.altKey && !e.shiftKey && onSlide()) {
+    const diagram = diagramOf(ctx.selectedNode)
+    if (diagram) {
+      e.preventDefault()
+      ctx.openSmartArtText(diagram.sourceId, ctx.smartArtPick?.path ?? [0])
+      return
+    }
+  }
+  // Esc and F2 exit multi-cell table selection back to whole-table selection (PowerPoint)
+  if ((e.key === 'Escape' || (e.key === 'F2' && !mod && !e.altKey)) && ctx.tableSelection) {
+    e.preventDefault()
+    ctx.setTableSelection?.(null)
     return
   }
   // Esc exits in-group editing, back to whole-group selection
@@ -275,24 +384,94 @@ export function handleGlobalKeydown(
     ctx.setSelectedIds([])
     return
   }
-  // Typing / Enter / F2 directly on a selected text shape enters editing
-  if (selectedIds.length === 1 && document.activeElement === document.body) {
-    const entry = editEntry(e, ctx)
-    const ctx0 = entry && ctx.findNodeCtx(selectedIds[0]!)
-    const n0 = ctx0?.node
-    if (entry && n0 && isEditableText(n0)) {
+  // Multi-cell table selection shortcuts (PowerPoint): arrow/Shift+arrow navigation, Tab, Ctrl+A,
+  // Delete clears cell text and Backspace whole rows too, typing/Enter edits the anchor cell.
+  if (ctx.tableSelection && ctx.tableSelection.cells.length > 0 && slide) {
+    const tsel = ctx.tableSelection
+    const tbl = slide.nodes.find((n) => n.sourceId === tsel.sourceId)
+    if (tbl?.type === 'table') {
+      if (mod && !e.altKey && letter === 'a') {
+        e.preventDefault()
+        const all = selectAllTableCells(tbl)
+        if (all) ctx.setTableSelection?.(all)
+        return
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        // whole rows or columns: Backspace takes them out of the table, Delete only their text
+        const lines = e.key === 'Backspace' && wholeLines(targetIn(tbl, tsel.cells))
+        if (lines) ctx.table.remove(lines)
+        else void tableActions.clearSelectedTableCells(ctx)
+        return
+      }
+      const arrowDir: CellNavDir | null =
+        e.key === 'ArrowLeft'
+          ? 'left'
+          : e.key === 'ArrowRight'
+            ? 'right'
+            : e.key === 'ArrowUp'
+              ? 'up'
+              : e.key === 'ArrowDown'
+                ? 'down'
+                : null
+      if (arrowDir && !mod && !e.altKey) {
+        e.preventDefault()
+        if (e.shiftKey) {
+          const next = adjacentTableCell(tbl, tsel.focus, arrowDir)
+          if (next) ctx.setTableSelection?.(makeTableCellSelection(tbl, tsel.anchor, next))
+        } else {
+          ctx.setTableSelection?.(null)
+          ctx.setEditingCell({
+            sourceId: tbl.sourceId,
+            ...cellBeside(targetIn(tbl, tsel.cells), arrowDir),
+            selectAll: true,
+            session: tableActions.nextCellSession(),
+          })
+        }
+        return
+      }
+      if (e.key === 'Tab' && !mod && !e.altKey) {
+        e.preventDefault()
+        const sorted = [...tbl.cells].sort(inOrder)
+        const idx = sorted.findIndex((c) => c.row === tsel.focus.row && c.col === tsel.focus.col)
+        // out of several cells into the first of them, out of one into the next
+        const next =
+          tsel.cells.length > 1
+            ? [...tsel.cells].sort(inOrder)[0]
+            : (sorted[idx + (e.shiftKey ? -1 : 1)] ?? sorted[idx] ?? sorted[0])
+        if (next) {
+          ctx.setTableSelection?.(null)
+          ctx.setEditingCell({
+            sourceId: tbl.sourceId,
+            row: next.row,
+            col: next.col,
+            selectAll: true,
+            session: tableActions.nextCellSession(),
+          })
+        }
+        return
+      }
+    }
+  }
+  // Typing / Enter / F2 directly on a selected text shape, a table or its cells
+  const cells = !!ctx.tableSelection?.cells.length
+  if (cells || (selectedIds.length === 1 && onSlide())) {
+    if (e.key.length === 1 && !mod && !e.altKey) {
+      // the letter goes in by itself, as the editor that stands by there has the focus or is given it
+      standbyEditor()?.focus({ preventScroll: true })
+      return
+    }
+    const target = opensText(e, ctx) && typeTarget(ctx)
+    if (target) {
       e.preventDefault()
-      ctx.setEditing({
-        sourceId: n0.sourceId,
-        ...entry,
-        ...(ctx0.groupId ? { groupId: ctx0.groupId } : {}),
-      })
+      // Enter is typed over the text of a cell too
+      startTyping(ctx, target, cells ? { clear: true } : { selectAll: true })
       return
     }
   }
   // Tab / Shift+Tab: cycle shape selection in z-order. Only take over when
   // focus is on the canvas/body, not hijacking focus navigation in ribbon controls etc.
-  if (e.key === 'Tab' && !mod && !e.altKey && document.activeElement === document.body) {
+  if (e.key === 'Tab' && !mod && !e.altKey && onSlide()) {
     const ids = (slide?.nodes ?? [])
       .filter((n) => !n.decoration && n.type !== 'placeholder-chip')
       .map((n) => n.sourceId)
@@ -313,7 +492,7 @@ export function handleGlobalKeydown(
   }
   // ⌘A: every slide with the rail/sorter focused (PowerPoint), otherwise every
   // element on the page (excluding decoration layer/placeholder chips/full-page backgrounds)
-  if (mod && !e.altKey && (e.key === 'a' || e.key === 'A')) {
+  if (mod && !e.altKey && letter === 'a') {
     e.preventDefault()
     if (slideRailHasFocus() && ctx.slides.length > 0) {
       ctx.setSelectedSlides(rangeSelection(0, ctx.slides.length - 1))
@@ -338,7 +517,7 @@ export function handleGlobalKeydown(
       !e.defaultPrevented &&
       !ctx.masterItems &&
       ctx.slides.length > 0 &&
-      (railFocus || document.activeElement === document.body) &&
+      (railFocus || onSlide()) &&
       (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown')
     ) {
       e.preventDefault()
@@ -389,16 +568,16 @@ export function handleGlobalKeydown(
       void slideActions.deleteSlides(ctx, ctx.selectedSlides)
       return
     }
-    if (mod && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+    if (mod && !e.altKey && !e.shiftKey && letter === 'c') {
       e.preventDefault()
       void clipboardActions.copySlides(ctx, ctx.selectedSlides)
-    } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
+    } else if (mod && !e.altKey && !e.shiftKey && letter === 'x') {
       e.preventDefault()
       void slideActions.cutSlides(ctx, ctx.selectedSlides)
     }
     return
   }
-  if (mod && !e.altKey && (e.key === 'c' || e.key === 'C')) {
+  if (mod && !e.altKey && letter === 'c') {
     if (e.shiftKey) {
       // ⌘⇧C: copy format
       e.preventDefault()
@@ -409,19 +588,19 @@ export function handleGlobalKeydown(
     void clipboardActions.copySelected(ctx)
     return
   }
-  if (mod && !e.altKey && (e.key === 'x' || e.key === 'X')) {
+  if (mod && !e.altKey && letter === 'x') {
     e.preventDefault()
     void clipboardActions.cutSelected(ctx)
     return
   }
   // ⌘D duplicate in place
-  if (mod && !e.altKey && (e.key === 'd' || e.key === 'D')) {
+  if (mod && !e.altKey && letter === 'd') {
     e.preventDefault()
     void clipboardActions.duplicateSelected(ctx, selectedIds)
     return
   }
   // ⌘G group / ⌘⇧G ungroup
-  if (mod && !e.altKey && (e.key === 'g' || e.key === 'G')) {
+  if (mod && !e.altKey && letter === 'g') {
     e.preventDefault()
     if (e.shiftKey) void arrangeActions.ungroupSelected(ctx)
     else void arrangeActions.groupSelected(ctx)
@@ -429,73 +608,14 @@ export function handleGlobalKeydown(
   }
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
-    void clipboardActions.deleteSelected(ctx)
+    // an item picked inside a diagram goes alone; the last one goes with its diagram
+    if (canSmartArtAction(diagramOf(ctx.selectedNode), ctx.smartArtPick, 'delete'))
+      void smartArtNodeAction(ctx, 'delete')
+    else void clipboardActions.deleteSelected(ctx)
     return
   }
-  if (e.altKey) return
-  let ux = 0
-  let uy = 0
-  if (e.key === 'ArrowLeft') ux = -1
-  else if (e.key === 'ArrowRight') ux = 1
-  else if (e.key === 'ArrowUp') uy = -1
-  else if (e.key === 'ArrowDown') uy = 1
-  else return
+  const arrow = e.altKey ? null : nudgeOf(e, mod)
+  if (!arrow) return
   e.preventDefault()
-  // PowerPoint tiers: plain arrow = one grid step, ⌘/Ctrl = one screen pixel,
-  // Shift = resize about the center; a multi-selection commits as one undo step.
-  const step = mod ? 1 / (ctx.zoom || 1) : NUDGE_STEP_PX
-  const items: EditTransformMultiOp['items'] = []
-  for (const id of selectedIds) {
-    const nodeCtx = ctx.findNodeCtx(id)
-    if (!nodeCtx) continue
-    const b = nodeCtx.node.box
-    const box = { x: b.x, y: b.y, w: b.w, h: b.h, rotationDeg: b.rotationDeg }
-    if (e.shiftKey && !mod) {
-      if (isConnectorNode(nodeCtx.node)) continue
-      if (ux) {
-        box.w = resizeBy(b.w, ux)
-        box.x = b.x + (b.w - box.w) / 2
-      } else {
-        box.h = resizeBy(b.h, -uy)
-        box.y = b.y + (b.h - box.h) / 2
-      }
-    } else {
-      box.x = b.x + ux * step
-      box.y = b.y + uy * step
-    }
-    items.push({
-      sourceId: id,
-      xPx: box.x,
-      yPx: box.y,
-      wPx: box.w,
-      hPx: box.h,
-      rotationDeg: box.rotationDeg,
-      ...(nodeCtx.groupId ? { groupId: nodeCtx.groupId } : {}),
-    })
-  }
-  void commitTransforms(ctx, items)
-}
-
-/** One element keeps the per-element transform path; several go out as a single batch. */
-async function commitTransforms(
-  ctx: ActionCtx,
-  items: EditTransformMultiOp['items'],
-): Promise<void> {
-  if (!items.length) return
-  if (items.length === 1) {
-    const it = items[0]!
-    await ctx.onTransform(
-      it.sourceId,
-      { x: it.xPx, y: it.yPx, w: it.wPx, h: it.hPx, rotationDeg: it.rotationDeg },
-      undefined,
-      it.groupId,
-    )
-    return
-  }
-  const updated = await window.slidesApi.editTransformMulti({
-    slideIndex: ctx.current,
-    fitWidthPx: FIT_WIDTH,
-    items,
-  })
-  if (updated) ctx.applySlide(ctx.current, updated)
+  void nudge(ctx, arrow)
 }

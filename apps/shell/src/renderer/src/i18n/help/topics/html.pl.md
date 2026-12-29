@@ -10,6 +10,18 @@ Edytor HTML otwiera pliki .html / .htm w dwóch trybach: **podgląd** (wyrendero
 - **Powiększenie**: ctrl+kółko / gest szczypania zmienia skalę podglądu; ctrl+Z wewnątrz podglądu cofa ostatnią zmianę.
 - **Ukryj przed AI**: w trybie źródła prawy przycisk na zaznaczeniu — treść elementu, wartość atrybutu, napisy skryptu — a model widzi zastępczą; wyrenderowana strona nigdy się nie zmienia (szczegóły w rozdziale o panelu AI).
 
+## Edycja slajdów
+
+Lista slajdów po lewej to spis treści samej prezentacji: każda miniatura jest rysowana przez stronę, a wyświetlany slajd jest wyróżniony na liście.
+
+- **Przechodzenie między slajdami**: kliknij miniaturę, a następnie strzałkami (lub Page Up/Page Down, Home/End) pokaż poprzedni, następny, pierwszy lub ostatni slajd. Fokus przesuwa się wraz z listą, a lista przewija się, aby bieżąca miniatura pozostała widoczna.
+- **Dodawanie, kopiowanie i usuwanie**: kliknij miniaturę prawym przyciskiem (lub naciśnij Shift+F10 albo klawisz menu), aby wybrać Nowy slajd, Duplikuj, Przesuń w górę, Przesuń w dół i Usuń. Te same czynności mają klawisze: Ctrl/Cmd+M lub Enter dodaje slajd po bieżącym, Ctrl/Cmd+D go duplikuje, Delete lub Backspace usuwa, a Ctrl/Cmd+Shift+strzałka w górę/w dół przesuwa. Możesz też przeciągnąć miniaturę na nowe miejsce; linia pokazuje, gdzie wyląduje, a Escape anuluje przeciąganie. Ostatniego slajdu nie można usunąć.
+- **Przesuwanie powiększonego slajdu**: slajd jest rysowany w swoim rozmiarze i skalowany, aby się zmieścić. Po powiększeniu przewijaj albo przytrzymaj Spację (lub środkowy przycisk myszy) i przeciągnij, aby przesunąć widok. Przytrzymanie Spacji pokazuje kursor dłoni; lekkie naciśnięcie Spacji na zwykłej stronie nadal przewija ją w dół.
+- **Edycja tekstu i elementów**: kliknij dwukrotnie tekst slajdu, aby edytować go na miejscu; Enter (lub Shift+Enter) wstawia podział wiersza (`<br>`). Elementy można kopiować, wycinać, wklejać i duplikować za pomocą Ctrl/Cmd+C/X/V/D; gdy nic nie jest zaznaczone, wklejona treść trafia do wyświetlanego slajdu. Panel stylów otwiera się jako kolumna obok slajdu, więc nigdy go nie zasłania.
+- **Wyszukiwanie i cofanie**: Ctrl/Cmd+F przeszukuje źródło i przechodzi do slajdu z trafieniem; zamknięcie wyszukiwania przywraca poprzedni widok. Cofnij i ponów również przechodzą do slajdu, który zmieniły.
+- **Notatki prelegenta**: pasek pod slajdem zawiera notatki wyświetlanego slajdu. Są zapisywane w miejscu notatek samej strony (`data-notes` lub element `aside.notes`, którego prezentacja już używa) i zatwierdzane po kliknięciu gdzie indziej lub naciśnięciu Ctrl/Cmd+Enter. Pasek można zwinąć, a jego górną krawędzią zmienić wysokość.
+- **Prezentowanie**: F5 uruchamia prezentację na pełnym ekranie od wyświetlanego slajdu, Ctrl+F5 lub Shift+F5 prezentuje ją na karcie, a Escape lub F5 kończy. Klawisze działają od razu, bez uprzedniego kliknięcia slajdu.
+
 ## Pasek narzędzi
 
 Kliknij dowolny element w podglądzie, a nad nim pojawi się pasek narzędzi:

@@ -1,0 +1,171 @@
+/* The lists of contents and bookmarks, in the sheet and in the panel beside the document. */
+.m-pdf-marks-tabs {
+  position: sticky;
+  z-index: var(--m-z-page-1);
+  /* up to the edge of what scrolls: a sheet keeps this much above its content */
+  top: calc(-1 * var(--m-space-3));
+  margin-top: calc(-1 * var(--m-space-3));
+  padding: var(--m-space-3) var(--m-space-4) var(--m-space-2);
+  background: var(--m-surface-raised);
+}
+
+.m-pdf-marks-list {
+  padding-inline: var(--m-space-2);
+}
+
+/* a long table of contents: rows out of sight are not laid out */
+.m-pdf-marks-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--m-row-h);
+}
+
+/* a title breaks between words, and inside one only where it is longer than the line */
+.m-pdf-marks-list .ds-list-row-title {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.m-pdf-marks-list .is-bold .ds-list-row-title {
+  font-weight: 600;
+}
+
+.m-pdf-marks-list .is-italic .ds-list-row-title {
+  font-style: italic;
+}
+
+/* it leads nowhere, or to a page about to go */
+.m-pdf-marks-list .ds-list-row:disabled .ds-list-row-title {
+  color: var(--text-tertiary);
+}
+
+.m-pdf-marks-page {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.m-pdf-marks-row {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-1);
+}
+
+.m-pdf-marks-row > .ds-list-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.m-pdf-marks-foot {
+  position: sticky;
+  z-index: var(--m-z-page-4);
+  bottom: calc(-1 * var(--m-space-2));
+  padding: var(--m-space-2) var(--m-space-4);
+  background: var(--m-surface-raised);
+}
+
+/* ── editing the contents ── */
+.m-pdf-marks-edit {
+  position: relative;
+}
+
+.m-pdf-marks-edit .m-pdf-marks-row {
+  padding-inline-start: calc(var(--m-space-4) * var(--ds-row-indent));
+  background: var(--m-surface-raised);
+}
+
+.m-pdf-marks-edit .m-pdf-marks-list > * {
+  /* a row on its way is drawn wherever it is */
+  content-visibility: visible;
+}
+
+.m-pdf-marks-grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.m-pdf-marks-row[data-moving] {
+  position: relative;
+  z-index: var(--m-z-page-2);
+  box-shadow: var(--m-elev-1);
+}
+
+/* where the entry on its way would go */
+.m-pdf-marks-gap {
+  position: absolute;
+  z-index: var(--m-z-page-3);
+  inset-inline: var(--m-space-4);
+  height: var(--m-space-half);
+  margin-top: -1px;
+  border-radius: var(--m-radius-full);
+  background: var(--m-accent);
+  pointer-events: none;
+}
+
+html[dir='rtl'] .m-pdf-marks-turn {
+  transform: scaleX(-1);
+}
+
+/* ── the panel beside the document (wide windows) ── */
+.m-pdf-nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.m-pdf-nav-tabs {
+  flex-shrink: 0;
+  padding: var(--m-space-2);
+}
+
+/* as wide as its name: the ones that find no room beside the others go below them */
+.m-pdf-nav-tabs .ds-choice-group {
+  gap: var(--m-space-1);
+}
+
+.m-pdf-nav-tabs .ds-choice {
+  display: block;
+  flex: 1 1 auto;
+  max-width: 100%;
+  padding-inline: var(--m-space-1);
+  overflow: hidden;
+  font-size: var(--m-text-body-s);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-pdf-nav-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.m-pdf-nav-body[data-tab='pages'] {
+  overflow: hidden;
+}
+
+.m-pdf-nav .m-pdf-marks-list .ds-list-row {
+  min-height: var(--m-hit);
+}
+
+.m-pdf-nav .m-pdf-marks-foot {
+  padding: var(--m-space-2);
+  padding-bottom: max(var(--m-space-2), var(--m-safe-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* ── the ribbon of a page that has a bookmark ── */
+.m-pdf-ribbon {
+  position: absolute;
+  z-index: var(--m-z-page-4);
+  top: -5px;
+  right: var(--m-space-3);
+  color: var(--m-pdf-paper-ink);
+  line-height: 0;
+  pointer-events: none;
+}
+
+.m-pdf-stage[data-paper='dark'] .m-pdf-ribbon {
+  color: var(--m-pdf-paper-dark-ink);
+}

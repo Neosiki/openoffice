@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   DEFAULT_SHEET_PROTECTION_ALLOW,
@@ -8,6 +8,7 @@ import {
   sheetProtectionElement,
 } from '../src/gateway/xlsx-protection'
 import {
+  DEFAULT_SPIN_COUNT,
   hashSheetPassword,
   legacySheetPasswordHash,
   verifySheetPassword,
@@ -31,6 +32,35 @@ describe('legacy sheet password hash', () => {
 })
 
 describe('SHA-512 sheet password hash', () => {
+  it('falls back to the default spin count for a non-finite value', async () => {
+    const salt = new Uint8Array(16).fill(7)
+    const digestOutput = new ArrayBuffer(64)
+    let digests = 0
+    // Count the default rounds without scheduling 100,000 WebCrypto jobs.
+    vi.stubGlobal('crypto', {
+      subtle: {
+        async digest() {
+          digests += 1
+          return digestOutput
+        },
+      },
+    })
+    try {
+      const hashed = await hashSheetPassword('secret', NaN, salt)
+      expect(hashed).toMatchObject({ spinCount: DEFAULT_SPIN_COUNT })
+      expect(digests).toBe(1 + DEFAULT_SPIN_COUNT)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('fails closed when a stored spin count is not finite', async () => {
+    const hashed = await hashSheetPassword('secret', 10, new Uint8Array(16).fill(7))
+    expect(
+      await verifySheetPassword('secret', { ...hashed, spinCount: NaN } as typeof hashed),
+    ).toBe(false)
+  })
+
   it('is deterministic for a fixed salt and spin count', async () => {
     const salt = new Uint8Array(16).fill(7)
     const first = await hashSheetPassword('secret', 10, salt)

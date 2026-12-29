@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
 import {
-  AI_SUBSCRIPTION_PROVIDERS,
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
+  freeSolarBridge,
   type AiSubscriptionProviderId,
   type AiSubscriptionStatuses,
 } from '@genoffice/ai-provider/browser'
@@ -12,6 +13,7 @@ import {
 } from './ai-subscription'
 import { AiSubscriptionCard, type AiSubscriptionCardActions } from './AiSubscriptionCard'
 import { AiCodexNotice } from './AiSubscriptionNotices'
+import { IconCheck, IconChevronRight } from './icons'
 import {
   AI_CONNECT_STEP_KEYS,
   aiConnectAlternatePath,
@@ -23,6 +25,7 @@ import {
   type AiConnectPath,
 } from './connect-guide'
 import { aiSubscriptionText } from './strings-ai-subscription'
+import { FreeSolarStartTerms } from './FreeSolarTerms'
 import './ai-subscription.css'
 
 /** How long "copied" stays on the copy button */
@@ -32,8 +35,8 @@ const COPIED_MS = 2500
  * The connect guide: while nothing is connected it asks which AI the user
  * already has, then lays open that one path. A subscription path shows where
  * the user stands on install → sign in → connected, above the card that acts
- * on it; the free path hands over to the host (the free cards in place, or
- * Settings). Below, a way to copy what a helper needs to know.
+ * on it. API keys are managed in Settings. Below, a way to copy what a helper
+ * needs to know.
  *
  * The choice lives in this component only: closing the view forgets it, and a
  * login under way or a working connection opens its path again by itself.
@@ -43,21 +46,19 @@ export function AiConnectGuide({
   lang,
   disabled,
   onChooseFree,
-  freeContent,
   freeConnected = false,
   codexNotice = false,
   renderAfterCard,
   onOpenConnectHelp,
+  solar,
   ...actions
 }: AiSubscriptionCardActions & {
   readonly statuses: AiSubscriptionStatuses
   readonly lang: Lang
   readonly disabled?: boolean | undefined
-  /** the free path's button: where the free connections are (Settings › AI) */
+  /** opens Advanced model settings for an API key */
   readonly onChooseFree?: (() => void) | undefined
-  /** the free path drawn in place, instead of a button to elsewhere */
-  readonly freeContent?: React.ReactNode
-  /** a free connection is made (a host that reads the free settings knows) */
+  /** the host found a saved API key connection */
   readonly freeConnected?: boolean | undefined
   /** the line about Codex, wherever Codex can be picked: the question and its own path */
   readonly codexNotice?: boolean | undefined
@@ -68,12 +69,18 @@ export function AiConnectGuide({
    * the question is asked); a host without it gets no link
    */
   readonly onOpenConnectHelp?: ((path: AiConnectPath | null) => void) | undefined
+  /**
+   * Solar Free as the first answer (the first-run guide, design 1): the card
+   * turns it on when pressed (the person's own choice), and says connected
+   * once it is. With it, the other free connections become the last answer.
+   */
+  readonly solar?: AiConnectGuideSolar | undefined
 }): React.JSX.Element {
   const [chosen, setChosen] = useState<AiConnectChoice>(null)
   const view = aiConnectGuideView(statuses, chosen, freeConnected)
   const connected =
     freeConnected ||
-    AI_SUBSCRIPTION_PROVIDERS.some(
+    AI_AUTO_SUBSCRIPTION_PROVIDERS.some(
       (provider) => aiSubscriptionStatusOf(statuses, provider).state === 'ready',
     )
   const t = (key: Parameters<typeof aiSubscriptionText>[1], params?: Record<string, string>) =>
@@ -85,44 +92,59 @@ export function AiConnectGuide({
         <>
           <p className="ai-sub-guide-question">{t('guideQuestion')}</p>
           <div className="ai-sub-guide-paths">
-            {view.options.map((option) => (
+            {solar && <SolarAnswer solar={solar} lang={lang} disabled={disabled} />}
+            {view.options
+              .filter(({ path }) => path !== 'free')
+              .map((option) => (
+                <button
+                  key={option.path}
+                  type="button"
+                  className="ai-sub-guide-path"
+                  data-path={option.path}
+                  onClick={() => setChosen(option.path)}
+                >
+                  <span className="ai-sub-guide-path-text">
+                    <span className="ai-sub-guide-path-head">
+                      <span className="ai-sub-guide-path-title">{t(option.titleKey)}</span>
+                      {option.badgeKey && (
+                        <span className="ai-sub-guide-badge" data-badge={option.badgeKey}>
+                          {t(option.badgeKey)}
+                        </span>
+                      )}
+                    </span>
+                    <span className="ai-sub-guide-path-body">{t(option.bodyKey)}</span>
+                  </span>
+                  <span className="ai-sub-guide-path-chevron" aria-hidden="true">
+                    <IconChevronRight size={16} />
+                  </span>
+                </button>
+              ))}
+            {solar && onChooseFree && (
               <button
-                key={option.path}
                 type="button"
                 className="ai-sub-guide-path"
-                data-path={option.path}
-                onClick={() => setChosen(option.path)}
+                data-path="free"
+                disabled={disabled}
+                onClick={onChooseFree}
               >
-                <span className="ai-sub-guide-path-head">
-                  <span className="ai-sub-guide-path-title">{t(option.titleKey)}</span>
-                  {option.badgeKey && (
-                    <span className="ai-sub-guide-badge" data-badge={option.badgeKey}>
-                      {t(option.badgeKey)}
-                    </span>
-                  )}
+                <span className="ai-sub-guide-path-text">
+                  <span className="ai-sub-guide-path-head">
+                    <span className="ai-sub-guide-path-title">{t('guideOtherFreeTitle')}</span>
+                  </span>
+                  <span className="ai-sub-guide-path-body">{t('guideOtherFreeBody')}</span>
                 </span>
-                <span className="ai-sub-guide-path-body">{t(option.bodyKey)}</span>
+                <span className="ai-sub-guide-path-chevron" aria-hidden="true">
+                  <IconChevronRight size={16} />
+                </span>
               </button>
-            ))}
+            )}
           </div>
         </>
       ) : view.open === 'free' ? (
         <div className="ai-sub-guide-open" data-path="free">
-          {/* free cards drawn in place say all this themselves */}
-          {!freeContent && <p className="ai-sub-guide-need">{t('guidePathFreeBody')}</p>}
-          {freeContent ??
-            (onChooseFree && (
-              <div className="ai-sub-actions">
-                <button
-                  type="button"
-                  className="ai-sub-btn primary"
-                  data-action="connect-free"
-                  onClick={onChooseFree}
-                >
-                  {t('actionConnectFree')}
-                </button>
-              </div>
-            ))}
+          <span className="ai-sub-guide-badge" data-badge="guideBadgeReady">
+            {t('guideBadgeReady')}
+          </span>
         </div>
       ) : (
         <GuidePath
@@ -148,6 +170,17 @@ export function AiConnectGuide({
           {t('guideBack')}
         </button>
       )}
+      {onChooseFree && !(solar && view.open === null) && (
+        <button
+          type="button"
+          className="ai-sub-link"
+          data-action="connect-api-key"
+          disabled={disabled}
+          onClick={onChooseFree}
+        >
+          {t('actionConnectFree')}
+        </button>
+      )}
       {!connected && (
         <CopyInfo
           statuses={statuses}
@@ -169,7 +202,7 @@ function GuidePath({
   needKey,
   onAlternate,
 }: {
-  readonly provider: AiSubscriptionProviderId
+  readonly provider: Exclude<AiConnectPath, 'free'>
   readonly statuses: AiSubscriptionStatuses
   readonly lang: Lang
   readonly disabled?: boolean | undefined
@@ -201,7 +234,7 @@ function GuidePath({
             aria-current={steps.current === step.id && !step.done ? 'step' : undefined}
           >
             <span className="ai-sub-guide-step-mark" aria-hidden="true">
-              {step.done ? '✓' : index + 1}
+              {step.done ? <IconCheck size={12} /> : index + 1}
             </span>
             <span className="ai-sub-guide-step-name">
               {aiSubscriptionText(lang, AI_CONNECT_STEP_KEYS[step.id])}
@@ -270,7 +303,6 @@ function CopyInfo({
           {aiSubscriptionText(lang, 'actionConnectHelp')}
         </button>
       )}
-      <p className="ai-sub-note">{aiSubscriptionText(lang, 'guideInfoHint')}</p>
       <button
         type="button"
         className="ai-sub-link"
@@ -280,6 +312,97 @@ function CopyInfo({
       >
         {aiSubscriptionText(lang, copied ? 'copyInfoDone' : 'actionCopyInfo')}
       </button>
+      <p className="ai-sub-note">{aiSubscriptionText(lang, 'guideInfoHint')}</p>
     </div>
+  )
+}
+
+/** What the guide needs to offer Solar Free as its first answer */
+export interface AiConnectGuideSolar {
+  /** turned on (the install token was had) */
+  readonly on: boolean
+  /** turning on is under way */
+  readonly busy: boolean
+  /** why turning on did not work, in the screen's language */
+  readonly problem?: string | undefined
+  /** the person picked it: turn it on */
+  readonly onStart: () => void
+}
+
+function SolarAnswer({
+  solar,
+  lang,
+  disabled,
+}: {
+  readonly solar: AiConnectGuideSolar
+  readonly lang: Lang
+  readonly disabled?: boolean | undefined
+}): React.JSX.Element {
+  const t = (key: Parameters<typeof aiSubscriptionText>[1]) => aiSubscriptionText(lang, key)
+  const badge = solar.busy ? 'freeSolarStarting' : solar.on ? 'guideBadgeReady' : undefined
+  // the answer opens the notice, the optional boxes and the terms line; the button under them starts it
+  const [opened, setOpened] = useState(false)
+  const bridge = freeSolarBridge()
+  const showTerms = opened && !solar.on && bridge !== undefined
+  return (
+    <>
+      <button
+        type="button"
+        className="ai-sub-guide-path"
+        data-path="solar"
+        data-state={solar.on ? 'on' : 'off'}
+        aria-pressed={solar.on}
+        aria-expanded={solar.on || !bridge ? undefined : showTerms}
+        disabled={disabled || solar.busy}
+        onClick={() => {
+          if (solar.on) return
+          // without a bridge there is nothing to show the terms through: start as before
+          if (!bridge) solar.onStart()
+          else setOpened((open) => !open)
+        }}
+      >
+        <span className="ai-sub-guide-path-text">
+          <span className="ai-sub-guide-path-head">
+            <span className="ai-sub-guide-path-title">{t('freeSolarStartTitle')}</span>
+            {badge && (
+              <span className="ai-sub-guide-badge" data-badge={badge}>
+                {t(badge)}
+              </span>
+            )}
+          </span>
+          <span className="ai-sub-guide-path-body">{t('freeSolarStartBody')}</span>
+          <span className="ai-sub-guide-path-body" data-note="provided-by">
+            {t('freeSolarProvidedBy')}
+          </span>
+        </span>
+      </button>
+      {showTerms && (
+        <div className="ai-sub-guide-solar-start" data-free-solar-start-in="guide">
+          <FreeSolarStartTerms
+            lang={lang}
+            bridge={bridge}
+            button={t('freeSolarStartTitle')}
+            disabled={disabled || solar.busy}
+          />
+          <div className="ai-sub-actions">
+            <button
+              type="button"
+              className="ai-sub-btn primary"
+              data-action="start-solar"
+              aria-busy={solar.busy}
+              disabled={disabled || solar.busy}
+              onClick={solar.onStart}
+            >
+              {t(solar.busy ? 'freeSolarStarting' : 'freeSolarStartTitle')}
+            </button>
+          </div>
+        </div>
+      )}
+      {solar.problem && (
+        <p className="ai-sub-detail" role="alert">
+          {solar.problem}
+        </p>
+      )}
+    </>
   )
 }

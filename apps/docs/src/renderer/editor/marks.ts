@@ -115,6 +115,10 @@ export const LinkMark = Mark.create({
     return {
       href: { default: '' },
       rId: { default: null as string | null },
+      anchor: { default: null as string | null },
+      history: { default: null as string | null },
+      targetFrame: { default: null as string | null },
+      docLocation: { default: null as string | null },
       tooltip: { default: null as string | null },
       plain: { default: false },
     }
@@ -774,6 +778,8 @@ export const TextStyleMark = Mark.create({
     if (mark.attrs.styleId) attrs['data-style'] = String(mark.attrs.styleId)
     // cs-slot run: styles.css .doc-cs-mixed collapses its line box
     if (mark.attrs.csFont) attrs['data-cs'] = ''
+    // rtl run: styles.css .doc-ltr-runs gives way to it
+    if (mark.attrs.rtl || mark.attrs.cs) attrs['data-rtl'] = ''
     {
       const ink = fillInk(shading)
       if (ink) attrs['data-ink'] = ink

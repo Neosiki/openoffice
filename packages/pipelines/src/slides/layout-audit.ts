@@ -4,6 +4,7 @@ import type {
   RenderNode,
   RenderSlide,
   ShapeRenderNode,
+  TableRenderNode,
 } from '@genoffice/pptx-render'
 
 /**
@@ -48,7 +49,7 @@ function textPreview(node: ShapeRenderNode): string {
 function collectEntries(nodes: RenderNode[]): AuditEntry[] {
   const out: AuditEntry[] = []
   for (const n of nodes) {
-    if (n.decoration) continue
+    if (n.decoration || !n.box) continue
     const { x, y, w, h } = n.box
     let hasText = false
     let preview = ''
@@ -159,6 +160,9 @@ export type AuditCode =
   | 'text_overflow_width'
   | 'overlap'
   | 'picture_distorted'
+  | 'footer_rail_overflow'
+  | 'cjk_fake_italic'
+  | 'hero_off_center'
 
 export interface PictureSize {
   w: number
@@ -168,6 +172,12 @@ export interface PictureSize {
 export interface AuditOptions {
   /** Natural pixel size of a top-level picture's bitmap by node source id; undefined skips the distortion check. */
   pictureSize?: (sourceId: string) => PictureSize | undefined
+  /** Optional extended visual quality checks (footer rail, CJK fake italic, hero vertical center). */
+  extendedQuality?: boolean | undefined
+  /** Tunable footer rail threshold as fraction of slide height (default 0.893). */
+  footerRailRatio?: number | undefined
+  /** Set true on cover/hero slides to evaluate vertical centering balance. */
+  isCoverOrHero?: boolean | undefined
 }
 
 export interface AuditBox {
@@ -340,6 +350,10 @@ export function auditSlideFindings(
   for (const e of entries) {
     if (findings.length >= budgetFor(3)) break
     const off = offSlide(e)
+    // A text-free shape that still reaches the slide is a bleed (a disc or band cut by the
+    // slide edge on purpose); only content past the edge, or a shape wholly off it, is a finding.
+    if (!off && !isContent(e) && (e.type === 'shape' || e.type === 'text' || e.type === 'group'))
+      continue
     const parts = off ? outside(e, 0) : outside(e)
     if (!parts.length) continue
     findings.push({
@@ -435,6 +449,77 @@ export function auditSlideFindings(
     if (findings.length >= budgetFor(0)) break
   }
 
+  // 4. Optional extended visual quality checks (footer rail, CJK synthetic italic, hero vertical centering)
+  if (opts.extendedQuality) {
+    const railY = H * (opts.footerRailRatio ?? 0.893)
+    const cjkRe = /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/gu
+    let heroTop = Infinity
+    let heroBottom = -Infinity
+
+    for (const n of slide.nodes) {
+      if (n.decoration) continue
+      const { x, y, w, h } = n.box
+      const isBg = w * h >= W * H * BACKGROUND_AREA_RATIO
+      const isSmallFooter = y >= railY && h <= H * 0.12
+
+      if (!isBg && !isSmallFooter && y + h > railY) {
+        findings.push({
+          code: 'footer_rail_overflow',
+          level: 'error',
+          el: idOf(n.sourceId),
+          message: `Footer rail overflow: ${idOf(n.sourceId)} reaches y=${Math.round(y + h)}px past bottom rail (${Math.round(railY)}px)`,
+          box: { x, y, w, h },
+        })
+      }
+
+      if (n.type === 'shape' || n.type === 'text') {
+        const sn = n as ShapeRenderNode
+        let hasCjkItalic = false
+        for (const ln of sn.text?.lines ?? []) {
+          for (const run of ln.runs) {
+            if (!run.italic) continue
+            const stripped = run.text.replace(/\s+/g, '')
+            if (!stripped) continue
+            const cjkCount = (stripped.match(cjkRe) ?? []).length
+            if (cjkCount / stripped.length >= 0.4) {
+              hasCjkItalic = true
+              break
+            }
+          }
+          if (hasCjkItalic) break
+        }
+        if (hasCjkItalic) {
+          findings.push({
+            code: 'cjk_fake_italic',
+            level: 'error',
+            el: idOf(n.sourceId),
+            message: `CJK fake italic: ${idOf(n.sourceId)} applies italic styling to CJK text; use bold or accent color instead`,
+            box: { x, y, w, h },
+          })
+        }
+      }
+
+      if (!isBg && !isSmallFooter) {
+        heroTop = Math.min(heroTop, y)
+        heroBottom = Math.max(heroBottom, y + h)
+      }
+    }
+
+    if (opts.isCoverOrHero && Number.isFinite(heroTop) && Number.isFinite(heroBottom)) {
+      const centerY = (heroTop + heroBottom) / 2
+      if (centerY < H * 0.34) {
+        findings.push({
+          code: 'hero_off_center',
+          level: 'warning',
+          el: entries[0] ? idOf(entries[0].id) : 'slide',
+          message:
+            'Hero off-center: cover slide content sits too high; vertically balance the title block',
+          box: { x: 0, y: heroTop, w: W, h: heroBottom - heroTop },
+        })
+      }
+    }
+  }
+
   return findings.slice(0, MAX_ISSUES)
 }
 
@@ -456,4 +541,78 @@ export function formatAudit(issues: string[], round?: string): string {
     ? `\n${round}\n</layout-audit>`
     : "\n→ Immediately write another execute_slide_script to fix these issues (don't stop, don't ask the user, don't declare completion). els reflects the new positions after the last apply; compute from it directly. At most 2 fix rounds; only if still unresolved tell the user honestly.\n</layout-audit>"
   return head + body + tail
+}
+
+/** Type-size check of a generated page; mirrors PRESENTATION_MIN_* in templates/type-scale.ts */
+export const TYPE_MIN_TEXT_PT = 14
+export const TYPE_MIN_BODY_PT = 20
+/** Runs at this size and up are titles and figures, not body text */
+const TYPE_DISPLAY_PT = 32
+/** Fewer body characters than this are too little to call the body small */
+const TYPE_BODY_MIN_CHARS = 40
+
+interface TypeRun {
+  pt: number
+  chars: number
+}
+
+function collectTypeRuns(nodes: readonly RenderNode[], out: TypeRun[]): void {
+  for (const n of nodes) {
+    if (n.decoration) continue
+    if (n.type === 'group') {
+      collectTypeRuns((n as GroupRenderNode).children, out)
+      continue
+    }
+    const texts =
+      n.type === 'table'
+        ? (n as TableRenderNode).cells.map((cell) => cell.text)
+        : n.type === 'shape' || n.type === 'text'
+          ? [(n as ShapeRenderNode).text]
+          : []
+    for (const text of texts) {
+      for (const line of text?.lines ?? [])
+        for (const r of line.runs) {
+          const chars = r.isBullet ? 0 : r.text.trim().length
+          if (chars > 0 && r.fontSizePx > 0)
+            out.push({ pt: Math.round(((r.fontSizePx * 72) / 96) * 10) / 10, chars })
+        }
+    }
+  }
+}
+
+/**
+ * Text too small for a projected deck: runs below 14pt, and body text (the
+ * runs under 32pt, weighted by characters) whose median sits below 20pt.
+ * For pages the AI writes; the page is 1280 px wide (96 px per inch). Not part
+ * of auditSlideLayout, whose output the command line promises.
+ */
+export function auditTypeScale(slide: RenderSlide): string[] {
+  const runs: TypeRun[] = []
+  collectTypeRuns(slide.nodes, runs)
+  const issues: string[] = []
+  const tiny = runs.filter((r) => r.pt < TYPE_MIN_TEXT_PT)
+  if (tiny.length > 0) {
+    const smallest = Math.min(...tiny.map((r) => r.pt))
+    issues.push(
+      `Text too small to read when projected: ${tiny.length} run(s) below ${TYPE_MIN_TEXT_PT}pt (smallest ${smallest}pt); raise them to ${TYPE_MIN_TEXT_PT}pt or more`,
+    )
+  }
+  const body = runs.filter((r) => r.pt < TYPE_DISPLAY_PT).sort((a, b) => a.pt - b.pt)
+  const total = body.reduce((n, r) => n + r.chars, 0)
+  if (total >= TYPE_BODY_MIN_CHARS) {
+    let seen = 0
+    let median = 0
+    for (const r of body) {
+      seen += r.chars
+      if (seen * 2 >= total) {
+        median = r.pt
+        break
+      }
+    }
+    if (median < TYPE_MIN_BODY_PT)
+      issues.push(
+        `Body text is ${median}pt, too small for a presentation: set body text to ${TYPE_MIN_BODY_PT}pt or more and cut the wording or split the page instead of shrinking it`,
+      )
+  }
+  return issues
 }

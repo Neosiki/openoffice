@@ -9,6 +9,7 @@ import type { IRange } from '@univerjs/core'
 import { ERROR_VALUE_RE, FILE_READ_BATCH_CELLS, MAX_SCAN_CELLS } from './ai/workbook-search'
 import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { t } from './i18n/locale'
+import { loadedSheet, type LoadedSheet } from './loaded-cells'
 import { netAxisDelta } from './view-transform'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from './univer-sync'
@@ -60,6 +61,8 @@ export interface StreamedErrorScanOptions {
   /** Computed result of a journal formula entry — the journal stores value:null
       and the result lives in Univer, same backfill as findCells. */
   resolveFormulaValue?: (sheetId: string, row: number, column: number) => unknown
+  /** The sheet as it is in the grid, once the grid has all of it. */
+  loaded?: (sheetId: string) => LoadedSheet | null
   /** The workbook was swapped mid-scan: stop paging right away. */
   isStale?: () => boolean
 }
@@ -75,6 +78,15 @@ export async function scanStreamedWorkbookErrors(
   let scanBudget = MAX_SCAN_CELLS
   const sheetIds = options?.liveSheetIds ?? state.file.sheets.map((meta) => meta.id)
   for (const sheetId of sheetIds) {
+    const loaded = options?.loaded?.(sheetId)
+    if (loaded) {
+      for await (const { row, column, value } of loaded.cells()) {
+        if (typeof value !== 'string' || !ERROR_VALUE_RE.test(value)) continue
+        if (options?.isStale?.()) return { errors, truncated: true }
+        errors.push({ sheetId, row, column, value })
+      }
+      continue
+    }
     const meta = state.file.sheets.find((candidate) => candidate.id === sheetId)
     // Journal edits first — value edits shadow file cells at the same
     // coordinates (style-only entries leave the file content standing), and
@@ -180,6 +192,7 @@ export async function runStreamedErrorCheck(deps: StreamedErrorCheckDeps): Promi
           return null
         }
       },
+      loaded: (sheetId) => loadedSheet(state, workbook.getSheetBySheetId(sheetId)),
       isStale: stale,
     })
     if (stale()) return

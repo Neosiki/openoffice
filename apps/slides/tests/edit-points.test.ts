@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { presetPath, presetPolygon } from '@genoffice/pptx-render/preset-geometry'
+import { presetPath } from '@genoffice/pptx-render/preset-geometry'
 import { custGeomXml, parseCustGeom } from '@genoffice/pptx-engine'
 import type { ShapeRenderNode } from '@genoffice/pptx-render'
 import {
@@ -213,11 +213,8 @@ describe('serialization', () => {
       expect(back.map((c) => c.op)).toEqual(ref.map((c) => c.op))
       back.forEach((c, i) => c.pts.forEach((v, k) => expect(v).toBeCloseTo(ref[i]!.pts[k]!, 1)))
     }
-    const poly = presetPolygon('hexagon', box.w, box.h)!
-    check(
-      shapeToEditablePath(node({ polygonPoints: poly }))!,
-      toSvgPath(shapeToEditablePath(node({ polygonPoints: poly }))!),
-    )
+    const hexagon = presetPath('hexagon', box.w, box.h)!.path!
+    check(shapeToEditablePath(node({ pathData: hexagon }))!, hexagon)
     const heart = presetPath('heart', box.w, box.h)!.path!
     check(shapeToEditablePath(node({ pathData: heart }))!, heart)
   })

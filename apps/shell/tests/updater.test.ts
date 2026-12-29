@@ -26,7 +26,7 @@ import type { UpdateUiState } from '../src/shared/update-api'
  */
 
 const appState = { isPackaged: true, dataDir: '', version: '0.1.0' }
-const appListeners = new Map<string, () => void>()
+const appListeners = new Map<string, (event?: unknown) => void>()
 const appQuit = vi.hoisted(() => vi.fn())
 // whether this user may write into the install folder (an "all users" install
 // under Program Files may not)
@@ -67,7 +67,11 @@ const updaterState = {
   channel: null as string | null,
   allowDowngrade: false,
   allowPrerelease: null as boolean | null,
+  // MacUpdater's hand-over of a downloaded zip to Squirrel.Mac, which the Mac
+  // install replaces (mac-update.ts installMacStaging)
+  updateDownloaded: undefined as unknown,
 }
+const squirrelServe = vi.fn(() => Promise.resolve([]))
 const checkForUpdates = vi.fn(() => Promise.resolve(null))
 const downloadUpdate = vi.fn<(token?: FakeCancellationToken) => Promise<unknown>>(() =>
   Promise.resolve([]),
@@ -91,6 +95,15 @@ vi.mock('electron-updater', () => ({
     downloadUpdate: (token?: FakeCancellationToken) => downloadUpdate(token),
     quitAndInstall: (...args: unknown[]) => quitAndInstall(...(args as [boolean, boolean])),
     install: (isSilent: boolean, isForceRunAfter: boolean) => install(isSilent, isForceRunAfter),
+    get updateDownloaded() {
+      return updaterState.updateDownloaded
+    },
+    set updateDownloaded(v: unknown) {
+      updaterState.updateDownloaded = v
+    },
+    dispatchUpdateDownloaded(event: unknown) {
+      updaterState.listeners.get('update-downloaded')?.(event)
+    },
     logger: null as unknown,
     set autoDownload(v: boolean) {
       updaterState.autoDownload = v
@@ -156,6 +169,25 @@ vi.mock('../src/main/update-attempt', async (importOriginal) => ({
   installDirWritable: () => installDir.writable,
 }))
 
+// the Mac install: where its bundle is, whether it may replace itself, and the
+// macOS programs behind staging and the swap
+const macInstall = vi.hoisted(() => ({
+  bundle: '/Applications/IeumOffice.app' as string | null,
+  block: null as string | null,
+  stage: vi.fn<(options: { zip: string; bundle: string; version: string }) => Promise<string>>(),
+  swap: vi.fn<(options: unknown) => boolean>(() => true),
+  leftovers: vi.fn<(bundle: string) => void>(),
+}))
+vi.mock('../src/main/mac-update', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/main/mac-update')>()),
+  macAppBundle: () => macInstall.bundle,
+  macSelfUpdateBlock: () => macInstall.block,
+  stageMacUpdate: (options: { zip: string; bundle: string; version: string }) =>
+    macInstall.stage(options),
+  startMacSwap: (options: unknown) => macInstall.swap(options),
+  removeMacLeftovers: (bundle: string) => macInstall.leftovers(bundle),
+}))
+
 vi.mock('../src/main/update-window', () => ({
   showUpdateWindow: (...args: [unknown, UpdateUiState, UpdateActions, ShowOptions?]) =>
     showUpdateWindow(...args),
@@ -208,10 +240,10 @@ const RELEASES_PATH = `/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases`
  */
 const EMPTY_RELEASES_ATOM = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
-  <id>tag:github.com,2008:https://github.com/pblsketch/openoffice/releases</id>
-  <link type="text/html" rel="alternate" href="https://github.com/pblsketch/openoffice/releases"/>
-  <link type="application/atom+xml" rel="self" href="https://github.com/pblsketch/openoffice/releases.atom"/>
-  <title>Release notes from openoffice</title>
+  <id>tag:github.com,2008:https://github.com/pblsketch/ieumoffice/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/pblsketch/ieumoffice/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/pblsketch/ieumoffice/releases.atom"/>
+  <title>Release notes from ieumoffice</title>
   <updated>2026-10-13T06:34:27Z</updated>
 </feed>
 `
@@ -357,6 +389,17 @@ beforeEach(() => {
   updaterState.channel = null
   updaterState.allowDowngrade = false
   updaterState.allowPrerelease = null
+  updaterState.updateDownloaded = squirrelServe
+  squirrelServe.mockClear()
+  macInstall.bundle = '/Applications/IeumOffice.app'
+  macInstall.block = null
+  macInstall.stage.mockReset()
+  macInstall.stage.mockImplementation((options) =>
+    Promise.resolve(`/Applications/.IeumOffice.app.update/IeumOffice-${options.version}.app`),
+  )
+  macInstall.swap.mockReset()
+  macInstall.swap.mockImplementation(() => true)
+  macInstall.leftovers.mockClear()
   checkForUpdates.mockReset()
   checkForUpdates.mockImplementation(() => Promise.resolve(null))
   downloadUpdate.mockReset()
@@ -383,7 +426,7 @@ afterEach(() => {
 
 /** the app reaches will-quit: every window closed, no prompt cancelled */
 function quitCompletes(): void {
-  appListeners.get('will-quit')?.()
+  appListeners.get('will-quit')?.({ defaultPrevented: false })
 }
 
 describe('initAutoUpdater', () => {
@@ -407,13 +450,14 @@ describe('initAutoUpdater', () => {
     expect(checkForUpdates).not.toHaveBeenCalled()
   })
 
-  it('configures manual full-package download and checks after the initial delay', async () => {
+  it('configures manual download and checks after the initial delay', async () => {
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     expect(updaterState.autoDownload).toBe(false)
     // the installer is started at will-quit by the updater itself
     expect(updaterState.autoInstallOnAppQuit).toBe(false)
-    expect(updaterState.disableDifferentialDownload).toBe(true)
+    // Windows downloads only the changed blocks of the installer (decision 0166)
+    expect(updaterState.disableDifferentialDownload).toBe(false)
     // full changelog: the window shows the bodies of every skipped release
     expect(updaterState.fullChangelog).toBe(true)
     expect(checkForUpdates).not.toHaveBeenCalled()
@@ -525,6 +569,23 @@ describe('initAutoUpdater', () => {
     initAutoUpdater(() => null)
     updaterState.listeners.get('update-available')!({ version: '0.2.0' })
     expect(lastShownState().strings.restartDesc.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the full download on Linux AppImage and macOS (decision 0166)', async () => {
+    for (const platform of ['linux', 'darwin']) {
+      platformSpy?.restore()
+      setPlatform(platform)
+      if (platform === 'linux') process.env.APPIMAGE = '/tmp/IeumOffice.AppImage'
+      try {
+        updaterState.disableDifferentialDownload = false
+        vi.resetModules()
+        const { initAutoUpdater } = await loadUpdater()
+        initAutoUpdater(() => null)
+        expect(updaterState.disableDifferentialDownload).toBe(true)
+      } finally {
+        delete process.env.APPIMAGE
+      }
+    }
   })
 
   it('keeps the installer silent where no installer window exists (Linux AppImage)', async () => {
@@ -974,7 +1035,7 @@ describe('manual download fallback', () => {
     expect(openExternal).toHaveBeenCalledTimes(1)
     expect(openExternal).toHaveBeenCalledWith(GITHUB_LATEST_RELEASE_URL)
     expect(GITHUB_LATEST_RELEASE_URL).toBe(
-      'https://github.com/pblsketch/openoffice/releases/latest',
+      'https://github.com/pblsketch/ieumoffice/releases/latest',
     )
   })
 
@@ -995,18 +1056,42 @@ describe('manual download fallback', () => {
     actions.onOpenDownload()
     expect(openExternal).toHaveBeenCalledWith(githubReleaseTagUrl('0.3.0-beta.1'))
     expect(githubReleaseTagUrl('0.3.0-beta.1')).toBe(
-      'https://github.com/pblsketch/openoffice/releases/tag/v0.3.0-beta.1',
+      'https://github.com/pblsketch/ieumoffice/releases/tag/v0.3.0-beta.1',
     )
   })
 })
 
-describe('macOS: no self-update for an ad hoc signed app', () => {
+describe('macOS: the app installs its own update (decision 0097)', () => {
+  const zip = '/Users/me/Library/Caches/ieumoffice-updater/pending/IeumOffice-0.2.0-arm64-mac.zip'
+
   beforeEach(() => {
     platformSpy?.restore()
     setPlatform('darwin')
+    // electron-updater downloads, checks the sha512, then hands the zip to its
+    // own updateDownloaded: which the Mac install has replaced
+    downloadUpdate.mockImplementation(() =>
+      (updaterState.updateDownloaded as (fileInfo: unknown, event: unknown) => Promise<unknown>)(
+        {},
+        { version: '0.2.0', downloadedFile: zip },
+      ),
+    )
   })
 
-  it('still checks the feed, but never installs on quit', async () => {
+  async function downloadedOnMac(): Promise<UpdateActions> {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null)
+    updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+    const actions = lastShownActions()
+    actions.onDownload()
+    await flushAsync()
+    return actions
+  }
+
+  function attemptRecord(): unknown {
+    return JSON.parse(readFileSync(join(appState.dataDir, 'update-install-attempt.json'), 'utf8'))
+  }
+
+  it('still never lets electron-updater install on quit', async () => {
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     expect(updaterState.autoDownload).toBe(false)
@@ -1015,22 +1100,118 @@ describe('macOS: no self-update for an ad hoc signed app', () => {
     expect(checkForUpdates).toHaveBeenCalledTimes(1)
     quitCompletes()
     expect(install).not.toHaveBeenCalled()
+    expect(macInstall.swap).not.toHaveBeenCalled()
   })
 
-  it('opens a found update straight in the manual phase, with the Mac wording', async () => {
+  it('offers a found update like Windows does, with the Mac restart wording', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null)
+    updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+    const state = lastShownState()
+    expect(state.phase).toBe('available')
+    // the UI language of these tests is zh: "replaced with the new version",
+    // not the Windows "an installer window shows the progress"
+    expect(state.strings.restartDesc).toContain('替换为新版本')
+    expect(state.strings.restartDesc).not.toContain('安装进度')
+  })
+
+  it('clears what an interrupted update left beside the app', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null)
+    expect(macInstall.leftovers).toHaveBeenCalledWith('/Applications/IeumOffice.app')
+  })
+
+  it('unpacks the download beside the app, never through Squirrel.Mac', async () => {
+    await downloadedOnMac()
+    expect(downloadUpdate).toHaveBeenCalledTimes(1)
+    expect(macInstall.stage).toHaveBeenCalledWith({
+      zip,
+      bundle: '/Applications/IeumOffice.app',
+      version: '0.2.0',
+    })
+    expect(squirrelServe).not.toHaveBeenCalled()
+    expect(pushUpdateState).toHaveBeenLastCalledWith({
+      phase: 'downloaded',
+      percent: 100,
+      visibleInstall: false,
+    })
+  })
+
+  it('swaps the new version in once the app has quit', async () => {
+    const actions = await downloadedOnMac()
+    actions.onInstall()
+    expect(macInstall.swap).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(0)
+    expect(appQuit).toHaveBeenCalledTimes(1)
+    quitCompletes()
+    expect(macInstall.swap).toHaveBeenCalledWith({
+      pid: process.pid,
+      bundle: '/Applications/IeumOffice.app',
+      staged: '/Applications/.IeumOffice.app.update/IeumOffice-0.2.0.app',
+      logFile: join(appState.dataDir, 'update-log.txt'),
+    })
+    expect(install).not.toHaveBeenCalled()
+    // the next launch checks the version against this record
+    expect(attemptRecord()).toEqual({
+      version: '0.2.0',
+      fromVersion: CURRENT_VERSION,
+      visible: false,
+      tries: 1,
+    })
+  })
+
+  it('does not swap on an ordinary quit', async () => {
+    const actions = await downloadedOnMac()
+    actions.onLater()
+    quitCompletes()
+    expect(macInstall.swap).not.toHaveBeenCalled()
+    expect(existsSync(join(appState.dataDir, 'update-install-attempt.json'))).toBe(false)
+  })
+
+  it('counts an update that does not check out as a failed download', async () => {
+    macInstall.stage.mockImplementation(() =>
+      Promise.reject(new Error('a sealed resource is missing')),
+    )
+    const actions = await downloadedOnMac()
+    expect(pushUpdateState).toHaveBeenLastCalledWith({ phase: 'error' })
+    actions.onDownload()
+    await flushAsync()
+    expect(pushUpdateState).toHaveBeenLastCalledWith({ phase: 'manual' })
+    actions.onInstall()
+    vi.advanceTimersByTime(0)
+    quitCompletes()
+    expect(macInstall.swap).not.toHaveBeenCalled()
+  })
+
+  it('sends a swap that did not take to the download page', async () => {
+    writeFileSync(
+      join(appState.dataDir, 'update-install-attempt.json'),
+      JSON.stringify({ version: '0.2.0', fromVersion: CURRENT_VERSION, visible: false, tries: 1 }),
+    )
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     updaterState.listeners.get('update-available')!({ version: '0.2.0' })
     const state = lastShownState()
     expect(state.phase).toBe('manual')
-    expect(state.version).toBe('0.2.0')
     expect(state.strings.manualDesc).toContain('Mac')
   })
 
-  it('sends the user to the release page instead of downloading', async () => {
+  const cannotReplaceItself: [string, () => void][] = [
+    ['from a folder it cannot write', () => (macInstall.block = 'read-only')],
+    ['from the disk image or a translocated copy', () => (macInstall.block = 'translocated')],
+    ['outside an app bundle', () => (macInstall.bundle = null)],
+    // electron-updater without the method the hook replaces
+    ['with an electron-updater it cannot hook', () => (updaterState.updateDownloaded = undefined)],
+  ]
+
+  it.each(cannotReplaceItself)('keeps the download page for an app run %s', async (_name, set) => {
+    set()
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     updaterState.listeners.get('update-available')!({ version: '0.3.0-beta.1' })
+    const state = lastShownState()
+    expect(state.phase).toBe('manual')
+    expect(state.strings.manualDesc).toContain('Mac')
     const actions = lastShownActions()
     actions.onOpenDownload()
     // Settings → About re-opens the window through onDownload
@@ -1040,9 +1221,12 @@ describe('macOS: no self-update for an ad hoc signed app', () => {
     expect(openExternal).toHaveBeenCalledTimes(2)
     expect(openExternal).toHaveBeenNthCalledWith(1, githubReleaseTagUrl('0.3.0-beta.1'))
     expect(openExternal).toHaveBeenNthCalledWith(2, githubReleaseTagUrl('0.3.0-beta.1'))
+    quitCompletes()
+    expect(macInstall.swap).not.toHaveBeenCalled()
   })
 
   it('keeps the manual phase when a periodic recheck finds the same version', async () => {
+    macInstall.block = 'read-only'
     const { initAutoUpdater } = await loadUpdater()
     initAutoUpdater(() => null)
     updaterState.listeners.get('update-available')!({ version: '0.2.0' })
@@ -1366,6 +1550,48 @@ describe('initAutoUpdater (fake update preview)', () => {
 })
 
 describe('checkForUpdatesNow (r148 manual check)', () => {
+  it('lets Microsoft Store manage MSIX updates', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+      initAutoUpdater(() => null)
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+      await checkForUpdatesNow()
+
+      expect(checkForUpdates).not.toHaveBeenCalled()
+      expect(downloadUpdate).not.toHaveBeenCalled()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
+  it('opens the Microsoft Store only when a recording is over', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { checkForUpdatesNow } = await loadUpdater()
+      const { setUpdateRestartGate } = await import('../src/main/update-restart')
+      let recording = true
+      const held: (() => void)[] = []
+      setUpdateRestartGate((goOn) => recording && held.push(goOn) > 0)
+
+      await checkForUpdatesNow()
+      expect(held).toHaveLength(1)
+      expect(openExternal).not.toHaveBeenCalled()
+
+      recording = false
+      held[0]!()
+      await flushAsync()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
   function lastDialogOpts(): { type: string; message: string; buttons: string[] } {
     return showMessageBox.mock.calls.at(-1)![0] as never
   }

@@ -119,6 +119,69 @@ describe('applyHyperlinkEdits', () => {
     expect(ids).toEqual(['rId1', 'rId2'])
   })
 
+  describe('a link whose ref is a range', () => {
+    const linked = (link: string) =>
+      WORKSHEET.replace('<pageMargins', `<hyperlinks>${link}</hyperlinks><pageMargins`)
+    const refs = (xml: string) =>
+      [...xml.matchAll(/<hyperlink [^>]*?ref="([^"]+)"/g)].map((match) => match[1])
+
+    it('keeps the link on the other cells when one is cleared', () => {
+      const xml = linked(`<hyperlink ref="A4:C4" location="S!B2" tooltip="go"/>`)
+      const patch = applyHyperlinkEdits(xml, null, [{ row: 3, column: 1, target: null }])
+      expect(patch.worksheetXml).toContain(
+        '<hyperlinks><hyperlink ref="A4" location="S!B2" tooltip="go"/>' +
+          '<hyperlink ref="C4" location="S!B2" tooltip="go"/></hyperlinks>',
+      )
+    })
+
+    it('gives the edited cell its new link and leaves the old one around it', () => {
+      const xml = linked('<hyperlink ref="A1:C3" location="S!B2"/>')
+      const patch = applyHyperlinkEdits(xml, null, [{ row: 1, column: 1, target: '#S!C9' }])
+      expect(refs(patch.worksheetXml)).toEqual(['A1:C1', 'A2', 'C2', 'A3:C3', 'B2'])
+      expect(patch.worksheetXml).toContain('<hyperlink ref="B2" location="S!C9"/>')
+    })
+
+    it('removes the link and its relationship once every cell is cleared', () => {
+      const xml = linked('<hyperlink ref="A4:B5" r:id="rId3"/>')
+      const patch = applyHyperlinkEdits(
+        xml,
+        RELS,
+        [3, 4].flatMap((row) => [0, 1].map((column) => ({ row, column, target: null }))),
+      )
+      expect(patch.worksheetXml).not.toContain('<hyperlink')
+      expect(patch.relsXml).not.toContain('rId3')
+    })
+
+    it('gives each remaining piece its own relationship and no repeated uid', () => {
+      const xml = linked('<hyperlink ref="A4:C4" r:id="rId3" xr:uid="{1}"/>')
+      const patch = applyHyperlinkEdits(xml, RELS, [{ row: 3, column: 1, target: null }])
+      expect(patch.worksheetXml).toContain(
+        '<hyperlink ref="A4" r:id="rId3" xr:uid="{1}"/><hyperlink ref="C4" r:id="rId1"/>',
+      )
+      expect(patch.relsXml?.match(/Target="https:\/\/old\.example"/g)).toHaveLength(2)
+      expect(patch.relsChanged).toBe(true)
+    })
+
+    it('joins the untouched rows of a link that covers a whole column', () => {
+      const xml = linked('<hyperlink ref="A1:A1048576" location="S!B2"/>')
+      const patch = applyHyperlinkEdits(
+        xml,
+        null,
+        [4, 5, 9].map((row) => ({ row, column: 0, target: null })),
+      )
+      expect(refs(patch.worksheetXml)).toEqual(['A1:A4', 'A7:A9', 'A11:A1048576'])
+    })
+
+    it('leaves a range no edit touches as it was', () => {
+      const xml = linked('<hyperlink ref="A4:C4" location="S!B2"/>')
+      expect(applyHyperlinkEdits(xml, RELS, [{ row: 8, column: 0, target: null }])).toEqual({
+        worksheetXml: xml,
+        relsXml: RELS,
+        relsChanged: false,
+      })
+    })
+  })
+
   it('appends before </worksheet> when no anchor element exists', () => {
     const bare = '<worksheet><sheetData/></worksheet>'
     const patch = applyHyperlinkEdits(bare, null, [{ row: 0, column: 0, target: '#Data!A1' }])

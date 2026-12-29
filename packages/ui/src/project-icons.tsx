@@ -105,6 +105,15 @@ export function IconRemoveFromList({ size }: { size?: number | undefined }) {
   )
 }
 
+/** Opens the project in a tab of its own */
+export function IconOpenProject({ size }: { size?: number | undefined }) {
+  return (
+    <Svg size={size}>
+      <path d="M9.4 3h3.6v3.6M13 3 7.6 8.4M11.4 9.4v2.6c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1V5.6c0-.6.4-1 1-1h2.6" />
+    </Svg>
+  )
+}
+
 export function IconClose({ size }: { size?: number | undefined }) {
   return (
     <Svg size={size}>
@@ -190,6 +199,12 @@ export function IconProjectEditor({
           <path d={PAGE} />
           <path d="M5.4 7h5M5.4 9.2h5M5.4 11.4h3" />
           <circle cx="10.5" cy="11.4" r=".6" />
+        </Svg>
+      )
+    case 'voice':
+      return (
+        <Svg size={size}>
+          <path d="M8 2.2a2 2 0 0 1 2 2v3.4a2 2 0 0 1-4 0V4.2a2 2 0 0 1 2-2zM3.8 7.6a4.2 4.2 0 0 0 8.4 0M8 11.8v2" />
         </Svg>
       )
     case 'epub':

@@ -1,4 +1,5 @@
 import { basename, dirname } from 'node:path'
+import { isOpenRouterFreeModel } from '@genoffice/ai-provider'
 import { withoutUnsavedFiles } from '@genoffice/electron-utils/unsaved-files'
 import type { DecisionEndpoint, FileSearchRerank, FileSearchSettings } from '../../shared/home-api'
 import {
@@ -81,6 +82,20 @@ function callOptions(s: FileSearchSettings): DecisionCallOptions {
     cloudflareAccountId: s.cloudflareAccountId,
     cloudflareModel: s.cloudflareModel,
   }
+}
+
+/**
+ * Drive content goes to no free connection (decision 0085). The services on offer take a paid
+ * key, and OpenRouter is asked for a route that keeps nothing (decider.ts); a server of the
+ * person's own may be handed a `:free` model, which does.
+ */
+export function withoutDriveCopies(
+  paths: readonly string[],
+  settings: Pick<FileSearchSettings, 'endpoint' | 'customModel'>,
+  isDriveCopy: (path: string) => boolean,
+): string[] {
+  const isFree = settings.endpoint === 'custom' && isOpenRouterFreeModel(settings.customModel)
+  return isFree ? paths.filter((path) => !isDriveCopy(path)) : [...paths]
 }
 
 /**
@@ -182,6 +197,7 @@ const PROBE_ERRORS: Record<string, string> = {
   'missing-url': 'Enter the server URL',
   'missing-account': 'Enter the Cloudflare account ID',
   'bad-url': 'Server URL is not a valid address',
+  'embedded-credentials': 'Use the API key field, not credentials in the server URL',
   'insecure-url': 'Server URL must be https:// (http:// only for this machine)',
   'unsupported-model': 'Cloudflare only serves clef, clef-flash and clef-omni',
   'empty-request': 'Nothing to judge',

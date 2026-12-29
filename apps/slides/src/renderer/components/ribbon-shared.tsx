@@ -3,31 +3,102 @@
  * small layout components, and the RibbonTabCtx bundle handed to the
  * extracted tab components.
  */
-import type { Dispatch, MouseEvent as ReactMouseEvent, ReactNode, SetStateAction } from 'react'
+import {
+  useState,
+  type Dispatch,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type SetStateAction,
+} from 'react'
 import type {
-  AnimEffectKind,
-  AnimTrigger,
-  AnimationItem,
+  MasterViewKind,
   EditChartOp,
-  EditTableStyleOp,
   GetLayoutsResult,
-  GradientFillSpec,
+  FillSpec,
   InsertKind,
-  TransitionKind,
+  StrokeEdit,
 } from '../../shared/ipc'
+import type { ViewRibbon } from '../use-view-tools'
 import type { InkPenSettings, InkTool } from '../ink'
-import type { WordArtPreset } from '@genoffice/ui'
+import type { EraserKind } from '../ink-erase'
+import type { ShowTab } from './RibbonShowTab'
+import type { ThemeColorPick, WordArtPreset } from '@genoffice/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
+import type { SmartArtRibbon } from '../use-smartart-tools'
 import type { ZoomMode } from '../zoom-actions'
 import type { SlideThemePreset } from '../themes'
+import type { ShapeStylePreset } from '../shape-styles'
+import type { ThemeColorsRibbon } from '../use-theme-colors'
+import type { CaseMode } from '../text-case'
+import type { MergeMode } from '../merge-shapes'
+import type { ParaAlign, ParagraphFormatPatch } from '../style-actions'
+import type { PictureRibbon } from '../use-picture-tools'
+import type { MediaRibbon } from '../use-media-tools'
+import type { TableRibbon } from '../use-table-tools'
+import type { TextRibbon } from '../use-text-tools'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui'
 import type { ContextTabRequest } from './context-tabs'
+import type { LineEnds } from './LineEnds'
+import type { AnimationsRibbon } from './RibbonAnimationsTab'
+import type { TransitionsRibbon } from './RibbonTransitionsTab'
 import { useI18n } from '../i18n/locale'
 import { layoutLabel } from '../layout-names'
 
 export type InsertDropKey =
-  'shapes' | 'icons' | 'chart' | 'smartart' | 'wordart' | 'zoom' | 'addanim'
+  | 'shapes'
+  | 'eraser'
+  | 'icons'
+  | 'chart'
+  | 'smartart'
+  | 'wordart'
+  | 'zoom'
+  | 'transMore'
+  | 'transOptions'
+  | 'animPreview'
+  | 'animMore'
+  | 'animOptions'
+  | 'addanim'
+  | 'animTrigger'
+  | 'paste'
+  | 'bullets'
+  | 'numbering'
+  | 'lineSpacing'
+  | 'textDirection'
+  | 'columns'
+  | 'alignText'
+  | 'find'
+  | 'tableStyles'
+  | 'tableShading'
+  | 'tableBorders'
+  | 'tablePen'
+  | 'tableSelect'
+  | 'tableDelete'
+  | 'tableDirection'
+  | 'tableMargins'
+  | 'picCorrections'
+  | 'picColor'
+  | 'picArtistic'
+  | 'picTransparency'
+  | 'picCompress'
+  | 'picChange'
+  | 'picReset'
+  | 'picStyles'
+  | 'picBorder'
+  | 'picEffects'
+  | 'mediaVolume'
+  | 'record'
+  | 'insertAudio'
+  | 'picCrop'
+  | 'shapeEffects'
+  | 'themeColors'
+  | 'convertSmartArt'
+  | 'saAddShape'
+  | 'saBranch'
+  | 'saLayouts'
+  | 'saColors'
+  | 'saStyles'
+  | 'saConvert'
 
 export const BIG = 28
 
@@ -52,7 +123,7 @@ export function formatCmdLive(
 }
 
 /** View modes: normal editing / outline / slide sorter / reading view. */
-export type SlidesViewMode = 'normal' | 'outline' | 'sorter' | 'reading'
+export type SlidesViewMode = 'normal' | 'outline' | 'sorter' | 'notes' | 'reading'
 
 /** Font dropdown candidates: the suite-wide list shared with docs and sheets
  * (Windows + macOS + Noto names; the current font is inserted first when not in the list) */
@@ -73,46 +144,6 @@ export const TEXT_COLORS = [
   '#0F9ED5',
   '#0A50A1',
   '#7030A0',
-]
-
-/** Accent colors for the shape style presets (chromatic TEXT_COLORS subset + neutral) */
-const STYLE_ACCENTS = [
-  '#5A5A5A',
-  '#C43E1C',
-  '#E97132',
-  '#FFC000',
-  '#4EA72E',
-  '#0F9ED5',
-  '#0A50A1',
-  '#7030A0',
-]
-
-/** Blend a hex color toward white (f > 0) or black (f < 0) */
-function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16)
-  const ch = (v: number) => Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f))
-  const rgb = (ch((n >> 16) & 255) << 16) | (ch((n >> 8) & 255) << 8) | ch(n & 255) | (1 << 24)
-  return `#${rgb.toString(16).slice(1).toUpperCase()}`
-}
-
-export interface ShapeStylePreset {
-  fill: string
-  stroke: string
-  /** OOXML prstDash preset; absent = solid */
-  dash?: string
-}
-
-/** WPS/PowerPoint-like shape style presets: outlined / soft fill / solid rows */
-export const SHAPE_STYLE_PRESETS: ShapeStylePreset[] = [
-  ...STYLE_ACCENTS.map((c) => ({ fill: '#FFFFFF', stroke: c })),
-  ...STYLE_ACCENTS.map((c) => ({ fill: shade(c, 0.8), stroke: c })),
-  ...STYLE_ACCENTS.map((c) => ({ fill: c, stroke: shade(c, -0.35) })),
-]
-
-/** Ribbon shape-style gallery: the base presets plus a dashed-outline row */
-export const RIBBON_SHAPE_STYLES: ShapeStylePreset[] = [
-  ...SHAPE_STYLE_PRESETS,
-  ...STYLE_ACCENTS.map((c) => ({ fill: '#FFFFFF', stroke: c, dash: 'dash' })),
 ]
 
 /** Thin dropdown chevron (replaces the ▾ text glyph) */
@@ -201,11 +232,8 @@ export type RibbonPanelKey =
   | 'color'
   | 'font'
   | 'size'
-  | 'lineSpacing'
-  | 'para'
   | 'layoutPick'
   | 'slideSize'
-  | 'transparency'
   | 'pictureBorder'
   | 'changeShape'
   | 'shapeStyle'
@@ -214,6 +242,10 @@ export type RibbonPanelKey =
   | 'layout'
   | 'translate'
   | 'arrange'
+  | 'case'
+  | 'highlight'
+  | 'spacing'
+  | 'merge'
   | 'insert'
   | 'chart'
   | 'collapse'
@@ -222,7 +254,7 @@ export type RibbonPanelKey =
 
 /** Ribbon popups are mutually exclusive: a trigger closes every sibling popup
  *  on mousedown, before its own click-toggle runs. A trigger rendered inside
- *  another popup (collapse flyout, paragraph panel) keeps its anchor open —
+ *  another popup (the flyout of a folded group) keeps its anchor open —
  *  closing it would unmount the popup being opened. */
 export function closeSiblingPanels(
   e: ReactMouseEvent<HTMLElement>,
@@ -230,31 +262,66 @@ export function closeSiblingPanels(
   own: RibbonPanelKey,
 ): void {
   const nested = e.currentTarget.closest('.rb-drop') != null
-  closePanels(nested ? [own, 'collapse', 'para'] : [own])
+  closePanels(nested ? [own, 'collapse'] : [own])
 }
+
+/** How a group folds into one button on a narrow window: see COLLAPSE_ORDER in Ribbon.tsx. */
+interface Folding {
+  collapsed: boolean
+  open: boolean
+  onToggle: () => void
+  icon: ReactNode
+  /** its buttons do one thing and are done, so picking one closes the flyout */
+  once?: boolean
+}
+
+export const folding = (
+  rb: RibbonTabCtx,
+  groupId: string,
+  icon: ReactNode,
+  once = false,
+): Folding => ({
+  collapsed: rb.collapsedGroups.includes(groupId),
+  open: rb.collapseOpen === groupId,
+  onToggle: () => {
+    rb.closePanels(['collapse'])
+    rb.setCollapseOpen((v) => (v === groupId ? null : groupId))
+  },
+  icon,
+  once,
+})
 
 export function Group({
   label,
   children,
   groupId,
+  inText,
   collapse,
 }: {
   label: string
   children: ReactNode
   /** identity for width measurement + collapse bookkeeping */
   groupId?: string
+  /** what is in it is for the text being edited, which stays open whatever in here is pressed */
+  inText?: boolean
   /** present on collapsible groups; `collapsed` switches to the dropdown form */
-  collapse?: { collapsed: boolean; open: boolean; onToggle: () => void; icon: ReactNode }
+  collapse?: Folding
 }) {
+  const keepEdit = inText ? { 'data-keep-edit': '' } : {}
   if (collapse?.collapsed) {
     return (
-      <div className="ribbon-group" data-rbgroup={groupId}>
+      <div className="ribbon-group" data-rbgroup={groupId} {...keepEdit}>
         <div className="ribbon-group-items">
           <div className="rb-drop-wrap">
             <button
               className={`rb-big ${collapse.open ? 'active' : ''}`}
+              data-rb-fold=""
               data-tip={label}
-              onMouseDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => {
+                // the text being typed keeps the caret, for the tools in the flyout
+                e.preventDefault()
+                e.stopPropagation()
+              }}
               onClick={collapse.onToggle}
             >
               <span className="rb-big-icon">
@@ -264,7 +331,16 @@ export function Group({
               <span>{label}</span>
             </button>
             {collapse.open && (
-              <div className="rb-drop rb-collapse-panel" onMouseDown={(e) => e.stopPropagation()}>
+              <div
+                className="rb-drop rb-collapse-panel"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  const picked = (e.target as HTMLElement).closest('button')
+                  // but for a button that opens a list of its own, or sets one up
+                  if (collapse.once && picked && !picked.matches('.rb-drop-wrap > *, .rb-swatch'))
+                    collapse.onToggle()
+                }}
+              >
                 {children}
               </div>
             )}
@@ -275,10 +351,169 @@ export function Group({
     )
   }
   return (
-    <div className="ribbon-group" data-rbgroup={groupId}>
+    <div className="ribbon-group" data-rbgroup={groupId} {...keepEdit}>
       <div className="ribbon-group-items">{children}</div>
       <div className="ribbon-group-label">{label}</div>
     </div>
+  )
+}
+
+/** Checkbox row for toggle commands (View tab's Show group) */
+export function RbCheck({
+  label,
+  on,
+  disabled,
+  title,
+  onClick,
+}: {
+  label: string
+  on: boolean
+  disabled?: boolean
+  title?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      className={`rb-check${on ? ' on' : ''}`}
+      disabled={disabled}
+      data-tip={title}
+      onClick={onClick}
+    >
+      <span className="rb-check-box">
+        {on && (
+          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M5 12.4 10 17.4l9-10.8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </span>
+      <span>{label}</span>
+    </button>
+  )
+}
+
+/** A time in seconds, taken when the field is left or Enter is pressed; blank for no one value. */
+export function SecondsInput({
+  ms,
+  step,
+  disabled,
+  label,
+  onCommit,
+}: {
+  ms: number | null
+  step: number
+  disabled?: boolean
+  label?: string
+  onCommit: (ms: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    if (draft == null) return
+    const typed = Math.round(parseFloat(draft.replace(',', '.')) * 1000)
+    setDraft(null)
+    if (Number.isFinite(typed) && Math.max(0, typed) !== ms) onCommit(Math.max(0, typed))
+  }
+  return (
+    <input
+      type="number"
+      min={0}
+      step={step}
+      disabled={disabled}
+      aria-label={label}
+      data-tip={label}
+      value={draft ?? (ms == null ? '' : (ms / 1000).toFixed(2))}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+        else if (e.key === 'Escape') setDraft(null)
+      }}
+    />
+  )
+}
+
+/** The fewest cards a gallery shows before it folds into one button */
+const STRIP_LEAST = 3
+
+/**
+ * A gallery on the ribbon: its first few as cards, with the one in use always among them, and at
+ * their end a button that opens all of it. On a narrow window it shows fewer (gallery-fit.ts), then
+ * folds into one button.
+ */
+export function GalleryStrip<K extends string>({
+  rb,
+  groupId,
+  label,
+  moreLabel,
+  dropKey,
+  icon,
+  lead,
+  disabled,
+  items,
+  current,
+  shown,
+  card,
+  all,
+}: {
+  rb: RibbonTabCtx
+  groupId: string
+  label: string
+  moreLabel: string
+  dropKey: InsertDropKey
+  /** Stands for the gallery once it is folded */
+  icon: ReactNode
+  /** A control of the group that goes before the gallery */
+  lead?: ReactNode
+  disabled: boolean
+  items: readonly K[]
+  current: K | null
+  shown: number
+  card: (item: K) => ReactNode
+  all: ReactNode
+}) {
+  const { closePanels, insertDrop, setInsertDrop } = rb
+  const strip = items.slice(0, shown)
+  if (current != null && !strip.includes(current)) strip[strip.length - 1] = current
+  const fold = folding(rb, groupId, icon)
+  return (
+    <Group label={label} groupId={groupId} collapse={fold}>
+      {lead}
+      {fold.collapsed ? (
+        all
+      ) : (
+        <>
+          <div className="rb-strip" data-fit-gallery={STRIP_LEAST}>
+            {strip.map(card)}
+          </div>
+          <div className="rb-drop-wrap">
+            <button
+              className={`rb-split-more${insertDrop === dropKey ? ' active' : ''}`}
+              disabled={disabled}
+              aria-label={moreLabel}
+              data-tip={moreLabel}
+              onMouseDown={(e) => {
+                e.stopPropagation()
+                closeSiblingPanels(e, closePanels, 'insert')
+              }}
+              onClick={() => setInsertDrop((v) => (v === dropKey ? null : dropKey))}
+            >
+              <RbCaret />
+            </button>
+            {insertDrop === dropKey && (
+              <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
+                {all}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </Group>
   )
 }
 
@@ -299,16 +534,29 @@ export interface Props {
   onUndo: () => void
   onRedo: () => void
   onSaveAs: () => void
+  onOpenPassword: () => void
+  /** Review > Language: the language the text is marked as */
+  onOpenLanguage: () => void
   /** Export as PDF (hidden slides skipped) */
   onExportPdf: () => void
-  onPrint: () => void
+  onExportVideo: () => void
+  onPrint: (initialDestination?: string) => void
+  onQuickPrint?: (printerLabel: string) => void | Promise<void>
+  listPrinters?: () => Promise<readonly import('@genoffice/ui').PrintPrinterInfo[]>
+  quickPrintPrefStore?: import('@genoffice/ui').QuickPrintPrefStore
+  getPrintPageCount?: () => number | null | Promise<number | null>
+  onQuickPrintNotice?: (message: string) => void
   /** Export as images (one PNG per page, hidden slides skipped) */
   onExportImages: () => void
+  /** Export as images (one JPG per page, hidden slides skipped) */
+  onExportImagesJpg: () => void
   onFormat: (cmd: FormatCmd) => void
   zoom: number
   onZoom: (z: number | ((current: number) => number)) => void
   showThumbs: boolean
   onToggleThumbs: () => void
+  /** AI is turned on in Settings; off, the AI buttons are not drawn */
+  aiOn: boolean
   aiOpen: boolean
   onToggleAi: () => void
   /** Push a preset instruction to the AI panel and expand it (autoRun executes immediately) */
@@ -322,6 +570,8 @@ export interface Props {
   onFormatBackground: () => void
   /** Apply a built-in theme (colors + font scheme, applied to all pages) */
   onApplyTheme: (preset: SlideThemePreset) => void
+  /** Design > Colors */
+  themeColors: ThemeColorsRibbon
   /** New blank slide (inherits the current page's layout background, empty content) */
   onAddSlide: () => void
   /** New slide with a given layout */
@@ -334,6 +584,19 @@ export interface Props {
   layoutSize: GetLayoutsResult['size'] | null
   formatOpen: boolean
   onToggleFormat: () => void
+  /** Selection pane (right side): every element of the slide, front to back */
+  selectionPaneOpen?: boolean
+  /** the search of commands, when nothing of the ribbon was meant: `text` goes in the box of the AI panel */
+  onAskAi: (text: string) => void
+  /** a word in the status line */
+  onStatus: (text: string) => void
+  onToggleSelectionPane?: () => void
+  /** Change case of the selected text (editing) or of every run of the selected boxes */
+  onChangeCase?: (mode: CaseMode) => void
+  /** Text highlight (#RRGGBB, null = none) on the selection or the selected boxes */
+  onHighlight?: (hex: string | null) => void
+  /** Character spacing in points (0 = normal) on the selection or the selected boxes */
+  onLetterSpacing?: (pt: number) => void
   hasSelection: boolean
   /** Whether the selection contains text-capable elements (text boxes/shapes/tables): font group availability outside editing (pictures/charts etc. grayed) */
   hasTextSelection: boolean
@@ -350,7 +613,7 @@ export interface Props {
   /** Format painter button double click (enters continuous mode) */
   onFormatBrushDoubleClick: () => void
   /** Editing: selection font color (execCommand) */
-  onTextColor: (hex: string) => void
+  onTextColor: (hex: string, theme?: ThemeColorPick) => void
   /** Font group display: font/size of the current selection (editing) or aggregated from selected elements' text (null with no document) */
   curFontFamily: string | null
   curFontSizePt: number | null
@@ -359,27 +622,24 @@ export interface Props {
   /** Current bullet char of the selection for the bullet gallery ('' = no bullet; null = mixed/unknown, nothing highlighted) */
   curBulletChar: string | null
   /** Current paragraph alignment of the selection ('left' when unset; null = mixed/no text, nothing highlighted) */
-  curAlign: 'left' | 'center' | 'right' | 'justify' | null
+  curAlign: ParaAlign | null
+  /** Fonts, paragraphs and text boxes: what the buttons show and the dialogs they open */
+  text: TextRibbon
   /** Effective base direction of the selection's paragraphs (null = mixed/no text, nothing highlighted) */
   curRtl: boolean | null
   /** Editing: change the selection's font / set size (pt) */
   onFontFamily: (family: string) => void
   onFontSize: (pt: number) => void
   /** Paragraph alignment: execCommand while editing, element-level op when elements are selected */
-  onAlign: (align: 'left' | 'center' | 'right' | 'justify') => void
+  onAlign: (align: ParaAlign) => void
   /** Paragraph base direction toggle (selection while editing, element-level otherwise) */
   onDirection: (rtl: boolean) => void
-  /** Strikethrough: element-level toggle when selected but not editing (editing goes through onFormat) */
-  onStrike: () => void
-  /** B/I/U element-level toggle (when selected but not editing) */
-  onTextToggle: (kind: 'bold' | 'italic' | 'underline') => void
+  /** B/I/U/strikethrough of the whole text (when selected but not editing) */
+  onTextToggle: (kind: 'bold' | 'italic' | 'underline' | 'strike') => void
   /** Element-level font color (selected but not editing; editing goes through onTextColor) */
-  onElementTextColor: (hex: string) => void
+  onElementTextColor: (hex: string, theme?: ThemeColorPick) => void
   /** Open the find/replace panel (⌘F) */
   onFindReplace: () => void
-  /** Animation "by paragraph" toggle (entrance effects split into one per paragraph) */
-  animByParagraph: boolean
-  onToggleAnimByParagraph: () => void
   /** Switch the current page's layout / reset layout (placeholders back in position) */
   onSetLayout: (layoutPath: string) => void
   onResetLayout: () => void
@@ -389,66 +649,20 @@ export interface Props {
   /** Slide Size › Custom Size… */
   onCustomSlideSize: () => void
   /** Element-level paragraph format (bullets/numbering/line spacing) */
-  onParagraphFormat: (patch: {
-    bullet?: 'char' | 'number' | 'blip' | 'none'
-    bulletChar?: string
-    bulletFont?: string
-    numType?: string
-    startAt?: number
-    bulletImage?: { base64: string; ext: string }
-    bulletHangEmu?: number
-    bulletSizePct?: number
-    bulletColor?: string
-    lineSpacingPct?: number
-    spaceBeforePt?: number
-    spaceAfterPt?: number
-    indentDelta?: 1 | -1
-  }) => void
+  onParagraphFormat: (patch: ParagraphFormatPatch) => void
   onInsertTable: (rows: number, cols: number) => void
-  /** Current page's transition effect (for display) */
-  transition: TransitionKind
-  /** Set the transition effect; allSlides=true applies to all pages */
-  onTransition: (kind: TransitionKind, allSlides: boolean) => void
-  // ── Animations tab ─────────────────────────────────────────────────────
-  /** Selected shape's current animation effect (gallery highlight; null when no selection/no animation) */
-  selectedAnimEffect: AnimEffectKind | null
-  /** Selection is a single video/audio shape (enables the Media effects, PowerPoint shows them only then) */
-  selectionIsMedia: boolean
-  /** Animation bound to the timing controls (animation pane selection first, else the selected shape's last one) */
-  timingAnim: AnimationItem | null
-  /** Apply an animation to the selected shape (replacing its existing ones); 'none' removes all its animations */
-  onApplyAnimation: (effect: AnimEffectKind | 'none') => void
-  /** Hover preview: play the effect on the selection without applying it; null path = plain effect */
-  onAnimHoverPreview: (effect: AnimEffectKind, motionPath?: string) => void
-  onAnimHoverEnd: () => void
-  /** Append one animation to the selected shape (stacking on existing ones, PowerPoint "Add Animation") */
-  onAddAnimation: (effect: AnimEffectKind) => void
-  /** Append one motion-path animation to the selected shape (moves along a preset path) */
-  onApplyMotionPath: (path: string) => void
-  /** Change timingAnim's trigger/duration/delay */
-  onAnimTiming: (patch: { trigger?: AnimTrigger; durationMs?: number; delayMs?: number }) => void
-  /** Animation pane (right side) toggle */
-  animPaneOpen: boolean
-  onToggleAnimPane: () => void
-  /** Current page's animation count (preview button availability) */
-  animCount: number
-  /** Preview the current page's animations on the edit canvas */
-  onAnimPreview: () => void
-  /** Start the show (fromStart=true from the beginning, false from the current page) */
-  onSlideShow: (fromStart: boolean) => void
-  /** Start presenter view (single-window version: current page + next-page preview + notes + timer) */
-  onPresenterView: (fromStart: boolean) => void
-  /** Open the custom show management dialog (create/edit/play page subsets) */
-  onCustomShow: () => void
-  /** Start rehearsal timing (plays the show recording each page's dwell time; can be saved as auto-advance times afterwards) */
-  onRehearse: () => void
-  /** Whether the current page is hidden (hide-slide button display) */
-  currentHidden: boolean
-  /** Hide/unhide the current page */
-  onToggleHidden: () => void
+  /** The Transitions tab: the current page's transition and what can be done with it */
+  transitions: TransitionsRibbon
+  /** The Animations tab: the effects of what is picked and what can be done with them */
+  animations: AnimationsRibbon
+  /** The Slide Show tab */
+  show: ShowTab
   /** Drawing tool (select = exit drawing) */
   inkTool: InkTool
   onInkTool: (tool: InkTool) => void
+  /** How much of a stroke the eraser takes; picking one takes the eraser up */
+  inkEraser: EraserKind
+  onInkEraser: (kind: EraserKind) => void
   inkPen: InkPenSettings
   onInkPen: (settings: InkPenSettings) => void
   inkHighlighter: InkPenSettings
@@ -457,19 +671,17 @@ export interface Props {
   inkCount: number
   /** Clear all ink on the current page */
   onInkClearAll: () => void
-  /** View mode (normal/outline/slide sorter/reading) */
+  /** View mode (normal/outline/slide sorter/notes page/reading) */
   viewMode: SlidesViewMode
   onViewMode: (mode: SlidesViewMode) => void
-  /** Enter the slide master editing view */
-  onSlideMaster: () => void
+  /** Open the slide, handout or notes master */
+  onMaster: (kind: MasterViewKind) => void
   /** Zoom to fit the window */
   onZoomFit: () => void
   showRuler: boolean
   onToggleRuler: () => void
-  showGrid: boolean
-  onToggleGrid: () => void
-  showGuides: boolean
-  onToggleGuides: () => void
+  /** Grid, guides and zoom of the View tab */
+  view: ViewRibbon
   /** Notes pane (below the canvas, reads/writes pptx speaker notes) */
   showNotes: boolean
   onToggleNotes: () => void
@@ -478,6 +690,12 @@ export interface Props {
   onToggleComments: () => void
   /** New comment: open the comments pane and focus the input */
   onNewComment: () => void
+  /** Check Accessibility: its pane is open */
+  accessibilityOpen: boolean
+  onToggleAccessibility: () => void
+  /** Another deck is beside this one */
+  compareOpen: boolean
+  onToggleCompare: () => void
   /** Current page's comment count (button badge) */
   commentCount: number
   // ── Insert tab extensions ────────────────────────────────────────────────
@@ -485,14 +703,18 @@ export interface Props {
   onInsertIcon: (def: IconDef, color: string) => void
   /** Insert a chart (sample data, writes a chart part) */
   onInsertChart: (kind: ChartPresetDef['kind']) => void
-  /** Insert SmartArt (simplified shape combination) */
+  /** Insert SmartArt */
   onInsertSmartArt: (def: SmartArtDef) => void
+  /** The tools of a real diagram, and what makes one out of text */
+  smartArt: SmartArtRibbon
   /** Insert WordArt (preset-styled text box) */
   onInsertWordArt: (preset: WordArtPreset) => void
   /** Insert date-time / slide number text boxes (dynamic fields) */
   onInsertField: (type: 'datetime' | 'slidenum') => void
   /** Open the hyperlink dialog (requires a selected element) */
   onOpenLink: () => void
+  /** Action Settings of the selected object */
+  onOpenAction: () => void
   /** Open the Summary / Section / Slide Zoom picker */
   onOpenZoom: (mode: ZoomMode) => void
   /** Section Zoom is only offered when the deck has sections */
@@ -502,10 +724,10 @@ export interface Props {
   currentSlide: number
   /** Open the header & footer dialog */
   onOpenHeaderFooter: () => void
-  /** Open the equation dialog */
-  onOpenEquation: () => void
   /** Open a dialog to insert video/audio */
   onInsertMedia: (kind: 'video' | 'audio') => void
+  /** Insert > Audio > Record Audio */
+  onRecordAudio: () => void
   /** Open a dialog to insert a 3D model (embedded glb + poster placeholder) */
   onInsertModel3d: () => void
   /** Screen recording state (true = recording, button shows stop) */
@@ -516,6 +738,8 @@ export interface Props {
   contextElementType?: 'table' | 'chart' | 'picture' | 'shape' | 'textShape' | 'mixed' | null
   /** Double-click on the canvas asks for the object's tools tab */
   tabRequest?: ContextTabRequest | null
+  /** Told which tab is up */
+  onTab?: (tab: string) => void
   /** Currently selected element sourceId (for contextual tab operation callbacks) */
   contextElementId?: string
   /** Current page index (for contextual tab operations) */
@@ -527,12 +751,6 @@ export interface Props {
   chartColorSchemes?: Array<{ key: string; label: string; colors: string[] }> | null
   /** Whether the selected picture supports background removal (audio/video poster frames etc. don't) */
   contextPictureCanCutout?: boolean
-  /** Picture: enter crop mode */
-  onPictureCrop?: () => void
-  /** Crop mode is live — the Crop button shows its selected state */
-  cropActive?: boolean
-  /** Picture opacity (1 = opaque) */
-  onPictureOpacity?: (opacity: number) => void
   /** Picture: enter cutout (background removal) mode */
   onPictureCutout?: () => void
   /** Picture: pick a file and swap the image in place */
@@ -541,25 +759,27 @@ export interface Props {
   onPictureRotate?: (deltaDeg: -90 | 90) => void
   /** Selected picture's current border (null = none) */
   contextPictureStroke?: { color: string; widthPt: number; dashPreset?: string } | null
-  /** Picture border (null clears it) */
-  onPictureStroke?: (stroke: { color: string; widthPt: number; dash?: string } | null) => void
+  /** Outline of what is selected: what is picked of it (null clears it) */
+  onPictureStroke?: (stroke: StrokeEdit | null) => void
+  /** Arrowheads of the selected lines; null when something without loose ends is selected */
+  contextLineEnds?: LineEnds | null
   /** Replace the selected shape's preset geometry while preserving its formatting and text */
   onChangeShape?: (prst: string) => void
   /** Shape style preset: fill + outline applied together (dash absent = solid) */
   onShapeStyle?: (style: ShapeStylePreset) => void
   /** Shape fill: color ('none' clears the fill) or gradient */
-  onShapeFill?: (fill: string | GradientFillSpec) => void
+  onShapeFill?: (fill: FillSpec) => void
   /** Shape picture/texture fill: stretch or tile onto the selection; source = bundled
       texture preset bytes (base64), absent = system picker */
   onShapeFillImage?: (mode: 'stretch' | 'tile', source?: { base64: string; ext: string }) => void
   /** Selected shape's current fill (#RRGGBB, 'none' = no fill, null = non-solid): picker highlight + gradient preset base */
   contextShapeFill?: string | null
-  /** Execute a table style operation */
-  onEditTableStyle?: (op: Omit<EditTableStyleOp, 'slideIndex' | 'sourceId'>) => void
-  /** Selected table's header-row/banded-rows current state (toggle display) */
-  tableStyleFlags?: { firstRow: boolean; bandRow: boolean; rtl?: boolean } | null
-  /** Cell being edited in the selected table; shading applies to just this cell */
-  tableActiveCell?: { row: number; col: number } | null
+  /** The Table Design and Table Layout tabs: the table picked and what can be done with it */
+  table: TableRibbon
+  /** The Picture Format tab: the pictures picked and what can be done with them */
+  pictures: PictureRibbon
+  /** The Playback tab, while videos or sounds alone are picked */
+  media: MediaRibbon | null
   /** Execute a chart edit operation */
   onEditChart?: (op: Omit<EditChartOp, 'slideIndex' | 'sourceId'>) => void
   /** Open the chart data edit dialog */
@@ -574,20 +794,35 @@ export interface Props {
       | 'center-v'
       | 'bottom'
       | 'distribute-h'
-      | 'distribute-v',
+      | 'distribute-v'
+      | 'same-w'
+      | 'same-h'
+      | 'same-size',
   ) => void
   /** Mirror the selection horizontally/vertically (a:xfrm flipH/flipV) */
   onFlip?: (axis: 'h' | 'v') => void
   /** Whether distribute operations are allowed (≥3 selected elements) */
   canDistribute?: boolean
+  /** Whether same width/height operations are allowed (≥2 selected elements) */
+  canMatchSize?: boolean
+  /** Merge Shapes on the selected shapes (≥2 shapes) */
+  onMergeShapes?: (mode: MergeMode) => void
+  canMergeShapes?: boolean
 }
 
 /** Ribbon locals + props handed to the extracted tab components; rebuilt every render. */
 export interface RibbonTabCtx extends Pick<
   Props,
+  | 'aiOn'
   | 'aiOpen'
   | 'brushMode'
   | 'canDistribute'
+  | 'canMatchSize'
+  | 'onChangeCase'
+  | 'onHighlight'
+  | 'onLetterSpacing'
+  | 'selectionPaneOpen'
+  | 'onToggleSelectionPane'
   | 'canPaste'
   | 'curBulletChar'
   | 'curAlign'
@@ -628,6 +863,7 @@ export interface RibbonTabCtx extends Pick<
   | 'onInsertIcon'
   | 'onInsertImage'
   | 'onInsertMedia'
+  | 'onRecordAudio'
   | 'onInsertModel3d'
   | 'onInsertSmartArt'
   | 'onInsertTable'
@@ -635,15 +871,13 @@ export interface RibbonTabCtx extends Pick<
   | 'onOpenZoom'
   | 'hasSections'
   | 'onNewComment'
-  | 'onOpenEquation'
   | 'onOpenHeaderFooter'
+  | 'onOpenAction'
   | 'onOpenLink'
   | 'onParagraphFormat'
   | 'onPaste'
   | 'onResetLayout'
   | 'onSetLayout'
-  | 'onSlideShow'
-  | 'onStrike'
   | 'onTextColor'
   | 'onTextToggle'
   | 'onToggleAi'
@@ -651,9 +885,17 @@ export interface RibbonTabCtx extends Pick<
   | 'onToggleScreenRecord'
   | 'recording'
   | 'slideCount'
+  | 'smartArt'
+  | 'table'
+  | 'text'
+  | 'contextElementType'
   | 'zoom'
 > {
+  onSlideShow: ShowTab['onSlideShow']
   arrangeOpen: boolean
+  caseOpen: boolean
+  highlightOpen: boolean
+  spacingOpen: boolean
   closePanels: (keep: RibbonPanelKey[]) => void
   collapseOpen: string | null
   collapsedGroups: string[]
@@ -673,15 +915,17 @@ export interface RibbonTabCtx extends Pick<
   fmtBtn: (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => ReactNode
   fontOpen: boolean
   iconColor: string
+  insertDrop: InsertDropKey | null
   lastBulletColor: string
   lastColor: string
   layoutOpen: boolean
   layoutPickOpen: boolean
-  lineSpacingOpen: boolean
   onCustomBulletColor: (value: string) => void
   onCustomTextColor: (value: string) => void
-  paraOpen: boolean
   setArrangeOpen: Dispatch<SetStateAction<boolean>>
+  setCaseOpen: Dispatch<SetStateAction<boolean>>
+  setHighlightOpen: Dispatch<SetStateAction<boolean>>
+  setSpacingOpen: Dispatch<SetStateAction<boolean>>
   setCollapseOpen: Dispatch<SetStateAction<string | null>>
   setColorOpen: Dispatch<SetStateAction<boolean>>
   setFontOpen: Dispatch<SetStateAction<boolean>>
@@ -690,8 +934,6 @@ export interface RibbonTabCtx extends Pick<
   setLastColor: Dispatch<SetStateAction<string>>
   setLayoutOpen: Dispatch<SetStateAction<boolean>>
   setLayoutPickOpen: Dispatch<SetStateAction<boolean>>
-  setLineSpacingOpen: Dispatch<SetStateAction<boolean>>
-  setParaOpen: Dispatch<SetStateAction<boolean>>
   setSizeDraft: Dispatch<SetStateAction<string | null>>
   setSizeOpen: Dispatch<SetStateAction<boolean>>
   setSlideShowFromStart: Dispatch<SetStateAction<boolean>>

@@ -750,3 +750,45 @@ describe('home ask: project folder plus the starred scope', () => {
     expect(starredOnly.map((h) => h.path).sort()).toEqual([starredA, starredB].sort())
   })
 })
+
+describe('work of the main process that has no window', () => {
+  const TASK = 'task-1'
+
+  it('has scopes no window can use, and that stay however many windows ask', async () => {
+    const scope = await tools.openScope(TASK, { projectId })
+    expect((await tools.listFiles(TASK, { scope })).total).toBeGreaterThan(0)
+    for (const window of [WIN, OTHER_WINDOW]) {
+      await expect(tools.listFiles(window, { scope })).rejects.toThrow(PROJECT_SCOPE_UNKNOWN)
+      tools.closeScope(window, { scope })
+    }
+    for (let n = 0; n < 40; n += 1) await tools.openScope(WIN, { projectId })
+    expect((await tools.listFiles(TASK, { scope })).total).toBeGreaterThan(0)
+    tools.closeScope(TASK, { scope })
+    await expect(tools.listFiles(TASK, { scope })).rejects.toThrow(PROJECT_SCOPE_UNKNOWN)
+  })
+
+  it('says what goes to whom before it goes, and gives nothing when that cannot be kept', async () => {
+    const path = put(root, 'told.md', 'words that are quoted')
+    const { mtimeMs, size: sizeBytes } = statSync(path)
+    store.upsert({ path, mtimeMs, sizeBytes }, 'words that are quoted', 'ok')
+    const given: [unknown, readonly string[]][] = []
+    let isFull = false
+    const own = makeTools({
+      noteGiven: async (owner, paths) => {
+        given.push([owner, paths])
+        if (isFull) throw new Error('full')
+      },
+    })
+    const scope = await own.openScope(TASK, { projectId })
+    expect(await own.read(TASK, { scope, relPath: 'told.md' })).toMatchObject({ status: 'ok' })
+    expect(given).toEqual([[TASK, [path]]])
+    // names are no content, the excerpt of a search is
+    await own.listFiles(TASK, { scope })
+    expect(given).toHaveLength(1)
+    expect((await own.search(TASK, { scope, query: 'quoted' })).hits).toHaveLength(1)
+    expect(given[1]).toEqual([TASK, [path]])
+    isFull = true
+    await expect(own.read(TASK, { scope, relPath: 'told.md' })).rejects.toThrow('full')
+    await expect(own.search(TASK, { scope, query: 'quoted' })).rejects.toThrow('full')
+  })
+})

@@ -251,3 +251,19 @@ describe('buildConditionalRule', () => {
     expect(style?.bl).toBe(1)
   })
 })
+
+describe('buildConditionalRule: above and below average', () => {
+  it('compares with the average the way the file says', () => {
+    const operators = ['greaterThan', 'greaterThanOrEqual', 'lessThan', 'lessThanOrEqual']
+    const built = operators.map((operator) =>
+      buildConditionalRule(worksheet, [], cfRule({ ruleType: 'aboveAverage', operator })),
+    )
+    expect(built.map((one) => one?.rule)).toMatchObject(
+      operators.map((operator) => ({ type: 'highlightCell', subType: 'average', operator })),
+    )
+  })
+
+  it('leaves out a rule that counts standard deviations', () => {
+    expect(buildConditionalRule(worksheet, [], cfRule({ ruleType: 'aboveAverage' }))).toBeNull()
+  })
+})

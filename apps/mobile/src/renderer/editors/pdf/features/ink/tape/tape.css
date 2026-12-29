@@ -1,0 +1,83 @@
+/* Strips of tape (tape/TapeStrips.tsx). Their colors are document colors, set inline. */
+.m-pdf-tape {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: var(--m-z-page-5);
+  /* as large as what it covers, not as a button of the app; the press area is set below */
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-space-half);
+  pointer-events: none;
+}
+
+button.m-pdf-tape {
+  pointer-events: auto;
+  cursor: pointer;
+  /* a press on it still scrolls and zooms the page */
+  touch-action: pan-x pan-y;
+}
+
+/* a line of small print is lower than a finger: the press reaches past the strip */
+button.m-pdf-tape::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - var(--m-space-8)) / 2)) 0;
+}
+
+.m-pdf-tape[data-lifted] {
+  border: 1.5px dashed;
+  background: transparent;
+}
+
+/* cream paper is a sheet of color over the page (view/look/paper.css); a strip lies higher */
+.m-pdf-stage[data-paper='cream'] .m-pdf-tape:not([data-lifted], [data-low], [data-live])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--m-pdf-paper-cream);
+  mix-blend-mode: multiply;
+}
+
+.m-pdf-tape-ring {
+  position: absolute;
+  z-index: var(--m-z-page-5);
+  border-radius: var(--m-space-half);
+  pointer-events: none;
+  outline: var(--m-selected-ring-w) solid var(--m-selected-ring);
+  outline-offset: 1px;
+}
+
+.m-pdf-stage[data-paper='dark'] .m-pdf-tape-ring {
+  --m-selected-ring: var(--m-pdf-accent-on-dark);
+}
+
+.m-pdf-tape[data-low] {
+  z-index: var(--m-z-page-4);
+}
+
+/* where [Tape] is on: the surface that takes the drag, and the strip as it is laid */
+.m-pdf-tape-surface {
+  position: absolute;
+  inset: 0;
+  z-index: var(--m-z-page-4);
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.m-pdf-tape-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-tape-panel-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--m-space-2);
+}

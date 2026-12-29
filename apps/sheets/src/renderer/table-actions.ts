@@ -1,3 +1,4 @@
+import { growRegion } from './data-region'
 import type { UniverWorksheet } from './univer-state'
 
 export interface TableRegion {
@@ -57,39 +58,10 @@ export function expandContiguousRegion(
   last: { row: number; column: number },
 ): TableRegion | null {
   if (!hasValue(anchor.row, anchor.column)) return null
-  let startRow = anchor.row
-  let endRow = anchor.row
-  let startColumn = anchor.column
-  let endColumn = anchor.column
-  const lastRow = Math.max(anchor.row, last.row)
-  const lastColumn = Math.max(anchor.column, last.column)
-  const rowHasValue = (row: number): boolean => {
-    for (let c = startColumn; c <= endColumn; c += 1) if (hasValue(row, c)) return true
-    return false
-  }
-  const columnHasValue = (column: number): boolean => {
-    for (let r = startRow; r <= endRow; r += 1) if (hasValue(r, column)) return true
-    return false
-  }
-  let grew = true
-  while (grew) {
-    grew = false
-    if (startRow > 0 && rowHasValue(startRow - 1)) {
-      startRow -= 1
-      grew = true
-    }
-    if (endRow < lastRow && rowHasValue(endRow + 1)) {
-      endRow += 1
-      grew = true
-    }
-    if (startColumn > 0 && columnHasValue(startColumn - 1)) {
-      startColumn -= 1
-      grew = true
-    }
-    if (endColumn < lastColumn && columnHasValue(endColumn + 1)) {
-      endColumn += 1
-      grew = true
-    }
-  }
-  return { startRow, startColumn, endRow, endColumn }
+  const { row, column } = anchor
+  return growRegion(
+    { startRow: row, endRow: row, startColumn: column, endColumn: column },
+    hasValue,
+    { row: Math.max(row, last.row), column: Math.max(column, last.column) },
+  )
 }

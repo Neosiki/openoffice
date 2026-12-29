@@ -2,6 +2,7 @@ export const zh = {
   windowTitle: '快速预览',
   openInEditor: '在 GenOffice 中打开',
   revealInFolder: '在文件夹中显示',
+  deleteFile: '移到回收站',
   close: '关闭',
   prevFile: '上一个文件 (↑)',
   nextFile: '下一个文件 (↓)',

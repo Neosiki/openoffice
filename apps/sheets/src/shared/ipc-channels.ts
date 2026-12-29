@@ -5,6 +5,18 @@
 /// schema and the preload's hand-rolled validator (which stays zod-free).
 export const MAX_SAVE_EDITS = 1_000_000
 
+/// Cap on structural ops (row/column inserts, sizes, visibility, outline,
+/// merges) in one save request. Unmerging a sheet journals one op per merged
+/// region, restoring row heights one per line, and deleting the rows that a
+/// filter shows one per block of them, at most every second row of a sheet.
+/// The save applies consecutive ops of one kind in a single pass, so this
+/// guards the transfer size, not the save's cost.
+export const MAX_SAVE_STRUCTURAL_OPS = 524_288
+
+/// Cap on range fills and range formats in one save request: one for every
+/// row, as when a sort takes a partly formatted column apart.
+export const MAX_SAVE_RANGES = 1_048_576
+
 /// Above this, the renderer stages edits through the chunked transfer
 /// instead of the inline request: live object graphs cross the context
 /// bridge property by property (~38s for a million edits measured on an M-
@@ -27,7 +39,8 @@ export const SAVE_EDITS_CHUNK_JSON_MAX = 256_000_000
 
 /// Upper bound on one CSV export's serialized text (shared by the zod schema
 /// and the preload validator, like MAX_SAVE_EDITS above).
-export const MAX_CSV_EXPORT_CHARS = 64_000_000
+/// About as long as a string can be; a sheet of a million rows stays below it.
+export const MAX_CSV_EXPORT_CHARS = 500_000_000
 
 /// AI create_document caps (shared by the zod schema and the preload
 /// validator). xlsx/csv content carries a worksheet's serialized CSV and is
@@ -40,6 +53,9 @@ export const MAX_CREATE_DOCUMENT_CONTENT_CHARS = 2_000_000
 /// preload validator). `&G` pictures ride along as base64 data URLs — the
 /// sidecar skips pictures over 2 MiB, so three slots fit under this cap.
 export const MAX_PDF_TEMPLATE_CHARS = 12_000_000
+/// Page HTML of one print or export request, about as long as a string can be.
+/// A PDF export stays far below it: it goes in consecutive parts.
+export const MAX_PRINT_HTML_CHARS = 500_000_000
 
 /// VML shape id of a header/footer picture slot: left/center/right ×
 /// header/footer, with an EVEN or FIRST suffix for the page variants.
@@ -52,6 +68,9 @@ export const IPC_CHANNELS = {
   /** Open explicit paths (chat attachments) as merge-source sessions — no dialog */
   openWorkbooksForMerge: 'workbook:open-for-merge',
   readWorkbookRange: 'workbook:read-range',
+  /** A band of rows in columns, for loading a whole sheet into the grid */
+  readWorkbookBlock: 'workbook:read-block',
+  filterWorkbookRows: 'workbook:filter-rows',
   readWorkbookFormulas: 'workbook:read-formulas',
   /** Sidecar-side Find over the file's chunk index (streamed workbooks) */
   findWorkbookCells: 'workbook:find-cells',
@@ -67,9 +86,13 @@ export const IPC_CHANNELS = {
   recalcWorkbook: 'workbook:recalc',
   readWorkbookMedia: 'workbook:read-media',
   readPivotDefinition: 'workbook:read-pivot-definition',
+  /** Data › Queries & Connections: the workbook's connections, read-only (xl/connections.xml) */
+  readWorkbookQueries: 'workbook:read-queries',
   readLocalImage: 'shell:read-local-image',
   closeWorkbook: 'workbook:close',
   saveWorkbook: 'workbook:save',
+  openPasswordStatus: 'sheets:open-password-status',
+  requestOpenPassword: 'sheets:request-open-password',
   /** Chunked upload of a large save's cell edits, consumed by the next save */
   saveEditsBegin: 'workbook:save-edits-begin',
   saveEditsChunk: 'workbook:save-edits-chunk',
@@ -92,6 +115,7 @@ export const IPC_CHANNELS = {
   printWorkbook: 'workbook:print',
   listPrinters: 'workbook:list-printers',
   exportCsv: 'workbook:export-csv',
+  exportOds: 'workbook:export-ods',
   csvSaveConfirm: 'workbook:csv-save-confirm',
   /** AI create_document: new standalone file in the default folder (no dialog) */
   createDocument: 'workbook:create-document',
@@ -105,6 +129,7 @@ export const IPC_CHANNELS = {
   aiChat: 'ai:chat',
   aiStream: 'ai:stream',
   aiStreamCancel: 'ai:stream-cancel',
+  aiToolCancel: 'ai:tool-cancel',
   aiStreamChunk: 'ai:stream-chunk',
   aiImageSearch: 'ai:image-search',
   aiFetchImage: 'ai:fetch-image',
@@ -126,4 +151,8 @@ export const IPC_CHANNELS = {
   filesAddPastedImage: 'sheets:files-add-pasted-image',
   filesRead: 'sheets:files-read',
   filesReadImage: 'sheets:files-read-image',
+  // File-backed new-workbook load error banner & retry (sheets-main.ts)
+  workbookLoadFailed: 'sheets:workbook-load-failed',
+  consumeWorkbookLoadError: 'sheets:consume-workbook-load-error',
+  retryWorkbookLoad: 'sheets:retry-workbook-load',
 } as const

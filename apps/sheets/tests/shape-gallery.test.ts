@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  isPillPreset,
-  presetPath,
-  presetPolygon,
-} from '../../../packages/pptx-render/src/preset-geometry'
+import { presetPath } from '../../../packages/pptx-render/src/preset-geometry'
 import { SHAPE_GALLERY_GROUPS } from '../../../packages/ui/src/shape-gallery'
 import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
 
@@ -20,15 +16,7 @@ describe('shape gallery', () => {
   })
 
   it('every gallery prst has render geometry (no fallback chips)', () => {
-    const covered = (prst: string): boolean =>
-      prst === 'rect' ||
-      prst === 'roundRect' ||
-      prst === 'ellipse' ||
-      prst === 'flowChartProcess' ||
-      isPillPreset(prst) ||
-      presetPolygon(prst, 100, 100) !== null ||
-      presetPath(prst, 100, 100) !== null
-    expect(galleryPrsts.filter((prst) => !covered(prst))).toEqual([])
+    expect(galleryPrsts.filter((prst) => !presetPath(prst, 100, 100))).toEqual([])
   })
 
   it('has no duplicate prsts', () => {

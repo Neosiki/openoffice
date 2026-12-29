@@ -41,6 +41,7 @@ export const ms = {
   cvClose: 'Tutup',
   cvWarnPageAsImage:
     'Halaman yang dimasukkan sebagai gambar kerana teksnya tidak dapat dibaca: {pages}',
+  cvWarnPageLost: 'Halaman yang tidak disertakan kerana tiada dalam fail PDF: {pages}',
   cvWarnScannedHint:
     'Halaman imbasan boleh menjadi teks jika anda membacanya dengan AI terlebih dahulu.',
   cvWarnAllPagesAsImages:
@@ -67,6 +68,9 @@ export const ms = {
   cvErrFailed: 'Penukaran gagal.',
   cvPageImageAlt: 'Halaman {page}',
   imgExportWholePages: 'Halaman penuh',
+  imgExportCurrentPage: 'Halaman semasa sahaja',
+  imgExportCurrentPageTip: 'Eksport halaman yang sedang dilihat sebagai satu fail PNG',
+  imgExportCurrentPageJpgTip: 'Eksport halaman yang sedang dilihat sebagai satu fail JPG',
   imgExportEmbedded: 'Gambar dalam halaman sahaja',
   imgExportEmbeddedTip:
     'Simpan gambar yang diletakkan dalam halaman sebagai fail PNG pada resolusi asalnya',

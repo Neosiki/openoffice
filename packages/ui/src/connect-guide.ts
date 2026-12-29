@@ -5,7 +5,9 @@
  * The `AiConnectGuide` component only lays these out.
  */
 import {
+  AI_AUTO_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
+  subscriptionLoginFailureOf,
   subscriptionStatusErrorKind,
   type AiSubscriptionProviderId,
   type AiSubscriptionStatus,
@@ -14,15 +16,23 @@ import {
 import { aiSubscriptionStatusOf } from './ai-subscription'
 import type { AiSubscriptionStringKey } from './strings-ai-subscription'
 
-/** A way to connect: one of the subscriptions, or the free connections */
-export type AiConnectPath = AiSubscriptionProviderId | 'free'
+/**
+ * A way to connect: one of the subscriptions, or the free connections. Copilot
+ * is a trial and is connected from its card in Settings only (decision 0267).
+ */
+export type AiConnectPath = Exclude<AiSubscriptionProviderId, 'copilot'> | 'free'
 
 /**
  * The answers to the question. ChatGPT is one answer: its path connects
  * directly, and the Codex program is a way within it (a link on that path),
  * so nobody has to choose between two ChatGPT answers (decision 0081).
  */
-export const AI_CONNECT_PATHS: readonly AiConnectPath[] = ['claude-code', 'chatgpt', 'free']
+export const AI_CONNECT_PATHS: readonly AiConnectPath[] = [
+  'claude-code',
+  'chatgpt',
+  'antigravity',
+  'free',
+]
 
 export interface AiConnectPathOption {
   readonly path: AiConnectPath
@@ -46,6 +56,7 @@ const PATH_TEXT: Record<
   'claude-code': { titleKey: 'guidePathClaudeTitle', bodyKey: 'guidePathClaudeBody' },
   chatgpt: { titleKey: 'guidePathCodexTitle', bodyKey: 'guidePathChatGptBody' },
   codex: { titleKey: 'guidePathCodexTitle', bodyKey: 'guidePathCodexBody' },
+  antigravity: { titleKey: 'guidePathAntigravityTitle', bodyKey: 'guidePathAntigravityBody' },
   free: { titleKey: 'guidePathFreeTitle', bodyKey: 'guidePathFreeBody' },
 }
 
@@ -76,6 +87,8 @@ function badgeOf(status: AiSubscriptionStatus): AiSubscriptionStringKey | undefi
       return 'guideBadgeInstalled'
     case 'error':
       return 'guideBadgeCheck'
+    case 'off':
+      return 'guideBadgeOff'
     default:
       return undefined
   }
@@ -98,15 +111,16 @@ export function aiConnectGuideView(
   chosen: AiConnectChoice,
   freeConnected = false,
 ): AiConnectGuideView {
-  const all = AI_SUBSCRIPTION_PROVIDERS.map((provider) =>
-    aiSubscriptionStatusOf(statuses, provider),
-  )
+  const where = (test: (status: AiSubscriptionStatus) => boolean) =>
+    AI_AUTO_SUBSCRIPTION_PROVIDERS.find((provider) =>
+      test(aiSubscriptionStatusOf(statuses, provider)),
+    )
   const open =
     chosen === 'ask'
       ? null
       : (chosen ??
-        all.find((status) => status.signingIn)?.provider ??
-        all.find((status) => status.state === 'ready')?.provider ??
+        where((status) => !!status.signingIn) ??
+        where((status) => status.state === 'ready') ??
         (freeConnected ? 'free' : null))
   const options = AI_CONNECT_PATHS.map((path): AiConnectPathOption => {
     const badgeKey =
@@ -116,7 +130,9 @@ export function aiConnectGuideView(
           : undefined
         : path === 'chatgpt'
           ? chatGptAnswerBadge(statuses)
-          : badgeOf(aiSubscriptionStatusOf(statuses, path))
+          : path === 'antigravity' && !statuses.antigravity
+            ? undefined
+            : badgeOf(aiSubscriptionStatusOf(statuses, path))
     return { path, ...PATH_TEXT[path], ...(badgeKey ? { badgeKey } : {}) }
   })
   return { open, options }
@@ -175,7 +191,9 @@ export function aiConnectStepsView(status: AiSubscriptionStatus): AiConnectSteps
 function currentStep(status: AiSubscriptionStatus): AiConnectStepId | null {
   if (status.signingIn) return 'login'
   switch (status.state) {
+    // a program turned off in this app is on no step until it is turned back on
     case 'checking':
+    case 'off':
       return null
     case 'not-installed':
       return 'install'
@@ -200,7 +218,8 @@ const VERSION_SHAPE = /^[\w.+-]{1,40}$/
 
 /**
  * Text a user can paste to whoever helps them: per provider its state, the
- * kind of error and the program version, then the app and the system. Nothing
+ * kind of error, the program version and why the app's own ChatGPT sign-in
+ * failed (fixed names), then the app and the system. Nothing
  * else of a status goes in: not the account, not a path, not anything the
  * program printed (an error's own text can name both).
  */
@@ -217,6 +236,16 @@ export function aiConnectInfoText(
       parts.push(`version=${status.version}`)
     if (status.signingIn) parts.push(`signing-in=${status.signingIn}`)
     if (status.state === 'metered') parts.push(`accepted=${status.meteredAccepted}`)
+    // why the app's own sign-in ended without a connection, read again like the version:
+    // fixed names, a status number and an identifier-shaped code only
+    const failure =
+      status.loginUnfinished === true ? subscriptionLoginFailureOf(status.loginFailure) : undefined
+    if (failure) {
+      parts.push(`login-failed=${failure.reason}`)
+      if (failure.step) parts.push(`step=${failure.step}`)
+      if (failure.httpStatus !== undefined) parts.push(`http=${failure.httpStatus}`)
+      if (failure.oauthError) parts.push(`oauth-error=${failure.oauthError}`)
+    }
     return `${provider}: ${parts.join(' ')}`
   })
   if (context.platform) lines.push(`platform: ${oneLine(context.platform)}`)

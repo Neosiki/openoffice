@@ -6,7 +6,8 @@
 // Functional CJK string literals are fine (i18n resources, test fixture
 // text, zh-UI matchers), as are the AI prompt guides (runtime resources that
 // legitimately show CJK examples), translated READMEs under an i18n directory,
-// and the language-switcher line that names those translations.
+// vendored third-party built-in skill references, and the language-switcher
+// line that names those translations.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -25,7 +26,10 @@ for (const file of git.stdout.trim().split('\n')) {
   const isCode = /\.(ts|tsx|mjs|cjs|js|rs)$/.test(file)
   const isHashCode = /\.(py|sh)$/.test(file)
   const isDoc =
-    /\.(md|html?)$/.test(file) && !file.includes('/ai/prompts/') && !file.includes('/i18n/')
+    /\.(md|html?)$/.test(file) &&
+    !file.includes('/ai/prompts/') &&
+    !file.includes('/i18n/') &&
+    !file.startsWith('apps/shell/resources/builtin-skills/drawio-design/references/')
   if (!isCode && !isHashCode && !isDoc) continue
   const lines = readFileSync(join(root, file), 'utf8').split('\n')
   lines.forEach((line, index) => {

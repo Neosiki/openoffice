@@ -50,6 +50,7 @@ The leftmost Home tab cannot be closed; to get back from any editor, click it or
 
 - The dragged tab lands in the pane you dropped it on; the other pane keeps the document you were viewing a moment before.
 - When it is the only document open, the same document is placed in both panes as a copy, so you can look at the beginning and the end together. A new document that has never been saved splits the same way.
+- **Hangul, Word and Markdown documents** split inside their own editor instead of opening a copy. Both panes show the one document, so a cut in one pane and a paste in the other change both panes at once. Slides share one deck between the two panes, so an edit in one shows in the other at once.
 - Drag the **divider** between the panes to change their share, double-click it for an even split, or push it all the way to one end to close that pane; the document stays open as a tab.
 
 ## One AI window that follows the focus
@@ -60,7 +61,7 @@ The leftmost Home tab cannot be closed; to get back from any editor, click it or
 - After a normal close, starting the app with no file brings back the last pair of split documents exactly as it was left; starting it with a file opens just that file. After a sudden shutdown, the previous tabs come back as described below.
 - Home, help and present (preview) tabs cannot enter a pane; while one of them is up the panes hide for the moment and come back when you return to a document tab.
 
-Three or more panes, splitting inside a detached window, and keeping the two copies in live sync are left for later.
+Three or more panes, splitting inside a detached window, and live sync between copies of other documents are left for later.
 
 ## When the app or PC shuts off suddenly
 
@@ -77,3 +78,11 @@ While a document has unsaved changes, GenOffice keeps a recovery copy of it abou
 A copy is deleted when you save the document, close it with **Don't Save** or choose **Discard**, and also after 30 days without changes. After a normal close, GenOffice starts as before and brings no tabs back.
 
 **This is not AutoSave.** AutoSave writes your changes into the file itself, and only after you have saved it once. A recovery copy never touches your file; it only keeps what you have not saved yet, until you save or discard it.
+
+## Middle-button autoscroll
+
+In the document editors, press and release the middle mouse button (the wheel) once: a round marker appears where you clicked and the view starts scrolling. The farther you move the pointer from the marker, the faster it scrolls that way. Any button, any key or the wheel stops it.
+
+- Holding the middle button while you move scrolls only while it is held. In PDFs it grabs and moves the page, as before.
+- Over links and input fields the middle button works as usual. On Linux it still pastes where you type.
+- Mind maps, diagrams and whiteboards have no autoscroll.

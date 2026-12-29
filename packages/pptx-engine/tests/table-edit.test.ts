@@ -96,10 +96,10 @@ describe('patchTableStyleXml', () => {
     expect(result).toContain('<a:lnB')
   })
 
-  it('clear-borders preset → tcPr gains w=0 noFill borders', () => {
+  it('clear-borders preset → tcPr says of every side that there is no line', () => {
     const result = patchTableStyleXml(MINIMAL_TABLE_XML, { borderPreset: 'none' })
-    expect(result).toContain('<a:lnL w="0"><a:noFill/></a:lnL>')
-    expect(result).toContain('<a:lnT w="0"><a:noFill/></a:lnT>')
+    expect(result).toContain('<a:lnL w="12700" cmpd="sng"><a:noFill/></a:lnL>')
+    expect(result).toContain('<a:lnT w="12700" cmpd="sng"><a:noFill/></a:lnT>')
   })
 
   it('clearDirectFormatting → removes direct tcPr fills and borders, keeps text and margins', () => {
@@ -282,7 +282,7 @@ describe('ensureTableStyleXml', () => {
     expect(def?.firstRow?.bold).toBe(true)
     expect(def?.band1H?.fill).toEqual({ type: 'solid', color: '#E9EDF5' })
     expect(def?.wholeTbl?.fill).toEqual({ type: 'solid', color: '#FFFFFF' })
-    expect(def?.insideH?.fill).toEqual({ type: 'solid', color: '#D9D9D9' })
+    expect(def?.wholeTbl?.lines?.insideH?.fill).toEqual({ type: 'solid', color: '#D9D9D9' })
   })
 })
 
@@ -298,11 +298,15 @@ describe('custom table style outer borders (tcBdr left/right/top/bottom)', () =>
     </a:tcBdr></a:tcStyle></a:wholeTbl></a:tblStyle></a:tblStyleLst>`
   it('reads the whole-table outer edges alongside inside lines', () => {
     const def = resolveTableStyle('{X}', XML, undefined)!
-    for (const k of ['l', 'r', 't', 'b'] as const) {
-      expect(def.outer?.[k]?.fill).toEqual({ type: 'solid', color: '#9E9E9E' })
-      expect(def.outer?.[k]?.width).toBe(9525)
-    }
-    expect(def.insideH?.fill).toEqual({ type: 'solid', color: '#9E9E9E' })
+    const line = { fill: { type: 'solid', color: '#9E9E9E' }, width: 9525 }
+    expect(def.wholeTbl?.lines).toEqual({
+      l: line,
+      r: line,
+      t: line,
+      b: line,
+      insideH: line,
+      insideV: line,
+    })
   })
 })
 

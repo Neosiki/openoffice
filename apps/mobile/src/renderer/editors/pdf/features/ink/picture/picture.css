@@ -1,0 +1,165 @@
+/* Pictures on a page (picture/): the pictures themselves, the frame of the picked one, the crop.
+   They are placed in the page box, out of the flow. */
+.m-pdf-picture,
+.m-pdf-picture-frame {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.m-pdf-picture {
+  z-index: var(--m-z-page-3);
+  pointer-events: none;
+}
+
+.m-pdf-picture-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* takes the taps and holds beside the frame; one finger still scrolls the page */
+.m-pdf-picture-surface {
+  position: absolute;
+  inset: 0;
+  z-index: var(--m-z-page-4);
+  touch-action: pan-x pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.m-pdf-picture-frame {
+  z-index: var(--m-z-page-5);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.m-pdf-stage[data-paper='dark']
+  :is(.m-pdf-picture-body, .m-pdf-picture-handle, .m-pdf-picture-turn, .m-pdf-picture-crop) {
+  --m-accent: var(--m-pdf-accent-on-dark);
+}
+
+.m-pdf-picture-body {
+  position: absolute;
+  inset: 0;
+  outline: 1.5px solid var(--m-accent);
+  cursor: move;
+}
+
+/* the press area of a handle; it leaves the middle of a small picture free (`--reach`) */
+.m-pdf-picture-handle {
+  position: absolute;
+  width: var(--m-hit);
+  height: var(--m-hit);
+  cursor: pointer;
+}
+
+.m-pdf-picture-handle::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--m-space-4);
+  height: var(--m-space-4);
+  border: 2px solid var(--m-accent);
+  border-radius: var(--m-radius-full);
+  background: var(--surface);
+}
+
+.m-pdf-picture-handle[data-x='-1'] {
+  left: calc(var(--reach) - var(--m-hit));
+}
+.m-pdf-picture-handle[data-x='1'] {
+  right: calc(var(--reach) - var(--m-hit));
+}
+.m-pdf-picture-handle[data-y='-1'] {
+  top: calc(var(--reach) - var(--m-hit));
+}
+.m-pdf-picture-handle[data-y='1'] {
+  bottom: calc(var(--reach) - var(--m-hit));
+}
+
+/* the dot stands on the corner wherever the press area reaches */
+.m-pdf-picture-handle[data-x='-1']::after {
+  right: calc(var(--reach) - var(--m-space-2));
+}
+.m-pdf-picture-handle[data-x='1']::after {
+  left: calc(var(--reach) - var(--m-space-2));
+}
+.m-pdf-picture-handle[data-y='-1']::after {
+  bottom: calc(var(--reach) - var(--m-space-2));
+}
+.m-pdf-picture-handle[data-y='1']::after {
+  top: calc(var(--reach) - var(--m-space-2));
+}
+
+.m-pdf-picture-turn {
+  position: absolute;
+  left: calc(50% - var(--m-hit) / 2);
+  width: var(--m-hit);
+  height: var(--m-hit);
+  cursor: pointer;
+}
+
+.m-pdf-picture-turn[data-side='bottom'] {
+  top: calc(100% + var(--m-space-2));
+}
+.m-pdf-picture-turn[data-side='top'] {
+  bottom: calc(100% + var(--m-space-2));
+}
+
+.m-pdf-picture-turn::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 0.75px);
+  height: calc(var(--m-hit) / 2);
+  border-inline-start: 1.5px solid var(--m-accent);
+}
+.m-pdf-picture-turn[data-side='bottom']::before {
+  top: calc(-1 * var(--m-space-2));
+}
+.m-pdf-picture-turn[data-side='top']::before {
+  bottom: calc(-1 * var(--m-space-2));
+}
+
+.m-pdf-picture-turn::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - var(--m-space-2));
+  top: calc(50% - var(--m-space-2));
+  box-sizing: border-box;
+  width: var(--m-space-4);
+  height: var(--m-space-4);
+  border: 2px solid var(--m-accent);
+  border-radius: var(--m-radius-full);
+  background: var(--surface);
+}
+
+/* the crop: what goes is dimmed, the rest framed (--l, --t, --r, --b: shares of the picture) */
+.m-pdf-picture-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.m-pdf-picture-shade::after,
+.m-pdf-picture-crop {
+  position: absolute;
+  left: calc(var(--l) * 100%);
+  top: calc(var(--t) * 100%);
+  right: calc((1 - var(--r)) * 100%);
+  bottom: calc((1 - var(--b)) * 100%);
+}
+
+.m-pdf-picture-shade::after {
+  content: '';
+  outline: 100vmax solid var(--m-scrim);
+}
+
+/* while a finger is on it only the picture shows */
+.m-pdf-picture-layer[data-busy] .m-pdf-mark-menu,
+.m-pdf-picture-layer[data-busy] .m-pdf-picture-turn {
+  visibility: hidden;
+}

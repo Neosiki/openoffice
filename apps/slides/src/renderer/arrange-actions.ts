@@ -4,11 +4,32 @@
  * latest App state through ActionCtx.
  */
 import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
-import type { ReorderDirection } from '../shared/ipc'
+import type { EditGroupMemberOp, ReorderDirection } from '../shared/ipc'
 import type { ActionCtx, UngroupedSet } from './action-context'
 import { FIT_WIDTH } from './app-constants'
-import { inkNodesOf, rasterizeStroke, type InkStroke } from './ink'
+import { memberAtPlace, memberPlace } from './group-members'
+import {
+  inkmlStroke,
+  inkNodesOf,
+  inkSourceIds,
+  rasterizeStroke,
+  type InkPoint,
+  type InkStroke,
+} from './ink'
+import {
+  eraseSegment,
+  erasePart,
+  ERASER_RADIUS,
+  lassoHits,
+  pageStroke,
+  type EraserKind,
+} from './ink-erase'
+import { extractBrushFormat } from './format-brush'
+import { batched } from './history-batch'
+import { mergeShapes, type MergeMode } from './merge-shapes'
 import { t } from './i18n/locale'
+import { smartArtEdit } from './smartart-design'
+import { rememberRepeat } from './repeat-action'
 
 const GROUPABLE = new Set(['text', 'shape', 'picture'])
 
@@ -18,7 +39,7 @@ export async function groupSelected(ctx: ActionCtx): Promise<void> {
   const nodes = selectedIds
     .map((id) => slide.nodes.find((n) => n.sourceId === id))
     .filter(Boolean) as RenderNode[]
-  if (nodes.some((n) => !GROUPABLE.has(n.type))) return
+  if (nodes.some((n) => n.locked || !GROUPABLE.has(n.type))) return
   const result = await window.slidesApi.groupElements({
     slideIndex: current,
     sourceIds: selectedIds,
@@ -36,7 +57,9 @@ export async function ungroupSelected(ctx: ActionCtx): Promise<void> {
   if (!slide || selectedIds.length !== 1) return
   const id = selectedIds[0]!
   const node = slide.nodes.find((n) => n.sourceId === id)
-  if (!node || node.type !== 'group') return
+  if (!node || node.type !== 'group' || node.locked) return
+  // PowerPoint turns a diagram into the shapes it is drawn with
+  if (node.smartArt) return void (await smartArtEdit(ctx, id, { kind: 'convert', to: 'shapes' }))
   const groupNode = node as GroupRenderNode
   const childIds = groupNode.children.map((c) => c.sourceId)
   const updated = await window.slidesApi.ungroupElement({
@@ -103,21 +126,36 @@ export async function regroupSelected(ctx: ActionCtx): Promise<void> {
 }
 
 export type AlignOp =
-  'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom' | 'distribute-h' | 'distribute-v'
+  | 'left'
+  | 'center-h'
+  | 'right'
+  | 'top'
+  | 'center-v'
+  | 'bottom'
+  | 'distribute-h'
+  | 'distribute-v'
+  | 'same-w'
+  | 'same-h'
+  | 'same-size'
 
 /**
  * Align/distribute selected elements.
  * Coordinates are computed in the renderer (pure geometry) and updated in bulk via batchEditTransform.
  * - align: 6 alignments (relative to the bounding box; to the page for single selection)
  * - distribute: 'horizontal' | 'vertical' (≥3 elements)
+ * - same-w/same-h/same-size: match the first selected element's width/height (≥2 elements),
+ *   each element keeping its top-left corner
  */
 export async function alignSelected(ctx: ActionCtx, op: AlignOp): Promise<void> {
+  rememberRepeat((c) => alignSelected(c, op))
   const { slide, selectedIds, current } = ctx
   if (!slide || selectedIds.length === 0) return
   const nodes = selectedIds
     .map((id) => slide.nodes.find((n) => n.sourceId === id))
     .filter(Boolean) as RenderNode[]
   if (nodes.length === 0) return
+  // what is locked counts for where the others go, and stays
+  const free = (n: RenderNode) => !n.locked
 
   // Bounding box helpers
   const bbox = (rs: Array<{ x: number; y: number; w: number; h: number }>) => {
@@ -138,6 +176,28 @@ export async function alignSelected(ctx: ActionCtx, op: AlignOp): Promise<void> 
   // Single selection aligns relative to the page
   const container =
     nodes.length === 1 ? { x: 0, y: 0, w: slide.widthPx, h: slide.heightPx } : bbox(rects)
+
+  if (op === 'same-w' || op === 'same-h' || op === 'same-size') {
+    if (nodes.length < 2) return
+    const ref = nodes[0]!.box
+    const updated = await window.slidesApi.batchEditTransform({
+      slideIndex: current,
+      fitWidthPx: FIT_WIDTH,
+      items: nodes.filter(free).map((n) => ({
+        sourceId: n.sourceId,
+        xPx: n.box.x,
+        yPx: n.box.y,
+        wPx: op === 'same-h' ? n.box.w : ref.w,
+        hPx: op === 'same-w' ? n.box.h : ref.h,
+        rotationDeg: n.box.rotationDeg,
+      })),
+    })
+    if (updated) {
+      ctx.applySlide(current, updated)
+      ctx.setDirty(true)
+    }
+    return
+  }
 
   let newPositions: Array<{ x: number; y: number }>
 
@@ -187,14 +247,17 @@ export async function alignSelected(ctx: ActionCtx, op: AlignOp): Promise<void> 
     })
   }
 
-  const items = nodes.map((n, i) => ({
-    sourceId: n.sourceId,
-    xPx: newPositions[i]!.x,
-    yPx: newPositions[i]!.y,
-    wPx: n.box.w,
-    hPx: n.box.h,
-    rotationDeg: n.box.rotationDeg,
-  }))
+  const items = nodes
+    .map((n, i) => ({
+      sourceId: n.sourceId,
+      xPx: newPositions[i]!.x,
+      yPx: newPositions[i]!.y,
+      wPx: n.box.w,
+      hPx: n.box.h,
+      rotationDeg: n.box.rotationDeg,
+    }))
+    .filter((_, i) => free(nodes[i]!))
+  if (!items.length) return
 
   const updated = await window.slidesApi.batchEditTransform({
     slideIndex: current,
@@ -207,11 +270,156 @@ export async function alignSelected(ctx: ActionCtx, op: AlignOp): Promise<void> 
   }
 }
 
+/**
+ * The objects the lock commands act on: the picked top-level objects, or the one being
+ * typed in; inside a group, its picked members.
+ */
+export function lockTargets(ctx: ActionCtx): RenderNode[] {
+  if (ctx.enteredGroupId) {
+    return ctx.selectedIds.flatMap((id) => {
+      const found = ctx.findNodeCtx(id)
+      return found?.groupId === ctx.enteredGroupId ? [found.node] : []
+    })
+  }
+  const ids =
+    ctx.selectedIds.length > 0
+      ? ctx.selectedIds
+      : ctx.editing && !ctx.editing.groupId
+        ? [ctx.editing.sourceId]
+        : []
+  const nodes = ctx.slide?.nodes ?? []
+  return ids.flatMap((id) => nodes.find((n) => n.sourceId === id && !n.decoration) ?? [])
+}
+
+/**
+ * Lock or unlock top-level objects, or with `aspect` their aspect ratio. Locking reparses the slide and renews its
+ * element ids, so the selection is carried over by position.
+ */
+export async function setObjectsLocked(
+  ctx: ActionCtx,
+  sourceIds: string[],
+  locked: boolean,
+  aspect = false,
+): Promise<void> {
+  const { slide, current } = ctx
+  if (!slide || sourceIds.length === 0) return
+  const places = ctx.selectedIds.map((id) => slide.nodes.findIndex((n) => n.sourceId === id))
+  const updated = await window.slidesApi.setObjectsLocked({
+    slideIndex: current,
+    sourceIds,
+    locked,
+    ...(aspect ? { aspect } : {}),
+  })
+  if (!updated) return
+  ctx.applySlide(current, updated)
+  const kept = updated.nodes.length === slide.nodes.length
+  ctx.setSelectedIds(
+    kept ? places.flatMap((at) => (at >= 0 ? [updated.nodes[at]!.sourceId] : [])) : [],
+  )
+  ctx.setDirty(true)
+}
+
+/**
+ * Rename, hide, lock or move members of a top-level group. The slide is re-read and its
+ * ids renewed: the group stays entered or selected, and what was picked is found by place.
+ */
+export async function editGroupMembers(
+  ctx: ActionCtx,
+  groupId: string,
+  members: string[],
+  edit: EditGroupMemberOp['edit'],
+): Promise<void> {
+  const { slide, current } = ctx
+  if (!slide || members.length === 0) return
+  const groupOf = (nodes: RenderNode[], id: string): GroupRenderNode | null => {
+    const group = nodes.find((n) => n.sourceId === id)
+    return group?.type === 'group' ? group : null
+  }
+  const count = (g: GroupRenderNode | null): number =>
+    g ? g.children.reduce((n, c) => n + 1 + (c.type === 'group' ? count(c) : 0), 0) : 0
+  const entered = ctx.enteredGroupId === groupId
+  const before = entered ? groupOf(slide.nodes, groupId) : null
+  const places = ctx.selectedIds.map((id) =>
+    before ? memberPlace(before, id) : [slide.nodes.findIndex((n) => n.sourceId === id)],
+  )
+  const r = await window.slidesApi.editGroupMember({ slideIndex: current, groupId, members, edit })
+  if (!r) return
+  ctx.applySlide(current, r.slide)
+  const after = entered ? groupOf(r.slide.nodes, r.groupId) : null
+  // a member hidden or moved changes the places: nothing stays picked then
+  const kept =
+    (entered ? count(after) === count(before) : r.slide.nodes.length === slide.nodes.length) &&
+    !('to' in edit)
+  if (entered) ctx.setEnteredGroupId(r.groupId)
+  ctx.setSelectedIds(
+    kept
+      ? places.flatMap((place) => {
+          if (!place || place[0]! < 0) return []
+          const node = entered ? memberAtPlace(after!, place) : r.slide.nodes[place[0]!]
+          return node ? [node.sourceId] : []
+        })
+      : [],
+  )
+  ctx.setDirty(true)
+}
+
+/** Lock when anything picked is still unlocked, otherwise unlock; `way` says which outright */
+export async function toggleLock(ctx: ActionCtx, way?: boolean): Promise<void> {
+  const targets = lockTargets(ctx)
+  if (targets.length === 0) return
+  const lock = way ?? targets.some((n) => !n.locked)
+  if (ctx.enteredGroupId) {
+    await editGroupMembers(
+      ctx,
+      ctx.enteredGroupId,
+      targets.filter((n) => !!n.locked !== lock).map((n) => n.sourceId),
+      { locked: lock },
+    )
+    return
+  }
+  await setObjectsLocked(
+    ctx,
+    targets.map((n) => n.sourceId),
+    lock,
+  )
+}
+
+/** Eyes of the Selection Pane: what is hidden is no longer selected */
+export async function setObjectsHidden(
+  ctx: ActionCtx,
+  sourceIds: string[],
+  hidden: boolean,
+): Promise<void> {
+  const updated = await window.slidesApi.setObjectsHidden({
+    slideIndex: ctx.current,
+    sourceIds,
+    hidden,
+  })
+  if (!updated) return
+  // the slide was read anew: every id on it is another
+  ctx.setEnteredGroupId(null)
+  ctx.setSelectedIds([])
+  ctx.applySlide(ctx.current, updated)
+  ctx.setDirty(true)
+}
+
+/** A row of the Selection Pane dropped elsewhere: `to` is its place in the stacking order, 0 = back */
+export async function moveObject(ctx: ActionCtx, sourceId: string, to: number): Promise<void> {
+  const op = { slideIndex: ctx.current, sourceId, toIndex: to }
+  const updated = await window.slidesApi.moveObject(op)
+  if (updated) ctx.applySlide(ctx.current, updated)
+}
+
 export async function reorderSelected(
   ctx: ActionCtx,
   sourceId: string,
   dir: ReorderDirection,
 ): Promise<void> {
+  rememberRepeat((c) =>
+    batched(async () => {
+      for (const id of c.selectedIds) await reorderSelected(c, id, dir)
+    }),
+  )
   const updated = await window.slidesApi.reorderElement({
     slideIndex: ctx.current,
     sourceId,
@@ -244,11 +452,13 @@ export async function commitInk(ctx: ActionCtx, stroke: InkStroke): Promise<void
  * them on the model.
  */
 export async function flipSelected(ctx: ActionCtx, axis: 'h' | 'v'): Promise<void> {
-  if (ctx.selectedIds.length === 0) return
-  const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
+  rememberRepeat((c) => flipSelected(c, axis))
+  const sourceIds = ctx.selectedIds.filter((id) => !ctx.findNodeCtx(id)?.node.locked)
+  if (sourceIds.length === 0) return
+  const groupId = ctx.groupIdOf(sourceIds[0]!)
   const updated = await window.slidesApi.flipElements({
     slideIndex: ctx.current,
-    sourceIds: ctx.selectedIds,
+    sourceIds,
     axis,
     ...(groupId ? { groupId } : {}),
   })
@@ -267,6 +477,7 @@ export async function flipSelected(ctx: ActionCtx, axis: 'h' | 'v'): Promise<voi
  * Connectors are skipped — their geometry is endpoint-based (no Transformer either).
  */
 export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<void> {
+  rememberRepeat((c) => rotateSelected(c, deltaDeg))
   const items: Array<{
     sourceId: string
     box: { x: number; y: number; w: number; h: number; rotationDeg: number }
@@ -274,7 +485,7 @@ export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<
   }> = []
   for (const id of ctx.selectedIds) {
     const found = ctx.findNodeCtx(id)
-    if (!found) continue
+    if (!found || found.node.locked) continue
     const { node, groupId } = found
     const isConnector =
       (node.type === 'shape' || node.type === 'text') && !!(node as { line?: unknown }).line
@@ -340,17 +551,154 @@ export async function rotateSelected(ctx: ActionCtx, deltaDeg: number): Promise<
   }
 }
 
-export async function eraseInk(ctx: ActionCtx, sourceIds: string[]): Promise<void> {
+export async function eraseInk(
+  ctx: ActionCtx,
+  sourceIds: string[],
+  keep: InkStroke[] = [],
+): Promise<void> {
   if (!sourceIds.length) return
-  const updated = await window.slidesApi.deleteElements({ slideIndex: ctx.current, sourceIds })
+  const updated = keep.length
+    ? await window.slidesApi.replaceInk({
+        slideIndex: ctx.current,
+        remove: sourceIds,
+        add: [],
+        strokes: keep.map(inkmlStroke),
+        fitWidthPx: FIT_WIDTH,
+      })
+    : await window.slidesApi.deleteElements({ slideIndex: ctx.current, sourceIds })
   if (updated) ctx.applySlide(ctx.current, updated)
+}
+
+/** Small / Medium / Segment Eraser lifted: the strokes its path touched give way to what is left of them. */
+export async function eraseInkPath(
+  ctx: ActionCtx,
+  kind: Exclude<EraserKind, 'stroke'>,
+  path: InkPoint[],
+): Promise<void> {
+  if (!ctx.slide) return
+  const entries = inkNodesOf(ctx.slide).map((entry) => ({ entry, page: pageStroke(entry) }))
+  const radius = ERASER_RADIUS[kind]
+  const remove = new Set<string>()
+  const add: InkStroke[] = []
+  const untouched: Array<{ id: string; page: InkStroke }> = []
+  for (const { entry, page } of entries) {
+    const left =
+      kind === 'segment'
+        ? eraseSegment(
+            page,
+            entries.filter((other) => other.entry !== entry).map((other) => other.page),
+            path,
+            radius,
+          )
+        : erasePart(page, path, radius)
+    if (!left) {
+      untouched.push({ id: entry.node.sourceId, page })
+      continue
+    }
+    remove.add(entry.node.sourceId)
+    add.push(...left)
+  }
+  if (!remove.size) return
+  // an ink object goes whole: its strokes the eraser missed are written again
+  add.push(...untouched.filter((u) => remove.has(u.id)).map((u) => u.page))
+  const updated = await window.slidesApi.replaceInk({
+    slideIndex: ctx.current,
+    remove: [...remove],
+    add: add
+      .filter((stroke) => !stroke.brush)
+      .map((stroke) => {
+        const { base64, xPx, yPx, wPx, hPx, payload } = rasterizeStroke(stroke)
+        return { base64, xPx, yPx, wPx, hPx, payload }
+      }),
+    strokes: add.filter((stroke) => stroke.brush).map(inkmlStroke),
+    fitWidthPx: FIT_WIDTH,
+  })
+  if (updated) ctx.applySlide(ctx.current, updated)
+}
+
+/** Lasso Select lifted: the ink inside the loop becomes the selection, ready to move or delete. */
+export function lassoInk(ctx: ActionCtx, loop: InkPoint[]): void {
+  if (!ctx.slide) return
+  const ids = lassoHits(inkNodesOf(ctx.slide), loop)
+  if (!ids.length) return
+  ctx.setInkTool('select')
+  ctx.setSelectedIds(ids)
 }
 
 export async function clearInk(ctx: ActionCtx): Promise<void> {
   if (!ctx.slide) return
-  await eraseInk(
-    ctx,
-    inkNodesOf(ctx.slide).map((e) => e.node.sourceId),
-  )
+  await eraseInk(ctx, inkSourceIds(inkNodesOf(ctx.slide)))
   ctx.setStatus(t('appStatusInkCleared'))
+}
+
+/**
+ * Merge Shapes: replace the selected shapes with the merged outline(s) as custom-geometry
+ * shapes in the first selected shape's fill, line and effects (PowerPoint keeps the first
+ * shape's format). One undo step; the result becomes the selection.
+ */
+export async function mergeSelected(ctx: ActionCtx, mode: MergeMode): Promise<void> {
+  const { slide, current } = ctx
+  if (!slide) return
+  const nodes = ctx.selectedIds
+    .map((id) => slide.nodes.find((n) => n.sourceId === id))
+    .filter((n): n is RenderNode => !!n)
+  if (nodes.length < 2 || nodes.length !== ctx.selectedIds.length) return
+  const merged = mergeShapes(nodes, mode)
+  if (!merged) {
+    ctx.setStatus(t('appStatusMergeUnsupported'))
+    return
+  }
+  if (!merged.length) {
+    ctx.setStatus(t('appStatusMergeEmpty'))
+    return
+  }
+  rememberRepeat((c) => mergeSelected(c, mode))
+  const fmt = extractBrushFormat(nodes[0]!, slide.scale)
+  const api = window.slidesApi
+  const created: string[] = []
+  let last: RenderSlide | null = null
+  const keep = (r: RenderSlide | null) => {
+    if (r) last = r
+  }
+  await batched(async () => {
+    for (const m of merged) {
+      const added = await api.addElement({
+        slideIndex: current,
+        kind: 'rect',
+        xPx: m.box.x,
+        yPx: m.box.y,
+        wPx: m.box.w,
+        hPx: m.box.h,
+        fitWidthPx: FIT_WIDTH,
+      })
+      if (!added) continue
+      const id = added.sourceId
+      created.push(id)
+      keep(added.slide)
+      keep(
+        await api.setShapeGeometry({
+          slideIndex: current,
+          sourceId: id,
+          pathPx: m.path,
+          fitWidthPx: FIT_WIDTH,
+        }),
+      )
+      if (fmt?.fill !== undefined)
+        keep(await api.editFill({ slideIndex: current, sourceId: id, fill: fmt.fill }))
+      if (fmt?.stroke !== undefined)
+        keep(await api.editStroke({ slideIndex: current, sourceId: id, stroke: fmt.stroke }))
+      if (fmt?.effects)
+        keep(await api.setEffects({ slideIndex: current, sourceId: id, effects: fmt.effects }))
+    }
+    if (created.length) {
+      keep(
+        await api.deleteElements({ slideIndex: current, sourceIds: nodes.map((n) => n.sourceId) }),
+      )
+    }
+  })
+  if (last) {
+    ctx.applySlide(current, last)
+    ctx.setSelectedIds(created)
+    ctx.setDirty(true)
+  }
 }

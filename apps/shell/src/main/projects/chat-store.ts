@@ -149,6 +149,8 @@ interface ChatState {
   attachDocs: string[]
   /** A rename not written yet */
   title: string | null
+  /** The app opens it for a document it wrote: not written yet */
+  isTask: boolean
 }
 
 interface ListedChat {
@@ -535,6 +537,7 @@ export class ProjectChatStore {
       unrecorded: [],
       attachDocs: [],
       title: null,
+      isTask: false,
     }
     this.states.set(key, state)
     this.trimStates(key)
@@ -626,6 +629,7 @@ export class ProjectChatStore {
         origin: this.guide.installId(),
         lastEditor: entries[0]?.message.editor ?? 'home',
         documents: [],
+        ...(state.isTask ? { kind: 'task' as const } : {}),
       }
       for (const entry of entries) {
         info.updatedAt = entry.message.ts
@@ -778,6 +782,59 @@ export class ProjectChatStore {
    * is returned; a later append writes it once the folder can be written again.
    */
   async append(args: AppendProjectChatArgs, sender: ChatSender): Promise<AppendProjectChatResult> {
+    // `gone` is an answer to `appendIfThere` only
+    return (await this.record(args, sender, false)) as AppendProjectChatResult
+  }
+
+  /** The same for what the app itself adds to a chat: one the person deleted does not come back */
+  appendIfThere(
+    args: AppendProjectChatArgs,
+    sender: ChatSender,
+  ): Promise<AppendProjectChatResult | { status: 'gone' }> {
+    return this.record(args, sender, true)
+  }
+
+  /** Whether the chat has a file, or messages that wait for its first answer */
+  async isThere({ projectId, chatId }: ProjectChatRef): Promise<boolean> {
+    assertId(projectId, 'project id')
+    assertId(chatId, 'chat id')
+    const root = this.guide.projectRoot(projectId)
+    if (!root) return false
+    return this.serialize(`${projectId}/${chatId}`, async () =>
+      this.isKnown(await this.state(projectId, chatId, root)),
+    )
+  }
+
+  private isKnown(state: ChatState): boolean {
+    return !state.otherProject && (state.materialized || state.pending.length > 0)
+  }
+
+  /**
+   * The chat of a document the app wrote: named after it, with the person's message and what
+   * came of it. It opens with the document, not in the project's tab.
+   */
+  async addTaskChat(
+    projectId: ProjectId,
+    title: string,
+    messages: readonly Pick<AppendProjectChatArgs, 'role' | 'text' | 'tools'>[],
+    sender: ChatSender,
+  ): Promise<{ chatId: ProjectId }> {
+    const { chatId } = await this.newChat(projectId)
+    const root = this.rootOf(projectId)
+    await this.serialize(`${projectId}/${chatId}`, async () => {
+      const state = await this.state(projectId, chatId, root)
+      state.isTask = true
+      state.title = oneLine(title, CHAT_TITLE_MAX_CHARS)
+    })
+    for (const message of messages) await this.append({ projectId, chatId, ...message }, sender)
+    return { chatId }
+  }
+
+  private async record(
+    args: AppendProjectChatArgs,
+    sender: ChatSender,
+    isOnlyIfThere: boolean,
+  ): Promise<AppendProjectChatResult | { status: 'gone' }> {
     const { projectId, chatId } = args
     assertId(projectId, 'project id')
     assertId(chatId, 'chat id')
@@ -791,6 +848,7 @@ export class ProjectChatStore {
     const root = this.rootOf(projectId)
     return this.serialize(`${projectId}/${chatId}`, async () => {
       const state = await this.state(projectId, chatId, root)
+      if (isOnlyIfThere && !this.isKnown(state)) return { status: 'gone' as const }
       if (state.otherProject) throw new Error(`chat ${chatId} belongs to another project`)
       const docRel = docPath ? this.guide.documentRelativePath(projectId, docPath) : null
       const outsideDoc = docPath !== null && docRel === null ? docPath : null

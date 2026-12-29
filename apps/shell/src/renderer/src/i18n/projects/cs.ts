@@ -8,7 +8,6 @@ export const cs = {
   newNameLabel: 'Název nového projektu',
   create: 'Vytvořit',
   cancel: 'Zrušit',
-  backToList: 'Všechny projekty',
   projectNameLabel: 'Název projektu',
   saveName: 'Uložit název',
   renameHint: 'Složka si ponechá svůj název.',
@@ -76,7 +75,7 @@ export const cs = {
   ignoredEmpty: 'Žádné.',
   restoreAria: 'Vrátit: {name}',
   chatsDesc:
-    'Konverzace v tomto projektu. Kliknutím ji otevřete v panelu AI dokumentu, kde byla naposledy použita.',
+    'Konverzace v tomto projektu. Kliknutím ji otevřete v panelu AI dokumentu, kde byla naposledy použita. Konverzace bez dokumentu pokračuje na kartě projektu.',
   actionFailed: 'Nepodařilo se. Zkuste to prosím znovu.',
   loadFailed: 'Projekt se nepodařilo přečíst.',
   addExistingFolder: 'Použít existující složku',

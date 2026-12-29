@@ -18,10 +18,12 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => null,
   shapedFamily: () => null,
   gtMeasure: () => null,
+  gtVersion: () => 0,
   complexScriptOf: () => null,
 }))
 
 import {
+  createSystemFontMetrics,
   displayFamilyFor,
   familyAvailable,
   fvarInstanceNames,
@@ -30,8 +32,13 @@ import {
   setUserFontDir,
 } from '../src/main/fonts'
 
-/** A real sfnt under a chosen family name (same helper as font-install-local). */
-function fontBytes(familyName: string, styleName = 'Regular'): Buffer {
+/** A real sfnt under a chosen family name (same helper as font-install-local). `more` = its
+ *  weight, the advance of its one letter, and the family its designer counts it to (name 16). */
+function fontBytes(
+  familyName: string,
+  styleName = 'Regular',
+  more: { weight?: number; advance?: number; typographic?: string } = {},
+): Buffer {
   const box = new opentype.Path()
   box.moveTo(100, 0)
   box.lineTo(100, 700)
@@ -41,6 +48,7 @@ function fontBytes(familyName: string, styleName = 'Regular'): Buffer {
   const font = new opentype.Font({
     familyName,
     styleName,
+    ...(more.weight ? { weightClass: more.weight as unknown as string } : {}),
     unitsPerEm: 1000,
     ascender: 800,
     descender: -200,
@@ -51,9 +59,18 @@ function fontBytes(familyName: string, styleName = 'Regular'): Buffer {
         advanceWidth: 600,
         path: new opentype.Path(),
       }),
-      new opentype.Glyph({ name: 'A', unicode: 65, advanceWidth: 600, path: box }),
+      new opentype.Glyph({
+        name: 'A',
+        unicode: 65,
+        advanceWidth: more.advance ?? 600,
+        path: box,
+      }),
     ],
   })
+  if (more.typographic) {
+    const names = (font as unknown as { names: Record<string, Record<string, unknown>> }).names
+    for (const platform of Object.values(names)) platform.preferredFamily = { en: more.typographic }
+  }
   return Buffer.from(font.toArrayBuffer())
 }
 
@@ -63,6 +80,22 @@ beforeAll(() => {
   writeFileSync(join(store, 'font (3).ttf'), fontBytes('Ieum Probe Family'))
   writeFileSync(join(store, 'mystery-file.ttf'), fontBytes('Ieum Probe Paperlogy 1 Thin'))
   writeFileSync(join(store, 'another-file.ttf'), fontBytes('Ieum Probe Eras Bold ITC'))
+  // One design in two files, as Korean fonts come: Windows lists the bold as a family of its own.
+  // The second pair is one family of two styles.
+  const design = 'Ieum Probe Square'
+  writeFileSync(
+    join(store, 'IeumProbeSquareR.ttf'),
+    fontBytes(design, 'Regular', { advance: 500, typographic: design }),
+  )
+  writeFileSync(
+    join(store, 'IeumProbeSquareB.ttf'),
+    fontBytes(`${design} Bold`, 'Regular', { weight: 700, advance: 700, typographic: design }),
+  )
+  writeFileSync(join(store, 'IeumProbePair.ttf'), fontBytes('Ieum Probe Pair', 'Regular'))
+  writeFileSync(
+    join(store, 'IeumProbePairB.ttf'),
+    fontBytes('Ieum Probe Pair', 'Bold', { weight: 700, advance: 700 }),
+  )
   setUserFontDir(store)
   resetFontRegistry()
 })
@@ -89,6 +122,36 @@ describe('resolving installed families by their declared names', () => {
 
   it('leaves a family no file declares to the substitute chain', () => {
     expect(familyAvailable('Ieum Probe Nowhere')).toBe(false)
+  })
+})
+
+describe('the bold of a family', () => {
+  const measure = (fontFamily: string, bold: boolean) =>
+    createSystemFontMetrics().measure('A', { fontFamily, fontSizePx: 100, bold, italic: false })
+
+  it.skipIf(process.platform === 'darwin')(
+    'is made where Windows lists the bold as another',
+    () => {
+      expect(measure('Ieum Probe Square', false)).toBeCloseTo(50, 6)
+      // The regular, stepped as PowerPoint steps outlines it makes bold (CFF: 27 thousandths)
+      expect(measure('Ieum Probe Square', true)).toBeCloseTo(52.7, 6)
+      // The other family is bold as it is
+      expect(measure('Ieum Probe Square Bold', false)).toBeCloseTo(70, 6)
+      expect(measure('Ieum Probe Square Bold', true)).toBeCloseTo(70, 6)
+    },
+  )
+
+  it('is the bold file of the same family', () => {
+    expect(measure('Ieum Probe Pair', false)).toBeCloseTo(60, 6)
+    expect(measure('Ieum Probe Pair', true)).toBeCloseTo(70, 6)
+  })
+
+  // PowerPoint for Windows: Pretendard has a bold, and yet "Pretendard Bold" is its regular
+  it.skipIf(process.platform !== 'win32')('is not asked for by a name in a CFF family', () => {
+    expect(measure('Ieum Probe Pair Bold', false)).toBeCloseTo(60, 6)
+    expect(measure('Ieum Probe Pair Bold', true)).toBeCloseTo(70, 6)
+    expect(measure('Ieum Probe Pair-Whatever', false)).toBeCloseTo(60, 6)
+    expect(familyAvailable('Ieum Probe Pair Light')).toBe(false)
   })
 })
 

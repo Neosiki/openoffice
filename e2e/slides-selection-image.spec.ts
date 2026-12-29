@@ -174,6 +174,7 @@ for (const type of ['table', 'chart'] as const) {
                 gridX: [0, 40],
                 gridY: [0, 40],
                 cells: [{ row: 0, col: 0, x: 0, y: 0, w: 40, h: 40, fill: { kind: 'none' } }],
+                lines: [],
               }
             : {
                 ...common,

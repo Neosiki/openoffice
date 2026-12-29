@@ -45,6 +45,10 @@ export const th = {
   saveFailedStatus: 'บันทึกไม่สำเร็จ',
   exportFailed: 'ส่งออกไม่สำเร็จ',
   printFailed: 'พิมพ์ไม่สำเร็จ: {error}',
+  printRangeEmpty: 'เอกสารนี้มี {count} หน้า โปรดพิมพ์หมายเลขหน้าที่อยู่ในช่วงนั้น',
+  printPagesFailed: 'นับหน้าที่จะพิมพ์ไม่ได้: {error}',
+  printLayoutSaved: 'บันทึกผลการจัดวางเป็น PDF แล้ว',
+  printLayoutSaveFailed: 'บันทึก PDF ไม่ได้: {error}',
   exportHtmlSkipped: 'ส่งออกแล้ว แต่ฝังทรัพยากรไม่ได้ {count} รายการ (เช่น {first})',
   viewPreview: 'ตัวอย่าง',
   viewSplit: 'แบ่งหน้าจอ',
@@ -78,7 +82,8 @@ export const th = {
   slideThumbs: 'สไลด์',
   slideThumbGo: 'ไปที่สไลด์ {n}',
   previewNeedsSave: 'รูปภาพและสไตล์แบบพาธสัมพัทธ์จะแสดงในตัวอย่างหลังบันทึกไฟล์',
-  inspectHint: 'คลิกองค์ประกอบในตัวอย่างเพื่อเลือก ดับเบิลคลิกเพื่อแก้ไขข้อความ',
+  inspectHint:
+    'คลิกองค์ประกอบในตัวอย่างเพื่อเลือก ดับเบิลคลิกเพื่อแก้ไขข้อความ Shift+คลิกหรือ {alt}+ลากเพื่อเลือกหลายรายการ',
   nodeDynamic: 'องค์ประกอบนี้สร้างโดยสคริปต์ของหน้าและไม่มีในซอร์ส โปรดแก้ไขผ่านซอร์สหรือ AI',
   nodeDynamicShort: 'สร้างโดยสคริปต์',
   nodeDirty: 'สคริปต์ของหน้าเปลี่ยนแปลงองค์ประกอบนี้ การแก้ไขที่เขียนลงซอร์สอาจถูกสคริปต์เขียนทับ',
@@ -188,4 +193,6 @@ export const th = {
   presentInTab: 'ในแท็บนี้',
   presentFullscreen: 'เต็มจอ',
   presentNewTab: 'แท็บใหม่',
+  base64Badge: '[ข้อมูล Base64 · {size}]',
+  base64Tooltip: 'แสดงข้อมูล Base64 (ประมาณ {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -30,10 +30,11 @@ export class BitWriter {
 
 /** MSB-first bit reader over a byte buffer (BITIO in read mode). */
 export class BitReader {
-  private idx = 0
-  private bitCount = 0
-  private bitBuffer = 0
-  constructor(private readonly bytes: Uint8Array) {}
+  /** The next byte, and how many bits of the one before are still to come */
+  idx = 0
+  bitCount = 0
+  bitBuffer = 0
+  constructor(readonly bytes: Uint8Array) {}
 
   inputBit(): boolean {
     if (this.bitCount === 0) {
@@ -41,9 +42,7 @@ export class BitReader {
       this.bitBuffer = this.bytes[this.idx++]!
       this.bitCount = 8
     }
-    this.bitCount--
-    this.bitBuffer <<= 1
-    return (this.bitBuffer & 0x100) !== 0
+    return ((this.bitBuffer >> --this.bitCount) & 1) !== 0
   }
 
   readValue(numberOfBits: number): number {
@@ -64,12 +63,17 @@ function bitsUsed(x: number): number {
   return n
 }
 
-/** Adaptive Huffman coder (AHUFF): sibling-property tree, leaves carry symbol codes. */
+/**
+ * Adaptive Huffman coder (AHUFF): sibling-property tree, leaves carry symbol codes.
+ *
+ * Of the arrays of the original (up, left, right, code) two are left: the children of a node stand
+ * side by side and always stay so, since nodes trade places with all that is below them.
+ */
 export class AHuff {
+  /** Of a node: its first child, or for a leaf the complement of its symbol */
+  private readonly down: Int32Array
+  /** Of a pair of siblings: their parent */
   private readonly up: Int32Array
-  private readonly left: Int32Array
-  private readonly right: Int32Array
-  private readonly code: Int32Array
   private readonly weight: Int32Array
   private readonly symbolIndex: Int32Array
   private static readonly ROOT = 1
@@ -80,29 +84,21 @@ export class AHuff {
   ) {
     let bitCount2 = 0
     if (range > 256 && range < 512) bitCount2 = bitsUsed(range - 256 - 1) + 1
-    const n = 2 * range
-    this.up = new Int32Array(n)
-    this.left = new Int32Array(n)
-    this.right = new Int32Array(n)
-    this.code = new Int32Array(n)
-    this.weight = new Int32Array(n)
+    this.down = new Int32Array(2 * range)
+    this.up = new Int32Array(range)
+    this.weight = new Int32Array(2 * range)
     this.symbolIndex = new Int32Array(range)
-    for (let i = 2; i < n; i++) {
-      this.up[i] = i >> 1
-      this.weight[i] = 1
-    }
     for (let i = 1; i < range; i++) {
-      this.left[i] = 2 * i
-      this.right[i] = 2 * i + 1
+      this.down[i] = 2 * i
+      this.up[i] = i
     }
     for (let i = 0; i < range; i++) {
-      this.code[i] = -1
-      this.code[range + i] = i
-      this.left[range + i] = -1
-      this.right[range + i] = -1
+      this.down[range + i] = ~i
+      this.weight[range + i] = 1
       this.symbolIndex[i] = range + i
     }
-    this.initWeight(AHuff.ROOT)
+    for (let i = range - 1; i >= AHuff.ROOT; i--)
+      this.weight[i] = this.weight[2 * i]! + this.weight[2 * i + 1]!
     if (bitCount2 !== 0) {
       this.updateWeight(this.symbolIndex[256]!)
       this.updateWeight(this.symbolIndex[257]!)
@@ -115,45 +111,9 @@ export class AHuff {
     }
   }
 
-  private initWeight(a: number): number {
-    if (this.code[a]! < 0) {
-      this.weight[a] = this.initWeight(this.left[a]!) + this.initWeight(this.right[a]!)
-    }
-    return this.weight[a]!
-  }
-
-  private swapNodes(a: number, b: number): void {
-    const { up, left, right, code, weight, symbolIndex } = this
-    const upa = up[a]!
-    const upb = up[b]!
-    const tl = left[a]!
-    const tr = right[a]!
-    const tc = code[a]!
-    const tw = weight[a]!
-    left[a] = left[b]!
-    right[a] = right[b]!
-    code[a] = code[b]!
-    weight[a] = weight[b]!
-    left[b] = tl
-    right[b] = tr
-    code[b] = tc
-    weight[b] = tw
-    up[a] = upa
-    up[b] = upb
-    for (const x of [a, b]) {
-      const c = code[x]!
-      if (c < 0) {
-        up[left[x]!] = x
-        up[right[x]!] = x
-      } else {
-        symbolIndex[c] = x
-      }
-    }
-  }
-
   private updateWeight(a: number): void {
-    const { up, weight } = this
-    for (; a !== AHuff.ROOT; a = up[a]!) {
+    const { up, down, weight, symbolIndex } = this
+    for (; a !== AHuff.ROOT; a = up[a >> 1]!) {
       const weightA = weight[a]!
       let b = a - 1
       // keep the sibling property: jump over the block of equal weights
@@ -163,7 +123,13 @@ export class AHuff {
         } while (weight[b] === weightA)
         b++
         if (b > AHuff.ROOT) {
-          this.swapNodes(a, b)
+          const [ofA, ofB] = [down[a]!, down[b]!]
+          down[a] = ofB
+          down[b] = ofA
+          if (ofA < 0) symbolIndex[~ofA] = b
+          else up[ofA >> 1] = b
+          if (ofB < 0) symbolIndex[~ofB] = a
+          else up[ofB >> 1] = a
           a = b
         }
       }
@@ -174,58 +140,53 @@ export class AHuff {
 
   /** Encoder mirror of readSymbol (MTX_AHUFF_WriteSymbol); used by the round-trip tests. */
   writeSymbol(out: BitWriter, symbol: number): void {
-    const { up, right } = this
     const leaf = this.symbolIndex[symbol]!
     const path: boolean[] = []
-    for (let a = leaf; a !== AHuff.ROOT; a = up[a]!) path.push(right[up[a]!] === a)
+    for (let a = leaf; a !== AHuff.ROOT; a = this.up[a >> 1]!) path.push((a & 1) === 1)
     for (let i = path.length - 1; i >= 0; i--) out.outputBit(path[i]!)
     this.updateWeight(leaf)
   }
 
   readSymbol(): number {
-    const { left, right, code } = this
-    let a = AHuff.ROOT
-    let symbol: number
+    const { down } = this
+    const bits = this.bits!
+    const { bytes } = bits
+    let { bitBuffer, bitCount } = bits
+    let a = 0
+    let next = down[AHuff.ROOT]!
     do {
-      a = this.bits!.inputBit() ? right[a]! : left[a]!
-      symbol = code[a]!
-    } while (symbol < 0)
+      if (bitCount === 0) {
+        if (bits.idx >= bytes.length) throw new MtxError('unexpected end of LZ stream')
+        bitBuffer = bytes[bits.idx++]!
+        bitCount = 8
+      }
+      a = next + ((bitBuffer >> --bitCount) & 1)
+      next = down[a]!
+    } while (next >= 0)
+    bits.bitBuffer = bitBuffer
+    bits.bitCount = bitCount
     this.updateWeight(a)
-    return symbol
+    return ~next
   }
 }
 
-/** Run-length layer decoder (RUNLENGTHCOMP::SaveBytes state machine). */
-class RunLengthSink {
-  private state: 'initial' | 'normal' | 'seenEscape' | 'needByte' = 'initial'
-  private escape = 0
-  private count = 0
-  constructor(private readonly out: ByteSink) {}
-
-  save(value: number): void {
-    switch (this.state) {
-      case 'normal':
-        if (value === this.escape) this.state = 'seenEscape'
-        else this.out.push(value)
-        break
-      case 'seenEscape':
-        this.count = value
-        if (value === 0) {
-          this.out.push(this.escape)
-          this.state = 'normal'
-        } else {
-          this.state = 'needByte'
-        }
-        break
-      case 'needByte':
-        for (let i = this.count; i > 0; i--) this.out.push(value)
-        this.state = 'normal'
-        break
-      default:
-        this.escape = value
-        this.state = 'normal'
+/** Run-length layer decoder (RUNLENGTHCOMP::SaveBytes): the first byte is the escape, then one
+ *  stands for a count and the byte to repeat, or with a count of 0 for itself. */
+function expandRuns(packed: Uint8Array): Uint8Array {
+  const out = new ByteSink(packed.length)
+  const escape = packed[0]
+  for (let i = 1; i < packed.length; i++) {
+    const value = packed[i]!
+    if (value !== escape) {
+      out.push(value)
+      continue
     }
+    const count = packed[++i]
+    if (count === undefined) break
+    if (count === 0) out.push(escape)
+    else if (++i < packed.length) for (let k = count; k > 0; k--) out.push(packed[i]!)
   }
+  return out.bytes()
 }
 
 class ByteSink {
@@ -255,7 +216,16 @@ const LEN_MIN = 2
 const DIST_MIN = 1
 const MAX_2BYTE_DIST = 512
 
-/** Inflate one LZCOMP block (MTX_LZCOMP_UnPackMemory). */
+/** Bytes a block may have after its end */
+const PADDING = 3
+
+/**
+ * Inflate one LZCOMP block (MTX_LZCOMP_UnPackMemory).
+ *
+ * A block says its length in 24 bits. PowerPoint embeds fonts of 16MB and more all the same
+ * (함초롬바탕, Noto Sans CJK KR Bold), cannot read them back, and draws their text with the font it
+ * has for missing ones. Here they are refused too: much of the block is left when the length is up.
+ */
 export function unpackLz(data: Uint8Array, version: number): Uint8Array {
   const bits = new BitReader(data)
   const usingRunLength = version === 1 ? false : bits.inputBit()
@@ -292,62 +262,36 @@ export function unpackLz(data: Uint8Array, version: number): Uint8Array {
     window[i++] = j
   }
 
-  const sink = new ByteSink(outLen)
-  const rl = usingRunLength ? new RunLengthSink(sink) : null
-  const emit = (v: number) => (rl ? rl.save(v) : sink.push(v))
-
-  const decodeLength = (symbol: number): { length: number; ranges: number } => {
-    const mask = 1 << BIT_RANGE
-    let value = 0
-    let b = symbol - 256
-    const ranges = Math.floor(b / (1 << LEN_WIDTH)) + 1
-    b = b % (1 << LEN_WIDTH)
-    let done: boolean
-    for (;;) {
-      done = (b & mask) === 0
-      b &= ~mask
-      value = (value << BIT_RANGE) | b
-      if (done) break
-      b = lenCoder.readSymbol()
-    }
-    return { length: value + LEN_MIN, ranges }
-  }
-  const decodeDistance = (ranges: number): number => {
-    let value = 0
-    for (let r = ranges; r > 0; r--) value = (value << DIST_WIDTH) | distCoder.readSymbol()
-    return value + DIST_MIN
-  }
-
-  const base = PRELOAD_SIZE
-  let pos = 0
-  while (pos < outLen) {
+  const mask = 1 << BIT_RANGE
+  let pos = PRELOAD_SIZE
+  const end = PRELOAD_SIZE + outLen
+  while (pos < end) {
     const symbol = symCoder.readSymbol()
-    let value: number
-    if (symbol < 256) {
-      value = symbol
-    } else if (symbol === DUP2) {
-      value = window[base + pos - 2]!
-    } else if (symbol === DUP4) {
-      value = window[base + pos - 4]!
-    } else if (symbol === DUP6) {
-      value = window[base + pos - 6]!
+    if (symbol < 256) window[pos++] = symbol
+    else if (symbol >= DUP2) {
+      window[pos] = window[pos - 2 * (symbol - DUP2 + 1)]!
+      pos++
     } else {
-      const { length: len0, ranges } = decodeLength(symbol)
-      const distance = decodeDistance(ranges)
-      const length = distance >= MAX_2BYTE_DIST ? len0 + 1 : len0
-      const start = pos - distance - length + 1
-      if (base + start < 0) throw new MtxError('LZ copy before window start')
-      for (let j = 0; j < length; j++) {
-        const v = window[base + start + j]!
-        window[base + pos++] = v
-        emit(v)
+      // The length in groups of bits, the first of them in the symbol; then the distance
+      let group = (symbol - 256) & ((1 << LEN_WIDTH) - 1)
+      let value = group & ~mask
+      while (group & mask) {
+        group = lenCoder.readSymbol()
+        value = (value << BIT_RANGE) | (group & ~mask)
       }
-      continue
+      let distance = 0
+      for (let r = (symbol - 256) >> LEN_WIDTH; r >= 0; r--)
+        distance = (distance << DIST_WIDTH) | distCoder.readSymbol()
+      distance += DIST_MIN
+      const length = value + LEN_MIN + (distance >= MAX_2BYTE_DIST ? 1 : 0)
+      let from = pos - distance - length + 1
+      if (from < 0) throw new MtxError('LZ copy before window start')
+      for (const to = pos + length; pos < to; ) window[pos++] = window[from++]!
     }
-    window[base + pos++] = value
-    emit(value)
   }
-  return sink.bytes()
+  if (data.length - bits.idx > PADDING) throw new MtxError('LZ block longer than it says')
+  const out = window.subarray(PRELOAD_SIZE, end)
+  return usingRunLength ? expandRuns(out) : out
 }
 
 function be24(b: Uint8Array, o: number): number {

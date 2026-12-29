@@ -389,6 +389,7 @@ describe('the two context-menu items', () => {
       hasClipboard: false,
       canPasteSlide: false,
       setRedactDialog: vi.fn(),
+      textDialogs: {},
     } as unknown as ActionCtx
   }
 

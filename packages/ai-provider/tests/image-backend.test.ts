@@ -205,3 +205,45 @@ describe('imageProviderSelection', () => {
     expect(imageProviderSelection({ media: undefined }, true)).toBe('codex')
   })
 })
+
+describe('the Antigravity subscription', () => {
+  const antigravity = (state: AiSubscriptionState): AiSubscriptionStatus => ({
+    provider: 'antigravity',
+    state,
+    meteredAccepted: state === 'metered',
+  })
+  const both = { ...available, antigravityImageAvailable: true }
+
+  it('takes over from a Codex that cannot draw, before any key', () => {
+    const settings = settingsWith('codex', { openai: 'k' })
+    const context = { ...both, antigravity: antigravity('ready') }
+    expect(resolveImageBackend(settings, { ...context, codex: codex('ready') }).kind).toBe('codex')
+    expect(resolveImageBackend(settings, { ...context, codex: codex('signed-out') }).kind).toBe(
+      'antigravity',
+    )
+    expect(
+      resolveImageBackend(settings, {
+        ...context,
+        codexImageAvailable: false,
+        codex: codex('ready'),
+      }).kind,
+    ).toBe('antigravity')
+  })
+
+  it('runs first when selected, and leaves a selected key alone', () => {
+    const context = { ...both, codex: codex('ready'), antigravity: antigravity('ready') }
+    expect(resolveImageBackend(settingsWith('antigravity'), context).kind).toBe('antigravity')
+    expect(imageProviderSelection(settingsWith('antigravity'), false)).toBe('antigravity')
+    expect(resolveImageBackend(settingsWith('openai', { openai: 'k' }), context).kind).toBe('key')
+  })
+
+  it('never draws on a login billed by usage, nor where the process cannot run it', () => {
+    const settings = settingsWith('antigravity', { openai: 'k' })
+    expect(
+      resolveImageBackend(settings, { ...both, antigravity: antigravity('metered') }).kind,
+    ).toBe('key')
+    expect(
+      resolveImageBackend(settings, { ...available, antigravity: antigravity('ready') }).kind,
+    ).toBe('key')
+  })
+})

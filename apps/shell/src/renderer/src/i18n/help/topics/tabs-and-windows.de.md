@@ -50,6 +50,7 @@ Der Start-Tab ganz links lässt sich nicht schließen; um aus einem beliebigen E
 
 - Der gezogene Tab landet in dem Bereich, auf dem Sie ihn abgelegt haben; der andere Bereich behält das Dokument, das Sie gerade eben gesehen haben.
 - Ist nur ein Dokument geöffnet, wird eine Kopie desselben Dokuments in beide Bereiche gelegt, sodass Sie Anfang und Ende zusammen sehen. Auch ein noch nie gespeichertes neues Dokument lässt sich teilen.
+- **Hangul-, Word- und Markdown-Dokumente** werden im eigenen Editor geteilt, statt eine Kopie zu öffnen. Beide Bereiche zeigen dasselbe Dokument: Was Sie in einem Bereich ausschneiden und im anderen einfügen, ändert sofort beide Bereiche. Bei Folien teilen sich beide Bereiche dieselbe Präsentation, eine Änderung im einen erscheint sofort im anderen.
 - Ziehen Sie den **Trennsteg** zwischen den Bereichen, um ihr Verhältnis zu ändern; ein Doppelklick teilt halb und halb, und bis an ein Ende geschoben schließt er diesen Bereich. Das Dokument bleibt als Tab offen.
 
 ## Ein KI-Fenster, das dem Fokus folgt
@@ -60,7 +61,7 @@ Der Start-Tab ganz links lässt sich nicht schließen; um aus einem beliebigen E
 - Nach einem normalen Beenden kehrt beim **Neustart ohne Datei** das zuletzt geteilte Dokumentpaar genau so zurück, wie es geteilt war; mit einer Datei gestartet, öffnet sich nur diese Datei. Nach einem plötzlichen Abbruch kommen die vorherigen Tabs wie unten beschrieben zurück.
 - Start-, Hilfe- und Präsentations-(Vorschau-)Tabs können nicht in einen Bereich. Während einer davon offen ist, verbergen sich die beiden Bereiche kurz und kehren zurück, sobald Sie wieder auf einem Dokumenttab sind.
 
-Drei oder mehr Bereiche, das Teilen in einem abgelösten Fenster und die Live-Synchronisierung der beiden Kopien sind zurückgestellt.
+Drei oder mehr Bereiche, das Teilen in einem abgetrennten Fenster und die Live-Synchronisierung von Kopien anderer Dokumente folgen später.
 
 ## Wenn die App oder der PC plötzlich ausgeht
 
@@ -77,3 +78,11 @@ Solange ein Dokument ungespeicherte Änderungen hat, legt GenOffice etwa alle 30
 Eine Kopie wird gelöscht, wenn Sie das Dokument speichern, es mit **Nicht speichern** schließen oder **Verwerfen** wählen, und außerdem nach 30 Tagen ohne Änderung. Nach einem normalen Beenden startet GenOffice wie bisher und bringt keine Tabs zurück.
 
 **Das ist nicht AutoSpeichern.** AutoSpeichern schreibt Ihre Änderungen in die Datei selbst, und erst nachdem Sie einmal gespeichert haben. Eine Wiederherstellungskopie berührt Ihre Datei nie; sie hält nur fest, was Sie noch nicht gespeichert haben, bis Sie speichern oder verwerfen.
+
+## Automatischer Bildlauf mit der mittleren Maustaste
+
+Drücken Sie in den Dokument-Editoren die mittlere Maustaste (das Mausrad) einmal und lassen Sie sie los: An der Stelle erscheint eine runde Markierung, und die Ansicht beginnt zu scrollen. Je weiter Sie den Zeiger von der Markierung wegbewegen, desto schneller scrollt sie in diese Richtung. Jede Taste, jede Maustaste oder das Mausrad beendet ihn.
+
+- Halten Sie die mittlere Taste beim Bewegen gedrückt, wird nur gescrollt, solange sie gedrückt ist. In PDFs greift sie wie bisher die Seite und verschiebt sie.
+- Über Links und Eingabefeldern verhält sich die mittlere Taste wie gewohnt. Unter Linux fügt sie beim Schreiben weiterhin ein.
+- Mindmaps, Diagramme und Whiteboards haben keinen automatischen Bildlauf.

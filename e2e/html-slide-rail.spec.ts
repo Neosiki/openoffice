@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
+import { clickInFrame } from './html-deck-lib'
 
 // a deck as chat assistants write them: slides on top of each other, one faded in, keys turn them
 const SOURCE = `<!doctype html>
@@ -73,7 +74,7 @@ test.describe('html editor: slide rail', () => {
       await expect(thumbs.nth(2)).toHaveAttribute('aria-current', 'page')
 
       // typing a space into the slide's text does not turn the slide
-      await frame.locator('#three').click({ position: { x: 20, y: 20 } })
+      await clickInFrame(editorPage, frame.locator('#three'), { x: 20, y: 20 })
       await expect(frame.locator('#three')).toHaveAttribute('contenteditable', 'true')
       await editorPage.keyboard.press('End')
       await editorPage.keyboard.type(' and more')
@@ -84,7 +85,7 @@ test.describe('html editor: slide rail', () => {
 
       // an edit that reloads the preview comes back to the same slide, not the first
       // beside the words: the paragraph is selected, not opened for typing
-      await frame.locator('#third').click({ position: { x: 220, y: 10 } })
+      await clickInFrame(editorPage, frame.locator('#third'), { x: 220, y: 10 })
       await frame.locator('body').press('Delete')
       await expect(frame.locator('#third')).toHaveCount(0)
       await expect(shown).toHaveText('Three and more')
@@ -92,7 +93,7 @@ test.describe('html editor: slide rail', () => {
       await editorPage.waitForTimeout(1500)
       await editorPage.screenshot({ path: screenshotPath('html-slide-rail') })
     } finally {
-      await closeAndSaveVideo(launched)
+      await closeAndSaveVideo(launched, 'html-slide-rail')
     }
   })
 })

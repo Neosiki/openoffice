@@ -5,6 +5,7 @@
  * inlined as data: URLs. System fonts need nothing — Chromium resolves them by
  * name and embeds the subsets while printing.
  */
+import { needsFile } from './doc-fonts'
 
 const GENERIC = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'])
 
@@ -72,9 +73,10 @@ async function bundledFaces(names: Set<string>): Promise<string[]> {
   return (await Promise.all(jobs)).filter((r): r is string => !!r)
 }
 
-/** Office-private faces (embedded / Office-bundled fonts) the page uses. */
+/** The faces the page has taken files for (embedded and Office-bundled fonts, and installed ones
+ *  it cannot draw by name). */
 async function privateFaces(names: Set<string>): Promise<string[]> {
-  let faces: Array<{ id: string; family: string; bold: boolean; italic: boolean; weight?: string }>
+  let faces: Awaited<ReturnType<typeof window.slidesApi.privateFontFaces>>
   try {
     faces = await window.slidesApi.privateFontFaces()
   } catch {
@@ -83,7 +85,7 @@ async function privateFaces(names: Set<string>): Promise<string[]> {
   if (!Array.isArray(faces)) return []
   const rules = await Promise.all(
     faces
-      .filter((f) => names.has(f.family.normalize('NFKC').toLowerCase()))
+      .filter((f) => names.has(f.family.normalize('NFKC').toLowerCase()) && needsFile(f))
       .map(async (f) => {
         try {
           const data = await window.slidesApi.privateFontData(f.id)

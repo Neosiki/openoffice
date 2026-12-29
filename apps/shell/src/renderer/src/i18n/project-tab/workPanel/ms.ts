@@ -1,0 +1,87 @@
+import type { en } from './en'
+
+export const ms = {
+  title: 'Menyerahkan kerja',
+
+  lineStarted: 'Mula menulis {count} dokumen.',
+  lineMade: '{name} sudah dibuat.',
+  lineMadeAsHwpx:
+    '{name} sudah dibuat. Dokumen ini tidak dapat dibuat sebagai .hwp, jadi ia disimpan sebagai fail .hwpx.',
+  lineAsking: 'Ada {count} soalan tentang {name}.',
+  lineStopped: '{count} dokumen terhenti.',
+  lineStoppedWhy: '{count} dokumen terhenti. Sebab: {why}.',
+  lineAllMade: 'Semua dokumen baharu sudah dibuat ({count}).',
+  lineAnswerFailed: 'Jawapan penutup tidak dapat ditulis.',
+  lineGone: '{name} tidak ditemui. Mungkin ia telah dipadam, dinamakan semula atau dipindahkan.',
+
+  ruleTitle: 'Tambah ini ke dalam arahan?',
+  ruleAddress: 'Ia mengandungi alamat internet. Pastikan anda memang memintanya.',
+  ruleTake: 'Tambah',
+  ruleDismiss: 'Jangan tambah',
+  ruleTaken: 'Ditambah',
+  ruleDismissed: 'Tidak ditambah',
+
+  ownTalkAi: 'Projek ini ditetapkan untuk menggunakan {name} dalam sembang.',
+  ownWriteAi: 'Projek ini ditetapkan untuk menggunakan {name} bagi penulisan dokumen.',
+
+  draftOffer: 'Buat draf dengan AI',
+  draftOfferLead:
+    'Projek ini belum mempunyai arahan. AI boleh membuat drafnya daripada dokumen sedia ada.',
+  draftTitle: 'Buat draf arahan',
+  draftLead:
+    'AI membaca bahagian awal dokumen yang anda pilih dan mencadangkan ayat tentang cara anda bekerja dalam projek ini. Selepas itu, anda memilih ayat yang hendak dimasukkan.',
+  draftPicked: '{count} dipilih (paling banyak {most})',
+  draftMake: 'Buat draf',
+  draftAbout: 'Projek ini untuk kerja apa?',
+  draftAboutLead:
+    'Tiada dokumen yang boleh dibaca oleh AI. Terangkan kerjanya, dan draf dibuat daripada penerangan itu.',
+  draftAboutHint: 'Contohnya: bengkel setiap musim bunga, dengan notis dan laporan',
+  draftRunning: 'Membaca {count} dokumen dan mencari ayat…',
+  draftRunningAbout: 'Menulis ayat daripada penerangan anda…',
+  draftGoesOn: 'Proses ini tetap berjalan jika anda meninggalkan skrin ini.',
+  draftUnread: 'Dokumen yang dipilih tidak dapat dibaca',
+  draftFilesGone: 'Dokumen yang dipilih tidak dapat dibaca sekarang. Pilih yang lain.',
+  draftNoTools: 'Model AI yang dipilih tidak dapat membuat draf. Pilih AI lain dalam Tetapan.',
+  draftOtherFiles: 'Pilih dokumen lain',
+  rulesTitle: 'Ayat untuk arahan',
+  rulesLead: 'Ditemui dalam {count} dokumen. Pilih yang hendak ditambah dan ubah jika perlu.',
+  rulesLeadAbout:
+    'Ditulis daripada penerangan anda. Pilih yang hendak ditambah dan ubah jika perlu.',
+  rulesNone: 'Tiada ayat yang sesuai dijadikan arahan.',
+  ruleFromMore: '{names} dan {count} lagi',
+  ruleLeftOut: 'Tidak dipilih kerana mengandungi alamat internet',
+  ruleHolds: 'Mengandungi alamat internet',
+  ruleField: 'Ayat',
+  ruleInvalid: 'Tulis satu ayat, paling banyak {most} aksara.',
+  ruleOpen: 'Ada ayat yang sedang anda tukar. Selesaikan atau batalkannya dahulu.',
+  rulesFoot: 'Anda boleh mengubahnya pada bila-bila masa dalam Tetapan, di bawah Arahan.',
+  rulesAdd: 'Tambah {count} ayat',
+  rulesAdded: '{count} ayat ditambah ke dalam arahan.',
+
+  whenWriting: 'Semasa menulis dokumen',
+  ask: 'Tunjukkan rancangan sebelum bermula',
+  askHint: 'Menunjukkan cara kerja dibahagikan dan menunggu anda menekan “Mula”.',
+  cap: 'Dokumen yang ditulis serentak',
+  capHint: 'Automatik mengikut memori PC yang masih ada.',
+  capAuto: 'Automatik',
+  capUpTo: 'Hingga {count}',
+  awake: 'Pastikan PC tidak tidur semasa menulis',
+  awakeHint: 'Skrin masih boleh padam.',
+  notify: 'Maklumkan apabila siap atau ada soalan',
+  notifyHint: 'Hanya apabila GenOffice tidak berada di hadapan.',
+  settingFailed: 'Tidak dapat menyimpan perubahan. Tetapan kembali seperti sebelumnya.',
+
+  ais: 'AI yang digunakan',
+  talkAi: 'Sembang',
+  talkAiHint: 'Membahagikan kerja dan menjawab.',
+  talkAiApp: 'AI yang dipilih dalam Tetapan',
+  writeAi: 'Penulisan dokumen',
+  writeAiHint: 'Menulis dokumen yang anda serahkan.',
+  writeAiSame: 'Sama dengan sembang',
+  aiCannotWrite: '{name} · tidak dapat membuat dokumen',
+  writeAiNoTools: 'Model ini tidak dapat membuat dokumen. Pilih AI lain.',
+  aiUnusable:
+    'AI ini tidak dapat digunakan sekarang. Sambungkannya atau pilih yang lain. AI ini tidak akan diganti dengan sendirinya.',
+  bothCompanies: 'Isi dokumen dihantar kepada kedua-dua syarikat: {names}.',
+  alwaysAsks: 'Dengan {name}, rancangan sentiasa ditunjukkan dan dokumen ditulis satu demi satu.',
+} satisfies Record<keyof typeof en, string>

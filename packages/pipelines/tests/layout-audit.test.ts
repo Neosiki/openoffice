@@ -392,3 +392,27 @@ describe('auditSlideLayout issue budget', () => {
     expect(auditSlideFindings(s).map((f) => f.code)).toEqual(['text_overflow', 'overlap'])
   })
 })
+
+describe('bleeding decoration (decision 0199)', () => {
+  const disc = (x: number, y: number, w: number, h: number): ShapeRenderNode => ({
+    id: 'disc',
+    type: 'shape',
+    box: placedBox(x, y, w, h),
+    sourceId: 'disc',
+    presetGeometry: 'ellipse',
+    fill: { kind: 'solid', color: '#0071E3' },
+  })
+
+  it('does not report a text-free shape cut by the slide edge', () => {
+    expect(auditSlideFindings(slide([disc(-500, 300, 2300, 2300)]))).toEqual([])
+  })
+
+  it('still reports a shape wholly off the slide and text past the edge', () => {
+    expect(auditSlideFindings(slide([disc(W + 10, 0, 100, 100)])).map((f) => f.code)).toEqual([
+      'off_slide',
+    ])
+    expect(
+      auditSlideFindings(slide([textNode('t', W - 100, 100, 300, 80)])).map((f) => f.code),
+    ).toEqual(['out_of_bounds'])
+  })
+})
