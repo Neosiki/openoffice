@@ -177,4 +177,12 @@ describe('the times of the Trim dialog', () => {
     expect(moveClipEnd(clip, 'end', 9000, 8000).end).toBe(8000)
     expect(moveClipEnd(clip, 'end', 0, 8000).end).toBe(1100)
   })
+
+  it('does not push a clip that is already shorter than the least length out of the media', () => {
+    expect(moveClipEnd({ start: 0, end: 80 }, 'start', 40, 10000)).toEqual({ start: 0, end: 80 })
+    expect(moveClipEnd({ start: 9950, end: 10000 }, 'end', 9999, 10000)).toEqual({
+      start: 9950,
+      end: 10000,
+    })
+  })
 })

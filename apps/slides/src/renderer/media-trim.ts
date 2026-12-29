@@ -26,8 +26,15 @@ export interface Clip {
 
 /** The clip with one end moved to `ms`, inside the media and short of the other end. */
 export function moveClipEnd(clip: Clip, which: keyof Clip, ms: number, length: number): Clip {
-  const least = Math.min(LEAST_CLIP_MS, length)
+  const span = Math.max(0, clip.end - clip.start)
+  const least = Math.min(LEAST_CLIP_MS, length, span || Math.min(LEAST_CLIP_MS, length))
   return which === 'start'
-    ? { ...clip, start: Math.round(Math.min(Math.max(0, ms), clip.end - least)) }
-    : { ...clip, end: Math.round(Math.max(Math.min(length, ms), clip.start + least)) }
+    ? {
+        ...clip,
+        start: Math.round(Math.min(Math.max(0, ms), Math.max(0, clip.end - least))),
+      }
+    : {
+        ...clip,
+        end: Math.round(Math.max(Math.min(length, ms), Math.min(length, clip.start + least))),
+      }
 }
