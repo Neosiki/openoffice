@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { afterEach, describe, expect, it } from 'vitest'
+import { xlsxToText } from '@genoffice/file-parse'
 import { LANGS, PRODUCT_NAME, UPSTREAM_PRODUCT_NAME } from '@genoffice/i18n'
 import { isQuickLookSupportedPath, quickLookFamilyOf } from '../src/shared/quick-look-api'
 import {
@@ -66,6 +67,7 @@ describe('Quick Look structured parsers', () => {
       '# Revenue',
       'Quarter | Q1 | Q2',
       'Sales | 120 | 150',
+      '',
       '# Costs',
       'Item | Amount',
       'Hosting | 30',
@@ -145,6 +147,37 @@ describe('Quick Look structured parsers', () => {
       notes: ['Mention regional breakdown'],
     })
     expect(slides[1]).toEqual({ number: 2, title: 'Next Steps', bullets: [], notes: [] })
+  })
+
+  it('reads a row whose first cell starts with a number sign as a row, not a sheet', async () => {
+    const zip = new JSZip()
+    const row = (n: number, cells: string[]) =>
+      `<row r="${n}">${cells
+        .map((c, i) => `<c r="${'ABC'[i]}${n}" t="inlineStr"><is><t>${c}</t></is></c>`)
+        .join('')}</row>`
+    zip.file(
+      'xl/workbook.xml',
+      '<workbook><sheets><sheet name="Orders" r:id="rId1"/><sheet name="Totals" r:id="rId2"/></sheets></workbook>',
+    )
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+    )
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      `<worksheet><sheetData>${row(1, ['Order list'])}${row(2, [''])}${row(3, ['#', 'Item'])}${row(4, ['1', 'Bolt'])}</sheetData></worksheet>`,
+    )
+    zip.file(
+      'xl/worksheets/sheet2.xml',
+      `<worksheet><sheetData>${row(1, ['Total'])}${row(2, ['# of units'])}</sheetData></worksheet>`,
+    )
+    const text = await xlsxToText(await zip.generateAsync({ type: 'nodebuffer' }))
+
+    const { sheets } = parseSheetsFromText(text, 'xlsx', 'orders.xlsx')
+    expect(sheets.map((s) => [s.name, s.rows])).toEqual([
+      ['Orders', [['Order list'], ['#', 'Item'], ['1', 'Bolt']]],
+      ['Totals', [['Total'], ['# of units']]],
+    ])
   })
 
   it('parses mindmap outline into sheets and depth-indented nodes', () => {

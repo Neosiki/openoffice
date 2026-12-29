@@ -428,8 +428,13 @@ export function parseSheetsFromText(
   const rawSheets: Array<{ name: string; lines: string[] }> = []
   let current: { name: string; lines: string[] } | null = null
 
-  for (const line of lines) {
-    if (line.startsWith('# ')) {
+  for (const [at, line] of lines.entries()) {
+    // A sheet's heading opens the text or follows a blank line. Any other line that starts
+    // with "# " is a row whose first cell does ("# of units", or a "#" column of numbers),
+    // and so is one with several cells, which a blank row may come before.
+    const heading =
+      line.startsWith('# ') && (at === 0 || (lines[at - 1] === '' && !line.includes(' | ')))
+    if (heading) {
       current = { name: line.slice(2).trim() || `Sheet ${rawSheets.length + 1}`, lines: [] }
       rawSheets.push(current)
       continue
