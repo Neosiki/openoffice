@@ -85,3 +85,16 @@ describe('PDF page list integer validation', () => {
     expect(fakes.stream).not.toHaveBeenCalled()
   })
 })
+
+describe('PDF page ranges with a wave mark or a dash', () => {
+  it.each(['2~4', '2 ~ 4', '2\u301C4', '2\u223C4', '2\uFF5E4', '2\u20134', '2-4'])(
+    'reads %s',
+    (spec) => {
+      expect(parsePageList(`1,${spec}`)).toEqual([1, 2, 3, 4])
+    },
+  )
+
+  it('still refuses what is no range', () => {
+    for (const spec of ['~4', '2~', '2~~4', '4~2']) expect(() => parsePageList(spec)).toThrowError()
+  })
+})

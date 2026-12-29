@@ -50,7 +50,7 @@ function pageSpans(spec: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = []
   const parts = spec.split(',').map((p) => p.trim())
   for (const part of parts) {
-    const m = /^(\d+)(?:-(\d+))?$/.exec(part)
+    const m = /^(\d+)(?:\s*[-\u2013~\u301C\u223C\uFF5E]\s*(\d+))?$/.exec(part)
     if (!m) {
       throw new CliError(
         EXIT.usage,
