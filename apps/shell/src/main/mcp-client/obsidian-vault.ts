@@ -381,9 +381,7 @@ export function extractFrontmatterAndTags(text: string): { frontmatter: string; 
     }
   }
   const cleanBody = stripCodeBlocks(body)
-  for (const match of cleanBody.matchAll(
-    /(?:^|[\s(])#([A-Za-z0-9_\u00C0-\u024F\u3131-\uD7A3/-]+)/g,
-  )) {
+  for (const match of cleanBody.matchAll(/(?:^|[\s(])#([\p{L}\p{M}\p{N}_/-]+)/gu)) {
     const tag = match[1]?.trim().toLowerCase()
     if (tag && !/^\d+$/.test(tag)) tags.add(tag)
   }

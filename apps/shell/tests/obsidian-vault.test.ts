@@ -323,6 +323,21 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(readUnknown.isError).toBe(true)
   })
 
+  it('finds body tags written in any script', async () => {
+    await writeFile(
+      join(vaultB, 'Tags.md'),
+      '#日記 #さくら #работа #việc-nhà #회의/주간 #123 word#not\n',
+      'utf8',
+    )
+    const listed = await executeObsidianTool(
+      'list_notes',
+      { vault: 'Work' },
+      twoVaults(),
+      makeDeps(),
+    )
+    expect(listed.output).toContain('tags: #日記 #さくら #работа #việc-nhà #회의/주간)')
+  })
+
   it('supports create_note (no overwrite + subfolder creation), append_note (EOF & heading), update_note, and delete_note', async () => {
     const singleVault: VaultEntryLike[] = [
       { id: 'a', name: 'Personal', path: vaultA, enabled: true },
