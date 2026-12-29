@@ -7,6 +7,12 @@ import { useI18n } from '../i18n/locale'
 const UNIT_BYTES = { KB: 1000, MB: 1000 * 1000 }
 type Unit = keyof typeof UNIT_BYTES
 
+/** What is typed as a number: a comma stands between thousands ("1,000") or before a fraction ("1,5"). */
+function typedNumber(text: string): number {
+  const isGrouped = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/.test(text)
+  return Number(isGrouped ? text.replaceAll(',', '') : text.replace(',', '.'))
+}
+
 export function LimitField({
   initial,
   lossy,
@@ -27,7 +33,7 @@ export function LimitField({
   const change = (next: Partial<typeof typed>) => {
     const now = { ...typed, ...next }
     setTyped(now)
-    const bytes = Math.floor(Number(now.limit.replace(',', '.')) * UNIT_BYTES[now.unit])
+    const bytes = Math.floor(typedNumber(now.limit) * UNIT_BYTES[now.unit])
     onChange(now.on ? (bytes > 0 ? bytes : 0) : null)
   }
   return (
