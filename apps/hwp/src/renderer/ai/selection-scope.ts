@@ -1,3 +1,4 @@
+import { countWords } from '@genoffice/ui'
 import type { AgentSegment } from '../../../studio-plugin/agent-plugin.mjs'
 
 /**
@@ -19,14 +20,7 @@ export const SELECTION_POLL_MS = 700
 /** longest selection excerpt echoed on a user bubble */
 export const SCOPE_TEXT_MAX = 200
 
-// Word-parity count (the docs editor's word count): Asian characters one by one + non-Asian words
-const ASIAN_RE =
-  /[ᄀ-ᇿ⺀-⿟、-〿぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
-const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
-
-export function countWords(text: string): number {
-  return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
-}
+export { countWords }
 
 /** The selected text as one string: a line per paragraph. */
 export const scopeText = (scope: SelectionScope): string =>

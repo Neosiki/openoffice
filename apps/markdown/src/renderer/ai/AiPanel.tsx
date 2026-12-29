@@ -34,6 +34,7 @@ import {
   useAiSendGate,
   useScrollToBottom,
   useSubscriptionUsageUpdates,
+  countWords,
 } from '@genoffice/ui'
 import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
@@ -118,15 +119,6 @@ import { DOC_NAV_SCHEME, navigateToBlock, parseDocNavHref } from './doc-nav'
 
 /** Another editor's tool records on a reopened message, shown as one line */
 type OtherEditorTools = NonNullable<ProjectChatEntry['otherEditorTools']>
-
-// Word-parity count (docs word-count.ts): Asian chars one by one + non-Asian words
-const ASIAN_RE =
-  /[ᄀ-ᇿ⺀-⿟、-〿぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
-const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
-
-function countWords(text: string): number {
-  return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
-}
 
 const PANEL_WIDTH_KEY = 'markdown-ai-panel-width'
 const PANEL_WIDTH_DEFAULT = 360

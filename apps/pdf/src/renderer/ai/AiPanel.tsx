@@ -13,6 +13,7 @@ import {
   useScrollToBottom,
   type AiModelPickerBridge,
   useSubscriptionUsageUpdates,
+  countWords,
 } from '@genoffice/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
@@ -108,15 +109,6 @@ import { withFollowUp, type FollowUpSelection } from '../reading/passage-cards'
 
 /** Another editor's tool records on a reopened message, shown as one line */
 type OtherEditorTools = NonNullable<ProjectChatEntry['otherEditorTools']>
-
-// Word-parity count (same as docs/markdown): Asian chars one by one + non-Asian words
-const ASIAN_RE =
-  /[ᄀ-ᇿ⺀-⿟、-〿぀-ヿ㄀-ㄯ㄰-㆏㇀-ㇿ㐀-䶿一-鿿가-힯豈-﫿！-｠￠-￦]|[\uD840-\uD87F][\uDC00-\uDFFF]/g
-const NON_ASIAN_WORD_RE = /[A-Za-z0-9À-ɏ]+(?:['-][A-Za-z0-9À-ɏ]+)*/g
-
-function countWords(text: string): number {
-  return (text.match(ASIAN_RE) ?? []).length + (text.match(NON_ASIAN_WORD_RE) ?? []).length
-}
 
 const PANEL_WIDTH_KEY = 'pdf-ai-panel-width'
 const PANEL_WIDTH_DEFAULT = 360
