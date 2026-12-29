@@ -85,7 +85,8 @@ const INVENTED_METRIC_PATTERNS: readonly RegExp[] = [
   /\b10[x×]\s*faster\b/i,
   /\b99\.99?%\s*uptime\b/i,
   /\b100%\s*guaranteed\b/i,
-  /\b10배\s*빠른\b/,
+  // \b knows no Hangul letters
+  /(?<![\d.,])10배\s*(?:이상\s*)?(?:더\s*)?(?:빠[른르]|빨[라리])/,
 ]
 
 const AI_DEFAULT_INDIGO_HEX = /#(?:6366f1|4f46e5|4338ca|3730a3|8b5cf6|7c3aed|a855f7)\b/gi

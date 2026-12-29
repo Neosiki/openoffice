@@ -38,6 +38,15 @@ describe('static quality audit core', () => {
     expect(findings.map((f) => f.code)).toEqual([])
   })
 
+  it('notices a made-up Korean figure and lets a given one be', () => {
+    const codes = (text: string, userPrompt = '') =>
+      auditHtmlQuality(`<p>${text}</p>`, { userPrompt }).map((f) => f.code)
+    for (const text of ['10배 빠른 처리', '10배 빠르게', '10배 이상 빨라진 속도'])
+      expect(codes(text), text).toContain('invented_metric')
+    expect(codes('10배 빠른 처리', '기존보다 10배 빠른 처리라고 써 줘')).toEqual([])
+    expect(codes('110배 빠른 처리')).toEqual([])
+  })
+
   it('detects slide footer_rail_overflow, cjk_fake_italic, and hero_off_center', () => {
     const findings = auditSlideContentQuality([
       {
