@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { inflateRawSync } from 'node:zlib'
+import JSZip from 'jszip'
 import * as CFB from 'cfb'
 import { hwpxMemoCountOf, newTabsOf, writeTabWidths } from '../src/main/tab-widths'
 import type { MeasuredTab, TabSpot } from '../src/main/tab-widths'
@@ -86,6 +87,21 @@ describe('newTabsOf', () => {
     expect(newTabsOf(new Uint8Array([1, 2, 3]), 'hwp')).toEqual([])
     expect(newTabsOf(new Uint8Array([1, 2, 3]), 'hwpx')).toEqual([])
   })
+
+  it('finds an HWPX tab whose width is written with single quotes or spaces around =', async () => {
+    const doc = document()
+    const zip = await JSZip.loadAsync(doc.exportHwpx())
+    const name = Object.keys(zip.files).find((entry) => /section0\.xml$/i.test(entry))!
+    const xml = await zip.file(name)!.async('string')
+    zip.file(name, xml.replace(/width="0"/g, "width = '0'"))
+    const rewritten = await zip.generateAsync({ type: 'uint8array' })
+    const spots = newTabsOf(doc.exportHwpx(), 'hwpx')
+    expect(spots.length).toBeGreaterThan(0)
+    expect(newTabsOf(rewritten, 'hwpx')).toEqual(spots)
+    const written = writeTabWidths(rewritten, 'hwpx', measure(spots))
+    expect(written.written).toBe(spots.length)
+    expect(newTabsOf(written.bytes, 'hwpx')).toEqual([])
+  })
 })
 
 describe('hwpxMemoCountOf', () => {
@@ -123,10 +139,13 @@ describe('writeTabWidths', () => {
           expect(back.getTextRange(0, para, 0, length)).toBe(doc.getTextRange(0, para, 0, length))
         }
       }
-      // and lays the first tab out as wide as written
-      const before = JSON.parse(back.getCursorRect(0, 0, 2)) as { x: number }
-      const after = JSON.parse(back.getCursorRect(0, 0, 3)) as { x: number }
-      expect(Math.round((after.x - before.x) * 75)).toBe(6000)
+      // and lays the first tab out as the editor did before the save: rhwp devel places a tab of
+      // a line it composed from the paragraph's tab stops, not from the width stored in it (the
+      // width is for Hangul, which would otherwise draw the tab with none)
+      const width = (d: HwpDocument) =>
+        (JSON.parse(d.getCursorRect(0, 0, 3)) as { x: number }).x -
+        (JSON.parse(d.getCursorRect(0, 0, 2)) as { x: number }).x
+      expect(width(back)).toBeCloseTo(width(doc), 1)
     })
   }
 

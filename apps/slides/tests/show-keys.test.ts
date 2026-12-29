@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   gotoPosition,
   INITIAL_SHOW_KEYS,
+  nextPointer,
   pushVisited,
   reduceAudienceNav,
   reduceShowKey,
@@ -33,6 +34,40 @@ describe('slide show keys', () => {
     expect(run(['Escape']).action).toEqual({ type: 'exit' })
     expect(reduceShowKey(INITIAL_SHOW_KEYS, 'x')).toBeNull()
     expect(reduceShowKey(INITIAL_SHOW_KEYS, 'F5')).toBeNull()
+  })
+
+  it('maps the letters PowerPoint has for the show', () => {
+    expect(run(['n']).action).toEqual({ type: 'next' })
+    expect(run(['P']).action).toEqual({ type: 'prev' })
+    expect(run(['Backspace']).action).toEqual({ type: 'prev' })
+    expect(run(['h']).action).toEqual({ type: 'nextHidden' })
+    expect(run(['e']).action).toEqual({ type: 'eraseInk' })
+    expect(run(['g']).action).toEqual({ type: 'seeAll' })
+    expect(run(['-']).action).toEqual({ type: 'seeAll' })
+    expect(run(['s']).action).toEqual({ type: 'pause' })
+    expect(run(['a']).action).toEqual({ type: 'pointer', mode: 'toggle' })
+    expect(run(['=']).action).toEqual({ type: 'pointer', mode: 'toggle' })
+  })
+
+  it('Ctrl picks the pointer, and leaves the plain letters alone', () => {
+    const chord = (key: string) => reduceShowKey(INITIAL_SHOW_KEYS, key, { ctrlKey: true })?.action
+    expect(chord('p')).toEqual({ type: 'pointer', mode: 'pen' })
+    expect(chord('i')).toEqual({ type: 'pointer', mode: 'highlighter' })
+    expect(chord('e')).toEqual({ type: 'pointer', mode: 'eraser' })
+    expect(chord('l')).toEqual({ type: 'pointer', mode: 'laser' })
+    expect(chord('a')).toEqual({ type: 'pointer', mode: 'arrow' })
+    expect(chord('h')).toEqual({ type: 'pointer', mode: 'hidden' })
+    expect(chord('m')).toEqual({ type: 'toggleInk' })
+    expect(chord('n')).toBeUndefined()
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 'p', { altKey: true })).toBeNull()
+  })
+
+  it('A brings the arrow back, and Ctrl+L puts the laser down again', () => {
+    expect(nextPointer('arrow', 'toggle')).toBe('hidden')
+    expect(nextPointer('hidden', 'toggle')).toBe('arrow')
+    expect(nextPointer('arrow', 'laser')).toBe('laser')
+    expect(nextPointer('laser', 'laser')).toBe('arrow')
+    expect(nextPointer('pen', 'pen')).toBe('pen')
   })
 
   it('B and . toggle black, W and , toggle white', () => {

@@ -2,11 +2,9 @@
  * Uses design tokens from @genoffice/ui/tokens.css; custom properties below
  * provide light, dark, and system-dark values. */
 :root {
-  --accent: #0f7fff;
-  --accent-hover: #0e72e5;
-  --accent-soft: #eaf0fd;
-  --ql-on-accent: #ffffff;
-  --ql-backdrop: rgba(15, 23, 42, 0.48);
+  --accent: var(--brand-accent);
+  --accent-hover: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
   --ql-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
   --ql-card-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   --ql-badge-doc-bg: #e8f1ff;
@@ -24,11 +22,9 @@
 }
 
 [data-theme='dark'] {
-  --accent: #3f99ff;
-  --accent-hover: #5ba5ff;
-  --accent-soft: #24354d;
-  --ql-on-accent: #ffffff;
-  --ql-backdrop: rgba(0, 0, 0, 0.65);
+  --accent: var(--brand-accent);
+  --accent-hover: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
   --ql-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
   --ql-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   --ql-badge-doc-bg: #1e3a5f;
@@ -47,11 +43,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --accent: #3f99ff;
-    --accent-hover: #5ba5ff;
-    --accent-soft: #24354d;
-    --ql-on-accent: #ffffff;
-    --ql-backdrop: rgba(0, 0, 0, 0.65);
+    --accent: var(--brand-accent);
+    --accent-hover: var(--brand-accent-hover);
+    --accent-soft: var(--brand-accent-soft);
     --ql-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
     --ql-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
     --ql-badge-doc-bg: #1e3a5f;
@@ -109,6 +103,28 @@
   }
 }
 
+@keyframes qlPanelIn {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes qlPanelOut {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
 @keyframes qlContentIn {
   from {
     opacity: 0;
@@ -156,6 +172,7 @@
   overflow: hidden;
   background: transparent;
   box-sizing: border-box;
+  font-family: var(--font-ui);
 }
 
 .ql-standalone-body #root {
@@ -169,9 +186,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px;
-  background: var(--ql-backdrop);
-  backdrop-filter: blur(5px);
+  padding: 24px;
+  background: var(--color-bg-overlay);
   will-change: opacity;
   animation: qlOverlayIn 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -213,9 +229,17 @@
   animation: qlPopoverIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+.ql-standalone[data-origin='file-panel'] {
+  animation: qlPanelIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .ql-closing {
   animation: qlPopoverOut 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
   pointer-events: none;
+}
+
+.ql-standalone[data-origin='file-panel'].ql-closing {
+  animation: qlPanelOut 130ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .ql-header {
@@ -223,8 +247,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  background: var(--surface-raised);
+  padding: 8px 16px;
+  background: var(--surface-subtle);
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
 }
@@ -240,15 +264,15 @@
 .ql-title-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
 .ql-badge {
   flex-shrink: 0;
-  padding: 3px 7px;
-  border-radius: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -295,7 +319,7 @@
 }
 
 .ql-filename {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -304,8 +328,8 @@
 }
 
 .ql-meta {
-  font-size: 11.5px;
-  color: var(--text-tertiary);
+  font-size: 12px;
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -318,13 +342,21 @@
   flex-shrink: 0;
 }
 
+.ql-position {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+
 .ql-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -340,7 +372,7 @@
 }
 
 .ql-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover);
 }
 
 .ql-btn:active:not(:disabled) {
@@ -357,15 +389,21 @@
   padding: 0;
 }
 
+.ql-btn-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
 .ql-btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--ql-on-accent);
+  border-color: var(--color-btn-primary);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
 }
 
 .ql-btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--color-btn-primary-hover);
+  border-color: var(--color-btn-primary-hover);
 }
 
 .ql-subbar {
@@ -373,7 +411,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
   overflow-x: auto;
@@ -386,8 +424,8 @@
 }
 
 .ql-tab {
-  padding: 4px 10px;
-  border-radius: 5px;
+  padding: 4px 12px;
+  border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
@@ -402,7 +440,7 @@
 }
 
 .ql-tab:hover {
-  background: var(--surface-hover);
+  background: var(--hover);
   color: var(--text-primary);
 }
 
@@ -416,7 +454,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 18px 22px;
+  padding: 16px 24px;
   background: var(--surface);
 }
 
@@ -448,6 +486,8 @@
   .ql-overlay-closing,
   .ql-modal,
   .ql-standalone,
+  .ql-standalone[data-origin='file-panel'],
+  .ql-standalone[data-origin='file-panel'].ql-closing,
   .ql-closing,
   .ql-content-stage,
   .ql-content-stage[data-nav='up'],
@@ -480,6 +520,10 @@
   align-items: center;
   justify-content: center;
   min-height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--surface-subtle);
 }
 
 .ql-image {
@@ -496,11 +540,15 @@
   margin: 0 auto;
   line-height: 1.65;
   color: var(--text-primary);
-  font-size: 13.5px;
+  font-size: 14px;
+}
+
+.ql-doc > :first-child {
+  margin-top: 0;
 }
 
 .ql-doc-h1 {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 700;
   margin: 16px 0 8px;
   padding-bottom: 4px;
@@ -508,9 +556,9 @@
 }
 
 .ql-doc-h2 {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
-  margin: 14px 0 6px;
+  margin: 12px 0 6px;
 }
 
 .ql-doc-h3 {
@@ -520,14 +568,14 @@
 }
 
 .ql-doc-p {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .ql-doc-ul {
-  margin: 0 0 10px;
-  padding-left: 20px;
+  margin: 0 0 8px;
+  padding-left: 24px;
 }
 
 .ql-doc-ul li {
@@ -536,9 +584,9 @@
 
 .ql-doc-code {
   margin: 0 0 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 6px;
-  background: var(--surface-raised);
+  background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
   font-family: Consolas, 'SF Mono', Menlo, monospace;
   font-size: 12px;
@@ -562,7 +610,7 @@
 
 .ql-table th,
 .ql-table td {
-  padding: 5px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--border-subtle);
   text-align: left;
   white-space: nowrap;
@@ -572,7 +620,7 @@
 }
 
 .ql-table th {
-  background: var(--surface-raised);
+  background: var(--surface-subtle);
   color: var(--text-secondary);
   font-weight: 600;
   position: sticky;
@@ -580,7 +628,7 @@
 }
 
 .ql-table-rownum {
-  background: var(--surface-raised);
+  background: var(--surface-subtle);
   color: var(--text-tertiary);
   text-align: right;
   width: 36px;
@@ -596,11 +644,10 @@
 }
 
 .ql-slide-card {
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface-raised);
-  box-shadow: var(--ql-card-shadow);
+  background: var(--surface-subtle);
 }
 
 .ql-slide-head {
@@ -611,7 +658,7 @@
 }
 
 .ql-slide-num {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 4px;
   background: var(--accent-soft);
   color: var(--accent);
@@ -627,7 +674,7 @@
 
 .ql-slide-bullets {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 16px;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.55;
@@ -645,13 +692,13 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: 4px;
   font-size: 13px;
 }
 
 .ql-mindmap-node[data-depth='0'] {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--accent);
   margin-bottom: 4px;
@@ -675,11 +722,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 7px 14px;
-  background: var(--surface-raised);
+  padding: 6px 16px;
+  background: var(--surface-subtle);
   border-top: 1px solid var(--border-subtle);
-  font-size: 11.5px;
-  color: var(--text-tertiary);
+  font-size: 12px;
+  color: var(--text-secondary);
   user-select: none;
 }
 

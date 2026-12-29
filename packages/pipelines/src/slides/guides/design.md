@@ -66,7 +66,7 @@ Then `ieumoffice slides check deck/outline.json --json`: errors (unknown layout,
 
 For page N: re-read `deck/style.md` and the page's outline entry, resolve its `image_queries` to files or URLs, write `deck/pages/NN.json` (two-digit, one page object, see `ieumoffice guide slides spec`) echoing the entry's `title`, `type` and `layout` at the top of the object, and run `ieumoffice slides check deck/pages/NN.json --json`. It builds that page alone and returns dropped elements, unreadable images and the geometry audit (out of bounds, text taller than its box, overlaps), then checks the page against outline entry N (`detail.outline.findings`: an echoed field that disagrees or placeholder copy is an error and exits 1; a title missing from the page text or a planned photo without an image element is a warning) and against the style sheet (`detail.style.offPalette`). Fix the file until `audit`, `findings` and `offPalette` are empty, then move to page N+1. Do not batch pages: one page per step, checked, is the whole point.
 
-Canvas is 1280 × 720 px, origin top-left, integers only; nothing may cross the edges. Elements paint in array order: background and decor shapes first, then images, text last.
+Canvas is 1280 × 720 px, origin top-left, integers only; text, images, tables and charts stay inside the edges. A decorative shape without text may bleed past an edge (a disc or ring cut by the slide), as long as part of it stays on the slide. Elements paint in array order: background and decor shapes first, then images, text last.
 
 **Sizing text boxes** (the boxes have zero inner padding; the top-left is where the first glyph starts):
 
@@ -77,11 +77,11 @@ Canvas is 1280 × 720 px, origin top-left, integers only; nothing may cross the 
 
 **Spacing**: ≥ 8 px between text and a card edge, ≥ 20 px between a title and its subtitle, ≥ 5 px between stacked text blocks. Check every pair before output.
 
-**Type scale (pt)**: big titles 32 to 48, subtitles 18 to 24, body 12 to 15, hero numbers up to 80.
+**Type scale (pt)**: the deck is projected on a screen and read across a room. Big titles 40 to 56, subtitles 24 to 32, body 20 to 28, labels, captions and sources 14 to 18, hero numbers 72 to 160. Body text is never below 20 and no text is below 14. When the content does not fit at these sizes, cut it to short phrases or move part of it to another page; never shrink the type. The built-in templates printed by `ieumoffice guide slides templates <id>` already carry sizes on this scale.
 
 **Fill the page**: spread content over the whole canvas; no content crammed into the top half above a blank field. Make text and images as large as the layout allows.
 
-**Visuals**: photos only from sources you actually have (local files, search results, generated images). Without photos, work with typography, color blocks and shapes; never fake a photo with a grey box. Icon-like decoration uses the allowed shapes, at most four or five per page, content-related. No emoji. Data visuals are composed from `rect`, `donut` and `line` shapes with sizes proportional to the real values. Solid colors only (alpha allowed).
+**Visuals**: photos only from sources you actually have (local files, search results, generated images). Without photos, work with typography, color blocks and shapes; never fake a photo with a grey box. Icon-like decoration uses the allowed shapes, at most four or five per page, content-related. No emoji. Data visuals are composed from `rect`, `donut` and `line` shapes with sizes proportional to the real values. Use solid colors by default, with alpha where needed. If the selected design prescribes editable effects, use the corresponding fields in the spec guide and keep all colors in its palette.
 
 ## 4. Anti-patterns (treat as defects)
 

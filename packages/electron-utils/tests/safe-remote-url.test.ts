@@ -10,6 +10,7 @@ import {
   resolveSafeRemoteTarget,
   type SafeRemoteTarget,
 } from '../src/safe-remote-url'
+import { createProxyRoutingDispatcher } from '../src/proxy-dispatcher'
 
 // hostname checks resolve through node:dns/promises; tests stub it so VPN
 // fake-ip answers can be simulated without touching the real resolver
@@ -480,6 +481,32 @@ describe('fetchWithSsrfGuard', () => {
       expect(fetchImpl).toHaveBeenCalledTimes(1)
     } finally {
       undici.setGlobalDispatcher(prior)
+    }
+  })
+
+  it('skips pinning for proxied remote hops and keeps pinning for NO_PROXY direct hops under ProxyRoutingDispatcher', async () => {
+    const undici = await import('undici')
+    const prior = undici.getGlobalDispatcher()
+    const routing = await createProxyRoutingDispatcher({
+      proxyUrl: 'http://127.0.0.1:9',
+      noProxy: 'direct.example.com',
+    })
+    undici.setGlobalDispatcher(routing)
+    try {
+      dnsResult('198.18.1.66')
+      const proxiedFetch = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }))
+      await fetchWithSsrfGuard('https://www.alamy.com/x.png', { fetchImpl: proxiedFetch })
+      expect((proxiedFetch.mock.calls[0][1] as { dispatcher?: unknown }).dispatcher).toBeUndefined()
+
+      dnsResult('93.184.216.34')
+      const directFetch = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }))
+      await fetchWithSsrfGuard('https://direct.example.com/x.png', { fetchImpl: directFetch })
+      expect((directFetch.mock.calls[0][1] as { dispatcher?: unknown }).dispatcher).toBeInstanceOf(
+        Agent,
+      )
+    } finally {
+      undici.setGlobalDispatcher(prior)
+      await routing.close()
     }
   })
 

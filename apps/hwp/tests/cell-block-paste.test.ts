@@ -7,14 +7,19 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
+  cellBlockCopy,
+  hancomCopyCells,
   cellGridFromHtml,
   cellGridFromText,
   hancomCellBlockKey,
   hancomPasteCells,
+  tableCommands,
+  useStudioClipboard,
 } from '../studio-plugin/hancom-keys.mjs'
+import { bridgeOf } from './table-editor'
 
 const require = createRequire(import.meta.url)
 
@@ -39,26 +44,6 @@ function table(html?: string): HwpDocument {
         '</table>',
   )
   return doc
-}
-
-/** The studio's WasmBridge parses these engine answers; the rest pass through. */
-function bridgeOf(doc: HwpDocument) {
-  return {
-    getTableDimensions: (s: number, p: number, c: number) =>
-      JSON.parse(doc.getTableDimensions(s, p, c)),
-    getCellInfo: (s: number, p: number, c: number, i: number) =>
-      JSON.parse(doc.getCellInfo(s, p, c, i)),
-    getCellParagraphCount: (...a: [number, number, number, number]) =>
-      doc.getCellParagraphCount(...a),
-    getCellParagraphLength: (...a: [number, number, number, number, number]) =>
-      doc.getCellParagraphLength(...a),
-    deleteRangeInCell: (...a: [number, number, number, number, number, number, number, number]) =>
-      JSON.parse(doc.deleteRangeInCell(...a)),
-    splitParagraphInCell: (s: number, p: number, c: number, i: number, cp: number, o: number) =>
-      doc.splitParagraphInCell(s, p, c, i, cp, o),
-    insertTextInCell: (...a: [number, number, number, number, number, number, string]) =>
-      doc.insertTextInCell(...a),
-  }
 }
 
 function cellText(doc: HwpDocument, cellIdx: number): string {
@@ -248,3 +233,314 @@ describe('the paste key in a cell block', () => {
     expect(hancomCellBlockKey(blockHandler(true), e)).toBe(false)
   })
 })
+
+/** A cell grid of a table, row by row, with each cell's spans: "text" or "text|rowSpan,colSpan". */
+function layout(doc: HwpDocument): string[][] {
+  const { rowCount, cellCount } = JSON.parse(doc.getTableDimensions(0, 1, 0))
+  const rows: string[][] = Array.from({ length: rowCount }, () => [])
+  for (let i = 0; i < cellCount; i += 1) {
+    const info = JSON.parse(doc.getCellInfo(0, 1, 0, i))
+    const span = info.rowSpan > 1 || info.colSpan > 1 ? `|${info.rowSpan},${info.colSpan}` : ''
+    rows[info.row]![info.col] = `${cellText(doc, i)}${span}`
+  }
+  return rows.map((row) => row.filter((cell) => cell !== undefined))
+}
+
+const EMPTY_3X3 = '<table>' + '<tr><td></td><td></td><td></td></tr>'.repeat(3) + '</table>'
+const COPIED_2X2 =
+  '<table><tr><td>a00</td><td>a01</td></tr><tr><td>a10</td><td>a11</td></tr></table>'
+
+/** The caret in a cell (no block), as for a click into a cell and Ctrl+V. */
+function caretIn(doc: HwpDocument, cellIndex: number, extra: Record<string, unknown> = {}) {
+  const bridge = bridgeOf(doc)
+  const caret = {
+    sectionIndex: 0,
+    paragraphIndex: 1,
+    parentParaIndex: 1,
+    controlIndex: 0,
+    cellIndex,
+    cellParaIndex: 0,
+    charOffset: 0,
+  }
+  const executeOperation = vi.fn((desc: { operation: (b: unknown) => unknown }) =>
+    desc.operation(bridge),
+  )
+  return {
+    cursor: {
+      isInCellSelectionMode: () => false,
+      hasSelection: () => false,
+      getPosition: () => caret,
+      ...extra,
+    },
+    wasm: bridge,
+    executeOperation,
+    updateCaret: vi.fn(),
+    getCursorPosition: () => caret,
+  }
+}
+
+/** 셀 붙이기 with the caret in a cell, of cells copied from a spreadsheet: their texts are taken. */
+function pasteTexts(doc: HwpDocument, cellIndex: number, html: string, as: string) {
+  const ih = caretIn(doc, cellIndex)
+  const services = { wasm: ih.wasm, getInputHandler: () => ih }
+  const values = cellGridFromHtml(html)
+  return tableCommands.pasteCells(services, { copied: null, values, foreign: true }, as)
+}
+
+describe('copying a cell block', () => {
+  it('copies merged cells: their text once, and a table with their spans and widths', () => {
+    const doc = table(
+      '<table><tr><td colspan="2">wide</td><td>c</td></tr>' +
+        '<tr><td>a</td><td>b</td><td>x\ty</td></tr></table>',
+    )
+    const ih = handlerOn(doc, { startRow: 0, startCol: 0, endRow: 1, endCol: 2 })
+    const copied = cellBlockCopy(ih)
+    if (!copied) throw new Error('nothing copied')
+    expect(copied.text).toBe('wide\t\tc\na\tb\t"x\ty"')
+    expect(cellGridFromText(copied.text)).toEqual([
+      ['wide', '', 'c'],
+      ['a', 'b', 'x\ty'],
+    ])
+    expect(copied.html).toContain('colspan="2"')
+    expect(cellGridFromHtml(copied.html)).toEqual([
+      ['wide', null, 'c'],
+      ['a', 'b', 'x\ty'],
+    ])
+    // pasted in the body, as Hangul does with its own cell copy, it makes the table again
+    const again = HwpDocument.createEmpty()
+    again.createBlankDocument()
+    again.splitParagraph(0, 0, 0)
+    expect(JSON.parse(again.pasteHtml(0, 1, 0, copied.html)).ok).toBe(true)
+    expect(layout(again)).toEqual([
+      ['wide|1,2', 'c'],
+      ['a', 'b', 'x\ty'],
+    ])
+    const width = (d: HwpDocument, i: number) => JSON.parse(d.getCellProperties(0, 1, 0, i)).width
+    expect(width(again, 0)).toBe(width(doc, 0))
+  })
+
+  it('gives the menu’s Copy the same text and table as Ctrl+C', () => {
+    const doc = table('<table><tr><td>a</td><td>b</td></tr></table>')
+    const ih = handlerOn(doc, { startRow: 0, startCol: 0, endRow: 0, endCol: 1 })
+    const put: Record<string, string> = {}
+    const event = {
+      preventDefault: vi.fn(),
+      clipboardData: { setData: (type: string, value: string) => (put[type] = value) },
+    }
+    const inBlock = { ...ih, cursor: { ...ih.cursor, isInCellSelectionMode: () => true } }
+    expect(hancomCopyCells(inBlock, event)).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    const copied = cellBlockCopy(ih)
+    expect(put).toEqual({ 'text/plain': copied?.text, 'text/html': copied?.html })
+    // outside a block the event is the studio's
+    const outside = { ...ih, cursor: { ...ih.cursor, isInCellSelectionMode: () => false } }
+    expect(hancomCopyCells(outside, event)).toBe(false)
+  })
+
+  describe('in a table inside a cell', () => {
+    const cellPath = [
+      { controlIndex: 0, cellIndex: 1, cellParaIndex: 0 },
+      { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+    ]
+    const inner = (answer: () => string, excluded: string[] = []) => ({
+      cursor: {
+        isInCellSelectionMode: () => true,
+        getCellTableContext: () => ({ sec: 0, ppi: 1, ci: 0, cellPath }),
+        getSelectedCellRange: () => ({ startRow: 0, startCol: 0, endRow: 1, endCol: 1 }),
+        getExcludedCells: () => new Set(excluded),
+      },
+      wasm: {
+        copyTableCellRangeByPath: vi.fn(answer),
+        getClipboardText: () => '가\t나',
+        getClipboardHtml: () => '<table><tr><td>가</td><td>나</td></tr></table>',
+      },
+      clearSelectedCellBlock: vi.fn(() => true),
+      updateCellSelection: vi.fn(),
+    })
+    const press = (key: 'c' | 'x', ih: unknown) =>
+      hancomCellBlockKey(ih, new KeyboardEvent('keydown', { key, ctrlKey: true }))
+    /** What the menu's Copy puts on the clipboard, by the studio's copy event. */
+    const event = () => {
+      const put: Record<string, string> = {}
+      const setData = (type: string, value: string) => (put[type] = value)
+      return { put, preventDefault: vi.fn(), clipboardData: { setData } }
+    }
+
+    beforeAll(() =>
+      useStudioClipboard({
+        mark: (_ih: unknown, html: string) => `<!--marked-->${html}`,
+        isCurrent: () => false,
+        modelOf: () => null,
+        unknownIn: () => [],
+      }),
+    )
+    afterAll(() => useStudioClipboard(null))
+
+    it('reads the cells by path, for the keys and for the menu', () => {
+      const ih = inner(() => '{"ok":true}')
+      expect(press('c', ih)).toBe(true)
+      const range = [0, 0, 1, 1]
+      expect(ih.wasm.copyTableCellRangeByPath).toHaveBeenCalledWith(
+        0,
+        1,
+        JSON.stringify(cellPath),
+        ...range,
+      )
+      expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
+      const copied = event()
+      expect(hancomCopyCells(ih, copied)).toBe(true)
+      expect(copied.put).toEqual({
+        'text/plain': '가\t나',
+        'text/html': '<!--marked--><table><tr><td>가</td><td>나</td></tr></table>',
+      })
+    })
+
+    it('empties the cells of a cut only once they are copied', () => {
+      const done = inner(() => '{"ok":true}')
+      press('x', done)
+      expect(done.clearSelectedCellBlock).toHaveBeenCalledOnce()
+      for (const ih of [
+        inner(() => {
+          throw new Error('no such cells')
+        }),
+        inner(() => '{"ok":true}', ['0,1']),
+      ]) {
+        press('x', ih)
+        expect(hancomCopyCells(ih, event())).toBe(false)
+        expect(ih.clearSelectedCellBlock).not.toHaveBeenCalled()
+      }
+    })
+  })
+
+  it('copies part of a table, cutting a merged cell at the block edge', () => {
+    const doc = table(
+      '<table><tr><td colspan="2">wide</td><td>c</td></tr>' +
+        '<tr><td>a</td><td>b</td><td>x</td></tr></table>',
+    )
+    const ih = handlerOn(doc, { startRow: 0, startCol: 0, endRow: 1, endCol: 0 })
+    expect(cellBlockCopy(ih)?.text).toBe('wide\na')
+    expect(cellBlockCopy(ih)?.html).not.toContain('colspan')
+  })
+})
+
+describe('pasting copied cells at a caret in a cell (셀 붙이기)', () => {
+  // Expected tables are Hancom Hangul 2024's, measured through its automation: a 2×2 copy
+  // pasted with the caret in the middle cell of an empty 3×3 table, each choice of the dialog.
+  it('overwrites from the caret cell by default and drops what falls outside', () => {
+    const doc = table(EMPTY_3X3)
+    const ih = caretIn(doc, 4)
+    const copied = '<table><tr><td>1</td><td>2</td><td>3</td></tr></table>'
+    expect(hancomPasteCells(ih, paste({ 'text/html': copied }))).toBe(true)
+    expect(ih.executeOperation).toHaveBeenCalledTimes(1)
+    expect(layout(doc)).toEqual([
+      ['', '', ''],
+      ['', '1', '2'],
+      ['', '', ''],
+    ])
+  })
+
+  it.each([
+    [
+      'overwrite',
+      [
+        ['', '', ''],
+        ['', 'a00', 'a01'],
+        ['', 'a10', 'a11'],
+      ],
+    ],
+    [
+      'left',
+      [
+        ['', 'a00', 'a01', '', ''],
+        ['', 'a10|2,1', 'a11|2,1', '', ''],
+        ['', '', ''],
+      ],
+    ],
+    [
+      'down',
+      [
+        ['', '', ''],
+        ['', '', ''],
+        ['a00', 'a01|1,2'],
+        ['a10', 'a11|1,2'],
+        ['', '', ''],
+      ],
+    ],
+  ] as const)('%s puts the cells where Hangul does', (mode, expected) => {
+    const doc = table(EMPTY_3X3)
+    expect(pasteTexts(doc, 4, COPIED_2X2, mode)).toBe(true)
+    expect(layout(doc)).toEqual(expected)
+  })
+
+  it('inserts whole rows above for a copy as wide as the table', () => {
+    const doc = table(EMPTY_3X3)
+    const copied =
+      '<table><tr><td>a00</td><td>a01</td><td>a02</td></tr>' +
+      '<tr><td>a10</td><td>a11</td><td>a12</td></tr>' +
+      '<tr><td>a20</td><td>a21</td><td>a22</td></tr></table>'
+    pasteTexts(doc, 4, copied, 'up')
+    expect(layout(doc)).toEqual([
+      ['', '', ''],
+      ['a00', 'a01', 'a02'],
+      ['a10', 'a11', 'a12'],
+      ['a20', 'a21', 'a22'],
+      ['', '', ''],
+      ['', '', ''],
+    ])
+  })
+
+  it('inserts columns to the right of the caret column', () => {
+    const doc = table(EMPTY_3X3)
+    pasteTexts(doc, 4, COPIED_2X2, 'right')
+    expect(layout(doc)).toEqual([
+      ['', '', 'a00', 'a01', ''],
+      ['', '', 'a10|2,1', 'a11|2,1', ''],
+      ['', '', ''],
+    ])
+  })
+
+  it('leaves text, one copied cell, a selection and a protected cell to the studio', () => {
+    const doc = table(EMPTY_3X3)
+    expect(hancomPasteCells(caretIn(doc, 4), paste({ 'text/plain': 'a\tb' }))).toBe(false)
+    const one = '<table><tr><td>1</td></tr></table>'
+    expect(hancomPasteCells(caretIn(doc, 4), paste({ 'text/html': one }))).toBe(false)
+    const selecting = caretIn(doc, 4, { hasSelection: () => true })
+    expect(hancomPasteCells(selecting, paste({ 'text/html': COPIED_2X2 }))).toBe(false)
+    const body = caretIn(doc, 4, {
+      getPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }),
+    })
+    expect(hancomPasteCells(body, paste({ 'text/html': COPIED_2X2 }))).toBe(false)
+    expect(layout(doc)[1]).toEqual(['', '', ''])
+  })
+
+  it('takes a selection that covers nothing as none, as Hangul has none there', () => {
+    // rhwp devel can leave the drag anchor on the caret after a click in a cell
+    const doc = table(EMPTY_3X3)
+    const at = caretAt(4)
+    const collapsed = caretIn(doc, 4, {
+      hasSelection: () => true,
+      getSelectionOrdered: () => ({ start: { ...at }, end: { ...at } }),
+    })
+    expect(hancomPasteCells(collapsed, paste({ 'text/html': COPIED_2X2 }))).toBe(true)
+    expect(layout(doc)[1]).toEqual(['', 'a00', 'a01'])
+    // one that covers a character is a selection: the studio's paste replaces it
+    const doc2 = table(EMPTY_3X3)
+    const spanning = caretIn(doc2, 4, {
+      hasSelection: () => true,
+      getSelectionOrdered: () => ({ start: { ...at }, end: { ...at, charOffset: 1 } }),
+    })
+    expect(hancomPasteCells(spanning, paste({ 'text/html': COPIED_2X2 }))).toBe(false)
+  })
+})
+
+function caretAt(cellIndex: number) {
+  return {
+    sectionIndex: 0,
+    paragraphIndex: 1,
+    parentParaIndex: 1,
+    controlIndex: 0,
+    cellIndex,
+    cellParaIndex: 0,
+    charOffset: 0,
+  }
+}

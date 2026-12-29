@@ -41,6 +41,7 @@ export const nl = {
   cvClose: 'Sluiten',
   cvWarnPageAsImage:
     "Pagina's die als afbeelding zijn ingevoegd omdat de tekst niet kon worden gelezen: {pages}",
+  cvWarnPageLost: "Pagina's die zijn weggelaten omdat ze in het PDF-bestand ontbreken: {pages}",
   cvWarnScannedHint: "Gescande pagina's kunnen tekst worden als u ze eerst met AI laat lezen.",
   cvWarnAllPagesAsImages:
     "Alle pagina's zijn als afbeelding ingevoegd. Als u ze eerst met AI laat lezen, kunnen ze tekst worden.",
@@ -67,6 +68,9 @@ export const nl = {
   cvErrFailed: 'Omzetten is mislukt.',
   cvPageImageAlt: 'Pagina {page}',
   imgExportWholePages: "Hele pagina's",
+  imgExportCurrentPage: 'Alleen de huidige pagina',
+  imgExportCurrentPageTip: 'De pagina die je bekijkt exporteren als één PNG-bestand',
+  imgExportCurrentPageJpgTip: 'De pagina die je bekijkt exporteren als één JPG-bestand',
   imgExportEmbedded: "Alleen de afbeeldingen in de pagina's",
   imgExportEmbeddedTip:
     "De afbeeldingen in de pagina's opslaan als PNG-bestanden in de oorspronkelijke resolutie",

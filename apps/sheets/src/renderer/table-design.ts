@@ -1,11 +1,60 @@
 import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookFile, WorkbookTableAdd, WorkbookTableEdit } from '../shared/desktop-api'
+import { tableEditFor } from './edit-journal'
 import { expandContiguousRegion, type TableRegion } from './table-actions'
+import type { LazyWorkbookState } from './univer-state'
 
 /// Pure Table Design rules shared by the ribbon echo, the actions and tests.
 
 type FileTable = WorkbookFile['sheets'][number]['tables'][number]
+
+export interface LiveFileTable {
+  readonly index: number
+  readonly table: FileTable
+  readonly originalName: string
+  readonly edit: WorkbookTableEdit | undefined
+}
+
+/// Open-time displayName of every file table, by `${sheetId}:${index}`: the
+/// save locates the part by it after an in-session rename.
+const originalNames = new WeakMap<LazyWorkbookState, Map<string, string>>()
+
+export function originalFileTableName(
+  state: LazyWorkbookState,
+  sheetId: string,
+  index: number,
+  table: FileTable,
+): string {
+  let names = originalNames.get(state)
+  if (!names) {
+    names = new Map()
+    originalNames.set(state, names)
+  }
+  const key = `${sheetId}:${index}`
+  const known = names.get(key)
+  if (known !== undefined) return known
+  const name = table.name ?? ''
+  names.set(key, name)
+  return name
+}
+
+export function fileTableArea(table: FileTable): TableRegion {
+  return table.range
+}
+
+/// File tables on a sheet that are still present after this session's removals.
+export function liveFileTables(state: LazyWorkbookState, sheetId: string): LiveFileTable[] {
+  const sheet = state.file.sheets.find((candidate) => candidate.id === sheetId)
+  if (!sheet) return []
+  const live: LiveFileTable[] = []
+  sheet.tables.forEach((table, index) => {
+    const originalName = originalFileTableName(state, sheetId, index, table)
+    const edit = tableEditFor(state.editJournal, sheetId, originalName)
+    if (!edit?.remove) live.push({ index, table, originalName, edit })
+  })
+  return live
+}
 
 export interface TableStyleOptionFlags {
   readonly headerRow: boolean
@@ -111,6 +160,20 @@ export function resolveCreateTableRange(
   )
 }
 
+/// Reserve the suffix inside the column-name limit without cutting a surrogate pair.
+export function tableColumnSuffix(base: string, suffix: number): string {
+  const tail = String(suffix)
+  let end = Math.min(base.length, 255 - tail.length)
+  if (
+    end > 0 &&
+    end < base.length &&
+    /[\uD800-\uDBFF]/.test(base[end - 1]!) &&
+    /[\uDC00-\uDFFF]/.test(base[end]!)
+  )
+    end -= 1
+  return base.slice(0, end) + tail
+}
+
 /// Header texts → unique column names: blanks become ColumnN, repeats take a
 /// numeric suffix (case-insensitive, like Excel).
 export function uniqueColumnNames(headers: readonly unknown[]): string[] {
@@ -123,7 +186,7 @@ export function uniqueColumnNames(headers: readonly unknown[]): string[] {
     const base = text.length === 0 ? `Column${index + 1}` : text
     let candidate = base
     for (let suffix = 2; used.has(candidate.toLowerCase()); suffix += 1) {
-      candidate = `${base}${suffix}`
+      candidate = tableColumnSuffix(base, suffix)
     }
     used.add(candidate.toLowerCase())
     names.push(candidate)

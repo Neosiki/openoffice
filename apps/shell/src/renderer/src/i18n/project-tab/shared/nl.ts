@@ -1,0 +1,70 @@
+import type { en } from './en'
+
+export const nl = {
+  title: 'Gemeenschappelijke inhoud',
+  lead: 'Wat meerdere documenten gemeen hebben. Wijzig het hier, dan zoekt de app de plekken die gelijkgetrokken moeten worden.',
+  pickTwo:
+    'Kies minstens twee documenten die gelijk moeten blijven. Gemeenschappelijke inhoud, zoals een datum of een plaats, kun je dan in één keer overal gelijktrekken.',
+  pickDocuments: 'Documenten kiezen',
+  suggestions:
+    '{count, plural, one {# waarde gevonden die in meerdere documenten terugkomt} other {# waarden gevonden die in meerdere documenten terugkomen}}.',
+  showSuggestions: 'Bekijken',
+  add: 'Gemeenschappelijke inhoud toevoegen',
+
+  written:
+    '{documents, plural, one {# document} other {# documenten}}, {places, plural, one {# plek} other {# plekken}}',
+  writtenAria: 'Tonen waar ‘{name}’ staat: {written}',
+  notWritten: 'In geen enkel document',
+  counting: 'Tellen…',
+  old: '{count, plural, one {# oude plek} other {# oude plekken}}',
+  showOld: 'Plekken om gelijk te trekken bekijken',
+  check: '{count} te controleren',
+  shortForm: 'Kort: {short}',
+  edit: 'Bewerken',
+
+  nowhere: 'Deze waarde staat nog in geen enkel document. Wat staat er nu in de documenten?',
+  nowhereAria: 'Wat er nu in de documenten staat: {name}',
+  setWas: 'Zoeken',
+  stillNowhere: 'Die waarde staat ook niet in de documenten.',
+  heldBack: 'Gaat niet naar AI: de waarde staat in een document met verborgen delen ({document}).',
+  notSent: 'Gaat niet naar AI.',
+  sameAs: 'Er is al een item met dezelfde waarde ({names}).',
+
+  linkOk: 'Uit ‘{label}’ in {file}',
+  linkChanged: 'Nu {to} in {file}',
+  linkDiffers: 'Anders dan ‘{label}’ in {file}',
+  linkLost: 'De gekoppelde cel is niet gevonden in {file}.',
+  linkEmpty: 'De gekoppelde cel in {file} is leeg.',
+  linkNotANumber:
+    'Wat er in de gekoppelde cel in {file} staat, kan niet als deze waarde worden gelezen.',
+  linkMissing: '{file} is niet gevonden.',
+  acceptLinked: 'Wijzigen',
+  unlink: 'Ontkoppelen',
+
+  kind: 'Soort',
+  kindDate: 'Datum',
+  kindTime: 'Tijd',
+  kindAmount: 'Bedrag',
+  kindText: 'Tekst',
+  name: 'Naam',
+  value: 'Waarde',
+  currency: 'Valuta',
+  short: 'Korte vorm',
+  shortHint: 'Optioneel. Hoe het in de documenten kort wordt genoemd.',
+  sendToAi: 'Meesturen met vragen aan AI',
+  save: 'Wijzigen',
+  saveNew: 'Toevoegen',
+  cancel: 'Annuleren',
+  remove: 'Uit de lijst halen',
+  removeAsk: 'Uit de lijst halen? De documenten blijven zoals ze zijn.',
+  removeYes: 'Weghalen',
+  removeNo: 'Behouden',
+
+  invalidDate: 'Kies een datum.',
+  invalidTime: 'Kies een tijd.',
+  invalidAmount: 'Vul een heel getal boven 0 in, bijvoorbeeld 1,250,000.',
+  invalidText: 'Vul één regel van hoogstens 200 tekens in.',
+  invalidName: 'Vul een naam van hoogstens 40 tekens in, op één regel.',
+  invalidShort: 'Vul een korte vorm van 2 tot 60 tekens in.',
+  invalidCurrency: 'Kies een valuta.',
+} satisfies Record<keyof typeof en, string>

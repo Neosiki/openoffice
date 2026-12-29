@@ -32,6 +32,21 @@ describe('createBlankPptx', () => {
     expect(resolveFontRef('+mn-ea', theme, 'sc')).toBe('\u7b49\u7ebf')
   })
 
+  it('a deck to write in has text follow its theme, a deck to fill states nothing', async () => {
+    const styleOf = async (lang?: string) => {
+      const opened = await openPptx(await createBlankPptx(lang ? { lang } : {}))
+      const xml = opened.archive.readText('ppt/presentation.xml')!
+      return /<p:defaultTextStyle>[\s\S]*<\/p:defaultTextStyle>/.exec(xml)?.[0]
+    }
+    expect(await styleOf()).toBeUndefined()
+    const style = (await styleOf('ko-KR'))!
+    expect(style).toContain('<a:defPPr><a:defRPr lang="ko-KR"/></a:defPPr>')
+    expect(style.match(/<a:schemeClr val="tx1"\/>/g)).toHaveLength(9)
+    expect([...style.matchAll(/<a:lvl(\d)pPr marL="(\d+)"/g)].map((m) => [+m[1]!, +m[2]!])).toEqual(
+      Array.from({ length: 9 }, (_, i) => [i + 1, i * 457200]),
+    )
+  })
+
   it('supports the full edit pipeline: add element + add slide + save round-trip', async () => {
     const opened = await openPptx(await createBlankPptx())
     addElement(opened.deck.slides[0]!, {

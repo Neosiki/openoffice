@@ -200,6 +200,22 @@ fn preserves_future_function_markers_in_sheet_and_defined_names() {
 }
 
 #[test]
+fn strips_xlpm_parameter_markers_outside_strings_and_brackets() {
+    assert_eq!(
+        strip_future_function_markers("_xlfn.LET(_xlpm.x,A1*2,_xlpm.x+1)"),
+        "LET(x,A1*2,x+1)"
+    );
+    assert_eq!(
+        strip_future_function_markers("_xlfn.MAP(A1:A5,_xlfn.LAMBDA(_xlpm.v,_xlpm.v*2))"),
+        "MAP(A1:A5,LAMBDA(v,v*2))"
+    );
+    assert_eq!(
+        strip_future_function_markers("CONCAT(\"_xlpm.x\",Table1[_xlpm.col],Budget_xlpm.Total)"),
+        "CONCAT(\"_xlpm.x\",Table1[_xlpm.col],Budget_xlpm.Total)"
+    );
+}
+
+#[test]
 fn normalizes_worksheet_paths_with_forward_slashes() {
     assert_eq!(
         normalize_worksheet_path("worksheets/sheet1.xml").unwrap(),
@@ -352,6 +368,7 @@ fn rejects_oversized_ranges() {
         print_titles: None,
         has_scoped_defined_names: false,
         cell_images: Vec::new(),
+        protection: SheetProtectionMetadata::default(),
     };
     let range = CellRange {
         start_row: 0,
@@ -359,7 +376,7 @@ fn rejects_oversized_ranges() {
         start_column: 0,
         end_column: 99,
     };
-    assert!(range.validate(&sheet).is_err());
+    assert!(range.validate(&sheet, None).is_err());
 }
 
 fn sparklines_from(xml: &str) -> Vec<SparklineGroupInfo> {
@@ -487,6 +504,22 @@ fn ignores_worksheets_without_sparkline_ext() {
 }
 
 #[test]
+fn open_reports_sparklines_that_follow_the_cells() {
+    let xml = sparkline_ext(
+        r#"<x14:sparklineGroup>
+<x14:sparklines><x14:sparkline><xm:f>S!A1:A1</xm:f><xm:sqref>B1</xm:sqref></x14:sparkline></x14:sparklines>
+</x14:sparklineGroup>"#,
+    );
+    let metadata = open_single_sheet(&xml);
+    assert_eq!(metadata.sheets[0].sparklines.len(), 1);
+    assert_eq!(metadata.sheets[0].sparklines[0].cells[0].cell, "B1");
+    assert_eq!(
+        metadata.sheets[0].sparklines[0].cells[0].source_ref,
+        "S!A1:A1"
+    );
+}
+
+#[test]
 fn omits_empty_sparklines_field_from_metadata_json() {
     let sheet = SheetMetadata {
         id: "sheet-1".into(),
@@ -525,6 +558,7 @@ fn omits_empty_sparklines_field_from_metadata_json() {
         print_titles: None,
         has_scoped_defined_names: false,
         cell_images: Vec::new(),
+        protection: SheetProtectionMetadata::default(),
     };
     let json = serde_json::to_string(&sheet).unwrap();
     assert!(!json.contains("sparklines"));
@@ -911,6 +945,14 @@ fn sheet_state_maps_hidden_and_very_hidden() {
 }
 
 pub(crate) fn open_fixture(entries: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
+    let entries: Vec<(&str, &[u8])> = entries
+        .iter()
+        .map(|(name, content)| (*name, content.as_bytes()))
+        .collect();
+    open_fixture_bytes(&entries)
+}
+
+pub(crate) fn open_fixture_bytes(entries: &[(&str, &[u8])]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("fixture.xlsx");
     let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
@@ -918,10 +960,78 @@ pub(crate) fn open_fixture(entries: &[(&str, &str)]) -> (tempfile::TempDir, Path
         .compression_method(zip::CompressionMethod::Deflated);
     for (name, content) in entries {
         writer.start_file(*name, options).unwrap();
-        writer.write_all(content.as_bytes()).unwrap();
+        writer.write_all(content).unwrap();
     }
     writer.finish().unwrap();
     (dir, path)
+}
+
+fn encode_part(xml: &str, label: &str) -> Vec<u8> {
+    match label {
+        "UTF-16" => {
+            let mut bytes = vec![0xFF, 0xFE];
+            bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
+            bytes
+        }
+        _ => xml
+            .chars()
+            .map(|c| u8::try_from(u32::from(c)).expect("latin-1 text"))
+            .collect(),
+    }
+}
+
+fn non_utf8_workbook_strings(label: &str) -> Vec<String> {
+    let declaration = format!(r#"<?xml version="1.0" encoding="{label}"?>"#);
+    let part = |body: &str| encode_part(&format!("{declaration}{body}"), label);
+    let workbook = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+    let shared = part(
+        r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Crème brûlée</t></si></sst>"#,
+    );
+    let sheet = part(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Façade</t></is></c></row></sheetData></worksheet>"#,
+    );
+    let (_dir, path) = open_fixture_bytes(&[
+        ("xl/workbook.xml", workbook.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+        ("xl/sharedStrings.xml", &shared),
+        ("xl/worksheets/sheet1.xml", &sheet),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 0,
+        start_column: 0,
+        end_column: 1,
+    };
+    let result = sessions
+        .read_range(&metadata.session_id, "sheet-1", &range)
+        .unwrap();
+    let mut texts = Vec::new();
+    for cell in &result.cells {
+        match &cell.value {
+            Some(CellValue::String(text)) => texts.push(text.clone()),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    texts
+}
+
+#[test]
+fn reads_utf16_parts_with_a_bom() {
+    assert_eq!(
+        non_utf8_workbook_strings("UTF-16"),
+        ["Crème brûlée", "Façade"]
+    );
+}
+
+#[test]
+fn reads_parts_declared_as_a_legacy_code_page() {
+    assert_eq!(
+        non_utf8_workbook_strings("windows-1252"),
+        ["Crème brûlée", "Façade"]
+    );
 }
 
 /// Writers that never update `<dimension>` leave `ref="A1"` on sheets
@@ -1115,60 +1225,27 @@ fn trusted_dimension_still_counts_stored_cells() {
     );
 }
 
-/// Counting on trusted dimensions is paid for by one workbook-wide budget:
-/// the sheet that exhausts it and every later sheet report no count.
+/// A sheet whose dimension is trusted is counted like any other, whatever way
+/// its cells are written and however many there are.
 #[test]
-fn stored_cell_budget_is_shared_across_sheets() {
-    let sheet = |cells: usize| {
-        let row = (1..=cells)
-            .map(|column| {
-                format!(
-                    r#"<c r="{}1"><v>1</v></c>"#,
-                    (b'A' + column as u8 - 1) as char
-                )
-            })
-            .collect::<String>();
-        format!(
-            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z1000"/><sheetData><row r="1">{row}</row></sheetData></worksheet>"#
-        )
-    };
-    let (_dir, path) = open_fixture(&[
-        ("xl/worksheets/sheet1.xml", &sheet(4)),
-        ("xl/worksheets/sheet2.xml", &sheet(3)),
-        ("xl/worksheets/sheet3.xml", &sheet(2)),
-    ]);
+fn cells_of_a_trusted_dimension_are_all_counted() {
+    let plain = (1..=3_000)
+        .map(|row| format!(r#"<row r="{row}"><c r="A{row}"><v>1</v></c><c r="B{row}" s="1"/></row>"#))
+        .collect::<String>();
+    let sheet = format!(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:Z5000"/><sheetData>{plain}<row><c/><c t="inlineStr"><is><t>text</t></is></c>
+<c><f t="shared" si="0"/></c><c s='2'></c></row></sheetData></worksheet>"#
+    );
+    let (_dir, path) = open_fixture(&[("xl/worksheets/sheet1.xml", &sheet)]);
     let mut archive = ZipArchive::new(File::open(&path).unwrap()).unwrap();
-    let colors = ColorContext::default();
-    let mut budget = 5usize;
-    let first = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet1.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(first.stored_cell_count, Some(4));
-    assert_eq!(budget, 1);
-    let second = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet2.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(second.stored_cell_count, None);
-    assert_eq!(second.value_cell_count, None);
-    assert_eq!(second.value_extent, None);
-    assert_eq!((second.row_count, second.column_count), (1_000, 26));
-    assert_eq!(budget, 0);
-    let third = read_sheet_dimensions(
-        &mut archive,
-        "xl/worksheets/sheet3.xml",
-        &colors,
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(third.stored_cell_count, None);
+    let part = "xl/worksheets/sheet1.xml";
+    let dimensions = read_sheet_dimensions(&mut archive, part, &ColorContext::default()).unwrap();
+    assert_eq!((dimensions.row_count, dimensions.column_count), (5_000, 26));
+    let (_, cells) = visuals::read_worksheet_without_cells(&mut archive, part).unwrap();
+    assert_eq!(cells.stored, 6_003);
+    assert_eq!(cells.with_value, 3_002);
+    // The row without a number is the one after its predecessor.
+    assert_eq!(cells.value_extent, (3_001, 3));
 }
 
 /// A malformed dimension ref degrades to "measure the sheet", not a
@@ -2538,6 +2615,97 @@ fn light_table_style_carries_border_color() {
     assert_eq!(table.header_font_color.as_deref(), Some("#000000"));
 }
 
+/// The table part's own <autoFilter> criteria round-trip onto the table
+/// metadata: checked values (with the blank flag), comparison criteria, and
+/// table-relative colId offsets. A bare <filterColumn hiddenButton/> and a
+/// color-filter-only column stay criteria-less, like the sheet level.
+#[test]
+fn reads_table_filter_column_criteria() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></tableParts></worksheet>"#,
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/tables/table1.xml",
+            r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:C9"><autoFilter ref="A1:C9"><filterColumn colId="0"><filters blank="1"><filter val="Tello &amp; Co"/><filter val="Café"/></filters></filterColumn><filterColumn colId="1"><customFilters and="1"><customFilter operator="greaterThan" val="5"/><customFilter operator="lessThanOrEqual" val="20"/></customFilters></filterColumn><filterColumn colId="2"><colorFilter dxfId="0"/></filterColumn><filterColumn colId="3" hiddenButton="1"/></autoFilter><tableColumns count="4"><tableColumn id="1" name="C1"/><tableColumn id="2" name="C2"/><tableColumn id="3" name="C3"/><tableColumn id="4" name="C4"/></tableColumns><tableStyleInfo showRowStripes="1"/></table>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let table = &metadata.sheets[0].tables[0];
+    assert!(table.filter_active);
+    assert_eq!(table.filter_columns.len(), 2);
+    let first = &table.filter_columns[0];
+    assert_eq!(first.col_id, 0);
+    assert!(first.blank);
+    assert_eq!(
+        first.values.as_deref(),
+        Some(&["Tello & Co".to_owned(), "Café".to_owned()][..])
+    );
+    assert!(first.customs.is_none());
+    let second = &table.filter_columns[1];
+    assert_eq!(second.col_id, 1);
+    let customs = second.customs.as_ref().expect("custom criteria");
+    assert!(customs.and);
+    assert_eq!(customs.filters.len(), 2);
+    assert_eq!(customs.filters[0].operator.as_deref(), Some("greaterThan"));
+}
+
+/// The metadata schema rejects oversized or unknown criteria, and a rejected
+/// table would keep the whole workbook from opening: the offending criteria
+/// are dropped instead. Date groups have no value list to restore.
+#[test]
+fn drops_table_filter_criteria_the_wire_schema_rejects() {
+    let values: String = (0..10_050)
+        .map(|index| format!(r#"<filter val="v{index}"/>"#))
+        .collect();
+    let table = format!(
+        r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:C9"><autoFilter ref="A1:C9"><filterColumn colId="0"><filters>{values}</filters></filterColumn><filterColumn colId="1"><customFilters><customFilter operator="contains" val="x"/></customFilters></filterColumn><filterColumn colId="2"><filters><dateGroupItem year="2026" dateTimeGrouping="year"/></filters></filterColumn></autoFilter><tableColumns count="3"><tableColumn id="1" name="C1"/><tableColumn id="2" name="C2"/><tableColumn id="3" name="C3"/></tableColumns></table>"#
+    );
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></tableParts></worksheet>"#,
+        ),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/></Relationships>"#,
+        ),
+        ("xl/tables/table1.xml", &table),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let table = &metadata.sheets[0].tables[0];
+    assert!(table.filter_active);
+    assert_eq!(table.filter_columns.len(), 1);
+    assert_eq!(table.filter_columns[0].col_id, 0);
+    assert_eq!(
+        table.filter_columns[0].values.as_ref().map(Vec::len),
+        Some(10_000)
+    );
+}
+
 /// pivotTableStyleInfo Light-family styles resolve a band fill.
 #[test]
 fn pivot_style_light_resolves_band_fill() {
@@ -3420,6 +3588,30 @@ fn formula_cfvos_and_legacy_databar_extents() {
     // Only dataBar rules carry extents.
     assert_eq!(icons.min_length, None);
     assert_eq!(icons.max_length, None);
+}
+
+/// An average rule has its comparison in two flags; one that counts standard
+/// deviations gets none.
+#[test]
+fn average_rules_name_their_comparison() {
+    let rules = conditional_rules_of(
+        r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>
+<conditionalFormatting sqref="B2:B9"><cfRule type="aboveAverage" dxfId="0" priority="1"/><cfRule type="aboveAverage" dxfId="0" priority="2" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="3" aboveAverage="0"/><cfRule type="aboveAverage" dxfId="0" priority="4" aboveAverage="0" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="5" stdDev="2"/><cfRule type="cellIs" dxfId="0" priority="6" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>
+</worksheet>"#,
+    );
+    let operators: Vec<_> = rules.iter().map(|rule| rule.operator.as_deref()).collect();
+    assert_eq!(
+        operators,
+        [
+            Some("greaterThan"),
+            Some("greaterThanOrEqual"),
+            Some("lessThan"),
+            Some("lessThanOrEqual"),
+            None,
+            Some("equal"),
+        ]
+    );
 }
 
 /// The x14 twin overrides the 2006 extents (its defaults are 0/100) and
@@ -4691,20 +4883,27 @@ fn reads_sheet_protection_flags_hash_and_unlocked_styles() {
 <row r="1"><c r="A1"><v>1</v></c><c r="B1" s="1"/><c r="C1" s="2"><f>A1</f><v>1</v></c></row>
 </sheetData>
 <sheetProtection algorithmName="SHA-512" hashValue="aGFzaA==" saltValue="c2FsdA==" spinCount="100000" sheet="1" objects="1" scenarios="1" formatCells="0" sort="0" selectLockedCells="1"/>
+<protectedRanges><protectedRange name="Input" sqref="B1"><securityDescriptor>acl</securityDescriptor></protectedRange></protectedRanges>
 </worksheet>"#,
         ),
     ]);
 
     let mut sessions = WorkbookSessions::new();
     let metadata = sessions.open(&path).unwrap();
-    let sheet_id = metadata.sheets[0].id.clone();
+    let sheet = &metadata.sheets[0];
+    let sheet_id = sheet.id.clone();
+    let early = sheet.protection.sheet_protection.as_ref().unwrap();
+    assert!(early.protected && early.has_password);
+    assert_eq!(sheet.protection.protected_ranges[0].name, "Input");
+    assert!(sheet.protection.protected_ranges[0].has_password);
     assert_eq!(metadata.styles[1].locked, Some(false));
     assert_eq!(metadata.styles[1].hidden, None);
     assert_eq!(metadata.styles[2].locked, None);
     assert_eq!(metadata.styles[2].hidden, Some(true));
-    // No applyProtection: the own child is ignored, the named style decides.
-    assert_eq!(metadata.styles[3].locked, None);
-    assert_eq!(metadata.styles[4].locked, Some(false));
+    // Excel 16: the own child counts without applyProtection, and an unlocked
+    // named style does not unlock a cell whose own xf is silent.
+    assert_eq!(metadata.styles[3].locked, Some(false));
+    assert_eq!(metadata.styles[4].locked, None);
 
     let range = CellRange {
         start_row: 0,
@@ -4728,6 +4927,20 @@ fn reads_sheet_protection_flags_hash_and_unlocked_styles() {
             .iter()
             .any(|cell| cell.row == 0 && cell.column == 1 && cell.style_index == Some(1))
     );
+
+    let status = sessions
+        .read_range_with_mode(
+            &metadata.session_id,
+            &sheet_id,
+            &range,
+            RangeReadMode::Status,
+            None,
+        )
+        .unwrap();
+    assert!(status.indexing_complete);
+    assert_eq!(status.indexed_through_row, result.indexed_through_row);
+    assert!(status.cells.is_empty());
+    assert_eq!(result.protected_ranges[0].sqref, "B1");
 
     let protection = result.sheet_protection.expect("sheetProtection parsed");
     assert!(protection.protected);
@@ -5022,5 +5235,95 @@ fn encrypted_workbook_reports_password_protection() {
     assert!(
         message.contains("password-protected"),
         "expected a password-protection explanation, got: {message}"
+    );
+}
+
+/// A rich run's rPr keeps the underline variant through the file read
+/// (#2912): double and bare-single stay distinguishable for the renderer. A
+/// foreign writer's token stays underlined but degrades to plain single —
+/// passing it through would fail the preload's run validation and reject
+/// the whole file.
+#[test]
+fn rich_run_underline_keeps_its_variant() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/sharedStrings.xml",
+            r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><r><rPr><u val="double"/></rPr><t>two</t></r><r><rPr><u/></rPr><t>one</t></r><r><rPr><u val="wavy"/></rPr><t>odd</t></r></si></sst>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 0,
+        start_column: 0,
+        end_column: 0,
+    };
+    let result = sessions
+        .read_range(&metadata.session_id, "sheet-1", &range)
+        .unwrap();
+    let runs = result.cells[0].rich.as_ref().unwrap();
+    assert!(runs[0].underline);
+    assert_eq!(runs[0].underline_style.as_deref(), Some("double"));
+    assert!(runs[1].underline);
+    assert_eq!(runs[1].underline_style, None);
+    assert!(runs[2].underline);
+    assert_eq!(runs[2].underline_style, None);
+}
+
+/// A `<hyperlink>` whose ref is a range (`A4:C4`) links every cell in it, so
+/// the record says where it ends. One cell keeps the short record.
+#[test]
+fn a_hyperlink_over_a_range_reports_its_last_cell() {
+    let (_dir, path) = open_fixture(&[
+        (
+            "xl/workbook.xml",
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:D10"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><hyperlinks><hyperlink ref="A1" location="S!B2"/><hyperlink ref="$A$4:$C$5" location="S!B3"/><hyperlink ref="A6:A6" location="S!B4"/></hyperlinks></worksheet>"#,
+        ),
+    ]);
+    let mut sessions = WorkbookSessions::new();
+    let metadata = sessions.open(&path).unwrap();
+    let range = CellRange {
+        start_row: 0,
+        end_row: 9,
+        start_column: 0,
+        end_column: 3,
+    };
+    let links = loop {
+        let result = sessions
+            .read_range(&metadata.session_id, &metadata.sheets[0].id, &range)
+            .unwrap();
+        if result.indexing_complete {
+            break serde_json::to_value(&result.hyperlinks).unwrap();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(
+        links,
+        serde_json::json!([
+            { "row": 0, "column": 0, "target": "#S!B2" },
+            { "row": 3, "column": 0, "endRow": 4, "endColumn": 2, "target": "#S!B3" },
+            { "row": 5, "column": 0, "target": "#S!B4" },
+        ])
     );
 }

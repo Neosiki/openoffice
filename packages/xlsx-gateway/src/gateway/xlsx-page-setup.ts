@@ -5,6 +5,7 @@
 
 import { columnIndex, parseRange } from '../domain/cell-address'
 import { parseSheetElements } from './xlsx-sheets'
+import { formulaOnGrid } from './xlsx-structure'
 
 export class PageSetupError extends Error {}
 
@@ -468,7 +469,7 @@ export function applyPrintAreas(
         xml,
         '_xlnm.Print_Area',
         sheetIndex,
-        printArea === null ? null : `${quoted}!${toAbsoluteRange(printArea)}`,
+        printArea === null ? null : `${quoted}!${formulaOnGrid(toAbsoluteRange(printArea))}`,
       )
     }
     if (printTitles !== undefined) {

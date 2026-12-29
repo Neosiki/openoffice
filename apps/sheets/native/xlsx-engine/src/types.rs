@@ -68,8 +68,7 @@ pub struct SheetMetadata {
     /// several copies of a very large entry in the Electron main process.
     pub source_xml_bytes: u64,
     /// Cells with a value, formula or style — the full-load budget the host
-    /// gates on (row_count x column_count is only the bounding box). Absent
-    /// once the workbook's STORED_CELL_COUNT_BUDGET is spent.
+    /// gates on (row_count x column_count is only the bounding box).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stored_cell_count: Option<usize>,
     /// Stored cells with a value or formula — what sorting and filtering
@@ -141,6 +140,15 @@ pub struct SheetMetadata {
     /// In-cell rich-value pictures ("place picture in cell").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cell_images: Vec<CellImageInfo>,
+    /// Protection is known before cell indexing starts.
+    pub protection: SheetProtectionMetadata,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetProtectionMetadata {
+    pub sheet_protection: Option<SheetProtectionInfo>,
+    pub protected_ranges: Vec<ProtectedRangeInfo>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -232,7 +240,7 @@ pub struct FreezePane {
     pub frozen_rows: usize,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RowProperty {
     pub row: usize,
@@ -273,6 +281,11 @@ pub struct TableInfo {
     /// stripes by visible order instead of physical row parity.
     #[serde(skip_serializing_if = "is_false")]
     pub filter_active: bool,
+    /// The autoFilter's live per-column criteria (same shape as the sheet
+    /// level's auto_filter_columns); colId is table-relative per OOXML.
+    /// Color/icon/dynamic/top10-only columns stay criteria-less.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub filter_columns: Vec<FilterColumnCriteria>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -435,7 +448,11 @@ pub struct CellRange {
 }
 
 impl CellRange {
-    pub(crate) fn validate(&self, sheet: &SheetMetadata) -> Result<(), SidecarError> {
+    pub(crate) fn validate(
+        &self,
+        sheet: &SheetMetadata,
+        sparse_rows: Option<&[usize]>,
+    ) -> Result<(), SidecarError> {
         if self.start_row > self.end_row || self.start_column > self.end_column {
             return Err(SidecarError::InvalidRequest(
                 "Range boundaries are reversed.".into(),
@@ -446,7 +463,18 @@ impl CellRange {
                 "Range is outside the worksheet.".into(),
             ));
         }
-        let row_count = self.end_row - self.start_row + 1;
+        if sparse_rows.is_some_and(|rows| {
+            rows.is_empty()
+                || rows.len() > 512
+                || rows[0] < self.start_row
+                || rows[rows.len() - 1] > self.end_row
+                || rows.windows(2).any(|pair| pair[0] >= pair[1])
+        }) {
+            return Err(SidecarError::InvalidRequest(
+                "Invalid sparse row selection.".into(),
+            ));
+        }
+        let row_count = sparse_rows.map_or(self.end_row - self.start_row + 1, <[usize]>::len);
         let column_count = self.end_column - self.start_column + 1;
         if row_count.saturating_mul(column_count) > MAX_RANGE_CELLS {
             return Err(SidecarError::InvalidRequest(format!(
@@ -457,7 +485,7 @@ impl CellRange {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum CellValue {
     String(String),
@@ -489,6 +517,9 @@ pub struct RichRun {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// rPr <u val> beyond single ("double" et al.); absent for single.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub underline_style: Option<String>,
     pub strikethrough: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -507,7 +538,16 @@ pub struct SharedString {
     pub(crate) runs: Option<Vec<RichRun>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RangeReadMode {
+    #[default]
+    Wait,
+    Viewport,
+    Status,
+}
+
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RangeResult {
     pub cells: Vec<CellRecord>,
@@ -761,6 +801,12 @@ pub struct SharedFormulaGroup {
 pub struct HyperlinkRecord {
     pub row: usize,
     pub column: usize,
+    /// The last cell of a link that covers a range (`ref="A4:C4"`); absent on a
+    /// link of one cell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_row: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_column: Option<usize>,
     pub target: String,
 }
 

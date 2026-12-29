@@ -67,6 +67,39 @@ function setup(
 }
 
 describe('consolidateProjectMemory', () => {
+  it('lets a chat-only agent hand the list to a tool, and uses nothing of its reply', async () => {
+    const { fake } = setup()
+    const requests: AgentStreamRequest[] = []
+    const transport: AgentTransport = {
+      stream: (request, cb) => {
+        requests.push(request)
+        queueMicrotask(async () => {
+          await cb.onLiveToolCall!({
+            id: '1',
+            name: 'save_tidied_memory',
+            input: { entries: ['The deadline is Friday. (2026-10-20)'] },
+          })
+          cb.onDelta('- not this')
+          cb.onDone({ acpNative: true })
+        })
+        return { cancel: () => undefined }
+      },
+    }
+    await consolidateProjectMemory({
+      bridge: fake.bridge,
+      projectId: 'p1',
+      transport,
+      gate: () =>
+        ({ kind: 'run', choice: { connected: true, provider: 'antigravity' } }) as AiSendGate,
+    })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.interactive).toBe(true)
+    expect(fake.bridge.applyMemoryConsolidation).toHaveBeenCalledWith({
+      projectId: 'p1',
+      entries: ['The deadline is Friday. (2026-10-20)'],
+    })
+  })
+
   it('sends nothing and changes nothing unless the send gate says run', async () => {
     for (const gate of [CONNECT, NOTICE, { kind: 'checking' } as AiSendGate]) {
       const { fake, transport } = setup()

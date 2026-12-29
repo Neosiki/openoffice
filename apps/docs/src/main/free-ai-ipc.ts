@@ -1,5 +1,5 @@
 /**
- * The free connections' IPC (Settings and the first-run guide call it): the
+ * The free connections' IPC (used by Advanced settings): the
  * OpenRouter browser sign-in, the Gemini key check, removing a connection,
  * today's remaining free requests, and the page where a key is made. A made
  * connection is written here, in the main process, so the key OpenRouter hands
@@ -8,6 +8,7 @@
 import { ipcMain, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import { safeExternalUrl } from '@genoffice/electron-utils'
+import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import {
   FREE_AI_IPC_CHANNELS,
@@ -70,13 +71,24 @@ function providerOf(input: unknown): FreeAiProviderId | null {
 }
 
 export function registerFreeAiIpc(deps: FreeAiIpcDeps): void {
-  const save = (provider: FreeAiProviderId, result: FreeConnectResult): FreeAiConnectResult => {
+  const save = (
+    provider: FreeAiProviderId,
+    result: FreeConnectResult,
+    activate = true,
+  ): FreeAiConnectResult => {
     if (!result.ok) return result
+    const current = deps.readSettings()
+    // A key saved in another window while the browser was open wins.
+    const existing = current.providers[provider]
+    if (!activate && (existing?.apiKey?.trim() || existing?.baseUrl?.trim())) {
+      return { ok: false, reason: 'cancelled' }
+    }
+    const connected = withFreeAiConnection(current, provider, {
+      apiKey: result.apiKey,
+      model: result.model,
+    })
     const written = deps.writeSettings(
-      withFreeAiConnection(deps.readSettings(), provider, {
-        apiKey: result.apiKey,
-        model: result.model,
-      }),
+      activate ? connected : { ...connected, provider: current.provider },
     )
     return written ? { ok: true, provider, model: result.model } : { ok: false, reason: 'network' }
   }
@@ -84,6 +96,8 @@ export function registerFreeAiIpc(deps: FreeAiIpcDeps): void {
   ipcMain.handle(
     FREE_AI_IPC_CHANNELS.connect,
     async (event, input: unknown): Promise<FreeAiConnectResult> => {
+      // no key is tried and no sign-in started while AI features are off (editor choice spec 8.3)
+      if (!aiFeaturesOn()) return { ok: false, reason: 'invalid' }
       const provider = providerOf(input)
       if (provider === 'gemini') {
         return save('gemini', await connectGemini((input as { apiKey?: unknown }).apiKey))
@@ -111,7 +125,8 @@ export function registerFreeAiIpc(deps: FreeAiIpcDeps): void {
           signal: attempt.signal,
         })
         if (result.ok || result.reason !== 'cancelled') raiseWindowOf(event, deps)
-        return save('openrouter', result)
+        if (attempt.signal.aborted || !aiFeaturesOn()) return { ok: false, reason: 'cancelled' }
+        return save('openrouter', result, (input as { activate?: unknown }).activate !== false)
       } finally {
         if (pending === attempt) pending = null
       }
@@ -132,6 +147,8 @@ export function registerFreeAiIpc(deps: FreeAiIpcDeps): void {
   ipcMain.handle(
     FREE_AI_IPC_CHANNELS.quota,
     async (_event, input: unknown): Promise<FreeAiQuota | null> => {
+      // the remaining requests are not asked for while AI features are off (spec 8.3)
+      if (!aiFeaturesOn()) return null
       // Gemini has no endpoint that tells the remaining free requests
       if (providerOf(input) !== 'openrouter') return null
       return openRouterFreeQuota(deps.readSettings().providers.openrouter?.apiKey ?? '')

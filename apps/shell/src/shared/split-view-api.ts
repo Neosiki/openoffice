@@ -17,6 +17,24 @@ export interface SplitViewState {
   focus: 'a' | 'b'
 }
 
+/**
+ * Tab kinds whose editor splits one document in itself (창 나누기, docs/plans/live-split.md):
+ * splitting such a tab when no other document is open hands the split to the editor instead of
+ * opening a second, unsynchronised copy of the file. Other kinds keep the copy and its save check.
+ */
+export const LIVE_SPLIT_KINDS: ReadonlySet<string> = new Set(['hwp', 'docs', 'markdown'])
+
+/**
+ * Whether this tab's editor splits its document in itself: a kind in LIVE_SPLIT_KINDS, and for
+ * the markdown editor only a Markdown document (untitled or .md/.markdown) — it shows .txt and
+ * .json as plain source, which keeps the copy (pure).
+ */
+export function splitsInEditor(kind: string, filePath: string | undefined): boolean {
+  if (!LIVE_SPLIT_KINDS.has(kind)) return false
+  if (kind !== 'markdown') return true
+  return !filePath || /\.(md|markdown)$/i.test(filePath)
+}
+
 /** Gap between the two panes, in CSS px (tuning value). */
 export const SPLIT_DIVIDER_PX = 6
 /** Minimum width of a pane, in CSS px (tuning value). */

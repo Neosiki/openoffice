@@ -8,6 +8,7 @@ Połącz Dysk Google, aby otwierać w GenOffice wybrane przez siebie pliki z Dys
 2. Przeczytaj **Zanim użyjesz plików z Dysku z AI**, wyłącz trenowanie modeli na kontach AI, których używasz z plikami z Dysku, a potem zaznacz tę pozycję.
    - Claude: w **Ustawienia ▸ Prywatność** w Claude wyłącz trenowanie modeli.
    - ChatGPT i Codex: w **Ustawienia ▸ Kontrola danych** w ChatGPT wyłącz **Improve the model for everyone**.
+   - Antigravity: w aplikacji Antigravity w **Settings ▸ Account** wyłącz **Enable Telemetry**. W Antigravity CLI wpisz `/config` i wyłącz tę samą pozycję. Nie używaj plików z Dysku z modelami, które działają tylko, gdy jest włączona.
    - Dostawcy z kluczem API domyślnie nie używają danych z API do trenowania.
    - Darmowe połączenia AI (darmowe modele OpenRouter, Gemini) nigdy nie dostają plików z Dysku.
 3. Kliknij **Połącz z Dyskiem Google**. W przeglądarce otworzy się strona logowania Google. Zaloguj się i zezwól na dostęp.
@@ -40,6 +41,8 @@ Logowanie jest przechowywane na tym komputerze z szyfrowaniem, które system ope
 - Gdy używane AI jest darmowym połączeniem, załączanie z Dysku i czytanie Dysku przez AI nie działają.
 - AI nie może zmieniać, usuwać ani udostępniać plików na Dysku.
 - Gdy rozmowa zawiera treść przeczytaną z Dysku, ta rozmowa przestaje korzystać z wyszukiwania w sieci, wyszukiwania obrazów, czytania stron z adresu internetowego i wstawiania obrazów z adresu internetowego. Zacznij nową rozmowę, aby znów z nich korzystać.
+
+Odczyt Dysku Google dla bieżącej rozmowy można też przełączać przyciskiem **Połączone usługi** obok pola AI. Gdy funkcje AI są wyłączone, Dysk Google pozostaje w **Ustawienia ▸ Integracje** do otwierania i zapisywania plików — ukryty jest tylko przełącznik AI.
 
 ## Rozłączanie
 

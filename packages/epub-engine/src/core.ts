@@ -21,7 +21,14 @@ export type {
   EpubToc,
   EpubTocEntry,
 } from './types'
-export { directoryOf, fileNameOf, hasUrlScheme, normalizeZipPath, resolveHref } from './paths'
+export {
+  directoryOf,
+  fileNameOf,
+  hasUrlScheme,
+  normalizeZipPath,
+  relativeHref,
+  resolveHref,
+} from './paths'
 export type { ResolvedHref } from './paths'
 export {
   ADOBE_FONT_OBFUSCATION,
@@ -57,6 +64,7 @@ export * from './edits'
 export * from './text'
 export { formatModifiedTimestamp, modifiedReplacements, saveEpub } from './save'
 export type {
+  EpubAddition,
   EpubChapterEdits,
   EpubSaveOptions,
   EpubSaveRefusalReason,

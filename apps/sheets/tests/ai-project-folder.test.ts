@@ -19,6 +19,7 @@ import {
   type AiPanelSubscription,
 } from '../src/renderer/ai/AiChatPanel'
 import { useProjectPanel, type ProjectPanel } from '@genoffice/ui'
+import { workbookHidesSomething } from '../src/renderer/ai/workbook-readers'
 import { t } from '../src/renderer/i18n/locale'
 import { fakeProjectFolder, type FakeProjectFolder } from './fake-project-folder'
 
@@ -83,9 +84,11 @@ afterEach(() => {
 function Harness({
   chat,
   onNewChat,
+  hidesSomething,
 }: {
   chat: readonly AiChatMessage[]
   onNewChat: () => void
+  hidesSomething?: (() => boolean) | undefined
 }): React.JSX.Element {
   const project = useProjectPanel({
     editor: 'sheets',
@@ -96,6 +99,7 @@ function Harness({
     onOpen: () => undefined,
     onRemoteMessages: () => undefined,
     onNewChat,
+    hidesSomething,
   })
   useEffect(() => {
     panelNow = project
@@ -118,7 +122,8 @@ function Harness({
     onSend: () => undefined,
     onStop: () => undefined,
     onNewChat,
-    onUndo: () => undefined,
+    onRevertChanges: async () => undefined,
+    onClearMarks: () => undefined,
     scopeRange: null,
     scopeColumns: null,
     scopeLocked: false,
@@ -142,9 +147,10 @@ async function mount(
   folder: FakeProjectFolder,
   chat: readonly AiChatMessage[] = [],
   onNewChat = vi.fn(),
+  hidesSomething?: () => boolean,
 ) {
   Object.assign(window, { projectFolderApi: folder.api })
-  await act(async () => root.render(createElement(Harness, { chat, onNewChat })))
+  await act(async () => root.render(createElement(Harness, { chat, onNewChat, hidesSomething })))
   await settle()
   return onNewChat
 }
@@ -232,7 +238,40 @@ describe('sheets App wiring of the project folder', () => {
     expect(prepare).toBeGreaterThan(0)
     expect(body.indexOf('loop.run(', prepare)).toBeGreaterThan(prepare)
     expect(body.slice(0, prepare)).not.toContain('loop.run(')
-    expect(app.match(/projectRef\.current\?\.finishSend\(\)/g)?.length).toBe(2)
+    // done, failed, and dropped by a reset
+    expect(app.match(/projectRef\.current\?\.finishSend\(\)/g)?.length).toBe(3)
+  })
+
+  it('a reset ends the run it drops and keeps a request still being prepared from starting', () => {
+    const bodyOf = (start: string) => {
+      const from = app.slice(app.indexOf(start))
+      return from.slice(0, from.indexOf('\n  }\n'))
+    }
+    const reset = bodyOf('function resetConversation(): void {')
+    const dropped = reset.indexOf('agentLoopRef.current?.reset()')
+    expect(dropped).toBeGreaterThan(0)
+    expect(reset.indexOf('projectRef.current?.finishSend()')).toBeGreaterThan(dropped)
+    expect(reset).toContain('conversationRef.current++')
+    expect(reset).toContain('runStartingRef.current = false')
+
+    const run = bodyOf('function runAgent(')
+    const left = 'if (conversation !== conversationRef.current) return'
+    const prepare = run.indexOf('await projectRef.current?.prepareSend()')
+    expect(run.lastIndexOf(left, prepare)).toBeGreaterThan(0)
+    const after = run.indexOf(left, prepare)
+    expect(after).toBeGreaterThan(prepare)
+    expect(run.indexOf('loop.run(')).toBeGreaterThan(after)
+
+    // a new chat and another chat both go through it
+    expect(bodyOf('function handleNewChat(): void {')).toContain('resetConversation()')
+    expect(bodyOf('function openProjectChat(')).toContain('resetConversation()')
+  })
+
+  it('asks the open workbook at each send whether it hides something', () => {
+    const hook = app.slice(app.indexOf('const project = useProjectPanel({'))
+    expect(hook.slice(0, hook.indexOf('\n  })\n'))).toContain(
+      'hidesSomething: () => workbookHidesSomething(readContext()),',
+    )
   })
 
   it('records in the project first and falls back to the workbook’s own chat', () => {
@@ -255,5 +294,58 @@ describe('sheets App wiring of the project folder', () => {
   it('hands the project parts to the panel', () => {
     expect(app).toContain('aiProject={project}')
     expect(shell).toContain('project={aiProject}')
+  })
+})
+
+describe('whether the open workbook hides something', () => {
+  type Context = Parameters<typeof workbookHidesSomething>[0]
+  const workbook = { names: [] as string[] }
+  const context = (fileOnly: string[] = []) =>
+    ({
+      univerRef: {
+        current: {
+          univerAPI: {
+            getActiveWorkbook: () => ({
+              getDefinedNames: () => workbook.names.map((name) => ({ getName: () => name })),
+            }),
+          },
+        },
+      },
+      lazyWorkbookRef: { current: { uninstalledDefinedNames: new Set(fileOnly) } },
+    }) as unknown as Context
+
+  it('follows the defined names as they stand, saved or not', () => {
+    workbook.names = ['Total', 'Rate']
+    expect(workbookHidesSomething(context())).toBe(false)
+    workbook.names = ['Total', 'IeumHide2_name']
+    expect(workbookHidesSomething(context())).toBe(true)
+    workbook.names = ['Total']
+    expect(workbookHidesSomething(context())).toBe(false)
+  })
+
+  it('counts a mark the grid could not take in: the file still has it', () => {
+    workbook.names = []
+    expect(workbookHidesSomething(context(['ieumhide_phone']))).toBe(true)
+    expect(workbookHidesSomething(context(['Broken']))).toBe(false)
+  })
+
+  it('says yes while no workbook can be looked at', () => {
+    const none = { univerRef: { current: null }, lazyWorkbookRef: { current: null } }
+    expect(workbookHidesSomething(none)).toBe(true)
+  })
+
+  it('a failure to read the names reaches the send as a yes', async () => {
+    const folder = fakeProjectFolder('p1')
+    const said: (boolean | undefined)[] = []
+    const read = folder.api.readContext
+    folder.api.readContext = (args) => {
+      said.push(args.hiding)
+      return read(args)
+    }
+    await mount(folder, [], vi.fn(), () => {
+      throw new Error('no workbook')
+    })
+    await act(async () => void (await panelNow!.prepareSend()))
+    expect(said).toEqual([true])
   })
 })

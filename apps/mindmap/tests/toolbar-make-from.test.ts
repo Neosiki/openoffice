@@ -66,6 +66,7 @@ function props(onMakeFromDocument: () => void, disabled = false): ToolbarProps {
     onZoomFit: none,
     onToggleAi: none,
     onExport: none,
+    onCopyImage: none,
     onMakeFromDocument,
   }
 }
@@ -82,7 +83,7 @@ async function render(lang: Lang, p: ToolbarProps): Promise<HTMLButtonElement> {
 }
 
 describe('the make-from-document button', () => {
-  it('sits in its own group between export and the AI entry, as a line icon', async () => {
+  it('sits in its own group at the end, after export, with the AI entry first', async () => {
     const button = await render(
       'en',
       props(() => {}),
@@ -91,7 +92,9 @@ describe('the make-from-document button', () => {
     const order = [...tools.querySelectorAll('[data-action]')].map((b) =>
       b.getAttribute('data-action'),
     )
-    expect(order.indexOf('make-from-document')).toBe(order.indexOf('ai') - 1)
+    // the AI group opens the toolbar, as in every editor's ribbon (decision 0225)
+    expect(order.indexOf('ai')).toBe(0)
+    expect(order.indexOf('make-from-document')).toBe(order.length - 1)
     expect(order.indexOf('make-from-document')).toBeGreaterThan(order.indexOf('zoom-fit'))
     const group = button.closest('.ribbon-group')!
     expect(group.previousElementSibling?.className).toBe('rb-sep')

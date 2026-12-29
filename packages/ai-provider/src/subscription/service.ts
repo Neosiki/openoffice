@@ -10,8 +10,11 @@
  * a check. It is read only for a login the app may use: a metered login gets
  * its list when the user accepts it, not before.
  */
+import { subscriptionOffIn } from '../provider-selection'
 import { AI_SUBSCRIPTION_PROVIDERS } from '../providers'
 import type {
+  AiSubscriptionCliId,
+  AiSubscriptionLoginFailure,
   AiSettings,
   AiSubscriptionModel,
   AiSubscriptionProviderId,
@@ -20,14 +23,17 @@ import type {
 } from '../types'
 import {
   checkingSubscriptionStatus,
+  offSubscriptionStatus,
   subscriptionAccountOf,
   subscriptionModelsOf,
   subscriptionProgramPathOf,
   subscriptionStatusErrorKind,
   subscriptionStatusErrorText,
   type SubscriptionMeteredResult,
+  type SubscriptionOffResult,
   type SubscriptionStatusMap,
 } from './contract'
+import { notifySubscriptionOffChange } from './launch'
 import {
   meteredLoginFingerprint,
   reconcileMeteredAcceptance,
@@ -43,10 +49,16 @@ import {
 type MaybePromise<T> = T | Promise<T>
 
 export interface SubscriptionStatusServiceDeps {
-  /** the AI settings as stored right now (Codex `cliPath`, `meteredAccepted`) */
-  getSettings(): MaybePromise<Pick<AiSettings, 'providers' | 'meteredAccepted'>>
+  /** the AI settings as stored right now (Codex `cliPath`, `meteredAccepted`, `subscriptionOff`) */
+  getSettings(): MaybePromise<Pick<AiSettings, 'providers' | 'meteredAccepted' | 'subscriptionOff'>>
   /** persist `AiSettings.meteredAccepted[provider]` */
   setMeteredAccepted(provider: AiSubscriptionProviderId, accepted: boolean): MaybePromise<void>
+  /**
+   * persist `AiSettings.subscriptionOff[provider]`; absent where nothing may
+   * change it (the headless callers read the settings only)
+   */
+  setSubscriptionOff?:
+    ((provider: AiSubscriptionCliId, off: boolean) => MaybePromise<void>) | undefined
   /** where the kind of login an acceptance was given for is remembered */
   acceptanceStore: MeteredAcceptanceStore
   /** `detectSubscriptionLogin` when absent */
@@ -98,6 +110,19 @@ export interface SubscriptionStatusService {
    * Nothing is written, and nothing announced, when nothing was accepted.
    */
   clearMeteredAcceptance(provider: AiSubscriptionProviderId): Promise<void>
+  /**
+   * Turn a CLI off in this app, or back on (decision 0114). Off is stored,
+   * then shown at once as `off`; the program is not asked anything. Back on,
+   * the provider reads `checking` and the program is asked again. `ok: false`
+   * when the setting could not be written (or no writer was given).
+   */
+  setOff(provider: AiSubscriptionCliId, off: boolean): Promise<SubscriptionOffResult>
+  /**
+   * Whether the provider is off in this app: its status says so, or the stored
+   * setting does (before the first check, the status still reads `checking`).
+   * The status alone when the settings cannot be read.
+   */
+  isOff(provider: AiSubscriptionProviderId): Promise<boolean>
   onChange(listener: (statuses: SubscriptionStatusMap) => void): () => void
   /**
    * Mark a login the app started as under way (`browser`, `window`), or as over
@@ -113,9 +138,23 @@ export interface SubscriptionStatusService {
    * CLI in (it exited, or ran past the limit for a browser sign-in nobody
    * finished), or take the mark back. Like `signingIn` it rides on the statuses
    * and changes nothing that was detected; a check that finds a sign-in clears
-   * it, and so does a new login.
+   * it, and so does a new login. `failure` says why, when the app knows
+   * (its own ChatGPT sign-in); it rides along with the mark and goes with it.
    */
-  setLoginUnfinished(provider: AiSubscriptionProviderId, unfinished: boolean): void
+  setLoginUnfinished(
+    provider: AiSubscriptionProviderId,
+    unfinished: boolean,
+    failure?: AiSubscriptionLoginFailure,
+  ): void
+}
+
+/** When a start whose two checks both failed is looked at again by itself */
+const FAILED_START_RETRY_MS = [20_000, 60_000, 150_000] as const
+
+/** The check got no answer at all, as opposed to an answer that is an error (a program too old) */
+function checkCameToNothing(detection: SubscriptionDetection): boolean {
+  const kind = subscriptionStatusErrorKind(detection)
+  return kind !== null && kind !== 'needs-update'
 }
 
 /** A login is known for these states: the account belongs to them alone */
@@ -188,15 +227,30 @@ export function createSubscriptionStatusService(
   const signingIn = new Map<AiSubscriptionProviderId, AiSubscriptionSigningIn>()
   /** logins the app started that ended without one, laid over the detected statuses */
   const loginUnfinished = new Set<AiSubscriptionProviderId>()
+  /** why those logins ended, where the app knows */
+  const loginFailures = new Map<AiSubscriptionProviderId, AiSubscriptionLoginFailure>()
+  /** providers whose first check failed and that are being asked once more */
+  const rechecking = new Set<AiSubscriptionProviderId>()
   const snapshot = (): SubscriptionStatusMap => {
     const current = { ...statuses }
+    for (const provider of rechecking) {
+      if (current[provider].state !== 'error') continue
+      current[provider] = { ...current[provider], rechecking: true }
+    }
     for (const [provider, mode] of signingIn) {
+      // a program turned off has no login to show, even one still being ended
+      if (current[provider].state === 'off') continue
       current[provider] = { ...current[provider], signingIn: mode }
     }
     for (const provider of loginUnfinished) {
       // a login that is under way is not an unfinished one
       if (signingIn.has(provider)) continue
-      current[provider] = { ...current[provider], loginUnfinished: true }
+      const failure = loginFailures.get(provider)
+      current[provider] = {
+        ...current[provider],
+        loginUnfinished: true,
+        ...(failure ? { loginFailure: { ...failure } } : {}),
+      }
     }
     return current
   }
@@ -216,12 +270,33 @@ export function createSubscriptionStatusService(
     return run
   }
 
+  /** In the queue: the CLI is off in this app, and what was known of its login is let go */
+  const markOff = (provider: AiSubscriptionProviderId): void => {
+    if (statuses[provider].state === 'off') return
+    statuses[provider] = offSubscriptionStatus(provider)
+    detections.delete(provider)
+    loginUnfinished.delete(provider)
+    loginFailures.delete(provider)
+    // a list read under way, or kept, belongs to a login this app no longer looks at
+    models.delete(provider)
+    loginEpoch.set(provider, (loginEpoch.get(provider) ?? 0) + 1)
+    announce()
+  }
+
   const applyDetection = (detection: SubscriptionDetection): Promise<void> =>
     queued(async () => {
       const provider = detection.provider
+      const settings = await Promise.resolve()
+        .then(() => deps.getSettings())
+        .catch(() => null)
+      // turned off while the program was being asked: its answer is not used
+      if (settings ? subscriptionOffIn(settings, provider) : statuses[provider].state === 'off') {
+        markOff(provider)
+        return
+      }
       let accepted: boolean
       try {
-        const settings = await deps.getSettings()
+        if (!settings) throw new Error('The settings could not be read')
         const record = await deps.acceptanceStore.read()
         const stored = settings.meteredAccepted?.[provider] === true
         const outcome = reconcileMeteredAcceptance(detection, {
@@ -242,7 +317,10 @@ export function createSubscriptionStatusService(
       }
       detections.set(provider, detection)
       // a login was found: whatever the last one the app started did, it is over
-      if (signedIn(detection)) loginUnfinished.delete(provider)
+      if (signedIn(detection)) {
+        loginUnfinished.delete(provider)
+        loginFailures.delete(provider)
+      }
       if (detection.state === 'signed-out' || detection.state === 'not-installed') {
         // whoever signs in next gets a list of their own
         models.delete(provider)
@@ -289,12 +367,41 @@ export function createSubscriptionStatusService(
       let detection: SubscriptionDetection
       let configuredPath: string | undefined
       try {
-        const settings = await deps.getSettings()
+        let settings = await deps.getSettings()
+        if (subscriptionOffIn(settings, provider)) {
+          // decided again in the queue: "use again" may have been saved since the read above
+          const turnedOn = await queued(async () => {
+            const now = await Promise.resolve()
+              .then(() => deps.getSettings())
+              .catch(() => null)
+            if (now && !subscriptionOffIn(now, provider)) return now
+            markOff(provider)
+            return null
+          })
+          if (!turnedOn) return
+          settings = turnedOn
+        }
         configuredPath = settings.providers?.[provider]?.cliPath
-        detection = await detect(provider, {
-          configuredPath,
-          timeoutMs: deps.timeoutMs,
-        })
+        const ask = () => detect(provider, { configuredPath, timeoutMs: deps.timeoutMs })
+        detection = await ask()
+        // Antigravity and Copilot answer over the network, and the first check runs while the app and
+        // everything else starts: a check that came back with nothing is asked once more.
+        // The failure is shown meanwhile, marked, so a request held for the check is not
+        // dropped over it.
+        if (
+          (provider === 'antigravity' || provider === 'copilot') &&
+          statuses[provider].state === 'checking' &&
+          checkCameToNothing(detection)
+        ) {
+          rechecking.add(provider)
+          try {
+            await applyDetection(detection)
+            detection = await ask()
+          } finally {
+            rechecking.delete(provider)
+          }
+          if (checkCameToNothing(detection)) scheduleRetries(provider)
+        }
       } catch {
         // a fixed text: the message of the failure may carry what a CLI printed
         detection = {
@@ -309,6 +416,18 @@ export function createSubscriptionStatusService(
     })().finally(() => inFlight.delete(provider))
     inFlight.set(provider, task)
     return task
+  }
+
+  /** A failed start is looked at again later by itself, a few times, until any answer comes */
+  const scheduleRetries = (provider: AiSubscriptionProviderId): void => {
+    for (const delay of FAILED_START_RETRY_MS) {
+      const timer = setTimeout(() => {
+        const detection = detections.get(provider)
+        if (statuses[provider].state !== 'error' || !detection) return
+        if (checkCameToNothing(detection)) void checkOne(provider)
+      }, delay)
+      timer.unref?.()
+    }
   }
 
   return {
@@ -369,6 +488,35 @@ export function createSubscriptionStatusService(
         announce()
       })
     },
+    async setOff(provider, off) {
+      const save = deps.setSubscriptionOff
+      if (!save) return { ok: false, statuses: snapshot() }
+      const result = await queued(async (): Promise<SubscriptionOffResult> => {
+        try {
+          await save(provider, off)
+        } catch {
+          return { ok: false, statuses: snapshot() }
+        }
+        if (off) markOff(provider)
+        else if (statuses[provider].state === 'off') {
+          statuses[provider] = checkingSubscriptionStatus(provider)
+          announce()
+        }
+        // before the program is asked again: what a bridge starts from now on follows the switch
+        notifySubscriptionOffChange({ provider, off })
+        return { ok: true, statuses: snapshot() }
+      })
+      // back on: the program is asked again, and its answer arrives as a change
+      if (result.ok && !off) void checkOne(provider)
+      return result
+    },
+    async isOff(provider) {
+      if (statuses[provider].state === 'off') return true
+      const settings = await Promise.resolve()
+        .then(() => deps.getSettings())
+        .catch(() => null)
+      return settings !== null && subscriptionOffIn(settings, provider)
+    },
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -379,10 +527,19 @@ export function createSubscriptionStatusService(
       else signingIn.delete(provider)
       announce()
     },
-    setLoginUnfinished(provider, unfinished) {
-      if (loginUnfinished.has(provider) === unfinished) return
+    setLoginUnfinished(provider, unfinished, failure) {
+      const known = loginFailures.get(provider)
+      const next = unfinished ? failure : undefined
+      if (
+        loginUnfinished.has(provider) === unfinished &&
+        JSON.stringify(known) === JSON.stringify(next)
+      ) {
+        return
+      }
       if (unfinished) loginUnfinished.add(provider)
       else loginUnfinished.delete(provider)
+      if (next) loginFailures.set(provider, { ...next })
+      else loginFailures.delete(provider)
       announce()
     },
   }

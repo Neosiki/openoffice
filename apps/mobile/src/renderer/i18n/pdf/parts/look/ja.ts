@@ -1,0 +1,27 @@
+import type { zh } from './zh'
+
+export const ja = {
+  pdfLookGroupFind: '移動',
+  pdfLookGroupRead: '読む',
+  pdfLookGroupDocument: '文書',
+  pdfLookTitle: '表示方法',
+  pdfLookView: '表示',
+  pdfLookPages: 'ページのまま',
+  pdfLookText: '文字だけ',
+  pdfLookSpread: 'ページの並び',
+  pdfLookOne: '1 ページ',
+  pdfLookTwo: '2 ページ',
+  pdfLookCover: '表紙は別',
+  pdfLookFlow: 'めくる方向',
+  pdfLookDown: '上下に続けて',
+  pdfLookAcross: '横に 1 枚ずつ',
+  pdfLookPagesOf: '{count} ページ中 {first}–{last} ページ',
+  pdfLookPaper: '紙の色',
+  pdfLookWhite: '白',
+  pdfLookCream: 'クリーム',
+  pdfLookDark: '暗く',
+  pdfLookSample: 'あ',
+  pdfLookSide: '並べて表示',
+  pdfLookSidePane: '参照用',
+  pdfLookSwap: '左右のページを入れ替える',
+} as const satisfies Record<keyof typeof zh, string>

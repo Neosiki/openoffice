@@ -71,9 +71,11 @@ class FakeWindow {
 }
 
 const cursor = { x: 0, y: 0 }
+const switches: Record<string, string> = {}
 const workArea = { x: 0, y: 0, width: 2000, height: 1200 }
 
 vi.mock('electron', () => ({
+  app: { commandLine: { getSwitchValue: (name: string) => switches[name] ?? '' } },
   BrowserWindow: FakeWindow,
   screen: {
     getCursorScreenPoint: () => ({ ...cursor }),
@@ -132,6 +134,23 @@ vi.mock('../../epub/src/main/epub-main', () => ({
   requestEpubClose: vi.fn(() => Promise.resolve(true)),
 }))
 
+vi.mock('../../diagram/src/main/diagram-main', () => ({
+  diagramIsDirty: vi.fn(() => false),
+  requestDiagramClose: vi.fn(() => Promise.resolve(true)),
+}))
+
+const voiceIsRecordingIn = vi.fn(() => false)
+vi.mock('../../voice/src/main/voice-main', () => ({
+  voiceIsDirty: vi.fn(() => false),
+  voiceIsRecordingIn: (...args: unknown[]) => voiceIsRecordingIn(...(args as [])),
+  requestVoiceClose: vi.fn(() => Promise.resolve(true)),
+}))
+
+vi.mock('../../image/src/main/image-main', () => ({
+  imageIsDirty: vi.fn(() => false),
+  requestImageClose: vi.fn(() => Promise.resolve(true)),
+}))
+
 vi.mock('../src/main/tab-manager', () => ({
   canonicalPath: (p: string) => p.toLowerCase(),
 }))
@@ -164,6 +183,7 @@ beforeEach(async () => {
   instances.length = 0
   cursor.x = 0
   cursor.y = 0
+  delete switches['ozone-platform']
   detached = await import('../src/main/detached-windows')
 })
 
@@ -373,6 +393,51 @@ describe('a detached book', () => {
     await flush()
     expect(win.destroyed).toBe(true)
     vi.mocked(epubIsDirty).mockReturnValue(false)
+  })
+})
+
+describe('a detached diagram', () => {
+  it('is reported to MCP agents as kind diagram, with its own dirty state', async () => {
+    const { diagramIsDirty } = await import('../../diagram/src/main/diagram-main')
+    vi.mocked(diagramIsDirty).mockImplementation((id) => id === 61)
+    detached.createDetachedEditorWindow({
+      view: fakeView(61) as never,
+      kind: 'diagram',
+      title: 'flow.drawio',
+      filePath: 'C:/maps/flow.drawio',
+      applyMenuFor: () => {},
+    })
+    const docs = await detached.detachedOpenDocuments()
+    expect(docs.map((d) => [d.id, d.kind, d.filePath, d.dirty])).toEqual([
+      ['detached:61', 'diagram', 'C:/maps/flow.drawio', true],
+    ])
+    vi.mocked(diagramIsDirty).mockReturnValue(false)
+  })
+
+  it('asks before closing when dirty and keeps the window on cancel', async () => {
+    const { diagramIsDirty, requestDiagramClose } =
+      await import('../../diagram/src/main/diagram-main')
+    vi.mocked(diagramIsDirty).mockReturnValue(true)
+    vi.mocked(requestDiagramClose).mockResolvedValueOnce(false)
+    const view = fakeView(62)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'diagram',
+      title: 'flow.drawio',
+      filePath: 'C:/maps/flow.drawio',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(requestDiagramClose).toHaveBeenCalledWith(view.webContents, win)
+    expect(win.destroyed).toBe(false)
+
+    vi.mocked(requestDiagramClose).mockResolvedValueOnce(true)
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+    expect(win.destroyed).toBe(true)
+    vi.mocked(diagramIsDirty).mockReturnValue(false)
   })
 })
 
@@ -634,6 +699,33 @@ describe('docking a natively dragged window', () => {
     expect(detached.detachedFilePaths()).toEqual([])
   })
 
+  it.runIf(process.platform === 'linux')(
+    'never docks on native Wayland, where the cursor and window origins read (0, 0)',
+    () => {
+      vi.useFakeTimers()
+      switches['ozone-platform'] = 'wayland'
+      const h = { ...host(), band: vi.fn(() => ({ x: 0, y: -8, width: 1000, height: 56 })) }
+      detached.setDockHost(h)
+      detached.createDetachedEditorWindow({
+        view: fakeView(18) as never,
+        kind: 'docs',
+        title: 'a.docx',
+        applyMenuFor: () => {},
+      })
+      // the compositor's first configure moves the window without any drag
+      instances[0]!.emit('move')
+      vi.advanceTimersByTime(500)
+      expect(h.preview).not.toHaveBeenCalled()
+      expect(h.dock).not.toHaveBeenCalled()
+      expect(instances[0]!.destroyed).toBe(false)
+
+      switches['ozone-platform'] = 'x11'
+      instances[0]!.emit('move')
+      vi.advanceTimersByTime(500)
+      expect(h.dock).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it('clears the preview and the pending dock when the cursor leaves the strip', () => {
     vi.useFakeTimers()
     const h = host()
@@ -706,5 +798,86 @@ describe('dockBandFor', () => {
     win.shown = false
     expect(detached.dockBandFor(win as never)).toBeNull()
     expect(detached.dockBandFor(null)).toBeNull()
+  })
+})
+
+describe('documents the AI still writes', () => {
+  const STOP = 0
+  const KEEP = 1
+  let left = 2
+  let shell: FakeWindow | null
+  const ask = vi.fn(async (_parent: unknown, _options: unknown) => STOP)
+  const stopForClosing = vi.fn(async () => void (left = 0))
+  let requestHtmlClose: ReturnType<typeof vi.fn>
+
+  beforeEach(async () => {
+    left = 2
+    shell = null
+    ask.mockClear()
+    stopForClosing.mockClear()
+    const { installWorkClosing } = await import('../src/main/projects/work/ask-before-closing')
+    installWorkClosing({
+      ...{ stopForClosing, ask },
+      remaining: () => left,
+      windows: () => [shell, ...detached.detachedWindows()] as never,
+      lang: () => 'en',
+      reveal: vi.fn(),
+      quit: vi.fn(),
+      quitIsOff: vi.fn(),
+    })
+    const html = await import('../../html/src/main/html-main')
+    vi.mocked(html.htmlIsDirty).mockReturnValue(true)
+    requestHtmlClose = vi.mocked(html.requestHtmlClose) as never
+    requestHtmlClose.mockReset().mockResolvedValue(true)
+  })
+
+  const open = (id: number): FakeWindow =>
+    detached.createDetachedEditorWindow({
+      view: fakeView(id) as never,
+      kind: 'html',
+      title: 'page.html',
+      applyMenuFor: () => {},
+    }) as never
+  const close = async (win: FakeWindow) => {
+    win.emit('close', { preventDefault: vi.fn() })
+    await flush()
+  }
+
+  it('are asked about by the last window, before its own document', async () => {
+    const win = open(41)
+    ask.mockResolvedValueOnce(KEEP)
+    await close(win)
+    expect(requestHtmlClose).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+
+    requestHtmlClose.mockResolvedValueOnce(false)
+    await close(win)
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(win.destroyed).toBe(false)
+    expect(stopForClosing).not.toHaveBeenCalled()
+
+    await close(win)
+    expect(ask).toHaveBeenCalledTimes(3)
+    expect(win.destroyed).toBe(true)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('go on while another window is there', async () => {
+    shell = new FakeWindow({})
+    const [first, second] = [open(42), open(43)]
+    await close(first)
+    expect(first.destroyed).toBe(true)
+    shell.destroyed = true
+    expect(ask).not.toHaveBeenCalled()
+    expect(stopForClosing).not.toHaveBeenCalled()
+    await close(second)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
+  })
+
+  it('stop when a program closes the last window without a question', () => {
+    open(44)
+    detached.closeDetachedWithoutPrompt('detached:44')
+    expect(stopForClosing).toHaveBeenCalledTimes(1)
   })
 })

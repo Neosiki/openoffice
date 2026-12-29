@@ -10,7 +10,7 @@ describe('HWP autosave wiring', () => {
     expect(app).toContain("useAutoSavePref('hwpapp.autoSave', window.hwpApi)")
     expect(app).toContain('startAutosave({')
     expect(app).toContain("save: () => save('save', true)")
-    expect(app).toContain('className="hwp-topbar"')
+    expect(app).toContain('data-testid="hwp-topbar"')
   })
 
   it('passes the automatic flag through preload and commit-save', () => {

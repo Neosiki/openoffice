@@ -57,16 +57,15 @@ function listedId(
  * - inside a registered project folder: that project, unless the document was set to "no project";
  * - outside every project folder: the remembered choice and its last chat, else "no project";
  * - untitled: "no project", or the project a create flow opened it in;
- * - home: the home panel's last choice.
+ * - home: never a project. The home question reads the starred files; a choice an older
+ *   app stored (`homeProjectId`) stays in the settings and is not used.
  */
 export function selectionFor(
   settings: StoredProjectsSettings,
   target: ResolvedSelectionTarget,
   platform: NodeJS.Platform,
 ): ProjectSelection {
-  if (target.kind === 'home') {
-    return { projectId: listedId(settings, settings.homeProjectId), initialChatId: null }
-  }
+  if (target.kind === 'home') return { projectId: null, initialChatId: null }
   if (target.kind === 'untitled') {
     return { projectId: listedId(settings, target.projectId), initialChatId: null }
   }
@@ -84,8 +83,8 @@ export function selectionFor(
 /**
  * Remember a choice (changes `settings`). A document inside a project keeps only
  * "no project" (or its undoing); a document outside every project keeps its choice
- * (and its last chat while the project stays the same); the home panel keeps its
- * last choice; an untitled document keeps nothing.
+ * (and its last chat while the project stays the same); home and an untitled document
+ * keep nothing.
  */
 export function recordSelection(
   settings: StoredProjectsSettings,
@@ -93,11 +92,7 @@ export function recordSelection(
   projectId: ProjectId | null,
   platform: NodeJS.Platform,
 ): void {
-  if (target.kind === 'home') {
-    settings.homeProjectId = projectId
-    return
-  }
-  if (target.kind === 'untitled') return
+  if (target.kind === 'home' || target.kind === 'untitled') return
   const { docKey } = target
   const container = containerOf(docKey, settings, platform)
   if (container) {

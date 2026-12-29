@@ -1099,6 +1099,20 @@ describe('document fontTable substitution hints', () => {
     expect(cssFontFamily('NanumMyeongjo')).toContain("'NanumMyeongjo'")
   })
 
+  it('keeps BatangChe and Batang on their own chains despite fontTable altName', () => {
+    setDocFontTable([
+      { name: '\ubc14\ud0d5\uccb4', altName: 'BatangChe' },
+      { name: '\ubc14\ud0d5', altName: 'Batang' },
+    ])
+    expect(lineHeightFactor('\ubc14\ud0d5\uccb4')).toBe(1.3029)
+    expect(cssFontFamily('\ubc14\ud0d5\uccb4')).toBe(
+      "'\ubc14\ud0d5\uccb4','GenOffice Che Latin KR','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+    )
+    expect(cssFontFamily('\ubc14\ud0d5')).toBe(
+      "'\ubc14\ud0d5','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+    )
+  })
+
   it('missing hangul-named face with a sans PANOSE takes the Malgun class', () => {
     setDocFontTable([{ name: '원신한 Light', panose: '020B0303000000000000' }])
     expect(cssFontFamily('원신한 Light')).toBe(
@@ -1881,18 +1895,23 @@ describe('hangulSpaceOffsets', () => {
     expect(hangulSpaceOffsets(`${H}  ${H}`)).toEqual([2, 3])
   })
 
-  it('leaves Latin, digit, punctuation, Han and kana contexts alone', () => {
+  it('leaves single Latin, digit, and ASCII punctuation spaces alone', () => {
     expect(hangulSpaceOffsets('A B 1 2')).toEqual([])
     expect(hangulSpaceOffsets(`${H}, A`)).toEqual([])
     expect(hangulSpaceOffsets(`A (${H})`)).toEqual([])
-    expect(hangulSpaceOffsets('\u6f22 \u5b57')).toEqual([])
-    expect(hangulSpaceOffsets('\u3042 \u3044 \u30a2')).toEqual([])
     expect(hangulSpaceOffsets(`${H}\u00a0${H}`)).toEqual([])
+  })
+
+  it('widens spaces next to Han, kana, or another space', () => {
+    expect(hangulSpaceOffsets('\u6f22 \u5b57')).toEqual([1])
+    expect(hangulSpaceOffsets('\u3042 \u3044 \u30a2')).toEqual([1, 3])
+    expect(hangulSpaceOffsets('A  B')).toEqual([1, 2])
   })
 
   it('reads the neighbour across the text edges', () => {
     expect(hangulSpaceOffsets(' A', H)).toEqual([0])
     expect(hangulSpaceOffsets('A ', '', H)).toEqual([1])
+    expect(hangulSpaceOffsets(' ', H, H)).toEqual([0])
     expect(hangulSpaceOffsets(' A', 'B')).toEqual([])
     expect(hangulSpaceOffsets('A ', 'B', '')).toEqual([])
   })

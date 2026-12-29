@@ -1,0 +1,80 @@
+/* Reading aloud (features/aloud): the bar under the pages, and the sentence that is read. */
+.m-pdf-aloud-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--m-space-2);
+  padding: var(--m-space-2) calc(var(--m-space-4) + var(--m-safe-right))
+    calc(var(--m-space-2) + var(--m-safe-bottom)) calc(var(--m-space-4) + var(--m-safe-left));
+  border-block-start: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+
+.m-pdf-aloud-bar .m-pdf-aloud-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--m-hit);
+  height: var(--m-hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--m-radius-full);
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+}
+
+.m-pdf-aloud-bar .m-pdf-aloud-rate {
+  margin-inline-start: auto;
+  padding: 0 var(--m-space-2);
+  border: 0;
+  border-radius: var(--m-radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* back and forward follow the direction the bar is read in */
+.m-pdf-aloud-turns:dir(rtl) svg {
+  transform: scaleX(-1);
+}
+
+.m-pdf-aloud-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+  padding: var(--m-space-2) var(--m-space-4) var(--m-space-4);
+}
+
+.m-pdf-aloud-sheet p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
+  line-height: 1.5;
+}
+
+.m-pdf-aloud-sheet .m-pdf-aloud-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+/* the speeds side by side, in two rows where large text leaves them no room */
+.m-pdf-aloud-sheet .ds-choice-group-row .ds-choice {
+  flex: 1 1 3.25rem;
+  white-space: nowrap;
+}
+
+/* Over the letters of a white, a cream and a dark page alike, whatever the theme of the app. */
+.m-pdf-spoken {
+  --m-pdf-spoken: rgb(99 102 241 / 30%);
+
+  position: absolute;
+  z-index: var(--m-z-page-2);
+  border-radius: var(--m-space-half);
+  background: var(--m-pdf-spoken);
+  pointer-events: none;
+}

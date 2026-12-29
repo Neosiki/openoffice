@@ -1,0 +1,26 @@
+import type { zh } from './zh'
+
+export const ko = {
+  pdfPensBrush: '붓펜',
+  pdfPensDashed: '점선펜',
+  pdfPensMoreColors: '다른 색',
+  pdfPensMoreColorsHint: '고른 색은 펜 칸에 남습니다',
+  pdfPensRecentColors: '최근에 쓴 색',
+  pdfPensColorOrange: '주황',
+  pdfPensColorPurple: '보라',
+  pdfPensColorGray: '회색',
+  pdfPensColorWhite: '흰색',
+  pdfPensToneDarkest: '아주 진한 {color}',
+  pdfPensToneDark: '진한 {color}',
+  pdfPensToneLight: '연한 {color}',
+  pdfPensToneLightest: '아주 연한 {color}',
+  pdfPensPaperDots: '점',
+  pdfPensPaperCornell: '코넬 노트',
+  pdfPensPaperStaff: '오선지',
+  pdfPensPaperChecklist: '할 일',
+  pdfPensPaperWeek: '주간 계획',
+  pdfPensPaperSpacing: '줄 간격',
+  pdfPensPaperTone: '종이 색',
+  pdfPensPaperCream: '미색',
+  pdfPensPaperInsert: '{n}쪽 다음에 넣기',
+} as const satisfies Record<keyof typeof zh, string>

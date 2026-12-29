@@ -18,6 +18,7 @@ import {
   type HbSubsetWasm,
   type WritebackFontLocator,
 } from '../../../../../packages/pdf-structure/src/writeback'
+import { rewriteKeepingProtection } from '../../../../pdf/src/main/protected-rewrite'
 import type { StoredTranslation } from '../../../../../packages/pdf-structure/src/store/store'
 
 /**
@@ -87,7 +88,8 @@ export function translatedPdfPayloadOf(
  * (packages/pdf-structure writeback): finished blocks translated, the rest
  * in the source language. The report carries the writer's report and the
  * stored translation's report of the same tree, so the caller can tell why a
- * block stayed untranslated.
+ * block stayed untranslated. A protected source is opened in memory only, and
+ * the result carries its password and restrictions (decision 0276).
  */
 export const translatedPdfWriter: TranslatedPdfWriter | null = async (input) => {
   const payload = translatedPdfPayloadOf(input.payload)
@@ -98,17 +100,20 @@ export const translatedPdfWriter: TranslatedPdfWriter | null = async (input) => 
   const { lang, bilingual } = payload
   const stored = await input.translations(input.docHash, lang)
   const translated = buildTranslatedTree(input.tree, lang, stored)
-  const result = await writeTranslatedPdf(input.pdf, {
-    pdfium: input.pdfium,
-    hbSubsetWasm: await input.hbSubsetWasm(),
-    tree: input.tree,
-    translated,
-    ...(input.ocr ? { ocr: input.ocr } : {}),
-    ...(input.fontLocator ? { fontLocator: input.fontLocator } : {}),
-    // each source page beside its translated page (decision 0057)
-    ...(bilingual ? { bilingual } : {}),
-    onProgress: (done, total) => input.onProgress(done, total),
-  })
+  const hbSubsetWasm = await input.hbSubsetWasm()
+  const result = await rewriteKeepingProtection(input.pdfium, input.pdf, input.password, (pdf) =>
+    writeTranslatedPdf(pdf, {
+      pdfium: input.pdfium,
+      hbSubsetWasm,
+      tree: input.tree,
+      translated,
+      ...(input.ocr ? { ocr: input.ocr } : {}),
+      ...(input.fontLocator ? { fontLocator: input.fontLocator } : {}),
+      // each source page beside its translated page (decision 0057)
+      ...(bilingual ? { bilingual } : {}),
+      onProgress: (done, total) => input.onProgress(done, total),
+    }),
+  )
   const report: PdfTranslatedPdfReport = {
     writer: result.report,
     translation: translationReport(input.tree, lang, stored),

@@ -20,6 +20,16 @@ export interface FamilyInfo {
   ko?: string
   /** the font declares Hangul coverage, or carries a Korean name */
   hangul: boolean
+  /** East Asian text of a slide can be set in it (a:ea) */
+  ea?: boolean
+  /** Hebrew, Arabic, Thai, Indic and the like can (a:cs) */
+  cs?: boolean
+  /**
+   * The names Office finds its faces by, when the family's own is not one of them: Office goes by
+   * nameID 1 (`Paperlogy 7 Bold`), the enumeration by the family that groups the weights
+   * (`Paperlogy`, or `Paperlogy 7`), and a file that names the group opens there in another font.
+   */
+  officeNames?: string[]
 }
 
 const KOREAN_LANG_ID = 0x0412
@@ -65,11 +75,58 @@ export function declaresHangul(os2: Buffer | null): boolean {
   return (os2.readUInt32BE(78) & ((1 << 19) | (1 << 21))) !== 0
 }
 
+const bitsIn = (bits: (n: number) => boolean, ranges: ReadonlyArray<readonly [number, number]>) =>
+  ranges.some(([from, to]) => {
+    for (let n = from; n <= to; n++) if (bits(n)) return true
+    return false
+  })
+/** OS/2 ulCodePageRange and ulUnicodeRange bits of the scripts that go into a:ea and a:cs */
+const EA_PAGES = [[17, 21]] as const
+const EA_RANGES = [
+  [28, 28],
+  [48, 56],
+  [59, 59],
+  [61, 61],
+] as const
+const CS_PAGES = [
+  [5, 6],
+  [16, 16],
+] as const
+const CS_RANGES = [
+  [11, 25],
+  [70, 75],
+  [80, 81],
+] as const
+/** Characters beyond the BMP */
+const NON_PLANE_0 = 57
+
+/**
+ * Which text of a slide besides Latin a font is for, as PowerPoint for Windows reads it off the
+ * OS/2 table when a font is picked. One difference: PowerPoint takes characters beyond the BMP and
+ * half-width forms for East Asian text, so Calibri, Cambria, Verdana or Tahoma picked for a line
+ * takes its Hangul out of the Korean font. Here only symbol and emoji fonts count by the first of
+ * these, the ones that declare no alphabet but Latin 1.
+ */
+export function declaredScripts(os2: Buffer | null): { ea: boolean; cs: boolean } {
+  if (!os2 || os2.length < 58) return { ea: false, cs: false }
+  const range = (n: number) => ((os2.readUInt32BE(42 + 4 * (n >> 5)) >>> (n & 31)) & 1) === 1
+  const page = (n: number) => os2.length >= 82 && ((os2.readUInt32BE(78) >>> n) & 1) === 1
+  const symbols = range(NON_PLANE_0) && !bitsIn(page, [[1, 8]])
+  return {
+    ea: bitsIn(page, EA_PAGES) || bitsIn(range, EA_RANGES) || symbols,
+    cs: bitsIn(page, CS_PAGES) || bitsIn(range, CS_RANGES),
+  }
+}
+
 /** One family spelling of one face, with the Korean spelling of the same nameID */
 export interface FaceFamily {
   name: string
   ko?: string
   hangul: boolean
+  ea?: boolean
+  cs?: boolean
+  /** the nameID 1 family of the face, in English, when `name` is not a nameID 1 family itself */
+  office?: string
 }
 
 /**
@@ -80,14 +137,23 @@ export interface FaceFamily {
 export function faceFamilies(
   records: readonly FamilyNameRecord[],
   hangulDeclared: boolean,
+  scripts: Pick<FaceFamily, 'ea' | 'cs'> = {},
 ): FaceFamily[] {
   const out: FaceFamily[] = []
+  const office = records.filter((r) => r.id === 1)
+  const officeName = (office.find((r) => !r.korean) ?? office[0])?.name
   for (const id of [16, 1] as const) {
     const names = records.filter((r) => r.id === id)
     const ko = names.find((r) => r.korean && HANGUL.test(r.name))?.name
     for (const { name } of names) {
       if (out.some((f) => f.name === name)) continue
-      out.push(ko ? { name, ko, hangul: true } : { name, hangul: hangulDeclared })
+      out.push({
+        name,
+        ...(ko ? { ko } : {}),
+        hangul: !!ko || hangulDeclared,
+        ...scripts,
+        ...(officeName && office.every((r) => r.name !== name) ? { office: officeName } : {}),
+      })
     }
   }
   return out
@@ -106,18 +172,24 @@ function mergeFaces(
 ) {
   let ko: string | undefined
   let hangul = false
+  const scripts: Pick<FaceFamily, 'ea' | 'cs'> = {}
   for (const f of hits) {
     hangul ||= f.hangul
+    for (const key of ['ea', 'cs'] as const)
+      if (f[key] !== undefined) scripts[key] = scripts[key] || f[key]
     if (ko !== undefined || !f.ko) continue
     const suffix = suffixOf?.(f) ?? ''
     if (!f.ko.toLowerCase().endsWith(suffix.toLowerCase())) continue
     const name = f.ko.slice(0, f.ko.length - suffix.length).trim()
     if (name && norm(name) !== norm(family)) ko = name
   }
-  return ko ? { ko, hangul } : { hangul }
+  return { ...(ko ? { ko } : {}), hangul, ...scripts }
 }
 
-/** Info for each enumerated family that is Korean in name or coverage; the rest are left out. */
+/**
+ * Info for each enumerated family whose files say something of it, and for the names Office knows
+ * its faces by; the rest are left out.
+ */
 export function resolveFamilyInfo(
   families: readonly string[],
   faces: readonly FaceFamily[],
@@ -129,25 +201,29 @@ export function resolveFamilyInfo(
     if (list) list.push(f)
     else exact.set(key, [f])
   }
-  const out: Array<[string, FamilyInfo]> = []
-  for (const family of families) {
-    const hits = exact.get(norm(family))
-    let info: FamilyInfo
-    if (hits) info = mergeFaces(family, hits)
-    else {
-      const lower = family.toLowerCase()
-      const suffixOf = (f: FaceFamily) => f.name.slice(family.length)
-      info = mergeFaces(
-        family,
-        faces.filter(
-          (f) => f.name.toLowerCase().startsWith(lower) && STYLE_SUFFIX.test(suffixOf(f)),
-        ),
-        suffixOf,
-      )
-    }
-    if (info.hangul || info.ko) out.push([family, info])
+  const infoOf = (family: string): FamilyInfo | undefined => {
+    const named = exact.get(norm(family))
+    const lower = family.toLowerCase()
+    const suffixOf = (f: FaceFamily) => f.name.slice(family.length)
+    const hits =
+      named ??
+      faces.filter((f) => f.name.toLowerCase().startsWith(lower) && STYLE_SUFFIX.test(suffixOf(f)))
+    const info = mergeFaces(family, hits, named ? undefined : suffixOf)
+    if (!info.hangul && info.ea === undefined) return undefined
+    if (named?.some((f) => !f.office)) return info
+    const names = new Set(hits.map((f) => f.office ?? f.name))
+    return { ...info, officeNames: [...names].sort((a, b) => a.localeCompare(b)) }
   }
-  return out
+  const out = new Map<string, FamilyInfo>()
+  for (const family of families) {
+    const info = infoOf(family)
+    if (info) out.set(family, info)
+    for (const name of info?.officeNames ?? []) {
+      const own = infoOf(name)
+      if (own) out.set(name, own)
+    }
+  }
+  return [...out]
 }
 
 function scanFile(path: string, faces: FaceFamily[], seen: Set<string>): void {
@@ -163,10 +239,11 @@ function scanFile(path: string, faces: FaceFamily[], seen: Set<string>): void {
       if (!tables) continue
       const name = readTable(fd, tables, 'name', 1 << 20)
       if (!name) continue
-      const hangul = declaresHangul(readTable(fd, tables, 'OS/2', 512))
-      for (const f of faceFamilies(parseFamilyNames(name), hangul)) {
+      const os2 = readTable(fd, tables, 'OS/2', 512)
+      const scripts = declaredScripts(os2)
+      for (const f of faceFamilies(parseFamilyNames(name), declaresHangul(os2), scripts)) {
         // the faces of one family repeat the same spellings
-        const key = `${f.name}\0${f.ko ?? ''}\0${f.hangul}`
+        const key = JSON.stringify(f)
         if (seen.has(key)) continue
         seen.add(key)
         faces.push(f)

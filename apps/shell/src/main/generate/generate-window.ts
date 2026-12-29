@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
-import { safeExternalUrl } from '@genoffice/electron-utils'
+import { safeExternalUrl, withRecentFileDialogPolicy } from '@genoffice/electron-utils'
 import {
   GENERATE_CHANNELS,
   type AiTargetKind,
@@ -32,10 +32,20 @@ import {
 import { GENERATE_HOME_CHANNELS } from '../../shared/generate-home-channels'
 import { generateText } from '../../renderer/src/i18n/strings-generate'
 import { setGenerateTabIdResolver } from './handoff'
-import { convertSource, markdownRedactionNotice, type ConvertedDocument } from './convert'
+import {
+  convertedFileOf,
+  convertSource,
+  markdownRedactionNotice,
+  type ConvertedDocument,
+} from './convert'
 import { inspectMaterial, SUPPORTED_MATERIAL_EXTS } from './materials'
 import { createOpenMaterials, type OpenMaterialsDeps } from './open-materials'
-import { GenerateSession, type MaterialRef } from './session'
+import {
+  GenerateSession,
+  type GenerateEditor,
+  type GenerateEditorAnswer,
+  type MaterialRef,
+} from './session'
 import { generateTitleBarOverlay } from './title-bar'
 import type { NewDocumentOpener } from '../projects/new-documents'
 
@@ -58,6 +68,25 @@ export interface GenerateWindowDeps {
    * it, the window offers no conversion.
    */
   openConvertedTab?(doc: ConvertedDocument, opener: NewDocumentOpener | null): void
+  /**
+   * Before "make" while the new document's editor is off (editor choice spec
+   * 7.3): [Turn on and open] [Cancel], or with `withFileOnly` also [Create
+   * the file only]. Without it, "make" never asks.
+   */
+  askEditor?(
+    editor: GenerateEditor,
+    withFileOnly: boolean,
+    source?: string,
+  ): Promise<GenerateEditorAnswer>
+  /** whether AI features are on; the AI "make" is refused while they are off */
+  aiOn?(): boolean
+  /**
+   * "Create the file only": write the bytes under a free name like `fileName`
+   * where new documents go, show it in its folder, answer its path
+   */
+  saveConvertedFile?(fileName: string, bytes: Uint8Array): Promise<string>
+  /** a page other than home (a project's own tab) may start the window with this file */
+  mayOpenFrom?(webContentsId: number, path: string): boolean
   /** every starred file in a Starred-view group */
   starredGroupPaths(group: string): string[]
   /** the shell tab id behind a webContents, for the run-started records */
@@ -69,7 +98,7 @@ export interface GenerateWindowDeps {
 let deps: GenerateWindowDeps | null = null
 let win: BrowserWindow | null = null
 let session: GenerateSession | null = null
-/** where the open window was opened from (home or an editor window) */
+/** where the open window was opened from */
 let opener: NewDocumentOpener | null = null
 let ipcRegistered = false
 
@@ -106,19 +135,23 @@ function registerIpc(): void {
   ipcMain.handle(GENERATE_CHANNELS.setKind, (event, kind: unknown) => {
     if (fromWindow(event)) session?.setKind(kind)
   })
+  ipcMain.handle(GENERATE_CHANNELS.setSpeakerNotesSeparate, (event, enabled: unknown) => {
+    if (fromWindow(event)) session?.setSpeakerNotesSeparate(enabled)
+  })
   ipcMain.handle(GENERATE_CHANNELS.setConvert, (event, kind: unknown) => {
     if (fromWindow(event)) session?.setConvert(kind)
   })
   ipcMain.handle(GENERATE_CHANNELS.addMaterials, async (event) => {
     if (!fromWindow(event) || !session || !win || !deps) return
     const lang = deps.lang()
-    const result = await dialog.showOpenDialog(win, {
+    const options = withRecentFileDialogPolicy<Electron.OpenDialogOptions>({
       title: generateText(lang, 'dialogAddTitle'),
       filters: [
         { name: generateText(lang, 'filterSupported'), extensions: [...SUPPORTED_MATERIAL_EXTS] },
       ],
       properties: ['openFile', 'multiSelections'],
     })
+    const result = await dialog.showOpenDialog(win, options)
     if (!result.canceled) await session?.addPaths(result.filePaths)
   })
   ipcMain.handle(GENERATE_CHANNELS.removeMaterial, (event, key: unknown) => {
@@ -138,18 +171,22 @@ function registerIpc(): void {
     if (fromWindow(event)) closeGenerateWindow()
   })
 
-  // Home's entry points. Only the shell window's own page (Home) may ask.
+  // The entry points of the shell's own pages: Home, and a project's tab for the
+  // files of its project.
   const fromHome = (event: IpcMainInvokeEvent): boolean => {
     const parent = deps?.parentWindow()
     return !!parent && !parent.isDestroyed() && event.sender === parent.webContents
   }
   ipcMain.handle(GENERATE_HOME_CHANNELS.openWithPaths, (event, paths: unknown) => {
-    if (!fromHome(event)) return
-    openGenerateWindowWithPaths(stringList(paths))
+    const asked = stringList(paths)
+    if (fromHome(event)) return openGenerateWindowWithPaths(asked, { kind: 'home' })
+    const id = event.sender.id
+    if (asked.length === 0 || !asked.every((path) => deps?.mayOpenFrom?.(id, path))) return
+    openGenerateWindowWithPaths(asked, { kind: 'window', webContentsId: id })
   })
   ipcMain.handle(GENERATE_HOME_CHANNELS.openWithGroup, (event, group: unknown) => {
     if (!fromHome(event) || !deps || typeof group !== 'string' || !group) return
-    openGenerateWindowWithPaths(deps.starredGroupPaths(group))
+    openGenerateWindowWithPaths(deps.starredGroupPaths(group), { kind: 'home' })
   })
 }
 
@@ -171,8 +208,24 @@ function sessionFor(d: GenerateWindowDeps, refs: MaterialRef[], kind?: AiTargetK
               convertSource(kind, path, { untitled: generateText(d.lang(), 'untitled') }),
             openConvertedTab: (doc: ConvertedDocument) => d.openConvertedTab!(doc, opener),
             redactionNotice: (path: string) => markdownRedactionNotice(path),
+            ...(d.saveConvertedFile
+              ? {
+                  saveConvertedFile: async (doc: ConvertedDocument) => {
+                    const untitled = generateText(d.lang(), 'untitled')
+                    const file = await convertedFileOf(doc.content, doc.sources[0] ?? '', untitled)
+                    await d.saveConvertedFile!(file.fileName, file.bytes)
+                  },
+                }
+              : {}),
           }
         : {}),
+      ...(d.askEditor
+        ? {
+            askEditor: (editor: GenerateEditor, withFileOnly: boolean, source?: string) =>
+              d.askEditor!(editor, withFileOnly, source),
+          }
+        : {}),
+      ...(d.aiOn ? { aiOn: () => d.aiOn!() } : {}),
       push: pushState,
       close: () => closeGenerateWindow(),
       newId: () => randomUUID(),
@@ -190,7 +243,7 @@ export function openGenerateWindow(init: {
   refs: MaterialRef[]
   kind?: AiTargetKind
   parent?: BrowserWindow | null
-  /** the entry point's window (home or an editor); the new tab follows its project */
+  /** the entry point's window (home, an editor or a project's tab); the new tab follows its project */
   opener?: NewDocumentOpener | null
 }): void {
   const d = deps
@@ -277,9 +330,9 @@ export function openGenerateWindow(init: {
   void current.refresh()
 }
 
-/** Home: these files as the starting materials */
-export function openGenerateWindowWithPaths(paths: string[], parent?: BrowserWindow | null): void {
-  openGenerateWindow({ refs: paths.map((path) => ({ path })), parent, opener: { kind: 'home' } })
+/** These files as the starting materials */
+function openGenerateWindowWithPaths(paths: string[], opener: NewDocumentOpener): void {
+  openGenerateWindow({ refs: paths.map((path) => ({ path })), opener })
 }
 
 /**

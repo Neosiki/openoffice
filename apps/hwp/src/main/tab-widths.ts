@@ -216,7 +216,7 @@ function writeHwpTabs(file: Uint8Array, measured: Map<string, TabMeasure>): Uint
 
 // ---- HWPX ----
 
-interface ZipEntry {
+export interface ZipEntry {
   name: string
   /** the central directory record */
   central: Buffer
@@ -243,7 +243,7 @@ const ENCRYPTED_ENTRY = 0x1
 const SECTION_PART = /^Contents\/section(\d+)\.xml$/
 
 /** The entries of a zip in the order of the file, or null for one this does not handle. */
-function zipEntries(zip: Buffer): { entries: ZipEntry[]; centralStart: number } | null {
+export function zipEntries(zip: Buffer): { entries: ZipEntry[]; centralStart: number } | null {
   let endAt = -1
   for (
     let at = zip.length - END_SIZE;
@@ -297,7 +297,7 @@ function zipEntries(zip: Buffer): { entries: ZipEntry[]; centralStart: number } 
   return { entries: ordered, centralStart }
 }
 
-function entryData(zip: Buffer, entry: ZipEntry): Buffer | null {
+export function entryData(zip: Buffer, entry: ZipEntry): Buffer | null {
   const raw = zip.subarray(entry.dataStart, entry.dataStart + entry.compressedSize)
   if (entry.method === STORED) return Buffer.from(raw)
   if (entry.method === DEFLATED) return inflateRawSync(raw)
@@ -305,7 +305,7 @@ function entryData(zip: Buffer, entry: ZipEntry): Buffer | null {
 }
 
 /** The zip with some entries' content replaced; every other entry's bytes are copied as they were. */
-function rewriteZip(
+export function rewriteZip(
   zip: Buffer,
   parts: { entries: ZipEntry[] },
   changed: Map<string, Buffer>,
@@ -366,8 +366,12 @@ interface XmlTab {
 }
 
 const TAG = /<(\/?)([A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
-const attrOf = (attrs: string, name: string): string | undefined =>
-  new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1]
+const attrOf = (attrs: string, name: string): string | undefined => {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs)
+  return match?.[1] ?? match?.[2]
+}
+
+const ATTR_VALUE = (name: string) => new RegExp(`\\s${name}\\s*=\\s*(?:"[^"]*"|'[^']*')`)
 
 /**
  * The tabs without values of one section part: `width="0"` (the engine's way of writing a
@@ -505,9 +509,9 @@ function writeHwpxTabs(file: Uint8Array, measured: Map<string, TabMeasure>): Uin
       if (!value) continue
       const element = section.xml
         .slice(tab.start, tab.end)
-        .replace(/\swidth="[^"]*"/, ` width="${value.width}"`)
-        .replace(/\sleader="[^"]*"/, ` leader="${value.fill}"`)
-        .replace(/\stype="[^"]*"/, ` type="${value.type + 1}"`)
+        .replace(ATTR_VALUE('width'), ` width="${value.width}"`)
+        .replace(ATTR_VALUE('leader'), ` leader="${value.fill}"`)
+        .replace(ATTR_VALUE('type'), ` type="${value.type + 1}"`)
       xml += section.xml.slice(at, tab.start) + element
       at = tab.end
       any = true

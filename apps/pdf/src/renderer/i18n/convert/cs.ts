@@ -39,6 +39,7 @@ export const cs = {
   cvOpenFolder: 'Otevřít složku',
   cvClose: 'Zavřít',
   cvWarnPageAsImage: 'Stránky vložené jako obrázek, protože jejich text nešel přečíst: {pages}',
+  cvWarnPageLost: 'Stránky vynechané, protože v souboru PDF chybí: {pages}',
   cvWarnScannedHint:
     'Naskenované stránky se mohou stát textem, pokud je nejdřív přečtete pomocí AI.',
   cvWarnAllPagesAsImages:
@@ -64,6 +65,9 @@ export const cs = {
   cvErrFailed: 'Převod se nezdařil.',
   cvPageImageAlt: 'Stránka {page}',
   imgExportWholePages: 'Celé stránky',
+  imgExportCurrentPage: 'Jen aktuální stránka',
+  imgExportCurrentPageTip: 'Exportovat zobrazenou stránku jako jeden soubor PNG',
+  imgExportCurrentPageJpgTip: 'Exportovat zobrazenou stránku jako jeden soubor JPG',
   imgExportEmbedded: 'Jen obrázky ve stránkách',
   imgExportEmbeddedTip: 'Uložit obrázky vložené do stránek jako soubory PNG v původním rozlišení',
   imgExportFolderTitle: 'Složka pro export obrázků',

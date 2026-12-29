@@ -2,6 +2,8 @@
 
 Sheets es el editor de hojas de cálculo; el cálculo se ejecuta en un proceso separado, un motor Rust (un fallo ahí nunca tumba la aplicación). Abre y guarda archivos .xlsx; .csv y .tsv se abren como tablas.
 
+**Revisar → Contraseña de apertura** (`.xlsx`, `.xlsm`). Los cambios se aplican al guardar. Las copias ya guardadas conservan su contraseña.
+
 ## La interfaz
 
 - **Cinta de opciones**: ocho pestañas, que se detallan una a una más abajo.

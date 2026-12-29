@@ -12,6 +12,7 @@
  */
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -19,6 +20,8 @@ import { basename, dirname, join, resolve } from 'node:path'
 export const TRACKED_TEMP_PREFIXES = [
   'genoffice-codex-app-server-',
   'genoffice-claude-code-',
+  'genoffice-antigravity-acp-',
+  'genoffice-copilot-cli-',
 ] as const
 
 const RECORD_PREFIX = 'ai-temp-dir-'
@@ -27,6 +30,13 @@ const RECORD_VERSION = 1
 const OWNER_START_SLACK_MS = 10_000
 
 let recordDir: string | undefined
+
+/** folders this process made and has not removed, with the record directory of each */
+const liveDirs = new Map<string, string | undefined>()
+
+/** How long `removeTrackedTempDirsSync` waits for ended programs to let go of their files */
+const SYNC_REMOVE_LIMIT_MS = 3_000
+const SYNC_REMOVE_RETRY_MS = 100
 
 /** Where records go; the app's userData. Called by `initSubscriptionChildTracking`. */
 export function setSubscriptionTempRecordDir(dir: string | undefined): void {
@@ -112,6 +122,7 @@ export async function createTrackedTempDir(
 ): Promise<string> {
   const path = await mkdtemp(join(options.tempRoot ?? tmpdir(), prefix))
   const dir = options.recordDir ?? recordDir
+  liveDirs.set(path, dir)
   if (!dir) return path
   try {
     await mkdir(dir, { recursive: true })
@@ -144,8 +155,34 @@ export async function removeTrackedTempDir(
   )
   // a locked folder keeps its record, so the next start tries again
   if (!removed) return
+  liveDirs.delete(path)
   const dir = options.recordDir ?? recordDir
   if (dir) await rm(join(dir, recordName(path)), { force: true }).catch(() => undefined)
+}
+
+/**
+ * Remove every folder this process made and still has, for the app's quit: it
+ * exits without waiting for an asynchronous removal. Call it once the programs
+ * were told to end. Windows refuses while a file is open, and an ended program
+ * lets go of its files a moment later, so it is tried again for a short while;
+ * what is left keeps its record for the next start.
+ */
+export function removeTrackedTempDirsSync(limitMs = SYNC_REMOVE_LIMIT_MS): void {
+  const deadline = Date.now() + limitMs
+  const pause = new Int32Array(new SharedArrayBuffer(4))
+  for (;;) {
+    for (const [path, dir] of liveDirs) {
+      try {
+        rmSync(path, { recursive: true, force: true })
+        liveDirs.delete(path)
+        if (dir) rmSync(join(dir, recordName(path)), { force: true })
+      } catch {
+        // a program still has it open
+      }
+    }
+    if (liveDirs.size === 0 || Date.now() >= deadline) return
+    Atomics.wait(pause, 0, 0, SYNC_REMOVE_RETRY_MS)
+  }
 }
 
 export interface CleanupTempDirsOptions extends TempDirOptions {

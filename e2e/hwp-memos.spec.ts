@@ -270,7 +270,7 @@ test('adds a memo on a selection from the right-click menu', async () => {
     // a right press keeps the selection and opens the editor's menu
     await page.mouse.click(at.x, at.y, { button: 'right' })
     const item = frame.locator('.context-menu .md-item[data-cmd="insert:comment"]')
-    await expect(item).toHaveText('메모')
+    await expect(item).toHaveText('메모 넣기')
     await item.click()
 
     await expect(page.locator('.memo-modal')).toBeVisible()

@@ -10,6 +10,25 @@ import {
   type ReadUrlSuccess,
 } from '../src/read-url'
 
+// The address guard resolves every host name before the injected fetch is called. A real
+// resolver would make these tests depend on the network of the machine: on CI api.github.com
+// did not always resolve to a public address, and the guard then rightly refuses it.
+// Only the answers are fixed here; the guard that judges them is the real one.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const answers: Record<string, string> = {
+    'api.github.com': '140.82.112.6',
+    'raw.githubusercontent.com': '185.199.108.133',
+  }
+  return {
+    ...(await importOriginal<typeof import('node:dns/promises')>()),
+    lookup: async (host: string) => {
+      const address = answers[host]
+      if (!address) throw new Error(`no address in this test for ${host}`)
+      return [{ address, family: 4 }]
+    },
+  }
+})
+
 type FetchImpl = typeof fetch
 
 /** The app's settings file, with or without a read_url GitHub token. */

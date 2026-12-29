@@ -84,10 +84,14 @@ describe('advTm (auto-advance time) pptx patch', () => {
   it('with an existing transition, adds advTm on its opening tag; ms=null removes it', () => {
     const withFade = patchSlideTransitionXml(SUFFIX, 'fade')
     const out = patchSlideAdvanceTimeXml(withFade, 5000)
-    expect(out).toContain('<p:transition advTm="5000"><p:fade/></p:transition>')
+    // a Fade carries its duration in a Choice: the time goes on it and on the Fallback
+    expect(out).toContain(
+      '<p:transition spd="med" p14:dur="700" advTm="5000"><p:fade/></p:transition>',
+    )
+    expect(out).toContain('<p:transition spd="med" advTm="5000"><p:fade/></p:transition>')
     const cleared = patchSlideAdvanceTimeXml(out, null)
     expect(readSlideAdvanceTimeXml(cleared)).toBeNull()
-    expect(cleared).toContain('<p:transition><p:fade/></p:transition>')
+    expect(cleared).toContain('<p:transition spd="med" p14:dur="700"><p:fade/></p:transition>')
   })
 
   it('rewriting overwrites the old value instead of stacking attributes', () => {

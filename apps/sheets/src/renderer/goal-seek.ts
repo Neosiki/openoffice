@@ -5,8 +5,9 @@
  * recalc wait, so the whole run undoes like typing and works in manual mode.
  */
 import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { calculateNow, isManualCalculation } from './calc-options'
+import { heldValue, mutateAndAwaitRecalc } from './await-recalc'
 import { t } from './i18n/locale'
+import type { LiveFormulas } from './live-formulas'
 import type { UniverRuntime } from './univer-state'
 
 export interface GoalSeekResult {
@@ -20,31 +21,10 @@ export interface GoalSeekResult {
 const MAX_ITERATIONS = 100
 const MAX_CHANGE = 0.001
 
-/// Runs `mutate` and resolves after the recalc it triggers. The listener is
-/// attached before the write so the end event cannot be missed; the timeout
-/// only covers edits that trigger no recalculation at all.
-function mutateAndAwaitRecalc(runtime: UniverRuntime, mutate: () => void): Promise<void> {
-  const formula = runtime.univerAPI.getFormula()
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const finish = (): void => {
-      if (settled) return
-      settled = true
-      disposable.dispose()
-      if (timer) clearTimeout(timer)
-      resolve()
-    }
-    const disposable = formula.calculationEnd(finish)
-    timer = setTimeout(finish, 2_000)
-    mutate()
-    if (isManualCalculation(runtime)) calculateNow(runtime)
-  })
-}
-
 export async function solveGoalSeek(
   runtime: UniverRuntime,
   input: { readonly setCell: string; readonly toValue: number; readonly byCell: string },
+  live?: LiveFormulas | null,
 ): Promise<GoalSeekResult> {
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   if (!worksheet) throw new Error(t('appNoActiveSheet'))
@@ -55,21 +35,21 @@ export async function solveGoalSeek(
   if (!targetRange.getFormula()) throw new Error(t('appGoalSeekNeedsFormula'))
   // Excel's constraint too: the changing cell must hold a plain number (or
   // nothing) — a formula or text would be destroyed by the solver's writes.
-  const originalRaw = changingRange.getValue()
+  const originalRaw = heldValue(changingRange)
   if (changingRange.getFormula() || (originalRaw != null && typeof originalRaw !== 'number')) {
     throw new Error(t('appGoalSeekByCellNotNumber'))
   }
   const original = typeof originalRaw === 'number' ? originalRaw : 0
   const restore = (): Promise<void> =>
-    mutateAndAwaitRecalc(runtime, () =>
+    mutateAndAwaitRecalc(runtime, live, () =>
       originalRaw == null ? changingRange.setValue({ v: null }) : changingRange.setValue(original),
     )
 
   /// NaN when the formula errors for this guess (#DIV/0! mid-solve is
   /// normal); the secant guards treat it as a dead end, not a crash.
   const evaluate = async (x: number): Promise<number> => {
-    await mutateAndAwaitRecalc(runtime, () => changingRange.setValue(x))
-    const value = targetRange.getValue()
+    await mutateAndAwaitRecalc(runtime, live, () => changingRange.setValue(x))
+    const value = heldValue(targetRange)
     return typeof value === 'number' ? value : Number.NaN
   }
 
@@ -81,7 +61,9 @@ export async function solveGoalSeek(
       return { found: true, reached: f0, solution: x0, iterations: 1 }
     }
     // A relative nudge for the second sample; 1 covers the x0 = 0 case.
-    let x1 = x0 + Math.max(Math.abs(x0) * 0.01, 1)
+    const nudge = Math.max(Math.abs(x0) * 0.01, 1)
+    let x1 = x0 + nudge
+    if (!Number.isFinite(x1)) x1 = x0 - nudge
     let f1 = await evaluate(x1)
     let iterations = 2
     while (iterations < MAX_ITERATIONS) {
