@@ -41,6 +41,13 @@ describe('extractChapterText', () => {
     expect(extractChapterText(src)).toBe('a  b\n  c\n\nd')
   })
 
+  it('keeps a heading of several lines one heading', () => {
+    const src = chapter(
+      '<h1>제1장<br/>봄</h1><h2><div>Part</div><div>Two</div></h2><h3> </h3><p>a</p>',
+    )
+    expect(extractChapterText(src)).toBe('# 제1장 봄\n\n## Part Two\n\na')
+  })
+
   it('reads CDATA as text', () => {
     expect(extractChapterText(chapter('<p><![CDATA[x < y]]></p>'))).toBe('x < y')
   })

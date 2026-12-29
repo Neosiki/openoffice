@@ -93,13 +93,13 @@ class TextCollector {
   private current = ''
   private pre = 0
 
-  flush(prefix = ''): void {
+  flush(): void {
     const lines = this.current.split('\n')
     const text = (this.pre > 0 ? lines : lines.map((line) => line.replace(/^ +| +$/g, '')))
       .join('\n')
       .replace(/^\n+|\n+$/g, '')
     this.current = ''
-    if (text.trim()) this.blocks.push(prefix + text)
+    if (text.trim()) this.blocks.push(text)
   }
 
   walk(nodes: readonly TextNode[]): void {
@@ -122,8 +122,12 @@ class TextCollector {
       const heading = HEADING.exec(name)
       if (heading) {
         this.flush()
+        const from = this.blocks.length
         this.walk(node.children)
-        this.flush(`${'#'.repeat(Number(heading[1]))} `)
+        this.flush()
+        // a line break or a block inside a heading would leave the rest of it without its marks
+        const title = this.blocks.splice(from).join(' ').replace(/\s+/g, ' ')
+        if (title) this.blocks.push(`${'#'.repeat(Number(heading[1]))} ${title}`)
         continue
       }
       if (!BLOCKS.has(name)) {
