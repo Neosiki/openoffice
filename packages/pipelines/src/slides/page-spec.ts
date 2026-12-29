@@ -199,6 +199,10 @@ export interface ParseSpecOptions {
 
 /** The highest element cap a trusted built-in page may ask for. */
 export const SAMPLE_MAX_ELEMENTS = 256
+/** Raw LLM page-spec budget; larger payloads are rejected before the brace walk and JSON.parse. */
+export const MAX_PAGE_SPEC_RAW_CHARS = 2_000_000
+/** CLI page specs may inline data: URL images, so the file budget is far wider. */
+export const MAX_LOCAL_PAGE_SPEC_RAW_CHARS = 64_000_000
 
 export function parsePageSpec(
   raw: string,
@@ -207,6 +211,10 @@ export function parsePageSpec(
   opts: ParseSpecOptions = {},
 ): { ok: true; spec: PageSpec; warnings: string[] } | { ok: false; error: string } {
   const text = String(raw ?? '')
+  const limit = opts.localImages ? MAX_LOCAL_PAGE_SPEC_RAW_CHARS : MAX_PAGE_SPEC_RAW_CHARS
+  if (text.length > limit) {
+    return { ok: false, error: `page spec too large (limit ${limit} chars)` }
+  }
   const start = text.indexOf('{')
   if (start < 0) return { ok: false, error: 'no JSON object found in the output' }
   // Prose around the spec can carry braces of its own, so the object's own

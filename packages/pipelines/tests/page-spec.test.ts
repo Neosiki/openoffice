@@ -6,7 +6,12 @@
 import { describe, it, expect } from 'vitest'
 import { openPptx, type TextElement, type PictureElement } from '@genoffice/pptx-engine'
 import { HeuristicMetrics } from '@genoffice/pptx-render'
-import { parsePageSpec, buildPagePptx, type PageSpec } from '../src/slides/page-spec'
+import {
+  MAX_PAGE_SPEC_RAW_CHARS,
+  parsePageSpec,
+  buildPagePptx,
+  type PageSpec,
+} from '../src/slides/page-spec'
 
 // 1x1 red PNG
 const PNG_1PX = Uint8Array.from(
@@ -27,6 +32,14 @@ const textSpec = (text: string, extra: Record<string, unknown> = {}) => ({
 })
 
 describe('parsePageSpec', () => {
+  it('refuses a page spec larger than the raw budget before parsing', () => {
+    const raw = `{"elements":[${JSON.stringify(textSpec('x'.repeat(MAX_PAGE_SPEC_RAW_CHARS)))}]}`
+    const r = parsePageSpec(raw)
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.error).toContain('too large')
+  })
+
   it('accepts fenced JSON with junk around it', () => {
     const raw =
       'Here is the design:\n```json\n{"background":"#0E1A2B","elements":[' +
