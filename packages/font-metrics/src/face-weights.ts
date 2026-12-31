@@ -36,7 +36,7 @@ const WIDTH_WORD =
 const STYLE_WORDS = new RegExp(`(?<![^\\s-])(?:${WEIGHT_WORD}|${WIDTH_WORD})(?![^\\s-])`, 'gi')
 const SUFFIX = new RegExp(`^(?:[\\s-]*(?:${WEIGHT_WORD}|${WIDTH_WORD}|\\d))+$`, 'i')
 const PLAIN = /^(?:regular|normal|book|roman|plain|)$/i
-const SLANTED = /italic|oblique/i
+const SLANTED = /italic|oblique|inclined|slanted/i
 /** A subfamily (nameID 2) that is the bold of its family; Apple's fonts put further weights there */
 const BOLD = /^(?:demi[\s-]?)?bold(?: roman)?$/i
 /** What the style words weigh, for the fonts that call every one of their files 400 */
@@ -184,8 +184,8 @@ export function weightFaces(name: Buffer, os2: Buffer | null, fvar: Buffer | nul
 }
 
 /**
- * The weights of an enumerated family, the plain width first and light to heavy; empty when it has
- * one. The system groups faces by dropping the style words of their names, so a face belongs to a
+ * The weights of an enumerated family, the plain width first and light to heavy; empty when there
+ * is none to pick beside the family itself. The system groups faces by dropping the style words of their names, so a face belongs to a
  * family it names or to one its own name starts with. A weight the system lists as a family of its
  * own stays there.
  */
@@ -210,7 +210,10 @@ export function weightsOf(
     const known = byName.get(own)
     if (!known || (known.bold && !face.bold)) byName.set(own, face)
   }
-  if (byName.size < 2) return []
+  const plain = byName.get(key)
+  // a family whose own name is only that of its bold (Futura on a Mac) has no weight by that name
+  if (plain?.bold) byName.delete(key)
+  if (byName.size < (plain?.bold ? 1 : 2)) return []
   return [...byName.values()]
     .map(({ families, bold: _bold, ...face }) => {
       const label = families.some((f) => norm(f) === key)

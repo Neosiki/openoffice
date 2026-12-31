@@ -160,6 +160,15 @@ describe('the weights of a family with a file for each', () => {
   })
 })
 
+it('takes no bold for the plain face, and no slanted face for a weight', () => {
+  const faces = [
+    ...file({ 1: 'Futura', 2: 'Medium' }, 500),
+    ...file({ 1: 'Futura', 2: 'Bold' }, 700),
+    ...file({ 1: 'Futura', 2: 'Inclined' }, 400),
+  ]
+  expect(shown('Futura', faces).map((w) => w.name)).toEqual(['Futura Medium'])
+})
+
 describe('the weights of a variable font', () => {
   const instances = (family: string, tags: string[], list: Array<[string, number[]]>) =>
     weightFaces(
