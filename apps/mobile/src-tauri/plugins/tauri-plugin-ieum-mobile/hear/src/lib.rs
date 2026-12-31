@@ -1,8 +1,8 @@
 //! Writes voice notes down on a phone: who speaks when, then what is said, and
 //! whether two of the voices are one person.
 //!
-//! The same work as `packages/speech` does on a computer, with the same models
-//! and the same rules, so that a note comes out alike on both. No sound and no
+//! The same work as `packages/speech` does on a computer. The voices are told apart
+//! with the same model and the same rules; the words come from another one. No sound and no
 //! word leaves the phone. The platform side (Kotlin, Swift) fetches the models,
 //! keeps the process alive and says when to rest or to stop; everything else is
 //! here.

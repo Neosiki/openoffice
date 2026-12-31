@@ -1,8 +1,9 @@
-//! The models of a computer (`packages/speech/src/models.ts`), the one for the words
-//! less packed, and the small speech detector that a computer gets with the
-//! installer. Each is pinned by the commit it is in and by its hash. The platform
-//! side fetches them into `<file>.part` and goes on there after a break; what does
-//! not hash to the pinned value is never used.
+//! The models of a phone. The one that tells voices apart is that of a computer
+//! (`packages/speech/src/models.ts`); the one for the words and the small speech
+//! detector are not used on a computer any more (decision 0315). Each is pinned by
+//! the commit it is in and by its hash. The platform side fetches them into
+//! `<file>.part` and goes on there after a break; what does not hash to the pinned
+//! value is never used.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -33,7 +34,7 @@ pub const TRANSCRIBE: Model = Model {
     bytes: 527_797_280,
     sha256: "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
 };
-/// What a computer has, and what phones fetched before (version 1.0.8). A phone keeps it.
+/// What phones fetched before (version 1.0.8). A phone keeps it.
 pub const TRANSCRIBE_PACKED: Model = Model {
     file: "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
     place: "cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11",
@@ -58,7 +59,7 @@ pub const DETECT: Model = Model {
 };
 /// Every file there can be. A phone needs those of [`Models::needed`].
 const ALL: [&Model; 4] = [&DETECT, &DIARIZE, &TRANSCRIBE, &TRANSCRIBE_PACKED];
-/// The copies, as on a computer.
+/// The copies.
 const MIRROR: &str =
     "https://github.com/pblsketch/ieumoffice-models/releases/download/voice-models-1";
 
@@ -283,19 +284,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_pins_are_those_of_the_computer() {
+    fn what_both_have_is_pinned_as_on_a_computer() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../..");
         let computer = fs::read_to_string(root.join("packages/speech/src/models.ts")).unwrap();
-        for model in [TRANSCRIBE_PACKED, DIARIZE] {
-            let url = format!("/{}/{}'", model.place, model.file);
-            let bytes = format!("bytes: {},", model.bytes);
-            let mirror = format!("'{MIRROR}/{}'", model.file);
-            for pin in [url.as_str(), &bytes, model.sha256, &mirror] {
-                assert!(computer.contains(pin), "{pin}");
-            }
-        }
-        for language in LANGUAGES {
-            assert!(computer.contains(&format!("'{language}',")));
+        let url = format!("/{}/{}'", DIARIZE.place, DIARIZE.file);
+        let bytes = format!("bytes: {},", DIARIZE.bytes);
+        let mirror = format!("'{MIRROR}/{}'", DIARIZE.file);
+        for pin in [url.as_str(), &bytes, DIARIZE.sha256, &mirror] {
+            assert!(computer.contains(pin), "{pin}");
         }
         let kit = fs::read_to_string(root.join("vendor/speech-kit/kit.json")).unwrap();
         assert!(kit.contains(&format!("/{}/{}\"", DETECT.place, DETECT.file)));
