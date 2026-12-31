@@ -402,9 +402,16 @@ name = "ieum-voice-tool"
 version = "0.1.0"
 dependencies = [
  "ieum-voice-core",
- "miniz_oxide",
+ "ieum-voice-words",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ieum-voice-words"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
  "tinyasr",
 ]
 

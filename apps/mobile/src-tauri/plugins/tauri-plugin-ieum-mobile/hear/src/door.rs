@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::engine::Speech;
 use crate::job::Job;
-use crate::models::{Accepted, Models};
+use crate::models::{self, Accepted, Models};
 use crate::worker::{Rest, Worker};
 
 struct Hearing {
@@ -52,10 +52,10 @@ pub fn hear(job: &str) -> Option<&'static str> {
         if !is_session(&job.session) || job.run.is_empty() || job.duration_ms == 0 {
             return Some("damaged");
         }
-        if h.models.state()["missing"]
-            .as_array()
-            .is_none_or(|m| !m.is_empty())
-        {
+        let Some(model) = models::language(&job.language).and_then(models::transcribe) else {
+            return Some("damaged");
+        };
+        if !h.models.are_ready_for(model) {
             return Some("no-model");
         }
         h.worker.add(job);

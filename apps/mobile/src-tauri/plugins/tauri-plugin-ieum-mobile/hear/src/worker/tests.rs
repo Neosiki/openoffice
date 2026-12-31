@@ -6,7 +6,7 @@ use std::time::Instant;
 use super::*;
 use crate::engine::{Parts, Voices};
 use crate::heard::Stretch;
-use crate::pieces::{Ear, Heard, Span};
+use crate::pieces::{Ear, Token};
 
 /// Slow enough to be interrupted, and gives up as soon as it is asked to, like the engine.
 struct Fake {
@@ -38,11 +38,11 @@ impl Engine for Fake {
         }))
     }
 
-    fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble> {
+    fn words(&mut self, language: &'static str) -> Result<Box<dyn Ear>, Trouble> {
         self.loads.fetch_add(1, Ordering::SeqCst);
         match language {
-            Some("el") => Err(Trouble::NoModel),
-            Some("pl") => panic!("a fault of our own"),
+            "el" => Err(Trouble::NoModel),
+            "pl" => panic!("a fault of our own"),
             _ => Ok(Box::new(Fake {
                 stop: self.stop.clone(),
                 slow: self.slow,
@@ -90,15 +90,15 @@ impl Default for Fake {
 }
 
 impl Ear for Fake {
-    fn transcribe(&mut self, pcm: &[f32]) -> Result<Heard, Trouble> {
+    fn hear(&mut self, pcm: &[f32]) -> Result<Vec<Token>, Trouble> {
         work(&self.stop, self.slow)?;
-        Ok(Heard {
-            text: format!("{} ms", pcm.len() / 16),
-            ..Default::default()
-        })
-    }
-    fn find_speech(&mut self, pcm: &[f32]) -> Result<Vec<Span>, Trouble> {
-        Ok(vec![(0, pcm.len())])
+        let to_ms = (pcm.len() / 16) as u64;
+        Ok(vec![Token {
+            text: format!("{to_ms}"),
+            from_ms: 0,
+            to_ms,
+            joined: false,
+        }])
     }
 }
 
@@ -219,7 +219,7 @@ fn yes(pair: &str) -> (String, String) {
 #[test]
 fn notes_are_written_down_one_after_another() {
     let b = Bench::new(false);
-    b.add("a", "auto");
+    b.add("a", "ko");
     b.add("b", "ko");
     b.add("b", "ko");
     assert_eq!(b.ended(), yes("a done"));
@@ -242,7 +242,7 @@ fn notes_are_written_down_one_after_another() {
 
     // Asking again for a note that is done does nothing more.
     let loads = b.loads.load(Ordering::SeqCst);
-    b.add("a", "auto");
+    b.add("a", "ko");
     assert_eq!(b.ended(), yes("a done"));
     assert_eq!(b.loads.load(Ordering::SeqCst), loads);
     assert_eq!(b.file("a"), heard);
@@ -251,12 +251,12 @@ fn notes_are_written_down_one_after_another() {
 #[test]
 fn a_note_that_was_stopped_goes_on_where_it_was() {
     let b = Bench::new(true);
-    b.add("a", "auto");
-    b.add("b", "auto");
+    b.add("a", "ko");
+    b.add("b", "ko");
     b.in_words();
     b.worker.stop(Some("a"), "stopped");
     // Asked for again before it has even ended: it gets in line behind the other.
-    b.add("a", "auto");
+    b.add("a", "ko");
     assert_eq!(b.ended(), yes("a stopped"));
     let before = pieces(&b.file("a")).len();
     assert!(before > 0 && before < WHOLE.len());
@@ -272,9 +272,9 @@ fn a_note_that_was_stopped_goes_on_where_it_was() {
 #[test]
 fn stopping_everything_also_ends_what_waits() {
     let b = Bench::new(true);
-    b.add("a", "auto");
+    b.add("a", "ko");
     b.until(|l| l["current"]["session"] == "a");
-    b.add("b", "auto");
+    b.add("b", "ko");
     b.worker.stop(None, "memory");
     let mut both = [b.ended(), b.ended()];
     both.sort();
@@ -284,7 +284,7 @@ fn stopping_everything_also_ends_what_waits() {
 #[test]
 fn it_rests_and_goes_on_with_nothing_lost_or_heard_twice() {
     let b = Bench::new(true);
-    b.add("a", "auto");
+    b.add("a", "ko");
     b.until(|l| l["current"]["atMs"] == 30_000);
     for (rest, loads) in [(Rest::Pause, 1), (Rest::LetGo, 1)] {
         b.worker.rest(rest);
@@ -333,7 +333,7 @@ fn it_says_whether_the_engine_has_let_go() {
             thread::sleep(Duration::from_millis(5));
         }
     };
-    b.add("a", "auto");
+    b.add("a", "ko");
     b.in_words();
     works(true);
     b.worker.rest(Rest::LetGo);
@@ -355,9 +355,9 @@ fn it_says_whether_the_engine_has_let_go() {
 #[test]
 fn a_note_that_waits_is_written_down_as_it_was_asked_for_last() {
     let b = Bench::new(true);
-    b.add("a", "auto");
+    b.add("a", "ko");
     b.until(|l| l["current"]["session"] == "a");
-    b.add("b", "auto");
+    b.add("b", "ko");
     b.add("b", "el");
     b.worker.stop(Some("a"), "stopped");
     assert_eq!(b.ended(), yes("a stopped"));
@@ -369,7 +369,7 @@ fn what_is_resting_can_be_stopped() {
     let b = Bench::new(true);
     for rest in [Rest::Pause, Rest::LetGo] {
         b.worker.rest(Rest::No);
-        b.add("a", "auto");
+        b.add("a", "ko");
         b.until(|l| l["current"]["session"] == "a");
         b.worker.rest(rest);
         b.worker.stop(None, "time");
@@ -385,11 +385,11 @@ fn trouble_ends_one_note_with_its_word() {
     b.add("a", "pl");
     assert_eq!(b.ended(), yes("a engine"));
     fs::remove_file(b.dir.path().join("voice/sessions/a/sound")).unwrap();
-    b.add("a", "auto");
+    b.add("a", "ko");
     assert_eq!(b.ended(), yes("a sound"));
-    b.add("gone", "auto");
+    b.add("gone", "ko");
     assert_eq!(b.ended(), yes("gone disk"));
-    b.add("b", "auto");
+    b.add("b", "ko");
     assert_eq!(b.ended(), yes("b done"));
 }
 
@@ -409,7 +409,7 @@ fn saved(b: &Bench) {
 fn whether_two_voices_are_one_person_is_found_out_quietly() {
     let b = Bench::new(false);
     saved(&b);
-    b.ask("a", "auto", "only".into());
+    b.ask("a", "ko", "only".into());
     let now = b.until(|l| l["current"]["session"] == "a");
     assert_eq!(
         (&now["current"]["step"], &now["current"]["quiet"]),
@@ -431,14 +431,14 @@ fn whether_two_voices_are_one_person_is_found_out_quietly() {
 #[test]
 fn it_is_found_out_before_the_words_when_it_is_asked_for_first() {
     let b = Bench::new(false);
-    b.ask("a", "auto", "first".into());
+    b.ask("a", "ko", "first".into());
     assert_eq!(b.ended(), yes("a done"));
     let kinds: Vec<Value> = b.file("a").iter().map(|r| r["kind"].clone()).collect();
     assert_eq!(kinds[..4], ["start", "voices", "alike", "piece"]);
     assert_eq!(pieces(&b.file("a")), WHOLE);
     // Asked for once more, there is nothing left to do.
     let heard = b.file("a");
-    b.ask("a", "auto", "only".into());
+    b.ask("a", "ko", "only".into());
     assert_eq!(b.ended(), yes("a done"));
     assert_eq!(b.file("a"), heard);
 }
@@ -450,10 +450,10 @@ fn a_note_is_done_although_its_voices_cannot_be_compared() {
         ..Default::default()
     });
     saved(&b);
-    b.ask("a", "auto", "only".into());
+    b.ask("a", "ko", "only".into());
     assert_eq!(b.ended(), yes("a done"));
     // Nobody knows its voices.
-    b.ask("b", "auto", "only".into());
+    b.ask("b", "ko", "only".into());
     assert_eq!(b.ended(), yes("b done"));
     assert!(b.file("a").is_empty() && b.file("b").is_empty());
 }
@@ -462,7 +462,7 @@ fn a_note_is_done_although_its_voices_cannot_be_compared() {
 fn comparing_makes_way_at_once_and_is_done_again() {
     let b = Bench::new(true);
     saved(&b);
-    b.ask("a", "auto", "only".into());
+    b.ask("a", "ko", "only".into());
     b.until(|l| l["current"]["step"] == "alike");
     for rest in [Rest::Pause, Rest::LetGo] {
         thread::sleep(Duration::from_millis(50));
@@ -479,7 +479,7 @@ fn comparing_makes_way_at_once_and_is_done_again() {
 
     // Stopped, it leaves nothing behind.
     fs::remove_file(b.dir.path().join("voice/sessions/a/heard.json")).unwrap();
-    b.ask("a", "auto", "only".into());
+    b.ask("a", "ko", "only".into());
     b.until(|l| l["current"]["step"] == "alike" && l["working"] == true);
     b.worker.stop(Some("a"), "hot");
     assert_eq!(b.ended(), yes("a hot"));
