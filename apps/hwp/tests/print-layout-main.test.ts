@@ -103,6 +103,9 @@ class JobWindow {
       throw new Error('the job window never prints')
     },
   }
+  show() {}
+  focus() {}
+  once() {}
   isDestroyed() {
     return this.destroyed
   }
@@ -129,6 +132,7 @@ class FacesWindow implements PrintLayoutWindow {
   }
   show() {}
   focus() {}
+  once() {}
   isDestroyed() {
     return false
   }

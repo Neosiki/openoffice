@@ -70,6 +70,7 @@ vi.mock('electron', () => {
     }
     show() {}
     focus() {}
+    once() {}
   }
   return {
     BrowserWindow,
@@ -157,6 +158,7 @@ class FacesWindow implements PrintLayoutWindow {
   }
   show() {}
   focus() {}
+  once() {}
   isDestroyed() {
     return false
   }
