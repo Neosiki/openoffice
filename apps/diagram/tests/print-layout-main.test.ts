@@ -86,7 +86,10 @@ vi.mock('@genoffice/electron-utils', () => ({
   configuredDefaultSaveDir: () => 'C:/Documents',
   showSaveDialogWithMemory: saveDialog,
 }))
-vi.mock('@genoffice/electron-utils/print-window', () => ({ PRINT_READY_SCRIPT: '' }))
+vi.mock('@genoffice/electron-utils/print-window', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  PRINT_READY_SCRIPT: '',
+}))
 vi.mock('@genoffice/electron-utils/atomic-write', () => ({ atomicWriteFile: vi.fn() }))
 /** the handlers the diagram registers for its print layout channels */
 const registered = vi.hoisted(() => new Map<string, unknown>())

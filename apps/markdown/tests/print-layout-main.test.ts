@@ -32,8 +32,12 @@ const pdfWindows = vi.hoisted(
       pdfOptions: unknown
       printOptions: unknown
       destroyed: boolean
+      calls: string[]
+      onClosed?: () => void
     }[],
 )
+/** Whether the system dialog stays open: print() does not answer. */
+const dialog = vi.hoisted(() => ({ stays: false }))
 
 vi.mock('electron', () => {
   class BrowserWindow {
@@ -43,6 +47,8 @@ vi.mock('electron', () => {
       pdfOptions: null as unknown,
       printOptions: null as unknown,
       destroyed: false,
+      calls: [] as string[],
+      onClosed: undefined as (() => void) | undefined,
     }
     constructor(options: unknown) {
       this.record.options = options
@@ -65,12 +71,24 @@ vi.mock('electron', () => {
       },
       print: (options: unknown, done: (ok: boolean, reason: string) => void) => {
         this.record.printOptions = options
-        done(true, '')
+        this.record.calls.push('print')
+        if (!dialog.stays) done(true, '')
       },
     }
-    show() {}
-    focus() {}
+    show() {
+      this.record.calls.push('show')
+    }
+    focus() {
+      this.record.calls.push('focus')
+    }
+    once(_event: 'closed', listener: () => void) {
+      this.record.onClosed = listener
+    }
+    isDestroyed() {
+      return this.record.destroyed
+    }
     destroy() {
+      if (this.record.destroyed) throw new TypeError('Object has been destroyed')
       this.record.destroyed = true
     }
   }
@@ -389,6 +407,40 @@ describe('the printer windows', () => {
       webPreferences: { sandbox: true, javascript: false },
     })
     await expect(win.webContents.executeJavaScript('probe')).resolves.toBeUndefined()
+  })
+})
+
+describe('the window the system dialog prints a note from', () => {
+  const platformNow = process.platform
+  const on = (platform: string, session: string): void => {
+    Object.defineProperty(process, 'platform', { value: platform })
+    vi.stubEnv('XDG_SESSION_TYPE', session)
+  }
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: platformNow })
+    vi.unstubAllEnvs()
+    dialog.stays = false
+  })
+
+  it.each([
+    ['linux', 'wayland', ['show', 'focus', 'print']],
+    ['linux', 'x11', ['print']],
+    ['win32', '', ['show', 'focus', 'print']],
+    ['darwin', '', ['print']],
+  ])('%s', async (platform, session, calls) => {
+    on(platform, session)
+    expect(await printMarkdownDocument(HTML, null)).toEqual({ ok: true })
+    expect(pdfWindows[0]!.calls).toEqual(calls)
+  })
+
+  it('ends the print when it is closed under its dialog on Wayland', async () => {
+    on('linux', 'wayland')
+    dialog.stays = true
+    const printed = printMarkdownDocument(HTML, null)
+    await vi.waitFor(() => expect(pdfWindows[0]?.calls).toContain('print'))
+    pdfWindows[0]!.destroyed = true
+    pdfWindows[0]!.onClosed!()
+    expect(await printed).toEqual({ ok: true, canceled: true })
   })
 })
 
