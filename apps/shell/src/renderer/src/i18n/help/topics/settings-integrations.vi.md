@@ -69,7 +69,7 @@ Cài đặt có thể đăng ký GenOffice làm ứng dụng xử lý .docx / .x
 
 Dưới **Tự thiết lập ▸ Máy chủ HTTP cục bộ**, ứng dụng cũng có thể tự chạy máy chủ — công tắc bật và cổng —, còn **Nâng cao** thêm URL kiểm tra tình trạng và tệp nhật ký. Nó chỉ lắng nghe trên localhost.
 
-Ở đầu **Cài đặt ▸ Tích hợp**, mục **Dịch vụ đã kết nối** gom Google Drive, Notion, Canva, Kho Obsidian, Korean Law MCP, kordoc MCP và các máy chủ MCP bạn tự thêm. Ở đó AI của GenOffice dùng công cụ bên ngoài; còn ở **Dùng GenOffice từ các chương trình AI khác** thì ngược lại.
+Ở đầu **Cài đặt ▸ Tích hợp**, mục **Dịch vụ đã kết nối** gom Google Drive, Notion, Canva, Kho Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP và các máy chủ MCP bạn tự thêm. Ở đó AI của GenOffice dùng công cụ bên ngoài; còn ở **Dùng GenOffice từ các chương trình AI khác** thì ngược lại.
 
 ## Bảng tra nhanh dòng lệnh
 

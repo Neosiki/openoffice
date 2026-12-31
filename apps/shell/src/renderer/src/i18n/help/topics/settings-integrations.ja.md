@@ -69,7 +69,7 @@ AI がオンでも、AI はオフのエディターの新しい文書を作ら�
 
 **手動で設定 ▸ ローカル HTTP サーバー**では、アプリ自身がサーバーを動かすこともできます（有効スイッチ、ポート）。そして **詳細** がヘルスチェックの URL とログファイルを追加します。localhost でのみ待ち受けます。
 
-**設定 ▸ 連携** の上部にある **連携サービス** では、Google ドライブ、Notion、Canva、Obsidian 保管庫、Korean Law MCP、kordoc MCP と自分で追加した MCP サーバーをまとめて管理します。ここでは GenOffice の AI が外部のツールを使います。**他の AI プログラムから GenOffice を使う**では、その逆です。
+**設定 ▸ 連携** の上部にある **連携サービス** では、Google ドライブ、Notion、Canva、Obsidian 保管庫、Korean Law MCP、kordoc MCP、Korean Report HWPX MCP と自分で追加した MCP サーバーをまとめて管理します。ここでは GenOffice の AI が外部のツールを使います。**他の AI プログラムから GenOffice を使う**では、その逆です。
 
 ## コマンドライン早見表
 

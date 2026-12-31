@@ -69,7 +69,7 @@ La configuración puede registrar GenOffice como programa predeterminado para .d
 
 En **Configurar a mano ▸ Servidor HTTP local**, la aplicación también puede ejecutar el servidor por su cuenta —un interruptor de activación y un puerto— y **Avanzado** añade la URL de comprobación de estado y el archivo de registro. Solo escucha en localhost.
 
-En la parte superior de **Ajustes ▸ Integraciones**, **Servicios conectados** agrupa Google Drive, Notion, Canva, Bóveda de Obsidian, Korean Law MCP, kordoc MCP y los servidores MCP personalizados que añada. Allí la IA de GenOffice usa herramientas externas; en **Usar GenOffice desde otros programas de IA** es al revés.
+En la parte superior de **Ajustes ▸ Integraciones**, **Servicios conectados** agrupa Google Drive, Notion, Canva, Bóveda de Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP y los servidores MCP personalizados que añada. Allí la IA de GenOffice usa herramientas externas; en **Usar GenOffice desde otros programas de IA** es al revés.
 
 ## Chuleta de la línea de comandos
 

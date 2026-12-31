@@ -69,7 +69,7 @@ GenOffice 不收集也不发送使用统计，所以这里没有相应的开关�
 
 在**手动设置 ▸ 本地 HTTP 服务**下，也可以让应用自己运行服务器（启用开关、端口）。**高级**会再加上健康检查网址和日志文件。它只监听 localhost。
 
-**设置 ▸ 集成** 顶部的**已连接的服务**区域集中管理 Google 云端硬盘、Notion、Canva、Obsidian 仓库、Korean Law MCP、kordoc MCP 以及你自己添加的 MCP 服务器。在这里是 GenOffice 的 AI 使用外部工具；在**在其他 AI 程序中使用 GenOffice**里则正好相反。
+**设置 ▸ 集成** 顶部的**已连接的服务**区域集中管理 Google 云端硬盘、Notion、Canva、Obsidian 仓库、Korean Law MCP、kordoc MCP、Korean Report HWPX MCP 以及你自己添加的 MCP 服务器。在这里是 GenOffice 的 AI 使用外部工具；在**在其他 AI 程序中使用 GenOffice**里则正好相反。
 
 ## 命令行速查
 
