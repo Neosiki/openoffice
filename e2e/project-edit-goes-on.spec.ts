@@ -30,6 +30,7 @@ import {
   toCopy,
   toEdit,
   untilChanged,
+  untilKept,
   untilState,
 } from './project-edit-lib'
 import { call } from './project-work-ai'
@@ -190,7 +191,7 @@ test('stopped and gone on with, a document is changed once', () =>
 
 test('changes that are ready wait for a save, also when the app is gone in between', () =>
   inProject('killed', async (world, again) => {
-    const { app, page, tab, dir } = world
+    const { app, page, tab, dir, userDataDir } = world
     const text = () => textOf(join(dir, NOTICE), workDir)
     ai.writers.set(NOTICE, addsLunch)
     ai.writers.set(
@@ -213,6 +214,8 @@ test('changes that are ready wait for a save, also when the app is gone in betwe
     expect(await text()).toContain(EDITED)
 
     await expect.poll(() => ai.underWay()).toEqual([PLAN])
+    // the changes are told before the end of the work is on disk, and only that outlives the app
+    await untilKept(userDataDir, NOTICE, 'done')
     await hardKill(world)
     ai.release(PLAN)
     const now = await again()
