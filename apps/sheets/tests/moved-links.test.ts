@@ -1,9 +1,13 @@
 /** Hyperlinks of cells that are cut, pushed or deleted by a wide move. */
 import { describe, expect, it } from 'vitest'
 
-import { createEditJournal, toSaveHyperlinkEdits } from '../src/renderer/edit-journal'
+import {
+  createEditJournal,
+  hyperlinkEditAt,
+  toSaveHyperlinkEdits,
+} from '../src/renderer/edit-journal'
 import type { CellMove } from '../src/renderer/moved-cells'
-import { linksIn, moveLinks, putLinks } from '../src/renderer/moved-links'
+import { linksIn, moveLinks, putLinks, sortLinks } from '../src/renderer/moved-links'
 import type { HyperlinkArea } from '../src/renderer/univer-state'
 
 const span = (startRow: number, endRow: number, startColumn: number, endColumn = startColumn) => ({
@@ -99,6 +103,69 @@ describe('moved links', () => {
     const had = linksIn(state, 's1', [span(0, 2, 0, 2)])
     moveLinks(state, cut, 's1', 's1')
     putLinks(state, 's1', [span(0, 2, 0, 2)], had)
+    expect(toSaveHyperlinkEdits(state.editJournal)).toEqual([])
+  })
+})
+
+/** The row each source row of the area came to, from an order of target row → source row. */
+function nowOf(order: Record<number, number>): Map<number, number> {
+  return new Map(Object.entries(order).map(([row, source]) => [source, Number(row)]))
+}
+
+describe('sorted links', () => {
+  it('go with the cells of their row, and are saved as edits of the rows they leave and reach', () => {
+    const state = book()
+    // rows 0 and 1 swap; row 2 stays
+    sortLinks(state, 's1', span(0, 2, 0, 2), nowOf({ 0: 1, 1: 0, 2: 2 }))
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 0)).toBe('https://a.example/')
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 0)).toBeNull()
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 2)).toBe('https://c.example/')
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 2)).toBeNull()
+    expect(toSaveHyperlinkEdits(state.editJournal)).toHaveLength(4)
+  })
+
+  it('go back to where the file has them when the sort is undone, leaving no edit', () => {
+    const state = book()
+    const swap = nowOf({ 0: 1, 1: 0, 2: 2 })
+    sortLinks(state, 's1', span(0, 2, 0, 2), swap)
+    sortLinks(state, 's1', span(0, 2, 0, 2), swap)
+    expect(toSaveHyperlinkEdits(state.editJournal)).toEqual([])
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 2)).toBeUndefined()
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 0)).toBeUndefined()
+  })
+
+  it('leave a link that covers a range where the save leaves it', () => {
+    const state = book()
+    const target = 'https://range.example/'
+    state.hyperlinkAreas.set('s1', new Map([['1:0', { ...span(1, 2, 0), target }]]))
+    sortLinks(state, 's1', span(0, 2, 0, 2), nowOf({ 0: 1, 1: 0, 2: 2 }))
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 0)).toBeUndefined()
+    expect(hyperlinkEditAt(state.editJournal, 's1', 2, 0)).toBeUndefined()
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 2)).toBe('https://c.example/')
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 2)).toBeNull()
+  })
+
+  it('carry a link the session added or cleared with its cell', () => {
+    const state = book()
+    state.editJournal.hyperlinks.set(
+      's1',
+      new Map([
+        ['0:1', 'https://added.example/'],
+        ['1:0', null],
+      ]),
+    )
+    sortLinks(state, 's1', span(0, 2, 0, 2), nowOf({ 0: 1, 1: 0, 2: 2 }))
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 1)).toBe('https://added.example/')
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 1)).toBeUndefined()
+    // The cell whose link the session cleared left row 1 for row 0, where the file has none.
+    expect(hyperlinkEditAt(state.editJournal, 's1', 0, 0)).toBeUndefined()
+    // The cell that came to row 1 left its own link cleared there, where the file has one.
+    expect(hyperlinkEditAt(state.editJournal, 's1', 1, 0)).toBeNull()
+  })
+
+  it('write nothing when the order leaves every link where the file has it', () => {
+    const state = book()
+    sortLinks(state, 's1', span(0, 2, 0, 2), nowOf({ 0: 0, 1: 1, 2: 2 }))
     expect(toSaveHyperlinkEdits(state.editJournal)).toEqual([])
   })
 })
