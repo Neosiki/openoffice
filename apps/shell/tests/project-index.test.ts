@@ -168,9 +168,8 @@ describe('indexer with project folders', () => {
 
   async function settle(ix: FileIndexer): Promise<void> {
     await ix.scan()
-    // The program that reads the files has a low priority: on a busy computer its turn comes late.
     await vi.waitFor(() => expect(ix.progress()).toMatchObject({ pending: 0, scanning: false }), {
-      timeout: 60_000,
+      timeout: 5_000,
       interval: 20,
     })
     // the last queued file may still be on its way in
