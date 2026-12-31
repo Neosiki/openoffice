@@ -20,9 +20,6 @@ export const zh = {
   voiceMicrophoneDenied: 'GenOffice 不能使用麦克风。请在手机设置中允许。',
   voiceOpenSettings: '打开设置',
   voiceLanguage: '说话的语言',
-  voiceLanguageAuto: '自动识别',
-  voiceLanguageUnknown:
-    '界面语言{name}的讲话无法转成文字。仍然可以录音，其他语言的讲话会转成文字。',
   voiceNoEngine: '这部手机无法把讲话转成文字。把笔记发送到电脑，就可以在电脑上转成文字。',
   voiceStartRecording: '开始录音',
   voiceStarting: '正在开始',

@@ -21,9 +21,6 @@ export const de = {
     'GenOffice darf das Mikrofon nicht verwenden. Erlaube es in den Einstellungen des Smartphones.',
   voiceOpenSettings: 'Einstellungen öffnen',
   voiceLanguage: 'Gesprochene Sprache',
-  voiceLanguageAuto: 'Automatisch erkennen',
-  voiceLanguageUnknown:
-    'Gesprochenes in {name}, der Sprache der App, kann nicht in Text umgewandelt werden. Aufnehmen geht trotzdem, und andere Sprachen werden umgewandelt.',
   voiceNoEngine:
     'Dieses Smartphone kann Gesprochenes nicht in Text umwandeln. Sende die Notiz an einen Computer, um sie dort umzuwandeln.',
   voiceStartRecording: 'Aufnahme starten',

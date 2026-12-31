@@ -116,6 +116,20 @@ export type HearEndedWhy =
   | 'no-network'
   | 'damaged'
 
+/** What a model takes, and how much of it is there, also in part. */
+export interface HearModel {
+  readonly bytes: number
+  readonly have: number
+}
+
+/** A note needs the one for the voices and the one of its language. */
+export interface HearModels {
+  readonly voices: HearModel
+  readonly words: readonly (HearModel & { readonly languages: readonly string[] })[]
+  /** What all of the files take, also those of earlier versions. */
+  readonly kept: number
+}
+
 export interface HearingState {
   readonly available: boolean
   readonly current: {
@@ -128,7 +142,7 @@ export interface HearingState {
   readonly waiting: readonly { session: string; redo: boolean }[]
   /** It stands still for a recording, or because an iPhone app is not in front. */
   readonly resting: boolean
-  readonly models: { ready: boolean; bytes: number; have: number }
+  readonly models: HearModels
   readonly fetch: { bytes: number; have: number; waiting: 'wifi' | 'network' | null } | null
   /** What has ended since the last question. Taken by asking. */
   readonly ended: readonly { session: string | null; redo: boolean; why: HearEndedWhy }[]

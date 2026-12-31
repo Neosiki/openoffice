@@ -21,9 +21,6 @@ export const it = {
     'GenOffice non può usare il microfono. Consentilo nelle impostazioni del telefono.',
   voiceOpenSettings: 'Apri impostazioni',
   voiceLanguage: 'Lingua parlata',
-  voiceLanguageAuto: 'Rileva automaticamente',
-  voiceLanguageUnknown:
-    'Il parlato in {name}, la lingua dell’app, non può essere trascritto. Puoi comunque registrare, e le altre lingue vengono trascritte.',
   voiceNoEngine:
     'Questo telefono non può trascrivere il parlato. Invia la nota a un computer per trascriverla lì.',
   voiceStartRecording: 'Avvia registrazione',

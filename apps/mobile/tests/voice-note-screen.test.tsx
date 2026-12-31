@@ -42,7 +42,7 @@ import {
   text,
   until,
 } from './helpers/voiceApp'
-import { SAID } from './helpers/voicePhone'
+import { modelsHere, SAID } from './helpers/voicePhone'
 
 // A note on the phone: read, corrected, heard and given away, in the whole app.
 vi.mock('../src/renderer/editors/voice/released', () => ({ hasVoiceNotes: true }))
@@ -794,7 +794,7 @@ describe('an audio file', () => {
   })
 
   it('asks for the models as a recording does', async () => {
-    phone.models = { ready: false, bytes: 495_000_000, have: 0 }
+    phone.models = modelsHere(false)
     await openSound()
     await act(async () => phone.reading!.done(true))
     await until(() => isOpen('voice-models'))

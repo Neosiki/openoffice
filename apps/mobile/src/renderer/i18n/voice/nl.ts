@@ -21,9 +21,6 @@ export const nl = {
     'GenOffice mag de microfoon niet gebruiken. Sta het toe in de instellingen van de telefoon.',
   voiceOpenSettings: 'Instellingen openen',
   voiceLanguage: 'Gesproken taal',
-  voiceLanguageAuto: 'Automatisch herkennen',
-  voiceLanguageUnknown:
-    'Spraak in het {name}, de taal van de app, kan niet worden uitgeschreven. Je kunt die wel opnemen, en andere talen worden uitgeschreven.',
   voiceNoEngine:
     'Deze telefoon kan spraak niet uitschrijven. Stuur de notitie naar een computer om haar daar te laten uitschrijven.',
   voiceStartRecording: 'Opname starten',

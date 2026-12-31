@@ -416,7 +416,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 
 휴대폰 안에서만 한다. 소리도 글도 밖으로 나가지 않고, 나가는 것은 모델을 받는 요청뿐이다. 같은 공개 스위치(`voice-release.json`)를 쓴다.
 
-- **옮기는 규칙은 PC와 같아야 한다.** 플러그인의 `hear/`(Rust)는 `packages/speech/host/*.mjs`를 옮긴 것이다: 소리 고르기, 말소리 찾기, 조각 나누기, 같은 말을 되풀이한 자리 다시 듣기. 한쪽을 고치면 다른 쪽도 고친다. 다른 것은 하나, 조각이 90초가 아니라 30초다. 멈출 때 잃는 것이 적어진다. 두 쪽을 맞대 보려면 `hear/examples/hear.rs`를 쓴다. 모델의 주소와 해시는 시험이 `packages/speech/src/models.ts`와 맞댄다.
+- **옮기는 규칙은 PC와 같아야 한다.** 플러그인의 `hear/`(Rust)는 `packages/speech/host/*.mjs`를 옮긴 것이다: 소리 고르기, 조각 나누기, 화자별로 자르기와 크기 맞추기, 낱말로 묶기. 한쪽을 고치면 다른 쪽도 고친다. 다른 것은 하나, 조각이 90초가 아니라 30초다. 멈출 때 잃는 것이 적어진다. 두 쪽을 맞대 보려면 `hear/examples/hear.rs`를 쓴다. 모델의 주소와 해시는 시험이 `packages/speech/src/models.ts`와 맞댄다.
 - **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 멈추고, 끝났다는 소식을 받은 뒤 `mobile_voice_heard_drop`으로 지운다. 엔진이 그 노트를 쥐고 있는 동안은 `in-use`로 거절한다. Android는 잠근 파일(`hearing.lock`, `recorder.lock`)로 알고, 앱 안에서 도는 iPhone은 녹음기와 엔진에 물어본다(`src/held.rs`). **iPhone에서는 파일을 잠그지 않는다**: 잠근 채 잠든 앱은 시스템이 끝낼 수 있다(0xdead10cc). 지워진 파일에 계속 쓰고 끝났다고 하기 때문이다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
 - 줄은 앱 전체에 하나다. 큰 모델은 한 번에 하나만 메모리에 올린다.
 - **한 사람인지 보는 일(`hear/src/alike.rs`)도 PC와 같은 규칙이다**(`packages/speech/src/alike.ts`, `host/alike.mjs`). 앱이 `alike`로 청할 때만 한다. `only`는 글이 다 된 뒤 그것만 하는 조용한 일이고(`quiet`), `first`는 다시 옮기기에서 받아쓰기보다 먼저다. 실패해도 노트는 `done`이고 기록이 없을 뿐이다. 녹음이 시작되면 하던 쌍을 버리고 바로 비킨다. 2분이 넘으면 그때까지 본 것으로 답한다(쉰 시간은 세지 않는다).
@@ -430,8 +430,9 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 뜨겁거나 메모리가 모자라면 멈춘다(`hot`, `memory`). Android는 알려 주는 것이 없어 2초마다 본다.
 - **못 하는 기기**(`available: false`): 32비트, dotprod·fp16 명령이 없는 처리기(이 명령으로 지었으므로 부르면 앱이 죽는다. `can_hear`가 먼저 본다), 메모리 3.5GB 미만(4GB 휴대폰은 그보다 작게 나온다), iOS 15.
 - 엔진의 빌드 설정은 플러그인 `build.rs`가 준다(`TRANSCRIBE_CMAKE_ARGS`). 빠지면 오류 없이 거의 두 배 느려지므로 `mobile-build.yml`이 빌드 기록에서 확인한다. CMake가 있어야 한다. 한국어 Windows에서 PC용으로 시험할 때는 `CFLAGS=-utf-8 CXXFLAGS=-utf-8`이 있어야 한다.
-- **받아쓰기 모델은 PC와 같은 모델의 덜 압축한 파일이다**(`Models::transcribe`). 새로 받는 휴대폰은 q8(528MB)을 받는다. 휴대폰에서는 1.4~1.7배 빠르고 글은 같다. PC에서는 빨라지지 않아 PC는 q5(386MB)다. 1.0.8에서 q5를 받았거나 받다 만 휴대폰은 q5를 그대로 쓴다. 받다 만 q5가 틀린 파일로 드러나면 거기서 멈추고(`damaged`), 사람이 다시 받겠다고 하면 q8을 받는다. 크기가 달라지는 것을 묻지 않고 받지 않기 위해서다.
+- **받아쓰기 모델은 언어마다 하나다**(결정 0315, `hear/src/models.rs`). PC와 같은 파일이고, 표가 `packages/speech/src/models.ts`와 같은지 시험이 본다. 글로 옮겨 달라고 한 노트의 언어를 엔진이 기억했다가 그 모델만 받게 한다(`Models::are_ready_for`). 화면은 `state`의 `voices`와 `words`로 그 언어에 남은 크기를 센다(`start/languages.ts`의 `modelsLeft`). 언어를 모르는 옛 노트(`auto`)는 화면이 앱의 언어로 바꿔 넘긴다. 1.0.9까지의 모델 파일은 새 모델이 오면 지운다.
+- 받아쓰는 엔진(`packages/voice-recorder/native/words`)은 중간에 멈추지 못한다. 한 조각(많아야 30초)의 화자마다 멈추라는 말을 본다.
 - 모델을 받는 일은 플랫폼 쪽이 하고(`ModelFetch`), 어떤 파일이 어디로 가는지와 해시 검사는 Rust가 한다(`hear/src/models.rs`). 받다 만 것은 `.part`로 남아 이어진다. "Wi‑Fi에서만"은 요금이 매겨지지 않는 연결만 쓴다는 뜻이다. 받는 중에 다시 부탁하면 새 값을 바로 따른다(`use`). 파일 하나에 둘이 쓰지 않게, 멈춘 뒤의 새 받기는 앞의 것이 손을 뗀 다음 시작한다. 받는 요청에는 앱 이름만 넣는다. 시스템 기본값은 휴대폰 모델을 알린다.
 - 화면은 `mobile_voice_hear*`, `mobile_voice_heard*`, `mobile_voice_models_remove`(`src-tauri/src/commands/voice_hear.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-hearing`으로 안다. 이벤트에는 내용이 없다. 무엇이 어떻게 끝났는지는 `state`의 `ended`가 한 번만 준다. 앱이 없을 때 끝난 것도 남아 있다.
-- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다. 원문은 `licenses/`(엔진, libopus, 크레이트, Apache-2.0)와 `vendor/speech-kit/licenses/`(모델)에 있다. `voice/`나 `hear/`의 `Cargo.lock`이 바뀌면 `node apps/mobile/scripts/gen-voice-licenses.mjs`로 다시 만든다. 판이 어긋나면 `tests/voice-recorder-native.test.ts`가 실패한다.
+- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다. 원문은 `licenses/`(엔진, libopus, 크레이트, Apache-2.0)와 `vendor/tinyasr/licenses/`, `vendor/speech-kit/licenses/`(모델)에 있다. `voice/`나 `hear/`의 `Cargo.lock`이 바뀌면 `node apps/mobile/scripts/gen-voice-licenses.mjs`로 다시 만든다. 판이 어긋나면 `tests/voice-recorder-native.test.ts`가 실패한다.
 - 시험: `cargo test`(플러그인의 `hear/`에서), `cargo test --test transcribe`(플러그인에서), `tests/voice-recorder-native.test.ts`.

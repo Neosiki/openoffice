@@ -20,9 +20,6 @@ export const ja = {
   voiceMicrophoneDenied: 'GenOffice はマイクを使えません。スマートフォンの設定で許可してください。',
   voiceOpenSettings: '設定を開く',
   voiceLanguage: '話す言語',
-  voiceLanguageAuto: '自動で判別',
-  voiceLanguageUnknown:
-    '画面の言語（{name}）の話し声は文字にできません。録音はでき、ほかの言語の話し声は文字にします。',
   voiceNoEngine:
     'このスマートフォンでは文字起こしができません。ノートをパソコンに送ると、パソコンで文字にできます。',
   voiceStartRecording: '録音を開始',
