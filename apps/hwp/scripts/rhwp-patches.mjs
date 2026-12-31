@@ -104,6 +104,12 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
+ * studio-composed-enter
+ *   Enter right after a Hangul syllable ended the composition and broke no paragraph, so a
+ *   sentence without a full stop took two Enters. The browser sends the key again after
+ *   compositionend; the studio took that for a repeat of a key it had already answered. It
+ *   still does for the arrows (fcitx moved the caret twice), but no longer for Enter.
+ *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
  *   while the hidden div kept the character, composition events re-inserted the div's whole
@@ -1332,6 +1338,24 @@ const PATCHES = {
           '  const value = normalizeTextNewlines(quickCorrectTyped(this, this.textarea.value, e?.inputType));',
       },
     ],
+  },
+  // Enter that ends a composed syllable. The browser sends that key twice: once inside the
+  // composition, then, when the input method passes it on, as an ordinary keydown. The studio drops
+  // the second one for every key it answered at compositionend, but it answers Enter with nothing,
+  // so the paragraph never broke and Enter had to be pressed again. Leave Enter to the ordinary
+  // keydown; an input method that keeps the key for itself (picking a candidate) sends none.
+  'studio-composed-enter': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-text\.ts$/,
+    find: [
+      "  if (key === 'Enter') {",
+      "    this.flushDeferredPaginationIfNeeded('before-navigation', false);",
+      '    return true;',
+    ].join('\n'),
+    replace: [
+      "  if (key === 'Enter') {",
+      "    this.flushDeferredPaginationIfNeeded('before-navigation', false);",
+      '    return false;',
+    ].join('\n'),
   },
   // Typing on iOS (studio-plugin/ios-input.mjs): the hidden div's text is mirrored into the
   // document as the only way in, composition events no longer re-insert the div's whole text or
@@ -4895,6 +4919,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-composed-enter',
   'studio-ios-input-text',
   'studio-ios-input-keys',
   'studio-ios-input-caret',
