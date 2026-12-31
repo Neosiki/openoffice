@@ -68,6 +68,58 @@ export function putLinks(
   for (const link of links) setLink(state, sheetId, link, link.target)
 }
 
+/**
+ * Links of the cells a sort put in another row (Univer's own reorder-range,
+ * whose save writes the sorted cells by value rather than as a reorder of the
+ * file): `now` gives the row each row of the area came to. A link goes with
+ * its cell; one that covers a range stays where it is, as the save leaves it
+ * (xlsx-reorder.ts).
+ */
+export function sortLinks(
+  state: LinkState,
+  sheetId: string,
+  area: CellSpan,
+  now: ReadonlyMap<number, number>,
+): void {
+  const { hyperlinkTargets, hyperlinkAreas, editJournal } = state
+  const targets = hyperlinkTargets.get(sheetId)
+  const areas = hyperlinkAreas.get(sheetId)
+  const ranged = (row: number, column: number): boolean => {
+    if (areas === undefined) return false
+    if (areas.has(`${row}:${column}`)) return true
+    for (const link of areas.values()) {
+      if (
+        row >= link.startRow &&
+        row <= link.endRow &&
+        column >= link.startColumn &&
+        column <= link.endColumn
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+  for (let column = area.startColumn; column <= area.endColumn; column += 1) {
+    // What each row of the area holds now: the link of the cell that came to it.
+    const after = new Map<number, string | null>()
+    for (let row = area.startRow; row <= area.endRow; row += 1) {
+      if (ranged(row, column)) continue
+      const key = `${row}:${column}`
+      const edited = editJournal.hyperlinks.get(sheetId)?.get(key)
+      const target = edited === undefined ? targets?.get(key) : edited
+      after.set(now.get(row) ?? row, target ?? null)
+    }
+    for (let row = area.startRow; row <= area.endRow; row += 1) {
+      if (ranged(row, column) || !after.has(row)) continue
+      const key = `${row}:${column}`
+      const want = after.get(row) ?? null
+      if (want === (fileHyperlinkAt(state, sheetId, row, column) ?? null)) {
+        editJournal.hyperlinks.get(sheetId)?.delete(key)
+      } else recordHyperlinkEdit(editJournal, sheetId, row, column, want)
+    }
+  }
+}
+
 /** Links go with their cells, and the ones they come to have none left. */
 export function moveLinks(state: LinkState, move: CellMove, fromId: string, toId: string): void {
   const lost = lostCells(move)
