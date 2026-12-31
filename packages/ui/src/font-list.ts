@@ -190,6 +190,21 @@ export interface FontFamilyInfo {
   readonly cs?: boolean
   /** the names Office finds its faces by, when the family's own is not one of them */
   readonly officeNames?: readonly string[]
+  /** its weights beside bold, light to heavy, when it has more than one */
+  readonly weights?: readonly FontWeight[]
+}
+
+/** One weight of a family, which documents name as a font of its own */
+export interface FontWeight {
+  readonly name: string
+  /** the name beside its family: `Light` */
+  readonly label: string
+  /** OpenType weight, 1 to 1000 */
+  readonly weight: number
+  /** width in percent, when it is not the normal one */
+  readonly stretch?: number
+  /** the names the page finds the font file by (CSS `local()`) */
+  readonly local: readonly string[]
 }
 
 /** Keyed by the enumerated family name; families whose files were not found have no entry. */

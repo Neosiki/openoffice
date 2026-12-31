@@ -40,9 +40,13 @@ import type {
 import {
   AiMark,
   Dropdown,
+  FontWeightToggle,
   aiSubscriptionText,
+  fontRows,
   isSymbolFontFamily,
+  officeFamilyName,
   useDismissablePopover,
+  useFontRows,
   useRibbonCollapse,
 } from '@genoffice/ui'
 import { HIGHLIGHT_CSS } from '../editor/extensions'
@@ -1411,12 +1415,26 @@ function RibbonInner({
         : { fontAscii: name },
     )
   }
-  const fontMenuItems: Array<{ key: string; name: string; section: 'b' | 'k' | 's' }> = [
-    ...fontFamilies.map((name) => ({ key: `b:${name}`, name, section: 'b' as const })),
-    ...hangulFontFamilies.map((name) => ({ key: `s:${name}`, name, section: 'k' as const })),
-    ...otherFontFamilies.map((name) => ({ key: `s:${name}`, name, section: 's' as const })),
+  const listedFamilies = [...fontFamilies, ...systemFontFamilies]
+  const fontRowList = useFontRows(listedFamilies, fontInfo, {
+    current: fs.fontFamily,
+    korean: lang === 'ko',
+  })
+  const fontMenuItems = (
+    [
+      ['b', fontFamilies],
+      ['k', hangulFontFamilies],
+      ['s', otherFontFamilies],
+    ] as const
+  ).flatMap(([section, families]) =>
+    fontRowList.rowsOf(families).map((row) => ({ ...row, section })),
+  )
+  // typing reaches the weights too, whether or not their family is open
+  const everyFontRow = fontRows(listedFamilies, fontInfo, { opened: new Set(listedFamilies) })
+  const fontMenuNames = [
+    ...everyFontRow.filter((row) => !row.nested).map((row) => row.label),
+    ...everyFontRow.filter((row) => row.nested).map((row) => row.name),
   ]
-  const fontMenuNames = fontMenuItems.map((it) => it.name)
   const openFontMenu = () => {
     if (dropdown === 'fontFamily') return
     loadSystemFonts()
@@ -1432,7 +1450,9 @@ function RibbonInner({
     const native = e.nativeEvent as InputEvent
     // the name's start first (completes inline), else anywhere in it or its Korean name
     const hit = findFontMatch(typed, fontMenuNames, fontInfo)
-    const match = hit && fontMenuItems.find((it) => it.name === hit.family)
+    const row = hit && everyFontRow.find((it) => it.label === hit.family || it.name === hit.family)
+    if (row?.nested) fontRowList.show(row.family)
+    const match = row && { key: row.key, name: hit.family }
     // inline completion only on plain insertions, so Backspace shortens instead of re-completing
     if (
       match &&
@@ -1446,7 +1466,12 @@ function RibbonInner({
       input.setSelectionRange(typed.length, match.name.length)
       fontCompletionRef.current = [typed.length, match.name.length]
       setFontDraft(match.name)
-    } else setFontDraft(typed)
+    } else {
+      // one left by a completion that changed nothing to draw would select, and so
+      // lose, what was typed since
+      fontCompletionRef.current = null
+      setFontDraft(typed)
+    }
     setFontHighlight(match?.key ?? null)
     openFontMenu()
   }
@@ -1456,7 +1481,7 @@ function RibbonInner({
       e.preventDefault()
       const picked =
         dropdown === 'fontFamily' && fontHighlight
-          ? fontMenuItems.find((it) => it.key === fontHighlight)?.name
+          ? everyFontRow.find((it) => it.key === fontHighlight)?.name
           : undefined
       const typedName = e.currentTarget.value.trim()
       // the name the box already shows stays as it is, even when it is another
@@ -1464,7 +1489,8 @@ function RibbonInner({
       const name =
         typedName === currentFont
           ? typedName
-          : (picked ?? familyForTypedName(typedName, fontMenuNames, fontInfo))
+          : (picked ??
+            officeFamilyName(familyForTypedName(typedName, fontMenuNames, fontInfo), fontInfo))
       resetFontBox()
       // an unchanged name is a no-op: re-applying the East Asian face the box
       // shows on CJK text would overwrite the run's Latin font
@@ -1479,6 +1505,15 @@ function RibbonInner({
       resetFontBox()
       setDropdown(null)
       chain().run()
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      // on a font the arrows reached: right lists its weights, left puts them away
+      const row = fontMenuItems.find((it) => it.key === fontHighlight)
+      const box = e.currentTarget
+      const atEnd = box.selectionStart === box.value.length
+      const on = e.key === 'ArrowRight'
+      if (dropdown !== 'fontFamily' || row?.open === undefined || row.open === on || !atEnd) return
+      e.preventDefault()
+      fontRowList.toggle(row.family)
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (fontMenuItems.length === 0) return
@@ -3469,27 +3504,38 @@ function RibbonInner({
                                 )}
                               </div>
                               {items.map((it) => (
-                                <button
-                                  key={it.key}
-                                  data-font-key={it.key}
-                                  className={`${it.name === currentFont ? 'active' : ''}${
-                                    it.key === fontHighlight ? ' kbd-focus' : ''
-                                  }`}
-                                  // symbol fonts would render their own name as pictographs
-                                  style={{
-                                    fontFamily: isSymbolFontFamily(it.name)
-                                      ? undefined
-                                      : cssFontFamily(it.name),
-                                  }}
-                                  onClick={() => setFont(it.name)}
-                                >
-                                  {it.name}
-                                  {koFontInfo?.get(it.name)?.ko && (
-                                    <span className="rb-font-ko">
-                                      {koFontInfo.get(it.name)?.ko}
-                                    </span>
+                                <div key={it.key} className="gs-font-row">
+                                  <button
+                                    data-font-key={it.key}
+                                    className={`${
+                                      it.name === currentFont ||
+                                      (!it.nested && it.label === currentFont)
+                                        ? 'active'
+                                        : ''
+                                    }${it.key === fontHighlight ? ' kbd-focus' : ''}${
+                                      it.nested ? ' nested' : ''
+                                    }`}
+                                    aria-label={it.nested ? it.name : undefined}
+                                    // symbol fonts would render their own name as pictographs
+                                    style={{
+                                      fontFamily: isSymbolFontFamily(it.name)
+                                        ? undefined
+                                        : cssFontFamily(it.name),
+                                    }}
+                                    onClick={() => setFont(it.name)}
+                                  >
+                                    {it.label}
+                                    {it.ko && <span className="rb-font-ko">{it.ko}</span>}
+                                  </button>
+                                  {it.open !== undefined && (
+                                    <FontWeightToggle
+                                      family={it.label}
+                                      open={it.open}
+                                      lang={lang}
+                                      onToggle={() => fontRowList.toggle(it.family)}
+                                    />
                                   )}
-                                </button>
+                                </div>
                               ))}
                             </div>
                           )
