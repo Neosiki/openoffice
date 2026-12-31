@@ -28,6 +28,12 @@ vi.mock('electron', () => ({
     async loadFile(path: string) {
       loaded.push(readFileSync(path, 'utf8'))
     }
+    show() {}
+    focus() {}
+    once() {}
+    isDestroyed() {
+      return false
+    }
     destroy() {}
   },
   dialog: {

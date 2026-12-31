@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { uprightPageRules } from '@genoffice/electron-utils/print-upright'
+import { isNativeWayland } from '@genoffice/electron-utils/print-window'
 import { MAX_PRINT_CHARS, MAX_PRINT_PAGES } from '../shared/ipc'
 import type { PrintJob, PrintPage } from '../shared/ipc'
 
@@ -187,7 +188,11 @@ export function printableHtml(
   ].join('\n')
 }
 
-export type PrintWindow = Pick<BrowserWindow, 'loadFile' | 'destroy'> & {
+export type PrintWindow = Pick<
+  BrowserWindow,
+  'loadFile' | 'show' | 'focus' | 'isDestroyed' | 'destroy'
+> & {
+  once(event: 'closed', listener: () => void): unknown
   webContents: Pick<BrowserWindow['webContents'], 'printToPDF' | 'print'>
 }
 
@@ -227,7 +232,7 @@ async function withPrintWindow<T>(
     await win.loadFile(htmlPath)
     return await use(win)
   } finally {
-    win?.destroy()
+    if (win && !win.isDestroyed()) win.destroy()
     await rm(dir, { recursive: true, force: true })
   }
 }
@@ -250,12 +255,20 @@ export function printJobToPdf(job: PrintJob, createWindow: () => PrintWindow): P
 export function printJobToPrinter(
   job: PrintJob,
   createWindow: () => PrintWindow,
+  nativeWayland = isNativeWayland(),
 ): Promise<boolean> {
   return withPrintWindow(
     { ...job, pages: pagesForPrinter(job.pages) },
     createWindow,
     (win) =>
       new Promise<boolean>((resolve, reject) => {
+        // on Wayland the dialog of a hidden window ends the app (printHtmlDocument), and
+        // print() never answers for a window closed under its dialog
+        if (nativeWayland) {
+          win.show()
+          win.focus()
+          win.once('closed', () => resolve(false))
+        }
         win.webContents.print(
           { silent: false, printBackground: true, margins: { marginType: 'none' } },
           (sent, reason) => {

@@ -49,7 +49,7 @@ import {
   type PrintLayoutSaveImagesResult,
   type PrintLayoutSaveResult,
 } from './print-layout-channels'
-import { PRINT_READY_SCRIPT } from './print-window'
+import { PRINT_CANCELED, PRINT_READY_SCRIPT, isNativeWayland } from './print-window'
 import { openPrinterPreferences } from './printer-preferences'
 
 export * from './print-layout-channels'
@@ -322,6 +322,7 @@ export interface PrintLayoutWindow {
   }
   show(): void
   focus(): void
+  once?(event: 'closed', listener: () => void): unknown
   isDestroyed(): boolean
   destroy(): void
 }
@@ -513,8 +514,10 @@ async function printPageFile(
     })
     clearTimeout(timer)
     signal?.throwIfAborted()
-    // Windows attaches the native dialog to the printed window, which must be visible
-    if (how.platform === 'win32' && !jobOpts.silent) {
+    // Windows attaches the native dialog to the printed window, which must be visible;
+    // on Wayland a hidden one ends the app (printHtmlDocument)
+    const waylandDialog = !jobOpts.silent && isNativeWayland(how.platform)
+    if ((how.platform === 'win32' && !jobOpts.silent) || waylandDialog) {
       win.show()
       win.focus()
     }
@@ -537,6 +540,10 @@ async function printPageFile(
       ...page.options,
     }
     const printed = await new Promise<{ success: boolean; reason: string }>((resolve) => {
+      // print() never answers for a window closed under its dialog
+      if (waylandDialog) {
+        win.once?.('closed', () => resolve({ success: false, reason: PRINT_CANCELED }))
+      }
       win.webContents.print(options, (success, reason) => resolve({ success, reason }))
     })
     const outcome = printOutcome(printed.success, printed.reason, options.silent)
