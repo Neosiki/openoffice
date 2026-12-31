@@ -819,6 +819,7 @@ export async function applyPlanToXlsx(
     touchedEntries.add(worksheetPath)
   }
 
+  await repairDimensionOrder(pkg, touchedEntries)
   return assembleWithJsZip(source, pkg.toPlan(touchedEntries))
 }
 
@@ -1796,6 +1797,8 @@ export async function planCellEditsToXlsx(
       touchedEntries.add(worksheetPath)
     }
   }
+
+  await repairDimensionOrder(pkg, touchedEntries)
 
   // Any worksheet edit can invalidate the calculation chain — not just
   // structural shifts: overwriting a formula cell with a literal leaves a
@@ -3253,6 +3256,61 @@ function scanExplicitCellBounds(xml: string): { row: number; column: number } {
     at = xml.indexOf(' r="', index)
   }
   return { row, column }
+}
+
+/// A worksheet's head up to `<sheetPr>` when `<dimension>` stands in front of it: the
+/// start of the part, the dimension, what is between the two, and the sheetPr. Comments
+/// and processing instructions are stepped over, so neither element is ever found inside
+/// one, nor anywhere past the head.
+const DIMENSION_BEFORE_SHEET_PR = (() => {
+  const gap = '(?:\\s|<!--[^-]*(?:-(?!->)[^-]*)*-->|<\\?[^?]*(?:\\?(?!>)[^?]*)*\\?>)*'
+  const tag = (name: string): string => `<${name}(?=[\\s/>])(?:[^>"'/]|/(?!>)|"[^"]*"|'[^']*')*`
+  return new RegExp(
+    `^(\\uFEFF?${gap}${tag('worksheet')}>${gap})` +
+      `(${tag('dimension')}(?:/>|>\\s*</dimension\\s*>))` +
+      `(${gap})` +
+      `(${tag('sheetPr')}(?:/>|>[^<]*(?:<(?!/sheetPr\\b)[^<]*)*</sheetPr\\s*>))`,
+  )
+})()
+
+/// CT_Worksheet wants sheetPr before dimension, and Excel refuses the whole workbook over
+/// one sheet that has them the other way round. Versions up to 0.14.1 wrote that. Any
+/// other sheet is returned as it is.
+function dimensionAfterSheetPr(worksheetXml: string): string {
+  const head = DIMENSION_BEFORE_SHEET_PR.exec(worksheetXml)
+  if (!head) return worksheetXml
+  const [whole, start, dimension, between, sheetPr] = head
+  return `${start}${between}${sheetPr}${dimension}` + worksheetXml.slice(whole.length)
+}
+
+/// Puts right the sheets this save writes. When one of them needed it, an old version
+/// saved this file and the other sheets may have it too: a sheet left wrong would keep
+/// the workbook closed to Excel, so those are looked through as well. Reading them all
+/// is what this costs, and only such a file pays it.
+async function repairDimensionOrder(
+  pkg: PackageEditor,
+  touchedEntries: Set<string>,
+): Promise<void> {
+  const repair = async (path: string): Promise<boolean> => {
+    const worksheetXml = await pkg.readText(path)
+    const repaired = dimensionAfterSheetPr(worksheetXml)
+    if (repaired === worksheetXml) return false
+    pkg.write(path, repaired)
+    touchedEntries.add(path)
+    return true
+  }
+  const parts = (await pkg.paths()).filter((path) => path.endsWith('.xml'))
+  let found = false
+  for (const path of parts.filter((one) => touchedEntries.has(one))) {
+    if (await repair(path)) found = true
+  }
+  if (!found) return
+  for (const path of parts) {
+    if (touchedEntries.has(path) || !path.startsWith('xl/worksheets/')) continue
+    if (!(await pkg.canPatch(path))) continue
+    await repair(path)
+    pkg.releaseSourceText(path)
+  }
 }
 
 /// The sidecar uses worksheet dimension metadata to choose the streamable
