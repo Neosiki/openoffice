@@ -64,6 +64,9 @@ export const pl = {
     'Program {provider} uruchomił się z włączonymi własnymi narzędziami, więc ze względów bezpieczeństwa zatrzymano działanie.',
   errMeteredNotAccepted:
     'Połączenie {provider} jest rozliczane za zużycie i nie zostało jeszcze dopuszczone. Aby z niego korzystać, wybierz „Użyj mimo to” w ustawieniach połączenia.',
+  errSafetyNotConfirmed:
+    'Nie udało się potwierdzić ustawień bezpieczeństwa {provider}, więc nie uruchomiono go.',
+  errReasonLabel: 'Powód:',
   errNeedsUpdate:
     'Program {provider} jest zbyt stary dla tej funkcji. Zaktualizuj go i spróbuj ponownie.',
   errHeadlessLimit: 'Osiągnięto godzinny limit żądań automatycznych.',

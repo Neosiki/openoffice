@@ -55,6 +55,8 @@ export const zh = {
   errUnsafeTools: '{provider} 程序启动时带有自身的工具，为安全起见已停止本次运行。',
   errMeteredNotAccepted:
     '{provider} 连接是按量付费的登录，你尚未允许使用。请在连接设置中选择“仍然使用”。',
+  errSafetyNotConfirmed: '无法确认 {provider} 的安全设置，因此没有启动。',
+  errReasonLabel: '原因：',
   errNeedsUpdate: '{provider} 程序版本过低，不支持此功能。请更新后重试。',
   errHeadlessLimit: '自动调用已达到每小时上限。',
   errHeadlessLimitReset: '自动调用已达到每小时上限，{time} 后可再次使用。',

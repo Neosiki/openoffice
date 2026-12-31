@@ -131,6 +131,7 @@ export function receiveStreamTurn(cb: AgentStreamCallbacks, hooks: StreamTurnHoo
         ...(chunk.errorProvider ? { provider: chunk.errorProvider } : {}),
         ...(chunk.errorResetsAt !== undefined ? { resetsAt: chunk.errorResetsAt } : {}),
         ...(chunk.errorFreeCode ? { freeCode: chunk.errorFreeCode } : {}),
+        ...(chunk.errorProgram ? { program: chunk.errorProgram } : {}),
       }
       fail(hooks.causeText(cause, chunk.error), cause, chunk)
       return

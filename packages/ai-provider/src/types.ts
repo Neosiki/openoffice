@@ -567,6 +567,18 @@ export interface AiTokenUsage {
   cacheWriteTokens?: number
 }
 
+/**
+ * What the app knows about a program it did not go on with, for the screen
+ * alone. `reason` has been through `shownProgramText`; it is not kept anywhere.
+ */
+export interface AiProgramFacts {
+  version?: string
+  /** the file the app runs, the home folder as `~` */
+  path?: string
+  /** why, in the words of the program or of the check that failed */
+  reason?: string
+}
+
 export interface AiStreamChunk {
   requestId: string
   /** 'ping' = wire-level keepalive so the renderer can tell a live stream from a dead one;
@@ -602,6 +614,8 @@ export interface AiStreamChunk {
   errorResetsAt?: number
   /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
   errorFreeCode?: FreePartnerStopCode
+  /** the program whose safety settings were not confirmed, on errorCode 'unsafe-tools' */
+  errorProgram?: AiProgramFacts
   /** the shell's check that refused the run, by its name ('drive', 'ai-off'); see ai-run-guard */
   refusedBy?: string
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */

@@ -24,6 +24,7 @@ import type {
   AiSubscriptionState,
 } from '../types'
 import {
+  CODEX_PROFILE_MIN_VERSION,
   SUBSCRIPTION_MIN_VERSIONS,
   subscriptionAccountOf,
   subscriptionStatusErrorText,
@@ -441,8 +442,15 @@ function parseStatus(
  * The command is often a link (`/opt/homebrew/bin/claude`); the file behind it
  * tells a Homebrew copy, which only Homebrew updates, from the others.
  */
-async function programFileOf(program: SubscriptionProgram): Promise<string> {
+export async function programFileOf(program: SubscriptionProgram): Promise<string> {
   return realpath(program.entry).catch(() => program.entry)
+}
+
+const checkedCodexVersions = new Map<string, string>()
+
+/** The version the last status check read from this copy of Codex, when it read one */
+export function checkedCodexVersion(program: SubscriptionProgram): string | undefined {
+  return checkedCodexVersions.get(program.entry)
 }
 
 async function inspect(
@@ -528,6 +536,8 @@ async function inspect(
           : null,
       ])
       version = versionResult ? subscriptionVersionOf(versionResult.stdout) : undefined
+      if (version) checkedCodexVersions.set(program.entry, version)
+      else checkedCodexVersions.delete(program.entry)
       status = statusResult
       account = codexAccountInfo(accountResult)
     }
@@ -548,6 +558,19 @@ async function inspect(
       // version. That is not an old Codex, and updating it would change nothing.
       if (provider === 'codex' && !version) {
         return errorDetection(provider, 'failed', `${name} did not report its version`)
+      }
+      // Every Codex from this version on knows the question: the answer has another cause.
+      if (
+        provider === 'codex' &&
+        version &&
+        subscriptionVersionAtLeast(version, CODEX_PROFILE_MIN_VERSION)
+      ) {
+        return errorDetection(
+          provider,
+          'failed',
+          `${name} ${version} refused to report its login status`,
+          version,
+        )
       }
       return errorDetection(
         provider,

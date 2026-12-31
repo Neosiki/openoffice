@@ -32,7 +32,11 @@ export type IpcStreamErrorKind =
   | 'signed-out'
   /** the subscription limit is used up */
   | 'rate-limit'
-  /** Claude Code started with tools available */
+  /**
+   * the safety settings of the run could not be confirmed: Claude Code started
+   * with tools available, or Codex did not confirm its permission profile or
+   * that no MCP server is attached
+   */
   | 'unsafe-tools'
   /** the selected connection is metered and the user has not accepted that */
   | 'metered-not-accepted'
@@ -57,6 +61,13 @@ export type IpcStreamErrorKind =
 export type IpcSubscriptionProviderId =
   'claude-code' | 'codex' | 'chatgpt' | 'antigravity' | 'copilot'
 
+/** What the app knows about a program it did not go on with (ai-provider's AiProgramFacts); shown, never kept */
+export interface IpcProgramFacts {
+  version?: string
+  path?: string
+  reason?: string
+}
+
 /** What an error chunk says about its cause, without the message */
 export interface IpcStreamErrorCause {
   kind: IpcStreamErrorKind
@@ -66,6 +77,8 @@ export interface IpcStreamErrorCause {
   resetsAt?: number
   /** why the free AI stopped, on kind 'free-ai' (ai-provider's FreePartnerStopCode) */
   freeCode?: string
+  /** the program whose safety settings were not confirmed, on kind 'unsafe-tools' */
+  program?: IpcProgramFacts
 }
 
 /** One failed turn as the app sees it; `kind` is absent when the failure has no machine-readable cause */
@@ -123,6 +136,8 @@ export interface IpcStreamChunk {
   errorResetsAt?: number
   /** why the free AI stopped, on errorCode 'free-ai' */
   errorFreeCode?: string
+  /** the program whose safety settings were not confirmed, on errorCode 'unsafe-tools' */
+  errorProgram?: IpcProgramFacts
   /** the shell's check that refused the run, by its name ('drive', 'ai-off') */
   refusedBy?: string
   /** normalized stop reason on 'done' ('max_tokens' = cut off by the token limit) */

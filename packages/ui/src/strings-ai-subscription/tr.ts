@@ -63,6 +63,8 @@ export const tr = {
     '{provider} programı kendi araçları açıkken başladı, bu yüzden güvenlik için çalışma durduruldu.',
   errMeteredNotAccepted:
     '{provider} bağlantısı henüz izin vermediğiniz, kullanım başına ödeme yapan bir oturum. Kullanmak için bağlantı ayarlarında “Yine de kullan” seçeneğini seçin.',
+  errSafetyNotConfirmed: '{provider} güvenlik ayarları doğrulanamadı, bu yüzden başlatılmadı.',
+  errReasonLabel: 'Neden:',
   errNeedsUpdate: '{provider} programı bu özellik için çok eski. Güncelleyip yeniden deneyin.',
   errHeadlessLimit: 'Otomatik istekler için saatlik sınıra ulaşıldı.',
   errHeadlessLimitReset:

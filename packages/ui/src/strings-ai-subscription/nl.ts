@@ -66,6 +66,9 @@ export const nl = {
     'Het programma {provider} is gestart met eigen hulpmiddelen ingeschakeld; de uitvoering is uit veiligheid gestopt.',
   errMeteredNotAccepted:
     'De verbinding {provider} wordt per verbruik betaald en je hebt die nog niet toegestaan. Kies ‘Toch gebruiken’ in de verbindingsinstellingen om deze te gebruiken.',
+  errSafetyNotConfirmed:
+    'De veiligheidsinstellingen van {provider} konden niet worden bevestigd, dus het is niet gestart.',
+  errReasonLabel: 'Reden:',
   errNeedsUpdate:
     'Het programma {provider} is te oud voor deze functie. Werk het bij en probeer het opnieuw.',
   errHeadlessLimit: 'De uurlimiet voor automatische verzoeken is bereikt.',

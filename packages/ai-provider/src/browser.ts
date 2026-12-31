@@ -4,6 +4,7 @@ export type {
   AiLocalModelProfile,
   AiLocalValueSource,
   AiProviderConfig,
+  AiProgramFacts,
   AiProviderId,
   AiProviderMeta,
   AiSettings,
