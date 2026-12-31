@@ -4,12 +4,13 @@ MCP sunucusu, AI’ın uygulamanın dışından kullanabileceği araçlar sunan 
 
 ## Önerilen bağlı hizmetler
 
-**Ayarlar ▸ Entegrasyonlar** üst kısmında GenOffice, Google Drive ile birlikte beş hazır hizmeti özel MCP sunucularının üzerinde sunar:
+**Ayarlar ▸ Entegrasyonlar** üst kısmında GenOffice, Google Drive ile birlikte altı hazır hizmeti özel MCP sunucularının üzerinde sunar:
 
 - **Notion** ve **Canva**: tek bir tarayıcı girişiyle bağlanır. Düzenleyicilerdeki **+** ekleme menüsünden doğrudan en fazla 20 Notion sayfası ekleyebilirsiniz (geçici kopyalar 7 gün sonra temizlenir).
 - **Obsidian Kasası**: ek uygulama veya sunucu olmadan GenOffice içinde yerleşiktir. Yerel `.md` notlarını aramak, okumak ve düzenlemek için klasör ekleyin (silme yalnızca çöp kutusuna taşır, kasada ek dosya oluşturmaz, internet araçları kapalıyken de çalışır) ve **+** menüsünden not ekleyin.
 - **Korean Law MCP**: `LAW_OC` kimliğinizi girip yerel komuta izin verdikten sonra Kore yasalarını ve kararlarını arar.
 - **kordoc MCP**: komuta izin verdikten sonra yerel HWP/HWPX dosyalarını doğrudan diskte okur ve dönüştürür. Düzenleyici gizleme işaretleri kordoc tarafından doğrudan okunan dosyalara uygulanmaz.
+- **Korean Report HWPX MCP**: Kore resmî biçimlerinde (HWPX) onay taslakları, raporlar, planlar, toplantı tutanakları ve bakanlık basın bültenleri hazırlar. Komuta izin verdikten sonra bu bilgisayarda Upstage tarafından yayımlanan açık kaynaklı bir paketi çalıştırır. Dosyalar kullanıcı klasörünüzdeki `korean-report-hwpx` içine kaydedilir. Düzenleyici gizleme işaretleri doğrudan okuduğu dosyalara uygulanmaz.
 - **Bağlı hizmetler düğmesi**: AI girişinin yanında her zaman görünür; bu sohbet için Google Drive'ı (düzenleyicilerde), her Obsidian kasasını veya MCP sunucularını açıp kapatabilir ya da **Ayarlar ▸ Entegrasyonlar** ekranını açabilirsiniz.
 
 ## Sunucu ekleme
