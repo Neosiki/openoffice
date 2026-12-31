@@ -696,6 +696,8 @@ export interface AppendProjectChatArgs extends ProjectChatRef {
   attachments?: ChatAttachment[]
   scope?: ChatScope
   skills?: ChatSkillChip[]
+  /** see ChatMessage.ai */
+  ai?: 'solar'
 }
 
 export type AppendProjectChatResult =

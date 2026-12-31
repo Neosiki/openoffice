@@ -200,6 +200,19 @@ describe('wide edits', { timeout: 60_000 }, () => {
     expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual([`${LAST - 2}:0`, '4:1'])
     await book.undo()
     expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual(['2:0', '4:1'])
+    await book.redo()
+    expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual([`${LAST - 2}:0`, '4:1'])
+    // ascending puts it back where the file has it, with no reorder left to save
+    await book.run('sheet.command.sort-range', {
+      ...book.at(),
+      range: span(0, LAST, 0, 3),
+      orderRules: [{ type: 'asc', colIndex: 0 }],
+      hasTitle: false,
+    })
+    expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual(['2:0', '4:1'])
+    expect(book.saved().ops).toEqual([])
+    await book.undo()
+    expect([...book.state.hyperlinkTargets.get('s1')!.keys()]).toEqual([`${LAST - 2}:0`, '4:1'])
   })
 
   it('cells hidden from AIs are still known as such after wide edits and their undo', async () => {

@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { homedir } from 'node:os'
+import { join, sep } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { SpawnOptions } from 'node:child_process'
 import { PRODUCT_NAME, UPSTREAM_PRODUCT_NAME } from '@genoffice/i18n'
-import { AiRunError } from '../src/run-error'
+import { AiRunError, aiStreamErrorFields } from '../src/run-error'
 import type { StreamCallbacks } from '../src/protocols/shared'
 import type { AiSettings, AiSubscriptionCliId, AiSubscriptionUsage } from '../src/types'
 import { defaultAiSettings } from '../src/providers'
@@ -151,6 +153,7 @@ let restoreRuntime: (() => void) | undefined
 function harness(
   overrides: Record<string, Handler> = {},
   setRuntime: typeof setCodexAppServerRuntime = setCodexAppServerRuntime,
+  program: SubscriptionProgram = PROGRAM,
 ): Harness {
   const handlers: Record<string, Handler> = {
     initialize: () => ({ userAgent: 'fake' }),
@@ -179,7 +182,7 @@ function harness(
     },
   }
   restoreRuntime = setRuntime({
-    resolve: async () => PROGRAM,
+    resolve: async () => program,
     spawn: (command, args, options) => {
       const child = new FakeCodex(handlers)
       state.children.push(child)
@@ -966,7 +969,7 @@ describe('Codex default model', () => {
     onPlatform('linux')
     const h = harness({ 'model/list': () => MODELS, 'thread/start': () => result })
     await expect(stream(NO_MODEL, callbacks().cb)).rejects.toMatchObject({
-      kind: 'needs-update',
+      kind: 'unsafe-tools',
       provider: 'codex',
     })
     const child = h.child()
@@ -986,7 +989,7 @@ describe('Codex default model', () => {
       },
     })
     await expect(run(callbacks().cb)).rejects.toMatchObject({
-      kind: 'needs-update',
+      kind: 'unsafe-tools',
       provider: 'codex',
     })
     const child = h.child()
@@ -1101,17 +1104,38 @@ describe('Codex default model', () => {
     ['method not found', { code: -32601, message: 'Method not found' }],
     // what `codex app-server` answers for a method name it does not know
     ['invalid request', { code: -32600, message: 'Invalid request: unknown variant `model/list`' }],
-  ])('reports a Codex that cannot list its models (%s) as needing an update', async (_l, reply) => {
-    const h = harness({
+  ])(
+    'reports an old Codex that cannot list its models (%s) as needing an update',
+    async (_l, r) => {
+      const h = harness({
+        initialize: () => ({ userAgent: 'codex/0.127.0 (Mac OS 15.1.0; arm64)' }),
+        'model/list': () => {
+          throw r
+        },
+      })
+      const error = await failure(stream(NO_MODEL, callbacks().cb))
+      expect(error).toBeInstanceOf(AiRunError)
+      expect(error).toMatchObject({ kind: 'needs-update', provider: 'codex' })
+      expect(h.child().methods()).toContain('model/list')
+      expect(h.child().methods()).not.toContain('thread/start')
+    },
+  )
+
+  it.each([
+    ['a current Codex', 'codex/0.175.0 (Windows 10.0.26200; x86_64)'],
+    ['a Codex of unknown version', 'fake'],
+  ])('does not call %s too old when it refuses the model list', async (_label, userAgent) => {
+    // -32600 is also the answer to a request Codex knows and turns down
+    harness({
+      initialize: () => ({ userAgent }),
       'model/list': () => {
-        throw reply
+        throw { code: -32600, message: 'invalid configuration: api_key = "sk-1234"' }
       },
     })
-    const error = await failure(stream(NO_MODEL, callbacks().cb))
-    expect(error).toBeInstanceOf(AiRunError)
-    expect(error).toMatchObject({ kind: 'needs-update', provider: 'codex' })
-    expect(h.child().methods()).toContain('model/list')
-    expect(h.child().methods()).not.toContain('thread/start')
+    const error = (await failure(stream(NO_MODEL, callbacks().cb))) as Error
+    expect(error).not.toBeInstanceOf(AiRunError)
+    expect(error.message).toMatch(/default model.*invalid configuration/)
+    expect(error.message).not.toContain('sk-1234')
   })
 
   it('fails the run when the list cannot be read, and asks again on the next run', async () => {
@@ -1143,6 +1167,182 @@ describe('Codex default model', () => {
       provider: 'codex',
     })
     expect(h.child().methods()).not.toContain('model/list')
+  })
+})
+
+describe('a Codex chat whose safety settings are not confirmed', () => {
+  const CURRENT = () => ({ userAgent: 'ieumoffice/0.175.0 (Mac OS 15.1.0; arm64) terminal' })
+  const OLD = () => ({ userAgent: 'ieumoffice/0.127.0 (Mac OS 15.1.0; arm64) terminal' })
+  const refusing = (message: string, data?: unknown): Handler => {
+    return () => {
+      throw { code: -32600, message, ...(data === undefined ? {} : { data }) }
+    }
+  }
+  /** A copy no other test had the status check look at */
+  const codexAt = (entry: string): SubscriptionProgram => ({ ...PROGRAM, command: entry, entry })
+  const unconfirmed: Handler = () => ({ thread: { id: 'th-1' }, activePermissionProfile: null })
+
+  /** The failure, after checking that nothing reached the model */
+  async function refusedRun(h: Harness): Promise<AiRunError> {
+    const error = await failure(run(callbacks().cb))
+    expect(error).toBeInstanceOf(AiRunError)
+    expect(h.child().methods()).not.toContain('turn/start')
+    const starts = h.child().requests.filter((request) => request.method === 'thread/start')
+    expect(starts).toHaveLength(1)
+    expect(starts[0]!.params).not.toHaveProperty('sandbox')
+    return error as AiRunError
+  }
+
+  beforeEach(() => onPlatform('darwin'))
+
+  it.each([
+    ['rejects the profile', refusing('unknown field `default_permissions`')],
+    ['answers without the profile', unconfirmed],
+  ])('needs an update when an old Codex %s', async (_label, start) => {
+    const h = harness({ initialize: OLD, 'thread/start': start })
+    const error = await refusedRun(h)
+    expect(error).toMatchObject({ kind: 'needs-update', provider: 'codex' })
+    expect(error.message).toContain('0.127.0')
+    expect(error.message).toContain('0.128.0')
+  })
+
+  it('takes the version from the status check when the running Codex names none', async () => {
+    const program = codexAt('/opt/seen-by-the-check/codex')
+    const h = harness({ 'thread/start': unconfirmed }, undefined, program)
+    await detectSubscriptionLogin('codex', {
+      locate: async () => program,
+      codexAccount: null,
+      run: async (_program, args) => ({
+        code: 0,
+        stdout: args[0] === '--version' ? 'codex-cli 0.120.0\n' : 'Logged in using ChatGPT\n',
+        stderr: '',
+      }),
+    })
+    expect(await refusedRun(h)).toMatchObject({ kind: 'needs-update' })
+  })
+
+  it('says what a current Codex answered, not that it is old', async () => {
+    const h = harness({
+      initialize: CURRENT,
+      'thread/start': refusing('permission profiles are disabled by your organization policy'),
+    })
+    const error = await refusedRun(h)
+    expect(error).toMatchObject({ kind: 'unsafe-tools', provider: 'codex' })
+    expect(aiStreamErrorFields(error)).toEqual({
+      errorCode: 'unsafe-tools',
+      errorProvider: 'codex',
+      errorProgram: {
+        version: '0.175.0',
+        path: '/opt/codex/bin/codex',
+        reason: expect.stringContaining(
+          'permission profiles are disabled by your organization policy',
+        ),
+      },
+    })
+    // the message can reach a console or a log: the path and the reason stay out of it
+    expect(error.message).not.toMatch(/organization policy|\/opt/)
+  })
+
+  it.each([
+    ['no profile', null, /none/],
+    ['another profile', { id: ':read-only' }, /:read-only/],
+  ])('says so when a current Codex applied %s', async (_label, active, reason) => {
+    const h = harness({
+      initialize: CURRENT,
+      'thread/start': () => ({ thread: { id: 'th-1' }, activePermissionProfile: active }),
+    })
+    const error = await refusedRun(h)
+    expect(error.kind).toBe('unsafe-tools')
+    expect(aiStreamErrorFields(error).errorProgram?.reason).toMatch(reason)
+    expect(h.child().paramsOf('thread/delete')).toEqual({ threadId: 'th-1' })
+  })
+
+  it('does not call a Codex of unknown version old', async () => {
+    const h = harness({ 'thread/start': refusing('nope') }, undefined, codexAt('/opt/new/codex'))
+    const error = await refusedRun(h)
+    expect(error.kind).toBe('unsafe-tools')
+    expect(aiStreamErrorFields(error).errorProgram).not.toHaveProperty('version')
+  })
+
+  it('shows a Codex in the home folder without the name of the person', async () => {
+    const entry = join(homedir(), 'no-such-folder', 'codex')
+    const h = harness(
+      { initialize: CURRENT, 'thread/start': unconfirmed },
+      undefined,
+      codexAt(entry),
+    )
+    const { errorProgram } = aiStreamErrorFields(await refusedRun(h))
+    expect(errorProgram?.path).toBe(`~${sep}${join('no-such-folder', 'codex')}`)
+  })
+
+  it('hides logins, addresses and the user name in the reason, and keeps it short', async () => {
+    const secrets = [
+      'sk-proj-abcdefghijklmnop1234',
+      'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln',
+      'someone@example.com',
+      'hunter2',
+      'kimminsu',
+      'c2Vzc2lvbi1zZWNyZXQ',
+      'org-Abc123Def456',
+      'b3BhcXVlLXRva2VuLXdpdGgtbm8tbmFtZS0xMjM0NTY3ODkw',
+    ]
+    const h = harness({
+      initialize: CURRENT,
+      'thread/start': refusing(
+        [
+          'cannot load /Users/kimminsu/.codex/config.toml:',
+          `key ${secrets[0]} jwt ${secrets[1]} for ${secrets[2]}`,
+          `password=${secrets[3]} Authorization: Bearer ${secrets[5]}`,
+          `at C:\\Users\\kimminsu\\.codex in ${secrets[6]} ${secrets[7]}`,
+        ].join('\n'),
+        { path: 'C:\\Users\\kimminsu\\x', refresh_token: secrets[5], pad: 'x '.repeat(5000) },
+      ),
+    })
+    const { errorProgram, ...rest } = aiStreamErrorFields(await refusedRun(h))
+    const reason = errorProgram!.reason!
+    for (const secret of secrets) expect(reason).not.toContain(secret)
+    expect(JSON.stringify(rest)).not.toContain('kimminsu')
+    expect(reason).toContain('.codex/config.toml')
+    expect(reason).not.toMatch(/[\r\n]/)
+    expect(reason.length).toBeLessThanOrEqual(300)
+  })
+
+  it('hides them in what a Codex that ended had printed', async () => {
+    const h = harness({
+      initialize: CURRENT,
+      'thread/start': (_params, child) => {
+        child.stderr.write('panic for someone@example.com in /home/kimminsu/.codex\n')
+        setImmediate(() => child.exit(101))
+        return NO_REPLY
+      },
+    })
+    const error = await refusedRun(h)
+    expect(error.kind).toBe('unsafe-tools')
+    const reason = aiStreamErrorFields(error).errorProgram?.reason
+    expect(reason).toMatch(/exited \(101\).*panic/)
+    expect(reason).not.toMatch(/example\.com|kimminsu/)
+  })
+
+  it.each([
+    ['rejects the profile', refusing('requires effective `:root` read access')],
+    ['answers without it', unconfirmed],
+  ])('still falls back to read-only on Windows when Codex %s', async (_label, start) => {
+    onPlatform('win32')
+    const h = harness({
+      initialize: CURRENT,
+      'thread/start': (params, child) =>
+        (params as { sandbox?: string }).sandbox
+          ? { thread: { id: 'th-1' } }
+          : start(params, child),
+    })
+    const { cb, deltas } = callbacks()
+    await run(cb)
+    expect(deltas).toEqual(['hello'])
+    const starts = h.child().requests.filter((request) => request.method === 'thread/start')
+    expect(starts.map((request) => (request.params as { sandbox?: string }).sandbox)).toEqual([
+      undefined,
+      'read-only',
+    ])
   })
 })
 

@@ -57,6 +57,8 @@ export const zhTW = {
   errUnsafeTools: '{provider} 程式啟動時帶有自身的工具，為了安全已停止這次執行。',
   errMeteredNotAccepted:
     '{provider} 連線是依用量付費的登入，你尚未允許使用。請在連線設定中選擇「仍要使用」。',
+  errSafetyNotConfirmed: '無法確認 {provider} 的安全設定，因此沒有啟動。',
+  errReasonLabel: '原因：',
   errNeedsUpdate: '{provider} 程式版本過舊，不支援此功能。請更新後再試一次。',
   errHeadlessLimit: '自動呼叫已達每小時上限。',
   errHeadlessLimitReset: '自動呼叫已達每小時上限，{time} 後可再次使用。',

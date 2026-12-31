@@ -372,6 +372,58 @@ describe('the same chat in two windows (spec 5.3.3)', () => {
     ])
   })
 
+  it('hands on whose answer it was, and only where that is known', async () => {
+    const { controller, fake, loop } = await opened()
+    const say = (seq: number, role: 'user' | 'assistant', ai?: 'solar') =>
+      fake.emitAppended({
+        projectId: 'p1',
+        chatId: 'c1',
+        message: chatMessage({ seq, role, text: `m${seq}`, ...(ai ? { ai } : {}) }),
+      })
+    say(3, 'user')
+    say(4, 'assistant', 'solar')
+    say(5, 'user')
+    say(6, 'assistant')
+    await controller.prepareSend()
+    expect(loop.history).toEqual([
+      { role: 'user', text: 'm3' },
+      { role: 'assistant', text: 'm4', ai: 'solar' },
+      { role: 'user', text: 'm5' },
+      { role: 'assistant', text: 'm6' },
+    ])
+  })
+
+  it('an opened chat keeps the marks; two answers joined into one need both', async () => {
+    const s = setup({
+      selection: { projectId: 'p1', initialChatId: 'c1' },
+      chats: {
+        c1: [
+          chatMessage({ seq: 1, role: 'user', text: 'q1' }),
+          chatMessage({ seq: 2, role: 'assistant', text: 'a1', ai: 'solar' }),
+          chatMessage({ seq: 3, role: 'user', text: 'q2' }),
+          chatMessage({ seq: 4, role: 'assistant', text: 'a2', ai: 'solar' }),
+          chatMessage({ seq: 5, role: 'assistant', text: 'later' }),
+        ],
+      },
+    })
+    await s.controller.start()
+    const chat = s.opened.at(-1)
+    if (chat?.kind !== 'project') throw new Error('no project chat opened')
+    expect(chat.model).toEqual([
+      { role: 'user', text: 'q1' },
+      { role: 'assistant', text: 'a1', ai: 'solar' },
+      { role: 'user', text: 'q2' },
+      { role: 'assistant', text: 'a2\n\nlater' },
+    ])
+    expect(chat.entries.map((e) => e.ai)).toEqual([
+      undefined,
+      'solar',
+      undefined,
+      'solar',
+      undefined,
+    ])
+  })
+
   it('waits for a running request to end before feeding the model', async () => {
     const { controller, fake, remote, loop } = await opened()
     loop.busy = true

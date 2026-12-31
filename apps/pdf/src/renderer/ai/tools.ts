@@ -1519,12 +1519,14 @@ async function readPages(
   const structured = await structuredPages(deps, doc, signal)
   const tree = structured === 'unavailable' ? null : structured
   let out = ''
+  let aiRead = false
   for (let n = start; n <= Math.min(end, doc.numPages); n++) {
     let text = ''
     const structuredText = tree?.texts.get(n)
     if (tree && structuredText !== undefined) {
       text = structuredText
       if (tree.aiRead.has(n)) {
+        aiRead = true
         text = `${AI_READ_PAGE_NOTE}\n${text}`
       } else if (isPageImageText(text, n)) {
         const ocr = deps.ocrText(n - 1)
@@ -1557,6 +1559,8 @@ async function readPages(
   return {
     output: structured === 'unavailable' ? `${STRUCTURED_READ_UNAVAILABLE_NOTE}\n${body}` : body,
     summary,
+    // the page was read by an AI that sees pictures
+    ...(aiRead ? { otherAi: true } : {}),
   }
 }
 

@@ -55,12 +55,24 @@ export function freePartnerOn(settings: Pick<AiSettings, 'freePartnerOn'> | null
 // ── letting Upstage keep the requests (off unless the person ticks both boxes) ──
 
 /**
- * The header a request carries when the person agreed to both: Upstage may
- * keep it to improve the service. Without both there is no header at all
- * (never a "deny" value).
+ * The header a request carries when the person agreed to both and every AI
+ * answer in the conversation is Solar's: Upstage may keep it to improve the
+ * service. Otherwise there is no header at all (never a "deny" value). The
+ * service no longer reads the earlier name, `X-Data-Collection`: versions that
+ * send it cannot tell whose answers a conversation holds (2026-12-31).
  */
-export const FREE_PARTNER_DATA_HEADER = 'X-Data-Collection'
-export const FREE_PARTNER_DATA_HEADER_VALUE = 'allow'
+export const FREE_PARTNER_DATA_HEADER = 'X-Collect-Log-Payload'
+export const FREE_PARTNER_DATA_HEADER_VALUE = 'true'
+
+/**
+ * What a turn's `done` says about who answered it: `solar` for an Upstage Solar
+ * model (the free one, or one reached with the person's own key), nothing for
+ * every other AI. The conversation keeps it to know whose answers it holds.
+ */
+export function solarAnswer(provider: string, model: string | undefined): { solar?: true } {
+  if (provider === FREE_PARTNER_ID) return { solar: true }
+  return provider === 'upstage' && /^solar-/i.test(model?.trim() ?? '') ? { solar: true } : {}
+}
 
 /** Upstage's terms: pressing a start button accepts them; the use consent points at article 22 */
 export const UPSTAGE_TERMS_URL = 'https://www.upstage.ai/terms-of-service'

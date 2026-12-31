@@ -328,7 +328,12 @@ export async function edit(page: Page, name: Made): Promise<void> {
       await keyboard.press('End')
       return keyboard.type(EDITED)
     case 'sheets':
-      await page.locator('[data-u-comp="defined-name"] input').fill('E9')
+      // the name box is there before the grid takes keys: until it names a cell and the window
+      // is no longer locked for the opening, the first letters go nowhere or to the name box
+      await expect(page.locator(`main:not([inert]) ${READY.sheets}`)).toHaveValue(/./, {
+        timeout: 30_000,
+      })
+      await page.locator(READY.sheets!).fill('E9')
       await keyboard.press('Enter')
       await keyboard.type(EDITED, { delay: 50 })
       return keyboard.press('Enter')

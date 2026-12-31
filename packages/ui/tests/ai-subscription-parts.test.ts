@@ -21,7 +21,7 @@ import {
   AiMeteredWarning,
 } from '../src/AiSubscriptionNotices'
 import { AiSubscriptionUsageLine } from '../src/AiSubscriptionUsageLine'
-import { AI_SIGNING_IN_STALLED_MS, formatAiResetTime } from '../src/ai-subscription'
+import { AI_SIGNING_IN_STALLED_MS, aiRunErrorText, formatAiResetTime } from '../src/ai-subscription'
 import { AI_SUBSCRIPTION_STRINGS } from '../src/strings-ai-subscription'
 
 let host: HTMLDivElement
@@ -953,6 +953,28 @@ describe('AiBlockedNotice', () => {
       expect(reason(), kind).toBe(text)
       expect(host.querySelector('.ai-sub-blocked')!.getAttribute('data-kind')).toBe(kind)
     }
+  })
+
+  it('shows the version, the file and the reason of a Codex that was not started', () => {
+    // the editors keep the worded text of a failure, not every value of its cause
+    const message = aiRunErrorText('en', {
+      kind: 'unsafe-tools',
+      provider: 'codex',
+      program: { version: '0.175.0', path: '/opt/codex', reason: 'disabled by policy' },
+    })
+    render({ kind: 'unsafe-tools', provider: 'codex', message, statuses: both })
+    expect(reason()).toContain('Codex 0.175.0')
+    const details = [...host.querySelectorAll('.ai-sub-blocked-detail')].map((p) => p.textContent)
+    expect(details).toEqual([
+      expect.stringContaining('/opt/codex'),
+      expect.stringContaining('disabled by policy'),
+    ])
+    // no update is offered; going on with the other connection stays the user's press
+    expect(host.querySelector('[data-action="update"]')).toBeNull()
+    expect(button()!.dataset.provider).toBe('claude-code')
+    // without the text the sentence alone is shown, still not one about the version
+    render({ kind: 'unsafe-tools', provider: 'codex' })
+    expect(reason()).toBe(en.errSafetyNotConfirmed.replace('{provider}', 'Codex'))
   })
 
   it('treats a tool-carrying Claude start as blocked on Claude', () => {

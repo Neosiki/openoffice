@@ -24,6 +24,8 @@ import {
   windowMcpUsableServers,
   type AgentImage,
   type IpcStreamError,
+  answerMark,
+  keptAnswer,
 } from '@genoffice/agent-core'
 import {
   localModelCapabilities,
@@ -783,7 +785,7 @@ export function AiPanel({
       entries.map((entry) => (entry.role === 'user' ? entry.skills : undefined)),
     )
     windowMcpState()?.newConversation()
-    loopRef.current?.restore(entries.map((entry) => ({ role: entry.role, text: entry.text })))
+    loopRef.current?.restore(opened.entries.map(keptAnswer))
   }, [])
 
   const project = useProjectPanel({
@@ -839,6 +841,7 @@ export function AiPanel({
       ],
     )
     loopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       toolsAllowed: () =>
@@ -939,6 +942,7 @@ export function AiPanel({
           projectRef.current?.chat.persist({
             role: 'assistant',
             text: final,
+            ...answerMark(loopRef.current),
             ...(runToolsRef.current.length > 0 ? { tools: runToolsRef.current } : {}),
           })
           projectRef.current?.finishSend()

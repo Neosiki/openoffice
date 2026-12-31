@@ -325,11 +325,10 @@ describe('a CLI too old to answer (spec 7)', () => {
     const old = fakeCli({ version: ok('1.0.44 (Claude Code)\n'), status: ok(claudeStatus({})) })
     const outdated = await detectSubscriptionLogin('claude-code', { locate: found, run: old.run })
     expect(outdated.programPath).toBe('/fake/claude')
-    const unknownOption = await codex({
-      code: 2,
-      stdout: '',
-      stderr: "error: unrecognized subcommand 'status'\n",
-    })
+    const unknownOption = await codex(
+      { code: 2, stdout: '', stderr: "error: unrecognized subcommand 'status'\n" },
+      ok('codex-cli 0.20.0\n'),
+    )
     expect(unknownOption.programPath).toBe('/fake/codex')
     const current = fakeCli({ version: CLAUDE_VERSION, status: ok(claudeStatus({})) })
     const ready = await detectSubscriptionLogin('claude-code', { locate: found, run: current.run })
@@ -382,13 +381,18 @@ describe('a CLI too old to answer (spec 7)', () => {
       stderr: "error: unknown option '--json'\n",
     })
     expect(subscriptionStatusErrorKind(claudeOld)).toBe('needs-update')
-    const codexOld = await codex({
+    const refused = {
       code: 2,
       stdout: '',
       stderr: "error: unrecognized subcommand 'status'\n\nUsage: codex login [OPTIONS]\n",
-    })
-    expect(codexOld).toMatchObject({ state: 'error', version: '0.159.2' })
+    }
+    const codexOld = await codex(refused, ok('codex-cli 0.20.0\n'))
+    expect(codexOld).toMatchObject({ state: 'error', version: '0.20.0' })
     expect(subscriptionStatusErrorKind(codexOld)).toBe('needs-update')
+    // a Codex this new knows the command: something else is wrong with it
+    const codexCurrent = await codex(refused)
+    expect(codexCurrent).toMatchObject({ state: 'error', version: '0.159.2' })
+    expect(subscriptionStatusErrorKind(codexCurrent)).toBe('failed')
   })
 
   it('a program that gives no version is a plain failure, not a Codex too old', async () => {

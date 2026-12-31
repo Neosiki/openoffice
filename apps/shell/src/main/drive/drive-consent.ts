@@ -26,7 +26,7 @@ export function isFreeAi(provider: string, model: string | undefined): boolean {
 /**
  * Whether Solar Free's requests may be kept to train models now: its two
  * data consents are both on under the current wording, the same test that
- * puts `X-Data-Collection: allow` on its requests (decision 0239 item 14).
+ * puts `X-Collect-Log-Payload: true` on its requests (decision 0239 item 14).
  * Without that, Upstage stores nothing, and Drive files may go to it.
  */
 export function solarFreeTrains(settings: Pick<AiSettings, 'freePartnerDataConsent'>): boolean {

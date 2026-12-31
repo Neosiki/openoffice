@@ -36,6 +36,9 @@ describe('the desktop code behind the phone edit journal', () => {
     // not. Carried over: an undo puts the journal back (undo-journal.ts), what follows inserted and
     // deleted lines (line-changes.ts), sizes of any number of lines, and the kind of a typed value.
     // 2026-12-28: an edit names the formulas it leaves with an old result. Carried over.
+    // 2026-12-31 (#1357): a sort takes the links along with their cells, and lines that come or
+    // go move the links' places (moved-links.ts). Not carried over yet: the phone's sort still
+    // leaves links in their old rows (docs/tracking/status.md, next mobile version).
     expect(
       blockDigest(
         'App.tsx',
@@ -43,7 +46,7 @@ describe('the desktop code behind the phone edit journal', () => {
         'const structuralDisposable =',
       ),
       'App.tsx journalDisposable',
-    ).toBe('7c8adab1f5fa4fae266eb0ced9923b5531ce6d273f5907460d3a0247dbb39e90')
+    ).toBe('b8ec213775ace1ca6daac7206c0af5b071adaf59dfaff06d5fde598ca2f65826')
     expect(
       blockDigest(
         'App.tsx',

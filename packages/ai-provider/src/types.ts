@@ -468,7 +468,7 @@ export interface AiSettings {
    * optional boxes (use of the conversations, personal information in them),
    * when they last changed, the wording version a box was last ticked under,
    * and when a box was last ticked and last unticked (ISO times). Requests
-   * carry `X-Data-Collection: allow` only with both ticked. Only the main
+   * carry `X-Collect-Log-Payload: true` only with both ticked. Only the main
    * process writes it, and it stays in this file; absent = both off.
    */
   freePartnerDataConsent?:
@@ -551,6 +551,8 @@ export interface AiStreamRequest {
   maxTokens?: number
   /** a turn of the person's conversation; absent on a one-off text request (agent-core's AgentStreamRequest) */
   interactive?: true
+  /** every AI answer in `messages` is known to be Upstage Solar's; absent: another AI's, or not known */
+  solarOnly?: true
 }
 
 /** Token usage a provider reported for one model turn. Both fields are best-effort:
@@ -563,6 +565,18 @@ export interface AiTokenUsage {
   cacheReadTokens?: number
   /** share of inputTokens written to the prompt cache this turn (Anthropic bills it at a premium) */
   cacheWriteTokens?: number
+}
+
+/**
+ * What the app knows about a program it did not go on with, for the screen
+ * alone. `reason` has been through `shownProgramText`; it is not kept anywhere.
+ */
+export interface AiProgramFacts {
+  version?: string
+  /** the file the app runs, the home folder as `~` */
+  path?: string
+  /** why, in the words of the program or of the check that failed */
+  reason?: string
 }
 
 export interface AiStreamChunk {
@@ -589,6 +603,8 @@ export interface AiStreamChunk {
   callId?: string
   /** true on 'done' when an ACP-native session already executed its own tool loop */
   acpNative?: boolean
+  /** true on 'done' when Upstage Solar answered this turn (`solarAnswer`) */
+  solar?: boolean
   error?: string
   /** machine-readable error cause ('timeout', exhausted 'credits', 'network' connectivity failure, 'overloaded' capacity/rate limit, or a subscription cause); lets the renderer localize the message */
   errorCode?: AiRunErrorKind
@@ -598,6 +614,8 @@ export interface AiStreamChunk {
   errorResetsAt?: number
   /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
   errorFreeCode?: FreePartnerStopCode
+  /** the program whose safety settings were not confirmed, on errorCode 'unsafe-tools' */
+  errorProgram?: AiProgramFacts
   /** the shell's check that refused the run, by its name ('drive', 'ai-off'); see ai-run-guard */
   refusedBy?: string
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */

@@ -192,6 +192,13 @@ export const SUBSCRIPTION_MIN_VERSIONS: Record<AiSubscriptionProviderId, string 
   copilot: '1.0.129',
 }
 
+/**
+ * The first Codex whose `thread/start` names the permission profile it applied,
+ * which a chat needs (decision 0216). Not a floor of the status check: an older
+ * Codex still signs in and lists its models.
+ */
+export const CODEX_PROFILE_MIN_VERSION = '0.128.0'
+
 /** Updates a Copilot that npm installed; the program itself does not */
 export const SUBSCRIPTION_COPILOT_NPM_UPDATE_COMMAND = 'npm install -g @github/copilot@latest'
 

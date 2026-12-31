@@ -94,6 +94,10 @@ vi.mock('electron', async () => {
           return Buffer.from('%PDF-1.7 page')
         }),
       }
+      show = vi.fn()
+      focus = vi.fn()
+      once = vi.fn()
+      isDestroyed = () => false
       destroy = vi.fn()
     },
     dialog: {

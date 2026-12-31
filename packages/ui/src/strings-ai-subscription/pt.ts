@@ -65,6 +65,9 @@ export const pt = {
     'O programa {provider} foi iniciado com as próprias ferramentas ativadas, então a execução foi interrompida por segurança.',
   errMeteredNotAccepted:
     'A conexão {provider} é cobrada por consumo e você ainda não a permitiu. Escolha “Usar mesmo assim” nas configurações de conexão para usá-la.',
+  errSafetyNotConfirmed:
+    'Não foi possível confirmar as configurações de segurança do {provider}, então ele não foi iniciado.',
+  errReasonLabel: 'Motivo:',
   errNeedsUpdate:
     'O programa {provider} é antigo demais para este recurso. Atualize-o e tente novamente.',
   errHeadlessLimit: 'O limite por hora de solicitações automáticas foi atingido.',

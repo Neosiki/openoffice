@@ -14,6 +14,7 @@ import {
   type ToolExecution,
   windowMcpState,
   windowMcpUsableServers,
+  answerMark,
 } from '@genoffice/agent-core'
 import {
   AiAssistantBody,
@@ -549,6 +550,7 @@ export function KbAskPanel({
     })
     transportRef.current = transport
     loopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => {
@@ -644,6 +646,7 @@ export function KbAskPanel({
               projectChatRef.current.persist({
                 role: 'assistant',
                 text,
+                ...answerMark(loopRef.current),
                 ...(tools.length > 0 ? { tools } : {}),
               })
             }

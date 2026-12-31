@@ -107,6 +107,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
 import type {
@@ -831,6 +834,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       tools?: ToolActivity[]
       attachments?: AttachmentMeta[]
       skillChips?: SkillChipRef[]
+      mark: AnswerMark
     }>
   >([])
 
@@ -850,6 +854,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     tools?: ToolActivity[],
     atts?: AttachmentMeta[],
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     // a project chat records the message in the project folder (spec 5.3)
     if (
@@ -859,10 +864,11 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(atts && atts.length > 0 ? { attachments: atts } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
     )
       return
-    persistDocumentMessage(role, text, tools, atts, skillChips)
+    persistDocumentMessage(role, text, tools, atts, skillChips, mark)
   }
 
   /** the per-document chat store, as before project folders */
@@ -872,11 +878,12 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     tools?: ToolActivity[],
     atts?: AttachmentMeta[],
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, attachments: atts, skillChips })
+      pendingPersistRef.current.push({ role, text, tools, attachments: atts, skillChips, mark })
       return
     }
     void window.projectApi
@@ -888,6 +895,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(atts && atts.length > 0 ? { attachments: atts } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
       .catch(() => {
         /* the transcript is a convenience: failures are silent */
@@ -911,6 +919,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const loopRef = useRef<AgentLoop | null>(null)
   if (!loopRef.current) {
     loopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       // a local model that reported no tool support answers in text only
@@ -1004,7 +1013,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             text: final || (last.tools?.length ? last.text : tGlobal('aiNoReply')),
             tools: last.tools?.filter((tl) => !tl.running),
           }))
-          persistMessage('assistant', final, runToolsRef.current)
+          persistMessage(
+            'assistant',
+            final,
+            runToolsRef.current,
+            undefined,
+            undefined,
+            answerMark(loopRef.current),
+          )
           settleRun()
           void projectChatRef.current.finishSend()
           setBusy(false)
@@ -1071,7 +1087,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           .then((ids) => {
             chatIdsRef.current = ids
             for (const msg of pendingPersistRef.current.splice(0)) {
-              persistDocumentMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.skillChips)
+              persistDocumentMessage(
+                msg.role,
+                msg.text,
+                msg.tools,
+                msg.attachments,
+                msg.skillChips,
+                msg.mark,
+              )
             }
             return ids
           })
@@ -1117,7 +1140,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         if (applied && !loopRef.current?.busy) {
           // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
           windowMcpState()?.newConversation()
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+          loopRef.current?.restore(msgs.map(keptAnswer))
           const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
           for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
             if (seen.has(a.path)) continue
@@ -1429,7 +1452,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       entries.map((e) => (e.role === 'user' ? skillChipRefsOf(e.skills) : undefined)),
     )
     // the model gets each message's role and text, as with any chat opened again
-    loopRef.current?.restore(entries.map((e) => ({ role: e.role, text: e.text })))
+    loopRef.current?.restore(entries.map(keptAnswer))
     const seen = new Set<string>()
     sentAttachmentsRef.current = shown
       .flatMap((e) => e.attachments ?? [])

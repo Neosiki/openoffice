@@ -67,6 +67,9 @@ export const fr = {
     'Le programme {provider} a démarré avec ses propres outils activés ; l’exécution a été arrêtée par sécurité.',
   errMeteredNotAccepted:
     'La connexion {provider} est facturée à l’usage et vous ne l’avez pas encore autorisée. Choisissez « Utiliser quand même » dans les paramètres de connexion pour l’utiliser.',
+  errSafetyNotConfirmed:
+    'Les paramètres de sécurité de {provider} n’ont pas pu être confirmés ; il n’a donc pas été lancé.',
+  errReasonLabel: 'Raison :',
   errNeedsUpdate:
     'Le programme {provider} est trop ancien pour cette fonction. Mettez-le à jour puis réessayez.',
   errHeadlessLimit: 'La limite horaire des requêtes automatiques est atteinte.',

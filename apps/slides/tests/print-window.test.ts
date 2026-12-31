@@ -38,6 +38,8 @@ class TestPrintWindow implements PrintWindow {
     this.focused = true
   }
 
+  once(): void {}
+
   isDestroyed(): boolean {
     return this.destroyed
   }

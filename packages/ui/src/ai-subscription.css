@@ -258,6 +258,13 @@
   margin: 0;
 }
 
+/* the file of a program and what it said: no spaces to wrap at in a path */
+.ai-sub-blocked-detail {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 /* notices: first connection, the Codex line, the cost warning, a cut input */
 .ai-sub-notice {
   display: flex;

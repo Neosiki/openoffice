@@ -64,6 +64,9 @@ export const vi = {
     'Chương trình {provider} khởi động khi các công cụ riêng của nó vẫn bật, nên lượt chạy đã bị dừng để đảm bảo an toàn.',
   errMeteredNotAccepted:
     'Kết nối {provider} bị tính phí theo mức sử dụng và bạn chưa cho phép. Chọn "Vẫn sử dụng" trong phần cài đặt kết nối để dùng.',
+  errSafetyNotConfirmed:
+    'Không thể xác nhận các cài đặt an toàn của {provider} nên chương trình không được khởi động.',
+  errReasonLabel: 'Lý do:',
   errNeedsUpdate:
     'Chương trình {provider} quá cũ nên không dùng được tính năng này. Hãy cập nhật rồi thử lại.',
   errHeadlessLimit: 'Đã đạt giới hạn mỗi giờ cho các yêu cầu tự động.',
