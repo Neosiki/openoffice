@@ -19,15 +19,17 @@ export function dictationBridge(): DictationBridge {
   let stopHearing = (): void => {}
   return {
     // no shell answering (an editor on its own): there is no dictation
-    state: () =>
+    state: (language) =>
       ipcRenderer
-        .invoke(DICTATION_CHANNELS.state)
+        .invoke(DICTATION_CHANNELS.state, String(language))
         .catch((): DictationState => ({ available: false, missingBytes: 0, languages: [] })),
-    async getModel(onProgress) {
+    async getModel(language, onProgress) {
       const hear = (_event: unknown, done: unknown) => onProgress(Number(done))
       ipcRenderer.on(DICTATION_CHANNELS.modelProgress, hear)
       try {
-        return await ipcRenderer.invoke(DICTATION_CHANNELS.getModel).catch(() => FAILED)
+        return await ipcRenderer
+          .invoke(DICTATION_CHANNELS.getModel, String(language))
+          .catch(() => FAILED)
       } finally {
         ipcRenderer.removeListener(DICTATION_CHANNELS.modelProgress, hear)
       }

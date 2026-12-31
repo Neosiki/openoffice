@@ -35,9 +35,6 @@ export const it = {
   openSettings: 'Apri impostazioni',
   tryAgain: 'Riprova',
   language: 'Lingua parlata',
-  languageAuto: 'Rileva automaticamente',
-  languageUnknown:
-    'Il parlato in {name}, la lingua dell’app, non può essere trascritto. Puoi comunque registrare, e le altre lingue vengono trascritte.',
   noEngineHere:
     'Questo computer non può trascrivere il parlato. Registrazione, ascolto e appunti funzionano comunque.',
   startRecording: 'Avvia registrazione',

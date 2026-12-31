@@ -305,3 +305,4 @@
 | [0311](0311-connect-other-ai-apps.md)                         | 설정 → 연동에서 AI 프로그램마다 [연결] 하나로 MCP를 등록하고, 손으로 하는 길은 한 곳에 접는다                     | 2026-12-17 |
 | [0312](0312-webdav-servers-on-pc.md)                          | PC에서 WebDAV 서버(NAS, Nextcloud)의 파일을 사본으로 열고, 바뀌지 않았을 때만 올린다                              | 2026-12-31 |
 | [0313](0313-dictation-on-this-computer.md)                    | AI 창에서 말로 적는다. 소리는 이 PC에서만 글로 옮기고, 보내는 것은 사람이 한다                                    |
+| [0315](0315-write-down-speech-with-tinyasr.md)                | PC의 받아쓰기는 언어마다 작은 모델(TinyASR)로 하고, 화자별로 잘라 듣는다                                          | 2026-12-31 |

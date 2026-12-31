@@ -20,8 +20,6 @@ const zh = {
   noSpace: '磁盘空间不足。请腾出空间后重试。',
   failed: '语音输入停止了。请重试。',
   language: '说话的语言',
-  auto: '自动',
-  unknownLanguage: '语音输入还听不懂这种界面语言。请选择您要说的语言。',
   close: '关闭',
 }
 
@@ -46,9 +44,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'There is not enough disk space. Free some up and try again.',
     failed: 'Dictation stopped. Please try again.',
     language: 'Language you speak',
-    auto: 'Automatic',
-    unknownLanguage:
-      'Dictation does not understand this display language yet. Choose the language you will speak.',
     close: 'Close',
   },
   ja: {
@@ -70,8 +65,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'ディスクの空き容量が足りません。空きを作ってから、もう一度お試しください。',
     failed: '音声入力が止まりました。もう一度お試しください。',
     language: '話す言語',
-    auto: '自動',
-    unknownLanguage: '音声入力はこの表示言語にまだ対応していません。話す言語を選んでください。',
     close: '閉じる',
   },
   ko: {
@@ -93,8 +86,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: '디스크에 빈 공간이 모자랍니다. 공간을 비우고 다시 받으세요.',
     failed: '말로 적기가 멈췄습니다. 다시 해 보세요.',
     language: '말하는 언어',
-    auto: '자동',
-    unknownLanguage: '말로 적기는 아직 이 화면 언어를 알아듣지 못합니다. 말할 언어를 고르세요.',
     close: '닫기',
   },
   fr: {
@@ -117,9 +108,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'L’espace disque est insuffisant. Libérez de la place et réessayez.',
     failed: 'La dictée s’est arrêtée. Réessayez.',
     language: 'Langue parlée',
-    auto: 'Automatique',
-    unknownLanguage:
-      'La dictée ne comprend pas encore cette langue d’affichage. Choisissez la langue que vous allez parler.',
     close: 'Fermer',
   },
   de: {
@@ -144,9 +132,6 @@ export const DICTATION_STRINGS = defineStrings({
       'Der Speicherplatz reicht nicht aus. Geben Sie Platz frei und versuchen Sie es erneut.',
     failed: 'Das Diktat wurde beendet. Versuchen Sie es erneut.',
     language: 'Gesprochene Sprache',
-    auto: 'Automatisch',
-    unknownLanguage:
-      'Das Diktat versteht diese Anzeigesprache noch nicht. Wählen Sie die Sprache, die Sie sprechen.',
     close: 'Schließen',
   },
   es: {
@@ -169,9 +154,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'No hay suficiente espacio en disco. Libere espacio e inténtelo de nuevo.',
     failed: 'El dictado se detuvo. Inténtelo de nuevo.',
     language: 'Idioma que habla',
-    auto: 'Automático',
-    unknownLanguage:
-      'El dictado aún no entiende este idioma de la interfaz. Elija el idioma en que va a hablar.',
     close: 'Cerrar',
   },
   th: {
@@ -193,8 +175,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'พื้นที่ดิสก์ไม่พอ โปรดเพิ่มพื้นที่ว่างแล้วลองอีกครั้ง',
     failed: 'การพิมพ์ด้วยเสียงหยุดลง โปรดลองอีกครั้ง',
     language: 'ภาษาที่คุณพูด',
-    auto: 'อัตโนมัติ',
-    unknownLanguage: 'การพิมพ์ด้วยเสียงยังไม่เข้าใจภาษาที่แสดงนี้ โปรดเลือกภาษาที่คุณจะพูด',
     close: 'ปิด',
   },
   id: {
@@ -216,9 +196,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Ruang disk tidak cukup. Kosongkan sebagian lalu coba lagi.',
     failed: 'Dikte berhenti. Silakan coba lagi.',
     language: 'Bahasa yang Anda ucapkan',
-    auto: 'Otomatis',
-    unknownLanguage:
-      'Dikte belum memahami bahasa tampilan ini. Pilih bahasa yang akan Anda ucapkan.',
     close: 'Tutup',
   },
   ru: {
@@ -241,9 +218,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Не хватает места на диске. Освободите место и повторите попытку.',
     failed: 'Диктовка остановилась. Повторите попытку.',
     language: 'Язык речи',
-    auto: 'Автоматически',
-    unknownLanguage:
-      'Диктовка пока не понимает этот язык интерфейса. Выберите язык, на котором будете говорить.',
     close: 'Закрыть',
   },
   ar: {
@@ -265,8 +239,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'لا توجد مساحة كافية على القرص. أفرغ بعض المساحة وحاول مرة أخرى.',
     failed: 'توقف الإملاء. حاول مرة أخرى.',
     language: 'اللغة التي تتحدثها',
-    auto: 'تلقائي',
-    unknownLanguage: 'لا يفهم الإملاء لغة العرض هذه بعد. اختر اللغة التي ستتحدث بها.',
     close: 'إغلاق',
   },
   pt: {
@@ -289,9 +261,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Não há espaço suficiente no disco. Libere espaço e tente de novo.',
     failed: 'O ditado parou. Tente de novo.',
     language: 'Idioma que você fala',
-    auto: 'Automático',
-    unknownLanguage:
-      'O ditado ainda não entende este idioma da interface. Escolha o idioma que você vai falar.',
     close: 'Fechar',
   },
   it: {
@@ -314,9 +283,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Lo spazio su disco non basta. Libera spazio e riprova.',
     failed: 'La dettatura si è fermata. Riprova.',
     language: 'Lingua parlata',
-    auto: 'Automatica',
-    unknownLanguage:
-      'La dettatura non comprende ancora questa lingua dell’interfaccia. Scegli la lingua che parlerai.',
     close: 'Chiudi',
   },
   pl: {
@@ -339,9 +305,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Za mało miejsca na dysku. Zwolnij miejsce i spróbuj ponownie.',
     failed: 'Dyktowanie zostało przerwane. Spróbuj ponownie.',
     language: 'Język, w którym mówisz',
-    auto: 'Automatycznie',
-    unknownLanguage:
-      'Dyktowanie nie rozumie jeszcze tego języka interfejsu. Wybierz język, w którym będziesz mówić.',
     close: 'Zamknij',
   },
   cs: {
@@ -363,9 +326,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Na disku není dost místa. Uvolněte místo a zkuste to znovu.',
     failed: 'Diktování se zastavilo. Zkuste to znovu.',
     language: 'Jazyk, kterým mluvíte',
-    auto: 'Automaticky',
-    unknownLanguage:
-      'Diktování zatím nerozumí tomuto jazyku rozhraní. Vyberte jazyk, kterým budete mluvit.',
     close: 'Zavřít',
   },
   nl: {
@@ -388,9 +348,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Er is te weinig schijfruimte. Maak ruimte vrij en probeer het opnieuw.',
     failed: 'Het dicteren is gestopt. Probeer het opnieuw.',
     language: 'Taal die u spreekt',
-    auto: 'Automatisch',
-    unknownLanguage:
-      'Dicteren verstaat deze weergavetaal nog niet. Kies de taal die u gaat spreken.',
     close: 'Sluiten',
   },
   ms: {
@@ -412,9 +369,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Ruang cakera tidak mencukupi. Kosongkan ruang dan cuba lagi.',
     failed: 'Imlak terhenti. Sila cuba lagi.',
     language: 'Bahasa yang anda tuturkan',
-    auto: 'Automatik',
-    unknownLanguage:
-      'Imlak belum memahami bahasa paparan ini. Pilih bahasa yang akan anda tuturkan.',
     close: 'Tutup',
   },
   he: {
@@ -436,8 +390,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'אין מספיק מקום בדיסק. פנו מקום ונסו שוב.',
     failed: 'ההכתבה נעצרה. נסו שוב.',
     language: 'השפה שבה מדברים',
-    auto: 'אוטומטי',
-    unknownLanguage: 'ההכתבה עדיין אינה מבינה את שפת התצוגה הזו. בחרו את השפה שבה תדברו.',
     close: 'סגירה',
   },
   hi: {
@@ -459,9 +411,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'डिस्क में जगह कम है। जगह खाली करें और फिर कोशिश करें।',
     failed: 'बोलकर लिखना रुक गया। फिर कोशिश करें।',
     language: 'आप जो भाषा बोलते हैं',
-    auto: 'अपने आप',
-    unknownLanguage:
-      'बोलकर लिखने की सुविधा अभी यह डिस्प्ले भाषा नहीं समझती। वह भाषा चुनें जो आप बोलेंगे।',
     close: 'बंद करें',
   },
   'zh-TW': {
@@ -483,8 +432,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: '磁碟空間不足。請釋出空間後再試一次。',
     failed: '語音輸入停止了。請再試一次。',
     language: '說話的語言',
-    auto: '自動',
-    unknownLanguage: '語音輸入還聽不懂這種介面語言。請選擇您要說的語言。',
     close: '關閉',
   },
   vi: {
@@ -506,9 +453,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Không đủ dung lượng đĩa. Hãy giải phóng dung lượng rồi thử lại.',
     failed: 'Đọc chính tả đã dừng. Hãy thử lại.',
     language: 'Ngôn ngữ bạn nói',
-    auto: 'Tự động',
-    unknownLanguage:
-      'Tính năng đọc chính tả chưa hiểu ngôn ngữ hiển thị này. Hãy chọn ngôn ngữ bạn sẽ nói.',
     close: 'Đóng',
   },
   tr: {
@@ -531,8 +475,6 @@ export const DICTATION_STRINGS = defineStrings({
     noSpace: 'Diskte yeterli yer yok. Yer açıp yeniden deneyin.',
     failed: 'Dikte durdu. Lütfen yeniden deneyin.',
     language: 'Konuştuğunuz dil',
-    auto: 'Otomatik',
-    unknownLanguage: 'Dikte bu görüntüleme dilini henüz anlamıyor. Konuşacağınız dili seçin.',
     close: 'Kapat',
   },
 })

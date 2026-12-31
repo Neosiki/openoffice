@@ -10,7 +10,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, open, rename, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpeechError } from './error'
-import { SPEECH_MODELS, type SpeechModel } from './models'
+import { FORMER_MODELS, SPEECH_MODELS, type SpeechModel } from './models'
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
@@ -98,6 +98,8 @@ export class ModelStore {
       await this.getOne(model, signal, (bytes) => onProgress?.((before + bytes) / all))
       before += model.bytes
     }
+    // What an earlier version of the app needed for the same is of no use any more.
+    if (missing.length > 0) await this.remove(FORMER_MODELS).catch(() => {})
   }
 
   /**

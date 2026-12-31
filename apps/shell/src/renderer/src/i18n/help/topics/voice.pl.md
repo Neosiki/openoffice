@@ -26,8 +26,8 @@ Notatka głosowa nagrywa spotkanie, wywiad lub wykład i zamienia je na tekst z 
 
 ## Zamiana na tekst
 
-- Za pierwszym razem pojawia się pytanie o pobranie modeli mowy, około 500 MB. Potem działa to bez internetu.
-- Rozumiane jest 14 języków, w tym angielski, koreański, japoński i chiński, a rozróżnianych jest do 8 osób.
+- Za pierwszym razem pojawia się pytanie o pobranie modeli mowy, około 150 MB. Potem działa to bez internetu. Nowy język wymaga jednorazowego pobrania własnego modelu, około 40 MB.
+- Rozumiane są wszystkie 22 języki, w których można wyświetlić aplikację, a rozróżnianych jest do 8 osób. Język mowy wybiera się na ekranie początkowym; na początku jest to język aplikacji.
 - Czas przepisywania zależy od komputera. W tym czasie możesz pracować dalej i poprawiać tekst, który już jest.
 - Komputer podłączony do prądu i z zapasem pamięci (łącznie co najmniej 16 GB) zaczyna już w trakcie nagrywania. Dzięki temu nawet długie nagranie ma tekst wkrótce po zakończeniu.
 - Tekst nie jest doskonały. Nazwiska, liczby i miejsca, w których kilka osób mówi naraz, często są błędne. Naciśnij czas obok akapitu, aby słuchać od tego miejsca.

@@ -95,6 +95,10 @@ function runPrograms() {
     const range = ['range', '--in', file, '--from-ms', '0', '--to-ms', '500']
     const back = spawnSync(join(dir, tool), range)
     if (back.stdout?.length !== 500 * 16 * 2) fail(`${tool} gave no sound back`)
+    // it can write down speech: what it is given here is only no model
+    const hear = ['hear', '--model', file, '--language', 'ko']
+    const { status: refused } = spawnSync(join(dir, tool), hear)
+    if (refused !== 16) fail(`${tool} hear ended with ${refused}`)
     // without an order it says so and opens no microphone
     const { status, error } = spawnSync(join(dir, recorder), [], { timeout: 20_000 })
     if (status !== 2) fail(`${recorder} ended with ${status ?? error}`)

@@ -363,8 +363,8 @@ npm run test -w @genoffice/ink-engine             # freshness(소스·WASM SHA-2
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
-npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release)
-node vendor/speech-kit/prepare.mjs                  # 받아쓰기 엔진을 받아 packages/speech/out/kit에 놓는다
+npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release). 받아쓰기 엔진이 소리 도구에 들어 있다
+node vendor/speech-kit/prepare.mjs                  # 화자 나누는 엔진을 받아 packages/speech/out/kit에 놓는다
 npm run test -w @genoffice/voice-recorder           # 6~10분. 소리 파일을 마이크처럼 튼다
 node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소리 파일 풀기. Linux는 xvfb-run으로
 ```

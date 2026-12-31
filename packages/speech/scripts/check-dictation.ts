@@ -1,9 +1,8 @@
 /**
  * Dictation with the real model, at the speed somebody speaks. Not part of the
- * tests: it needs the kit and the transcription model under its own name.
+ * tests: it needs `ieum-voice-tool` and the transcription model under its own name.
  *
  *   npx tsx packages/speech/scripts/check-dictation.ts <models> <sound.f32> [options]
- *       [--kit <folder>]      another kit, such as that of an installed app
  *       [--language ko]
  *       [--expect <file>]     what is said in it, to count the letters that are wrong
  *       [--gain 0.05]         as if the person sat farther away
@@ -18,10 +17,10 @@ import { Speech } from '../src'
 import { nodeHost } from '../tests/node-host'
 
 const ROOT = resolve(import.meta.dirname, '..')
+const EXE = process.platform === 'win32' ? '.exe' : ''
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    kit: { type: 'string' },
     language: { type: 'string', default: 'ko' },
     expect: { type: 'string' },
     gain: { type: 'string', default: '1' },
@@ -29,7 +28,8 @@ const { values, positionals } = parseArgs({
 })
 const [models = '', file = ''] = positionals
 const speech = new Speech({
-  kit: values.kit ?? join(ROOT, 'out', 'kit', `${process.platform}-${process.arch}`),
+  kit: '',
+  ear: [resolve(ROOT, `../voice-recorder/native/target/release/ieum-voice-tool${EXE}`)],
   host: join(ROOT, 'host'),
   models: resolve(models),
   olderModels: [],

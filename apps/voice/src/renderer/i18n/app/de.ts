@@ -36,9 +36,6 @@ export const de = {
   openSettings: 'Einstellungen öffnen',
   tryAgain: 'Erneut versuchen',
   language: 'Gesprochene Sprache',
-  languageAuto: 'Automatisch erkennen',
-  languageUnknown:
-    'Gesprochenes in {name}, der Sprache der App, kann nicht in Text umgewandelt werden. Aufnehmen geht trotzdem, und andere Sprachen werden umgewandelt.',
   noEngineHere:
     'Dieser Computer kann Gesprochenes nicht in Text umwandeln. Aufnehmen, Anhören und Memos funktionieren trotzdem.',
   startRecording: 'Aufnahme starten',

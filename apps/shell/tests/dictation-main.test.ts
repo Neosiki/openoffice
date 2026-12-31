@@ -44,10 +44,9 @@ const taken = engine.taken as Taken[]
 vi.mock('@genoffice/speech', async (original) => {
   const real = await original<typeof import('@genoffice/speech')>()
   const speech = {
-    available: () => engine.isThere,
+    canWrite: () => engine.isThere,
     models: {
       find: async () => (engine.hasModel ? 'model' : null),
-      missing: async () => (engine.hasModel ? [] : [real.TRANSCRIBE_MODEL]),
       get: async () => {},
     },
     dictate: (_language: string, options: Taken['options']) => {
@@ -179,8 +178,11 @@ describe('dictation in the shell', () => {
 
   it('is not there on a computer without an engine', async () => {
     const one = page()
-    expect(await one.call(CHANNELS.state)).toMatchObject({ available: true })
+    expect(await one.call(CHANNELS.state, 'ko')).toMatchObject({ available: true })
     Object.assign(engine, { isThere: false, hasModel: false })
-    expect(await one.call(CHANNELS.state)).toMatchObject({ available: false, missingBytes: 0 })
+    expect(await one.call(CHANNELS.state, 'ko')).toMatchObject({
+      available: false,
+      missingBytes: 0,
+    })
   })
 })

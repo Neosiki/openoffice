@@ -18,11 +18,11 @@ To, co mówisz, jest zamieniane na tekst na tym komputerze. Głos nie jest nigdz
 - Kliknij **mikrofon** obok przycisku wysyłania i mów. Słowa pojawiają się w polu w trakcie mówienia; te jaśniejsze mogą się jeszcze zmienić.
 - **✓** lub Enter zapisuje ostatnie słowa i kończy dyktowanie. Nic nie wysyła się samo: przeczytaj tekst, popraw go i dopiero wtedy wyślij.
 - **×** usuwa tylko to, co właśnie zostało powiedziane. Gdy zaczniesz pisać lub klikniesz pole, dyktowanie się kończy, a widoczne słowa zostają.
-- Za pierwszym razem pojawia się pytanie o pobranie pliku zamieniającego mowę na tekst (386 MB). Jeśli nagrania w notatce głosowej były już zamieniane na tekst, nie trzeba niczego pobierać.
-- Rozpoznawany jest język, w którym wyświetlana jest aplikacja; kliknij mikrofon prawym przyciskiem, aby wybrać inny. Obsługiwane są: polski, angielski, koreański, japoński, chiński, francuski, niemiecki, włoski, hiszpański, portugalski, grecki, niderlandzki, wietnamski i arabski.
+- Za pierwszym razem pojawia się pytanie o pobranie pliku zamieniającego mowę na tekst (około 40 MB na każdy język). Jeśli nagrania w tym samym języku były już zamieniane na tekst w notatce głosowej, nie trzeba niczego pobierać.
+- Rozpoznawany jest język, w którym wyświetlana jest aplikacja; kliknij mikrofon prawym przyciskiem, aby wybrać inny. Obsługiwane są wszystkie 22 języki aplikacji.
 - Dyktowanie kończy się samo po 60 sekundach bez mowy lub gdy okno jest ukryte. Nie można dyktować podczas nagrywania.
 - Jeśli mikrofonu nie można użyć, zezwól na to w ustawieniach systemu: w Windows w sekcji Prywatność i zabezpieczenia ▸ Mikrofon, także dla aplikacji klasycznych; na Macu w sekcji Prywatność i ochrona ▸ Mikrofon.
-- Przycisku mikrofonu nie ma w trybie agenta, obok notatki głosowej ani na komputerach z Windows i procesorem ARM.
+- Przycisku mikrofonu nie ma w trybie agenta ani obok notatki głosowej.
 
 ## Które AI odpowiada
 

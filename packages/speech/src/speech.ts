@@ -18,14 +18,16 @@ import { canHearBeside } from './effort'
 import { SpeechError } from './error'
 import { Listener } from './listener'
 import type { Comparison, Said, Saying, Sound, Work } from './messages'
-import { DIARIZE_MODEL, speechLanguage, TRANSCRIBE_MODEL, type SpeechModel } from './models'
+import { DIARIZE_MODEL, speechLanguage, transcribeModel, type SpeechModel } from './models'
 import { Hosts, type Answer, type StartHost } from './process'
 import { SpeechQueue } from './queue'
 import { ModelStore, type Fetch } from './store'
 
 export interface SpeechSetup {
-  /** The kit for this platform (vendor/speech-kit); it may not be there. */
+  /** The kit for this platform (vendor/speech-kit), which tells voices apart; it may not be there. */
   kit: string
+  /** The program that writes down speech (`ieum-voice-tool`), and what stands before its arguments. Empty: there is none. */
+  ear: readonly string[]
   /** The folder of `run.mjs`. */
   host: string
   models: string
@@ -45,7 +47,7 @@ export interface SoundToHear {
 export interface NoteToHear extends SoundToHear {
   /** The times at which the recording was interrupted. Nothing is heard across them. */
   gaps: readonly number[]
-  /** 'auto', or a code. One the model does not know is 'auto'. */
+  /** One that `speechLanguage` knows. Not asked while the sound `grows`. */
   language: string
   /** Where the words begin, or go on: `heard.nextMs`, or `transcript.nextMs` of the note. */
   fromMs: number
@@ -56,16 +58,15 @@ export interface NoteToHear extends SoundToHear {
    * that and nothing else. Left out, it is not looked for.
    */
   alike?: 'first' | 'only'
-  /** The voices an earlier run found, for `alike`. Without any there is nothing to look at. */
+  /** The voices an earlier run found. Needed when they are `known`, and for `alike`. */
   stretches?: readonly Stretch[]
   /** The name of a recording. What was heard of it with `grows` is found again by it. */
   recording?: string
   /**
-   * It is still being recorded, and more is to come behind `durationMs`. The words are heard as
-   * far as no later sound changes them. Who speaks is told only when all of it is there; until
-   * then a process of its own remembers what it heard, if the sound is there from its beginning.
-   * A run after the end goes on from both (`known: 'start'`) and gives what it would have given
-   * alone.
+   * It is still being recorded, and more is to come behind `durationMs`. Who speaks is told only
+   * when all of it is there; until then a process of its own remembers what it heard, if the sound
+   * is there from its beginning. A run after the end goes on from it (`known: 'start'`) and gives
+   * what it would have given alone. The words need the voices and take little time: they come then.
    *
    * Nobody waits for this. It does not begin while anything else is heard, and ends for
    * whatever comes: with an `AbortError`, both times.
@@ -99,9 +100,14 @@ export class Speech {
     this.dictations = new Dictations(this.hosts)
   }
 
-  /** Whether this computer can hear at all. Looks for a file and loads nothing. */
+  /** Whether this computer can write down a note. Looks for files and loads nothing. */
   available(): boolean {
-    return existsSync(join(this.setup.kit, '.stamp'))
+    return this.canWrite() && existsSync(join(this.setup.kit, '.stamp'))
+  }
+
+  /** Whether it can write down speech, without telling who speaks. */
+  canWrite(): boolean {
+    return this.setup.ear.length > 0
   }
 
   /** Tells whether a recording is going on: hearing then makes way for it. */
@@ -134,9 +140,9 @@ export class Speech {
   async hearNote(note: NoteToHear, options: HearNoteOptions): Promise<void> {
     const { signal, onPlace, onRecord, onProgress } = options
     const { grows = false } = note
-    this.needsEngine()
+    this.needs(this.available())
     const task = {
-      ...this.taskFor(note, speechLanguage(note.language)),
+      ...this.taskFor(note),
       gaps: [...note.gaps],
       fromMs: note.fromMs,
       grows,
@@ -144,13 +150,17 @@ export class Speech {
     await this.queue.add(
       async (turn) => {
         const only = note.alike === 'only'
-        const needed = only ? [DIARIZE_MODEL] : [DIARIZE_MODEL, TRANSCRIBE_MODEL]
-        const models = await this.modelFiles(needed)
+        const writes = !only && !grows
+        const writer = writes ? transcribeModel(task.language) : null
+        const models = await this.modelFiles([DIARIZE_MODEL, ...(writer ? [writer] : [])])
         const write = inOrder(onRecord)
         let { stretches } = note
         const step = (name: 'voices' | 'words', model: SpeechModel) => {
           onProgress?.({ step: name, atMs: name === 'voices' ? 0 : note.fromMs })
-          const work = { ...task, step: name, model: models.get(model)! }
+          const work = {
+            ...{ ...task, step: name, model: models.get(model)! },
+            ...(name === 'words' && stretches && { stretches }),
+          }
           const onAnswer = (answer: Answer) => {
             if (answer.kind === 'compared' || isDictated(answer)) return
             if (answer.kind !== 'progress') write.add(answer)
@@ -179,10 +189,16 @@ export class Speech {
         }
         if (only) return alike()
         try {
-          if (note.known === 'nothing') write.add(heardStart(note.fromMs, MODEL_NAMES))
+          if (note.known === 'nothing') {
+            write.add(heardStart(note.fromMs, modelNames(transcribeModel(task.language))))
+          }
           if (note.known !== 'voices') await step('voices', DIARIZE_MODEL)
           if (note.alike === 'first') await alike()
-          if (note.fromMs < note.durationMs) await step('words', TRANSCRIBE_MODEL)
+          if (writer && note.fromMs < note.durationMs) {
+            // Without them the note would end up empty and done.
+            if (!stretches) throw new TypeError('the voices that are known were not given')
+            await step('words', writer)
+          }
         } finally {
           await write.written()
         }
@@ -261,15 +277,16 @@ export class Speech {
 
   /** Writes down a sound without asking who speaks. `onPiece` gets every finished piece. */
   async hearWords(
-    sound: SoundToHear,
+    sound: SoundToHear & { language: string },
     { signal, onPlace, onPiece }: HearOptions & { onPiece: (piece: HeardText) => void },
   ): Promise<void> {
-    this.needsEngine()
-    const task = { ...this.taskFor(sound, null), gaps: [], fromMs: 0, step: 'words' as const }
+    this.needs(this.canWrite())
+    const task = { ...this.taskFor(sound), gaps: [], fromMs: 0, step: 'words' as const }
+    const writer = transcribeModel(task.language)
     await this.queue.add(
       async (turn) => {
-        const models = await this.modelFiles([TRANSCRIBE_MODEL])
-        await this.hosts.run({ ...task, model: models.get(TRANSCRIBE_MODEL)! }, turn, (answer) => {
+        const models = await this.modelFiles([writer])
+        await this.hosts.run({ ...task, model: models.get(writer)! }, turn, (answer) => {
           if (answer.kind === 'piece') onPiece(answer)
         })
       },
@@ -285,25 +302,26 @@ export class Speech {
    * No sound of it is written to a file.
    */
   dictate(language: string, options: DictateOptions): Dictating {
-    this.needsEngine()
+    this.needs(this.canWrite())
     if (this.isRecording || (this.queue.isBusy && !canHearBeside())) {
       throw new SpeechError('busy', 'there is no room to take dictation now')
     }
     return this.dictations.start(async () => {
-      const models = await this.modelFiles([TRANSCRIBE_MODEL])
-      return {
-        ...this.taskFor({ sounds: [], durationMs: 0 }, speechLanguage(language)),
-        ...{ step: 'dictate', model: models.get(TRANSCRIBE_MODEL)!, gaps: [], fromMs: 0 },
-      }
+      const task = this.taskFor({ sounds: [], durationMs: 0, language })
+      const writer = transcribeModel(task.language)
+      const models = await this.modelFiles([writer])
+      return { ...task, step: 'dictate', model: models.get(writer)!, gaps: [], fromMs: 0 }
     }, options)
   }
 
-  private taskFor({ sounds, durationMs, tool = '' }: SoundToHear, language: string | null) {
-    return { kit: this.setup.kit, tool, sounds: [...sounds], durationMs, language }
+  private taskFor({ sounds, durationMs, tool = '', ...sound }: SoundToHear & { language: string }) {
+    const { kit, ear } = this.setup
+    const language = speechLanguage(sound.language) ?? sound.language
+    return { kit, ear: [...ear], tool, sounds: [...sounds], durationMs, language }
   }
 
-  private needsEngine(): void {
-    if (!this.available()) throw new SpeechError('not-available', 'there is no speech engine here')
+  private needs(isThere: boolean): void {
+    if (!isThere) throw new SpeechError('not-available', 'there is no speech engine here')
   }
 
   /** Looked up when the turn has come: they may have been deleted while the job waited. */
@@ -322,7 +340,10 @@ const isDictated = (answer: Answer): answer is Saying | Said =>
   answer.kind === 'saying' || answer.kind === 'said'
 
 const nameOf = ({ file, sha256 }: SpeechModel) => ({ file, sha256 })
-const MODEL_NAMES = { transcribe: nameOf(TRANSCRIBE_MODEL), diarize: nameOf(DIARIZE_MODEL) }
+const modelNames = (writer: SpeechModel) => ({
+  transcribe: nameOf(writer),
+  diarize: nameOf(DIARIZE_MODEL),
+})
 
 /** Hands records on one at a time. When one cannot be put away, the step that makes them ends. */
 function inOrder(onRecord: HearNoteOptions['onRecord']) {

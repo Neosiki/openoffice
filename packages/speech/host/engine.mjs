@@ -1,9 +1,6 @@
-/** The speech engine of the kit, and what of it is used here. */
+/** The engine of the kit, which tells voices apart. */
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-
-/** in the kit, for `speechFinder` */
-const DETECTOR = 'silero-vad-v6.2-F32.gguf'
 
 /** @typedef {{ t0Ms: number, t1Ms: number, speakerId: number }} Turn */
 /**
@@ -12,19 +9,8 @@ const DETECTOR = 'silero-vad-v6.2-F32.gguf'
  * @property {() => Promise<{ segments: Turn[] }>} flush
  */
 /**
- * @typedef {object} TranscribeOptions
- * @property {'word'} timestamps
- * @property {'clean'} transcriptStyle
- * @property {string} [language]
- */
-/**
  * @typedef {object} Model
- * @property {{ languages: string[] }} capabilities
- * @property {(options: { nThreads: number }) => {
- *   run(pcm: Float32Array, options: TranscribeOptions): Promise<import('./pieces.mjs').EngineResult>
- * }} createSession
  * @property {(options: { nThreads: number }) => { stream(): Promise<DiarizeStream> }} createDiarizeSession
- * @property {(options: { nThreads: number }) => import('./detect.mjs').VadSession} createVadSession
  */
 
 /**
@@ -37,6 +23,3 @@ export async function loadModel(kit, model) {
   const { TranscribeModel } = await import(pathToFileURL(file).href)
   return TranscribeModel.load(model, { backend: 'cpu' })
 }
-
-/** @param {string} kit */
-export const loadDetector = (kit) => loadModel(kit, join(kit, DETECTOR))

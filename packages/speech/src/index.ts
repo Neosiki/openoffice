@@ -4,10 +4,11 @@ export { canHearBeside } from './effort'
 export { SpeechError, type SpeechErrorCode } from './error'
 export {
   DIARIZE_MODEL,
+  FORMER_MODELS,
   SPEECH_LANGUAGES,
   SPEECH_MODELS,
   speechLanguage,
-  TRANSCRIBE_MODEL,
+  transcribeModel,
   type SpeechModel,
 } from './models'
 export type { Said, Saying, Sound } from './messages'

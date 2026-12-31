@@ -168,6 +168,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   constructor(private readonly host: NoteHost<Code>) {
     super()
     this.hearing = new Hearing(host.hearer, {
+      language: () => this.spoken,
       next: (signal) => this.nextToHear(signal),
       take: (file, record) => this.take(file, record),
       complete: () => void this.turn(() => this.finished()).catch(() => {}),
@@ -723,6 +724,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       language: again ? work.note.language : manifest.language,
       fromMs: heard?.nextMs ?? (again ? 0 : this.now.transcript.nextMs),
       known: heard === null ? 'nothing' : heard.stretches === null ? 'start' : 'voices',
+      ...(heard?.stretches && { stretches: heard.stretches }),
       ...this.comparing(heard, compares),
     }
   }
@@ -745,13 +747,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     return folder === this.root && folder.note.base !== undefined
   }
 
-  private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike' | 'stretches'> {
+  private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike'> {
     if (this.host.hearer.cannotCompare || heard?.alike) return {}
     // The words of a redo come first: once it is the note's text, it is compared as any other.
     const first = this.again && !this.host.folders.adoptRedo
-    if (!only && !first) return {}
-    const { stretches } = heard ?? {}
-    return { alike: only ? 'only' : 'first', ...(stretches && { stretches }) }
+    return only || first ? { alike: only ? 'only' : 'first' } : {}
   }
 
   /** On the disk first, then on the screen: what is seen is also there after a crash. */
@@ -798,6 +798,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       if (this.stopped) await this.setStopped(false)
       this.goOn()
     })
+  }
+
+  /** What is spoken in it, or what the person says it is when it is heard again. */
+  get spoken(): string {
+    return (this.again && this.work?.note.language) || this.saved.manifest.language
   }
 
   /** "Transcribe again", the whole sound. The old text stays until the new one is complete. */

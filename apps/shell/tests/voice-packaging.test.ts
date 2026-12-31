@@ -185,6 +185,7 @@ describe('the notices about voice notes', () => {
         })
       }
       put('vendor/speech-kit/licenses/a-NOTICE.txt', 'of a model')
+      put('vendor/tinyasr/licenses/b-NOTICE.txt', 'of the writer')
       write()
       expect(gaps).toHaveLength(2)
       put('crate/opus/COPYING', 'terms of libopus')
@@ -196,7 +197,15 @@ describe('the notices about voice notes', () => {
       put(`${kit}/node_modules/@transcribe-cpp/linux/licenses/LICENSE.ggml`, 'terms of ggml')
       const text = write()
       expect(gaps).toEqual([])
-      for (const part of ['the crates', 'libopus', 'transcribe-cpp', 'koffi', 'ggml', 'a model']) {
+      for (const part of [
+        'the crates',
+        'libopus',
+        'transcribe-cpp',
+        'koffi',
+        'ggml',
+        'a model',
+        'the writer',
+      ]) {
         expect(text).toContain(part)
       }
       expect(text).toContain('msvcp140.dll')

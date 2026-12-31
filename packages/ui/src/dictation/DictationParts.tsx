@@ -160,7 +160,6 @@ export function DictationNoticeLine({ dictation, lang }: PartProps): ReactElemen
     </button>
   )
   const size = `${Math.round(missingBytes / 1e6)} MB`
-  const isKnown = languages.includes(lang.toLowerCase().split('-')[0]!)
   return (
     <div
       className="ai-dictation-notice"
@@ -189,13 +188,12 @@ export function DictationNoticeLine({ dictation, lang }: PartProps): ReactElemen
       {notice.kind === 'language' && (
         <>
           <label>
-            <span>{say(isKnown ? 'language' : 'unknownLanguage')}</span>
+            <span>{say('language')}</span>
             <select
               value={language}
               aria-label={say('language')}
               onChange={(e) => dictation.setLanguage(e.target.value)}
             >
-              <option value="auto">{say('auto')}</option>
               {languages.map((code) => (
                 <option key={code} value={code}>
                   {nameOf(code, lang)}

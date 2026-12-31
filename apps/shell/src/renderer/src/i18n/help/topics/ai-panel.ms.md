@@ -18,11 +18,11 @@ Apa yang anda sebut ditukar kepada teks pada komputer ini. Suara anda tidak diha
 - Tekan **mikrofon** di sebelah butang hantar dan bercakaplah. Perkataan muncul dalam kotak input semasa anda bercakap; yang pudar masih boleh berubah.
 - **✓** atau Enter menulis perkataan terakhir dan menamatkan imlak. Tiada apa-apa dihantar dengan sendirinya: baca semula, betulkan, kemudian hantar.
 - **×** hanya membuang apa yang baru anda sebut. Jika anda menaip atau mengklik kotak input, imlak tamat dan perkataan yang kelihatan kekal.
-- Pada kali pertama, anda ditanya sama ada mahu memuat turun fail yang menukar suara kepada teks (386 MB). Jika anda sudah pernah menukar rakaman kepada teks dalam nota suara, tiada lagi yang perlu dimuat turun.
-- Bahasa Melayu belum disokong, jadi pada kali pertama anda ditanya bahasa yang akan anda tuturkan; kemudian anda boleh menukarnya dengan mengklik kanan mikrofon. Yang disokong: Inggeris, Korea, Jepun, Cina, Perancis, Jerman, Itali, Sepanyol, Portugis, Yunani, Belanda, Poland, Vietnam dan Arab.
+- Pada kali pertama, anda ditanya sama ada mahu memuat turun fail yang menukar suara kepada teks (kira-kira 40 MB bagi setiap bahasa). Jika anda sudah pernah menukar rakaman dalam bahasa yang sama kepada teks dalam nota suara, tiada lagi yang perlu dimuat turun.
+- Bahasa yang didengar ialah bahasa paparan aplikasi; klik kanan mikrofon untuk memilih bahasa lain. Kesemua 22 bahasa aplikasi disokong.
 - Imlak tamat sendiri selepas 60 saat tanpa percakapan atau apabila tetingkap tersembunyi. Anda tidak boleh mengimlak semasa rakaman sedang berjalan.
 - Jika mikrofon tidak dapat digunakan, benarkannya dalam tetapan sistem: pada Windows di Privasi & keselamatan ▸ Mikrofon, termasuk untuk aplikasi desktop; pada Mac di Privasi & Keselamatan ▸ Mikrofon.
-- Tiada butang mikrofon dalam mod ejen, di sebelah nota suara, dan pada komputer Windows dengan pemproses ARM.
+- Tiada butang mikrofon dalam mod ejen dan di sebelah nota suara.
 
 ## AI mana yang menjawab
 

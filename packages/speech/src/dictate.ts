@@ -6,7 +6,7 @@
 import type { Said, Saying, Work } from './messages'
 import type { Host, Hosts } from './process'
 
-/** It holds some 700 MB. When nobody speaks again within this time, it goes. */
+/** It holds some 150 MB. When nobody speaks again within this time, it goes. */
 const KEPT_MS = 5 * 60_000
 
 export interface DictateOptions {

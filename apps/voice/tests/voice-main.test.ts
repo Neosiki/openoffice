@@ -478,7 +478,7 @@ describe('a recording', () => {
     expect((await tab.load('note')).justRecorded).toBe(false)
   })
 
-  it('that was written down while it went on has its text as soon as the voices are known', async () => {
+  it('that was heard while it went on is gone on with once it is over', async () => {
     beside.hasRoom = true
     const { tab, recorder } = await recording()
     const durationMs = 6 * 60_000
@@ -491,14 +491,13 @@ describe('a recording', () => {
     vi.spyOn(VoiceTool.prototype, 'measure').mockResolvedValue([durationMs])
     speech.allow(100)
     recorder.at(durationMs)
-    await until('a hundred seconds of text', () => speech.waits)
+    await until('a hundred seconds', () => speech.waits)
     recorder.at(durationMs + 2_000)
     await tab.ask('command', { type: 'finish' })
     await reloaded(tab)
     expect(speech.running).toBe(0)
     const shown = await tab.load('note')
-    // Nobody knows yet who said it, so it is not in the text.
-    expect(shown.heard).toMatchObject({ stretches: null, nextMs: 100_000 })
+    expect(shown.heard).toMatchObject({ stretches: null, nextMs: 0 })
     expect(shown.note.transcript).toMatchObject({ state: 'none', turns: [] })
 
     await tab.ask('keep-for-later')
@@ -507,9 +506,9 @@ describe('a recording', () => {
     expect(news()).toMatchObject([['voice:heard', { record: { kind: 'voices' } }]])
     expect(speech.asked).toMatchObject([
       { grows: true, known: 'nothing', fromMs: 0 },
-      { known: 'start', fromMs: 100_000, durationMs: durationMs + 2_000 },
+      { known: 'start', fromMs: 0, durationMs: durationMs + 2_000 },
     ])
-    expect((await tab.load('note')).note.transcript).toMatchObject({ nextMs: 100_000 })
+    expect((await tab.load('note')).note.transcript).toMatchObject({ nextMs: 0 })
   })
 
   it('in which nothing came in leaves nothing behind', async () => {

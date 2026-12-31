@@ -16,8 +16,8 @@ export type DictationEvent =
   | { kind: 'ended'; reason?: DictationFailure }
 
 export interface DictationBridge {
-  state(): Promise<DictationState>
-  getModel(onProgress: (done: number) => void): Promise<DictationResult>
+  state(language: string): Promise<DictationState>
+  getModel(language: string, onProgress: (done: number) => void): Promise<DictationResult>
   cancelModel(): void
   start(language: string, onEvent: (event: DictationEvent) => void): Promise<DictationResult>
   sound(samples: Int16Array): void

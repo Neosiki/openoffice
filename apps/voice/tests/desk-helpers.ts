@@ -53,7 +53,10 @@ class FakeTool extends VoiceTool {
   }
 }
 
-/** Says `w0 w1 …`, one word a second, in pieces of one second, as many as are allowed. */
+/**
+ * Says `w0 w1 …`, one word a second, in pieces of one second, as many as are allowed. Of
+ * a sound that `grows` it takes as many in, and says nothing yet.
+ */
 export class FakeSpeech implements SpeechForNotes {
   readonly asked: NoteToHear[] = []
   running = 0
@@ -119,6 +122,8 @@ export class FakeSpeech implements SpeechForNotes {
         }
         signal.throwIfAborted()
         this.allowed--
+        // The words need the voices, which are known when all of the sound is there.
+        if (note.grows) continue
         const text = `${this.word}${at / 1_000}`
         const times = { startMs: at, endMs: Math.min(at + 1_000, note.durationMs) }
         await onRecord({ kind: 'piece', ...times, text, words: [{ text, ...times }] })

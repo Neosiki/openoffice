@@ -128,7 +128,7 @@ describe('the start screen', () => {
     await act(async () => option.click())
     expect(page.api.chooseMicrophone).toHaveBeenCalledWith('b')
     await click('녹음 시작')
-    expect(page.api.record).toHaveBeenCalledWith({ microphone: 'b', language: 'auto' })
+    expect(page.api.record).toHaveBeenCalledWith({ microphone: 'b', language: 'ko' })
   })
 
   it('says why a recording did not start, and listens again', async () => {

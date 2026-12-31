@@ -35,9 +35,6 @@ export const ms = {
   openSettings: 'Buka tetapan',
   tryAgain: 'Cuba lagi',
   language: 'Bahasa pertuturan',
-  languageAuto: 'Kesan secara automatik',
-  languageUnknown:
-    'Pertuturan dalam {name}, iaitu bahasa aplikasi, tidak dapat ditranskripsikan. Anda masih boleh merakamnya, dan bahasa lain ditranskripsikan.',
   noEngineHere:
     'Komputer ini tidak dapat mentranskripsikan pertuturan. Rakaman, pendengaran dan memo tetap berfungsi.',
   startRecording: 'Mula merakam',

@@ -6,6 +6,8 @@ import type { HeardRecord } from '../merge/heard'
 import type { Hearer, HeardFile, HearingOrder, NoteHearing } from './host'
 
 export interface HearingHost<Code extends string> {
+  /** What is spoken in what is heard next. */
+  language(): string
   /** What to hear next and where it is put, or null when nothing is left. */
   next(signal: AbortSignal): Promise<HearingOrder | null>
   take(file: HeardFile, record: HeardRecord): Promise<void>
@@ -69,7 +71,7 @@ export class Hearing<Code extends string = string> {
     }
     let isOver = false
     try {
-      const cannot = await this.hearer.cannot()
+      const cannot = await this.hearer.cannot(this.host.language())
       if (cannot) {
         show({ kind: cannot })
         return null

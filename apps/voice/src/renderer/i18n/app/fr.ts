@@ -35,9 +35,6 @@ export const fr = {
   openSettings: 'Ouvrir les paramètres',
   tryAgain: 'Réessayer',
   language: 'Langue parlée',
-  languageAuto: 'Détecter automatiquement',
-  languageUnknown:
-    'La parole en {name}, la langue de l’application, ne peut pas être transcrite. Vous pouvez quand même enregistrer, et les autres langues sont transcrites.',
   noEngineHere:
     'Cet ordinateur ne peut pas transcrire la parole. L’enregistrement, l’écoute et les mémos fonctionnent normalement.',
   startRecording: 'Démarrer l’enregistrement',

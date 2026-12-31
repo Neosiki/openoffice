@@ -36,9 +36,6 @@ export const nl = {
   openSettings: 'Instellingen openen',
   tryAgain: 'Opnieuw proberen',
   language: 'Gesproken taal',
-  languageAuto: 'Automatisch herkennen',
-  languageUnknown:
-    'Spraak in het {name}, de taal van de app, kan niet worden uitgeschreven. Je kunt die wel opnemen, en andere talen worden uitgeschreven.',
   noEngineHere:
     'Deze computer kan spraak niet uitschrijven. Opnemen, luisteren en memo’s werken gewoon.',
   startRecording: 'Opname starten',
