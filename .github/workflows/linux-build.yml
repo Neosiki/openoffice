@@ -246,6 +246,115 @@ jobs:
             test -s "$work/$input.pdf"
           done
 
+      # The other checks run the app with --no-sandbox, which also gives the
+      # renderers back what the sandbox takes away: a preload that reads /proc
+      # worked here and left the spreadsheet editor blank on people's PCs
+      # (#1473). So the app is run once more as people start it, for every
+      # editor that can export without a window. Its log is printed on a failure:
+      # a preload that stops is named there. Image, PDF, video and voice tabs
+      # have no such export and are not covered.
+      - name: Every editor that exports opens in the sandbox
+        run: |
+          set -euo pipefail
+          unset ELECTRON_DISABLE_SANDBOX
+          dir="$PWD/apps/shell/release/linux-unpacked"
+          exe="$dir/ieumoffice"
+          work="$RUNNER_TEMP/sandboxed"
+          mkdir -p "$work"
+
+          cp apps/docs/tests/pagination-corpus/docx/simple.docx "$work/text.docx"
+          cp packages/pptx-engine/tests/fixtures/01_standard_business.pptx "$work/deck.pptx"
+          cp apps/hwp/tests/fixtures/cell-line-break-form.hwpx "$work/form.hwpx"
+          cp apps/mindmap/tests/fixtures/freemind-1.0.mm "$work/map.mm"
+          cp e2e/assets/diagram/sample.drawio "$work/diagram.drawio"
+          printf 'name,count\napple,3\npear,5\n' > "$work/table.csv"
+          printf '# Sandbox\n\nHello.\n' > "$work/note.md"
+          printf '<!doctype html><title>Sandbox</title><p>Hello.</p>\n' > "$work/page.html"
+          node "$dir/resources/cli/genoffice.cjs" create --type whiteboard --out "$work/board.whiteboard" --force --json \
+            --template '{"schemaVersion":1,"pages":[{"key":"p1","blocks":[{"type":"title","key":"t","text":"Hello"}]}]}'
+          python3 - "$work/book.epub" <<'PY'
+          import sys, zipfile
+          page = '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Hello</title></head><body>%s</body></html>'
+          with zipfile.ZipFile(sys.argv[1], 'w') as book:
+              book.writestr('mimetype', 'application/epub+zip')
+              book.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+              book.writestr('book.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:00000000-0000-4000-8000-000000000001</dc:identifier><dc:title>Hello</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>')
+              book.writestr('nav.xhtml', page % '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Hello</a></li></ol></nav>')
+              book.writestr('c1.xhtml', page % '<h1>Hello</h1><p>Hello.</p>')
+          PY
+
+          # How many seccomp filters hold a process. A renderer in the sandbox has
+          # at least one more than this shell; one without it has the same number.
+          filters() { awk '/^Seccomp_filters:/ {print $2}' "/proc/$1/status" 2>/dev/null || true; }
+          own="$(filters self)"
+          [ -n "$own" ] || { echo "::error::this kernel does not report Seccomp_filters, so the sandbox cannot be checked"; exit 1; }
+
+          # "pid filters second" of every renderer, again and again until it is killed
+          watch_renderers() {
+            set +e
+            while :; do
+              for pid in $(pgrep -f -- "$dir/ieumoffice --type=renderer"); do
+                echo "$pid $(filters "$pid") $SECONDS"
+              done
+              sleep 0.2
+            done
+          }
+
+          # Judged by the most filters a renderer had: it starts with none of its
+          # own. One that was gone within two seconds may never have got that far.
+          sandboxed() {
+            awk -v own="$own" '
+              NF == 3 {
+                if (!($1 in first)) first[$1] = $3
+                last[$1] = $3
+                if ($2 + 0 > most[$1] + 0) most[$1] = $2
+              }
+              END {
+                for (pid in first) {
+                  if (most[pid] + 0 > own + 0) held++
+                  else if (last[pid] - first[pid] >= 2) free++
+                }
+                printf "%d sandboxed renderers, %d without a sandbox\n", held, free
+                exit !(held > 0 && free == 0)
+              }' "$1"
+          }
+
+          failed=0
+          for input in table.csv text.docx deck.pptx form.hwpx note.md page.html map.mm diagram.drawio board.whiteboard book.epub; do
+            log="$work/$input.log"
+            out="$work/$input.pdf"
+            watch_renderers > "$work/$input.renderers" &
+            watcher=$!
+            began=$SECONDS
+            status=0
+            # A page without its preload waits for minutes; an export takes seconds.
+            # The logging puts what the renderers print, preload errors too, on stderr.
+            ELECTRON_ENABLE_LOGGING=1 xvfb-run --auto-servernum -- \
+              timeout -k 10 90 "$exe" --headless-export "$work/$input" --to pdf --out "$out" --json > "$log" 2>&1 || status=$?
+            kill "$watcher" 2>/dev/null || true
+            wait "$watcher" 2>/dev/null || true
+            pkill -f -- "$dir/ieumoffice" || true
+
+            problem=""
+            case "$status" in
+              0) ;;
+              124 | 137) problem="; it did not finish in 90 seconds" ;;
+              *) problem="; it ended with $status" ;;
+            esac
+            [ "$(head -c 5 "$out" 2>/dev/null)" = "%PDF-" ] || problem="$problem; no PDF was written"
+            ! grep -q 'Unable to load preload script' "$log" || problem="$problem; its preload stopped"
+            renderers="$(sandboxed "$work/$input.renderers")" || problem="$problem; the sandbox was not on"
+            echo "$input: $((SECONDS - began)) s, $renderers"
+            if [ -n "$problem" ]; then
+              failed=1
+              echo "::error::$input in the sandbox: ${problem#; }"
+              echo "::group::log of $input"
+              tail -n 200 "$log"
+              echo "::endgroup::"
+            fi
+          done
+          [ "$failed" -eq 0 ]
+
       # A desktop session starts programs with an open-file soft limit of 1024.
       # Chromium forks its zygote before any app code runs, and every renderer
       # keeps the zygote's limit, so an editor that opens one file per font runs
