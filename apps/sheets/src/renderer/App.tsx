@@ -36,6 +36,7 @@ import {
   installWrapMeasureLifecycle,
   noteSidecarCrash,
 } from './univer-sync'
+import { shiftLinks, sortLinks } from './moved-links'
 import { installEditorScrollFollow } from './editor-scroll-follow'
 import { installFocusHold } from './focus-hold'
 import { installGridGrowth } from './grid-growth'
@@ -4132,6 +4133,8 @@ export function App({
             const bands = relayTables(runtime, state, params.subUnitId, params.range, {
               sourceOf: (row) => from[row - startRow] ?? row,
             })
+            // Univer's own sort moves the cells but not their links.
+            sortLinks(state, params.subUnitId, params.range, from)
             journalRangeSnapshot(
               runtime,
               state,
@@ -4204,6 +4207,7 @@ export function App({
             structuralSheetName,
             restoring.active,
           )
+          shiftLinks(state, structuralSheetId, structuralOp, undoneRemoval)
           state.live?.linesChanged(structuralSheetId, structuralOp)
           state.partial?.linesChanged()
           if (state.flags.preloadComplete) relayTables(runtime, state, structuralSheetId)
@@ -5510,6 +5514,7 @@ export function App({
       pivotContext,
       queueChartDataSync,
       wideEdits: wideEditsRef.current,
+      sortsLinks: true,
     }
   }
 
