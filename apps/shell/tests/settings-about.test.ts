@@ -126,6 +126,7 @@ describe('Settings → About', () => {
     )
     expect(text).toContain('rhwp')
     expect(text).toContain('이음오피스는 Microsoft, 한글과컴퓨터')
+    expect(text).toContain('이음오피스의 이름과 로고는 출처를 밝히거나')
     expect(text).toContain('이음오피스는 Apache License 2.0에 따라 있는 그대로 제공되며')
   })
 
@@ -138,17 +139,22 @@ describe('Settings → About', () => {
       'setRightsContactDesc',
       'setRightsContactSend',
       'setTrademarks',
+      'setNameUse',
       'setHwpNotice',
       'setDisclaimer',
     ] as const
     for (const lang of LANGS) {
       for (const key of keys) expect(strings[lang][key], `${lang}.${key}`).not.toBe('')
       expect(strings[lang].setTrademarks, lang).toContain('GenOffice')
+      expect(strings[lang].setNameUse, lang).toContain('GenOffice')
+      expect(strings[lang].setNameUse, lang).toContain('README')
       expect(strings[lang].setHwpNotice, lang).toContain('rhwp')
       expect(strings[lang].setDisclaimer, lang).toContain('Apache License 2.0')
       if (lang !== 'en')
         expect(strings[lang].setTrademarks, lang).not.toBe(strings.en.setTrademarks)
     }
+    // one wording per language: a copy-paste slip between dictionaries shows here
+    expect(new Set(LANGS.map((lang) => strings[lang].setNameUse)).size).toBe(LANGS.length)
   })
 
   it('has the link label in every UI language, none of them about stars', () => {
