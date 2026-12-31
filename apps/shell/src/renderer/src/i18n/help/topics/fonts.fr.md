@@ -8,6 +8,8 @@ Le sélecteur de polices de chaque éditeur réunit : les polices installées lo
 
 Chaque police de la liste est soit installée sur ce PC, soit livrée avec l’application. Rien n’est téléchargé.
 
+Dans Docs, Sheets et Slides, une police qui a plusieurs graisses porte une flèche à droite de son nom. Cliquez dessus pour afficher les graisses en dessous (Light, Medium, Black…), puis choisissez celle du texte. Vous pouvez aussi saisir le nom dans la zone de police, par exemple « Noto Sans KR Light ». Word, Excel et PowerPoint désignent les graisses par les mêmes noms : le fichier s’ouvre donc dans la même graisse sur un PC qui possède la police. Le Bold ordinaire peut manquer dans la liste : utilisez le bouton **Gras**.
+
 ## Installer un fichier de police (Slides)
 
 - En bas de la liste des polices de Slides, **Installer un fichier de police…** ajoute des fichiers de police que vous possédez déjà : .ttf, .otf, .ttc ou .otc.

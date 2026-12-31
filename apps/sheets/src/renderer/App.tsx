@@ -277,6 +277,7 @@ import {
   type CrossHighlightHandle,
 } from './cross-highlight'
 import { installOutlineGutter, type OutlineGutterHandle } from './outline-gutter'
+import { noteFontsInUse } from './system-fonts'
 import { refreshTemplateFontLayout } from './template-font-layout'
 import {
   installTemplateFontRefresh,
@@ -6139,6 +6140,7 @@ export function App({
     // a cell still waiting from an earlier reopen goes along with this one
     if (opts?.continueChat) await commitOrKeepOpenCell()
     else if (!(await commitActiveEditor())) return false
+    noteFontsInUse(workbookFontFamilies(opened))
     // the bundled faces this workbook names, before its first skeleton measures
     // (the Normal font's digit width sizes every column); bounded like boot fonts
     await Promise.all([

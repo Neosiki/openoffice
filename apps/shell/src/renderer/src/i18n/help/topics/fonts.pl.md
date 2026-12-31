@@ -8,6 +8,8 @@ Selektor czcionek każdego edytora scala: czcionki zainstalowane lokalnie + typo
 
 Każda czcionka na liście jest albo zainstalowana na tym komputerze, albo dostarczana razem z aplikacją. Nic nie jest pobierane.
 
+W Docs, Sheets i Slides czcionka o kilku grubościach ma strzałkę po prawej stronie nazwy. Kliknij ją, aby wyświetlić poniżej grubości, takie jak Light, Medium czy Black, i wybierz jedną dla tekstu. Możesz też wpisać nazwę w polu czcionki, na przykład „Noto Sans KR Light”. Word, Excel i PowerPoint nazywają grubości tak samo, więc na komputerze z tą czcionką plik otworzy się w tej samej grubości. Zwykłego Bold może nie być na liście: użyj przycisku **Pogrubienie**.
+
 ## Instalowanie pliku czcionki (Slides)
 
 - Na dole listy czcionek w Slides pozycja **Zainstaluj plik czcionki…** dodaje pliki czcionek, które już masz: .ttf, .otf, .ttc lub .otc.

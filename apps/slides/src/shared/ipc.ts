@@ -2488,6 +2488,7 @@ export interface SlidesApi {
       bold: boolean
       italic: boolean
       weight?: string
+      stretch?: string
       /** the file face the id serves now; changes when an installed font replaces a deck subset */
       src: string
       installed?: true

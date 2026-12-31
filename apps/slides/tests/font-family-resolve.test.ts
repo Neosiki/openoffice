@@ -5,9 +5,9 @@
  * "Paperlogy 1", "Eras Bold ITC" as "Eras ITC"); a family no file declares still falls to
  * the substitute chain.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as opentype from 'opentype.js'
 
@@ -28,6 +28,7 @@ import {
   familyAvailable,
   fvarInstanceNames,
   instanceFamilyKeys,
+  listPrivateFontFaces,
   resetFontRegistry,
   setUserFontDir,
 } from '../src/main/fonts'
@@ -102,6 +103,11 @@ beforeAll(() => {
     join(store, 'second.ttf'),
     fontBytes('Ieum Probe Duo', 'Bold', { weight: 700, advance: 700 }),
   )
+  // One file for weights 400 to 900, each a font by its own name to Office
+  copyFileSync(
+    resolve(__dirname, '../../../packages/ui/template-fonts/PlayfairDisplay[wght].ttf'),
+    join(store, 'variable.ttf'),
+  )
   setUserFontDir(store)
   resetFontRegistry()
 })
@@ -174,6 +180,33 @@ describe('the bold of a family', () => {
     expect(measure('Ieum Probe Pair Bold', true)).toBeCloseTo(70, 6)
     expect(measure('Ieum Probe Pair-Whatever', false)).toBeCloseTo(60, 6)
     expect(familyAvailable('Ieum Probe Pair Light')).toBe(false)
+  })
+})
+
+describe('a weight of a variable font by its name', () => {
+  const width = (fontFamily: string, bold = false) =>
+    createSystemFontMetrics().measure('Hamburg', {
+      fontFamily,
+      fontSizePx: 100,
+      bold,
+      italic: false,
+    })
+
+  it('is measured where it stands on the axis, and is not another font', () => {
+    expect(familyAvailable('Playfair Display Black')).toBe(true)
+    expect(familyAvailable('Playfair Display Thin')).toBe(false)
+    const widths = ['', ' Medium', ' ExtraBold', ' Black'].map((w) => width(`Playfair Display${w}`))
+    expect(widths).toEqual([...widths].sort((a, b) => a - b))
+    expect(new Set(widths).size).toBe(4)
+    // its bold is made out of it
+    expect(width('Playfair Display Medium', true)).toBeCloseTo(widths[1]!, 6)
+  })
+
+  it('tells the page which weight of the file to draw', () => {
+    width('Playfair Display Medium')
+    const face = listPrivateFontFaces().find((f) => f.family === 'Playfair Display Medium')
+    expect(face).toMatchObject({ weight: '500', bold: false })
+    expect(face).not.toHaveProperty('stretch')
   })
 })
 

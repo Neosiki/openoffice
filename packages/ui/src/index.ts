@@ -387,6 +387,18 @@ export {
   type SystemFonts,
 } from './system-fonts'
 export {
+  familiesAndWeights,
+  familyOfFont,
+  fontRows,
+  isRegisteredFontWeight,
+  officeFamilyName,
+  registerFontWeights,
+  registeredFontWeights,
+  type FontRow,
+} from './font-weights'
+export { useFontRows, type FontRowList } from './use-font-rows'
+export { FontWeightToggle } from './FontWeightToggle'
+export {
   WORDART_PRESETS,
   wordArtSolidColor,
   wordArtStrokePx,
