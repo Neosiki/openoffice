@@ -7,6 +7,7 @@ El editor de PDF tiene cinco pestañas en la cinta de opciones: **Inicio / Anota
 - Barra lateral izquierda: **Miniaturas** (haga clic para saltar, el intervalo visible aparece resaltado) o **Esquema** (los marcadores, cuando existen).
 - Zoom: el control de proporción de la esquina inferior derecha; ctrl+rueda ajusta el zoom por pasos.
 - Zoom al abrir: **Al abrir**, en la pestaña Vista, elige la vista inicial de un PDF recién abierto: ajustar al ancho, ajustar a la página o un zoom del 50 % al 200 %. Un PDF cuyo zoom cambió usted se vuelve a abrir con ese zoom.
+- Color del papel: **Color del papel**, en la pestaña Vista, ofrece **Blanco**, **Crema** y **Oscuro**. La elección se mantiene en los PDF que abras después. Solo cambia lo que ves en pantalla, no el archivo guardado ni la impresión.
 - Mover la vista: active la **Herramienta Mano** (pestañas Inicio y Vista) y arrastre para mover la página en cualquier dirección. Mientras está activa, arrastrar no selecciona texto y un clic simple sigue abriendo los enlaces. Arrastrar con el botón central (rueda) pulsado mueve la vista sin la herramienta. Esc u otra herramienta la desactiva. Sin texto seleccionado, H la activa o la desactiva. Un solo clic con el botón central inicia el desplazamiento automático.
 - Rotación: por página o de todas las páginas desde el menú Páginas; las rotaciones se vuelven a escribir al guardar.
 - Búsqueda: ctrl+F en texto completo, con todas las coincidencias resaltadas.

@@ -7,6 +7,7 @@ Editor PDF mempunyai lima tab pada reben: **Laman Utama / Anotasi / Edit / Halam
 - Bar sisi kiri: **lakaran kenit** untuk melompat ke slaid dengan julat yang kelihatan ditanda, atau **kerangka** untuk penanda halaman apabila ia wujud.
 - Zum: kawalan nisbah di penjuru kanan bawah. Gunakan ctrl dan roda tetikus untuk menukar zum secara berperingkat.
 - Zum semasa dibuka: **Semasa dibuka** pada tab Pandangan memilih paparan permulaan PDF yang baru dibuka: muat lebar, muat halaman, atau zum 50% hingga 200%. PDF yang zumnya anda ubah sendiri akan dibuka semula pada zum itu.
+- Warna kertas: **Warna kertas** pada tab Pandangan menawarkan **Putih**, **Krim** dan **Gelap**. Pilihan ini juga digunakan untuk PDF yang anda buka selepas itu. Hanya paparan pada skrin berubah, bukan fail yang disimpan atau cetakan.
 - Mengalihkan paparan: hidupkan **Alat Tangan** (tab Laman Utama dan Pandangan) dan seret untuk mengalihkan halaman ke semua arah. Semasa ia hidup, menyeret tidak memilih teks dan klik biasa masih membuka pautan. Menyeret sambil menekan butang tengah (roda) mengalihkan paparan tanpa alat ini. Esc atau memilih alat lain mematikannya. Apabila tiada teks dipilih, tekan H untuk menghidupkan atau mematikannya. Satu klik butang tengah memulakan tatal automatik.
 - Putaran: setiap halaman atau kesemua halaman melalui menu Halaman, dan putaran itu ditulis semula semasa menyimpan.
 - Carian: ctrl+F untuk mencari teks penuh, dengan semua hasil ditanda.

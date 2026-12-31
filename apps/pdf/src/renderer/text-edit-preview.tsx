@@ -181,7 +181,8 @@ export const textEraseKey = (p: TextEditInput): string =>
 /** Background for a run's editor/preview box: transparent once the live render has
     erased the original ink, the sampled page color until then, paper as the last resort */
 export const paperCss = (erased: boolean, paper: string | undefined): CSSProperties =>
-  erased ? { background: 'transparent' } : paper ? { background: paper } : {}
+  // backgroundColor, not the shorthand: cream paper lays its color over it as an image (styles.css)
+  erased ? { background: 'transparent' } : paper ? { backgroundColor: paper } : {}
 
 export const shiftRect = (
   r: readonly [number, number, number, number],
