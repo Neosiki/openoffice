@@ -19,7 +19,7 @@ export const ko = {
   deleteOne: '{name} 지우기',
   models: '받아쓰기 모델',
   modelsDesc:
-    '녹음을 글로 옮기는 모델이 이 PC에서 {size}를 씁니다. 지우면 다음에 글로 옮길 때 다시 받습니다.',
+    '녹음이나 말로 적은 것을 글로 옮기는 모델이 이 PC에서 {size}를 씁니다. 지우면 다음에 글로 옮길 때 다시 받습니다.',
   modelsDelete: '모델 지우기',
   modelsConfirm:
     '받아쓰기 모델을 지울까요? 글로 옮기는 중이면 멈춥니다. 녹음과 글은 그대로 둡니다.',

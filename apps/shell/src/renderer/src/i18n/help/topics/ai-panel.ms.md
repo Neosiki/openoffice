@@ -11,6 +11,19 @@ Setiap editor boleh memanggil panel AI. Pilih sesuatu, berikan arahan, dan lihat
 - **Berhenti** boleh digunakan pada bila-bila masa untuk menghentikan pusingan semasa.
 - **Baris gilir**: ketika balasan sedang mengalir, Enter memasukkan mesej anda ke baris gilir dan bukannya membuangnya — jalur di atas kotak input mengiranya; buka untuk sunting, buang, susun semula, jeda atau kosongkan. Mesej seterusnya terhantar sendiri apabila giliran tamat; Esc masih menghentikan giliran.
 
+## Mengimlak dan bukannya menaip
+
+Apa yang anda sebut ditukar kepada teks pada komputer ini. Suara anda tidak dihantar ke mana-mana dan tidak disimpan sebagai fail.
+
+- Tekan **mikrofon** di sebelah butang hantar dan bercakaplah. Perkataan muncul dalam kotak input semasa anda bercakap; yang pudar masih boleh berubah.
+- **✓** atau Enter menulis perkataan terakhir dan menamatkan imlak. Tiada apa-apa dihantar dengan sendirinya: baca semula, betulkan, kemudian hantar.
+- **×** hanya membuang apa yang baru anda sebut. Jika anda menaip atau mengklik kotak input, imlak tamat dan perkataan yang kelihatan kekal.
+- Pada kali pertama, anda ditanya sama ada mahu memuat turun fail yang menukar suara kepada teks (386 MB). Jika anda sudah pernah menukar rakaman kepada teks dalam nota suara, tiada lagi yang perlu dimuat turun.
+- Bahasa Melayu belum disokong, jadi pada kali pertama anda ditanya bahasa yang akan anda tuturkan; kemudian anda boleh menukarnya dengan mengklik kanan mikrofon. Yang disokong: Inggeris, Korea, Jepun, Cina, Perancis, Jerman, Itali, Sepanyol, Portugis, Yunani, Belanda, Poland, Vietnam dan Arab.
+- Imlak tamat sendiri selepas 60 saat tanpa percakapan atau apabila tetingkap tersembunyi. Anda tidak boleh mengimlak semasa rakaman sedang berjalan.
+- Jika mikrofon tidak dapat digunakan, benarkannya dalam tetapan sistem: pada Windows di Privasi & keselamatan ▸ Mikrofon, termasuk untuk aplikasi desktop; pada Mac di Privasi & Keselamatan ▸ Mikrofon.
+- Tiada butang mikrofon dalam mod ejen, di sebelah nota suara, dan pada komputer Windows dengan pemproses ARM.
+
 ## AI mana yang menjawab
 
 - Senarai model di bahagian bawah panel menunjukkan AI yang sedang digunakan dan membolehkan anda memilih yang lain: langganan anda dahulu, kemudian penyedia berasaskan kunci yang telah anda sediakan.

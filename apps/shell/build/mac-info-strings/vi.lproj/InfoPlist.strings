@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Micrô được dùng để ghi âm ghi chú giọng nói và hiển thị mức âm thanh trước khi bạn bắt đầu. Ứng dụng không tự gửi bản ghi đi đâu cả.";
+"NSMicrophoneUsageDescription" = "Micrô được dùng để ghi âm ghi chú giọng nói và lời thuyết minh trang chiếu, hiển thị mức âm thanh trước khi bạn bắt đầu và ghi lại thành chữ những gì bạn đọc cho AI. Ứng dụng không tự gửi giọng nói của bạn đi đâu cả.";

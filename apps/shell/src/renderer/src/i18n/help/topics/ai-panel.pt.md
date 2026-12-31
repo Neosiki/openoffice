@@ -11,6 +11,19 @@ Todos os editores podem chamar o painel de IA: selecione algo, dê uma instruç�
 - **Parar**: interrompe a volta em curso a qualquer momento.
 - **Fila de espera**: enquanto uma resposta chega, Enter coloca sua mensagem na fila em vez de descartá-la — uma faixa acima do campo de entrada conta quantas; abra-a para editar, remover, reordenar, pausar ou limpar. A mensagem seguinte parte sozinha ao fim do turno; Esc continua parando o turno.
 
+## Ditar em vez de digitar
+
+O que você diz é transformado em texto neste computador. Sua voz não é enviada a lugar nenhum nem guardada como arquivo.
+
+- Clique no **microfone** ao lado do botão de enviar e fale. As palavras aparecem na caixa de entrada enquanto você fala; as mais claras ainda podem mudar.
+- **✓** ou Enter escreve as últimas palavras e encerra o ditado. Nada é enviado sozinho: leia, corrija e depois envie.
+- **×** remove só o que você acabou de dizer. Se você digitar ou clicar na caixa de entrada, o ditado termina e as palavras visíveis ficam.
+- Na primeira vez, o aplicativo pergunta se pode baixar um arquivo que transforma fala em texto (386 MB). Se você já transcreveu gravações em uma nota de voz, não há mais nada para baixar.
+- Ele escuta no idioma em que o aplicativo é exibido; clique com o botão direito no microfone para escolher outro. Entende português, inglês, coreano, japonês, chinês, francês, alemão, italiano, espanhol, grego, holandês, polonês, vietnamita e árabe.
+- O ditado termina sozinho após 60 segundos sem fala ou quando a janela fica oculta. Não é possível ditar durante uma gravação.
+- Se o microfone não puder ser usado, permita-o nas configurações do sistema: no Windows, em Privacidade e segurança ▸ Microfone, também para aplicativos da área de trabalho; no Mac, em Privacidade e Segurança ▸ Microfone.
+- Não há botão de microfone no modo agente, ao lado de uma nota de voz nem em computadores Windows com processador ARM.
+
 ## Que IA responde
 
 - A lista de modelos ao fundo do painel mostra a IA em uso e permite escolher outra: primeiro as suas assinaturas, depois os fornecedores com chave que configurou.

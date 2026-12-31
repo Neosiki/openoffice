@@ -11,6 +11,19 @@ Ogni editor può richiamare il pannello IA: seleziona qualcosa, dai un'istruzion
 - **Interrompi**: interrompe il turno in corso in qualsiasi momento.
 - **Coda**: mentre arriva una risposta, Invio mette in coda il messaggio invece di scartarlo — una striscia sopra il campo di input li conta; aprila per modificare, rimuovere, riordinare, sospendere o svuotare. Il messaggio successivo parte da solo a fine turno; Esc ferma comunque il turno.
 
+## Dettare invece di scrivere
+
+Quello che dici viene trasformato in testo su questo computer. La tua voce non viene inviata da nessuna parte e non viene conservata come file.
+
+- Premi il **microfono** accanto al pulsante di invio e parla. Le parole compaiono nella casella mentre parli; quelle più chiare possono ancora cambiare.
+- **✓** o Invio scrive le ultime parole e termina la dettatura. Nulla viene inviato da solo: rileggi, correggi e poi invia.
+- **×** toglie solo quello che hai appena detto. Se scrivi o fai clic nella casella, la dettatura termina e le parole visibili restano.
+- La prima volta ti viene chiesto se scaricare un file per trasformare la voce in testo (386 MB). Se hai già trascritto registrazioni in una nota vocale, non c’è altro da scaricare.
+- Ascolta nella lingua in cui è mostrata l’app; fai clic destro sul microfono per sceglierne un’altra. Conosce italiano, inglese, coreano, giapponese, cinese, francese, tedesco, spagnolo, portoghese, greco, olandese, polacco, vietnamita e arabo.
+- La dettatura termina da sola dopo 60 secondi senza parlato o quando la finestra è nascosta. Non puoi dettare mentre è in corso una registrazione.
+- Se il microfono non può essere usato, consentilo nelle impostazioni di sistema: su Windows in Privacy e sicurezza ▸ Microfono, anche per le app desktop; su Mac in Privacy e sicurezza ▸ Microfono.
+- Il pulsante del microfono non c’è in modalità agente, accanto a una nota vocale e sui computer Windows con processore ARM.
+
 ## Quale IA risponde
 
 - L'elenco dei modelli in fondo al pannello mostra l'IA in uso e ti permette di sceglierne un'altra: prima i tuoi abbonamenti, poi i provider con chiave che hai configurato.

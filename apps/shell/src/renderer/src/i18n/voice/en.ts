@@ -19,7 +19,7 @@ export const en = {
   deleteOne: 'Delete {name}',
   models: 'Transcription models',
   modelsDesc:
-    'The models that turn recordings into text use {size} on this computer. When deleted, they are downloaded again the next time they are needed.',
+    'The models that turn recordings and dictation into text use {size} on this computer. When deleted, they are downloaded again the next time they are needed.',
   modelsDelete: 'Delete the models',
   modelsConfirm:
     'Delete the transcription models? A transcription that is running stops. Recordings and text stay.',

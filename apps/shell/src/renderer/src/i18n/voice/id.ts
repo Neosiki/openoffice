@@ -19,7 +19,7 @@ export const id = {
   deleteOne: 'Hapus {name}',
   models: 'Model transkripsi',
   modelsDesc:
-    'Model yang mengubah rekaman menjadi teks memakai {size} di komputer ini. Jika dihapus, model akan diunduh lagi saat diperlukan.',
+    'Model yang mengubah rekaman dan dikte menjadi teks memakai {size} di komputer ini. Jika dihapus, model akan diunduh lagi saat diperlukan.',
   modelsDelete: 'Hapus model',
   modelsConfirm:
     'Hapus model transkripsi? Transkripsi yang sedang berjalan akan berhenti. Rekaman dan teks tetap ada.',

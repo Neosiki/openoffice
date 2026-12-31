@@ -11,6 +11,19 @@ Setiap editor bisa memunculkan panel AI: pilih sesuatu, beri instruksi, dan liha
 - **Berhenti**: hentikan putaran yang sedang berjalan kapan saja.
 - **Antrean**: saat balasan sedang mengalir, Enter menaruh pesan Anda ke antrean alih-alih membuangnya — strip di atas kotak masukan menghitungnya; buka untuk menyunting, menghapus, mengurutkan ulang, menjeda, atau mengosongkan. Pesan berikutnya terkirim sendiri saat giliran selesai; Esc tetap menghentikan giliran.
 
+## Mendikte alih-alih mengetik
+
+Ucapan Anda diubah menjadi teks di komputer ini. Suara Anda tidak dikirim ke mana pun dan tidak disimpan sebagai berkas.
+
+- Tekan **mikrofon** di samping tombol kirim, lalu bicaralah. Kata-kata muncul di kotak masukan selagi Anda berbicara; yang pudar masih bisa berubah.
+- **✓** atau Enter menuliskan kata-kata terakhir dan mengakhiri dikte. Tidak ada yang terkirim sendiri: baca lagi, perbaiki, lalu kirim.
+- **×** hanya menghapus yang baru saja Anda ucapkan. Jika Anda mengetik atau mengeklik kotak masukan, dikte berakhir dan kata-kata yang terlihat tetap ada.
+- Pertama kali, Anda ditanya apakah ingin mengunduh berkas pengubah suara menjadi teks (386 MB). Jika Anda sudah pernah mengubah rekaman menjadi teks di catatan suara, tidak ada lagi yang perlu diunduh.
+- Bahasa Indonesia belum didukung, jadi pertama kali Anda ditanya bahasa apa yang akan Anda ucapkan; nanti bisa diganti dengan mengeklik kanan mikrofon. Yang didukung: Inggris, Korea, Jepang, Tionghoa, Prancis, Jerman, Italia, Spanyol, Portugis, Yunani, Belanda, Polandia, Vietnam, dan Arab.
+- Dikte berakhir sendiri setelah 60 detik tanpa ucapan atau saat jendela tersembunyi. Anda tidak bisa mendikte selagi ada perekaman.
+- Jika mikrofon tidak dapat digunakan, izinkan di pengaturan sistem: di Windows pada Privasi & keamanan ▸ Mikrofon, termasuk untuk aplikasi desktop; di Mac pada Privasi & Keamanan ▸ Mikrofon.
+- Tombol mikrofon tidak ada di mode agen, di samping catatan suara, dan di komputer Windows dengan prosesor ARM.
+
 ## AI mana yang menjawab
 
 - Daftar model di bagian bawah panel menunjukkan AI yang sedang dipakai dan memungkinkan Anda memilih yang lain: langganan Anda lebih dulu, lalu penyedia berbasis kunci yang sudah Anda siapkan.

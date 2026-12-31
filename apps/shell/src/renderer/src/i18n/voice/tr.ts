@@ -19,7 +19,7 @@ export const tr = {
   deleteOne: '{name} öğesini sil',
   models: 'Yazıya dökme modelleri',
   modelsDesc:
-    'Kayıtları metne çeviren modeller bu bilgisayarda {size} yer kaplıyor. Silinirse gerektiğinde yeniden indirilir.',
+    'Kayıtları ve dikteyi metne çeviren modeller bu bilgisayarda {size} yer kaplıyor. Silinirse gerektiğinde yeniden indirilir.',
   modelsDelete: 'Modelleri sil',
   modelsConfirm:
     'Yazıya dökme modelleri silinsin mi? Süren bir yazıya dökme işlemi durur. Kayıtlar ve metin kalır.',

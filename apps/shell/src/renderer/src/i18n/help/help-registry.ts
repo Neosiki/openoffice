@@ -397,6 +397,12 @@ const ALL_HELP_TOPICS: HelpTopicMeta[] = [
       '回滚',
       'rollback',
       '撤销',
+      'dictation',
+      'microphone',
+      '语音输入',
+      '말로 적기',
+      '음성 입력',
+      '마이크',
     ],
   },
   {
