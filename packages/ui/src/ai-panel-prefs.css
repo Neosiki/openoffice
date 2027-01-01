@@ -23,7 +23,7 @@ html[data-ai-panel-side='right'] .ai-panel-resizer {
 
 /* Sheets has a two-column grid instead of the other apps' flex docks. */
 html[data-ai-panel-side='right'] .sheet-body {
-  grid-template-columns: minmax(0, 1fr) var(--copilot-width, 360px);
+  grid-template-columns: minmax(0, 1fr) calc(var(--copilot-width, 360px) * var(--ui-scale, 1));
 }
 
 html[data-ai-panel-side='right'] .sheet-body > .copilot {
