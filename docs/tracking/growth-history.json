@@ -72788,29 +72788,33 @@
   },
   {
     "date": "2027-01-01",
-    "totalDownloads": 171343,
+    "totalDownloads": 171722,
     "installs": {
-      "windows": 111783,
-      "msStore": 1079,
-      "macos": 44146,
-      "linux": 6403,
+      "windows": 112003,
+      "msStore": 1093,
+      "macos": 44269,
+      "linux": 6439,
+      "mirrorWindows": 6,
+      "mirrorMacos": 13,
+      "mirrorLinux": 19,
+      "mirror": 38,
       "ios": 4876,
       "android": 4135
     },
-    "updateChecks": 429878,
+    "updateChecks": 431264,
     "releaseCount": 30,
-    "stars": 1320,
+    "stars": 1323,
     "forks": 220,
     "releases": [
       {
         "tag": "v0.14.5",
         "publishedAt": "2026-12-30T14:13:11Z",
-        "downloads": 3332
+        "downloads": 3613
       },
       {
         "tag": "v0.14.4",
         "publishedAt": "2026-12-23T03:18:25Z",
-        "downloads": 11280
+        "downloads": 11281
       },
       {
         "tag": "video-music-1",
@@ -72820,77 +72824,77 @@
       {
         "tag": "v0.14.3",
         "publishedAt": "2026-12-17T04:00:51Z",
-        "downloads": 9072
+        "downloads": 9073
       },
       {
         "tag": "v0.14.2",
         "publishedAt": "2026-12-14T12:29:12Z",
-        "downloads": 7474
+        "downloads": 7475
       },
       {
         "tag": "v0.14.1",
         "publishedAt": "2026-12-12T00:35:53Z",
-        "downloads": 7137
+        "downloads": 7138
       },
       {
         "tag": "v0.14.0",
         "publishedAt": "2026-12-11T19:30:21Z",
-        "downloads": 453
+        "downloads": 454
       },
       {
         "tag": "v0.13.9",
         "publishedAt": "2026-12-08T18:57:04Z",
-        "downloads": 7815
+        "downloads": 7816
       },
       {
         "tag": "v0.13.8",
         "publishedAt": "2026-12-08T10:57:43Z",
-        "downloads": 923
+        "downloads": 924
       },
       {
         "tag": "v0.13.7",
         "publishedAt": "2026-12-06T07:02:03Z",
-        "downloads": 5977
+        "downloads": 5979
       },
       {
         "tag": "v0.13.6",
         "publishedAt": "2026-12-04T03:32:02Z",
-        "downloads": 4264
+        "downloads": 4266
       },
       {
         "tag": "v0.13.5",
         "publishedAt": "2026-12-03T22:51:07Z",
-        "downloads": 1145
+        "downloads": 1147
       },
       {
         "tag": "v0.13.4",
         "publishedAt": "2026-11-27T23:04:57Z",
-        "downloads": 10700
+        "downloads": 10702
       },
       {
         "tag": "v0.13.3",
         "publishedAt": "2026-11-24T21:33:11Z",
-        "downloads": 6616
+        "downloads": 6618
       },
       {
         "tag": "v0.13.2",
         "publishedAt": "2026-11-22T11:21:13Z",
-        "downloads": 5652
+        "downloads": 5654
       },
       {
         "tag": "v0.13.1",
         "publishedAt": "2026-11-22T02:22:00Z",
-        "downloads": 1103
+        "downloads": 1105
       },
       {
         "tag": "v0.13.0",
         "publishedAt": "2026-11-17T09:56:45Z",
-        "downloads": 8343
+        "downloads": 8345
       },
       {
         "tag": "v0.12.12",
         "publishedAt": "2026-11-09T01:48:04Z",
-        "downloads": 16091
+        "downloads": 16094
       },
       {
         "tag": "v0.12.11",
@@ -72905,109 +72909,109 @@
       {
         "tag": "v0.12.9",
         "publishedAt": "2026-10-30T06:04:14Z",
-        "downloads": 3724
+        "downloads": 3726
       },
       {
         "tag": "v0.12.8",
         "publishedAt": "2026-10-28T09:19:57Z",
-        "downloads": 5996
+        "downloads": 5998
       },
       {
         "tag": "v0.12.7",
         "publishedAt": "2026-10-27T15:08:56Z",
-        "downloads": 3693
+        "downloads": 3695
       },
       {
         "tag": "v0.12.6",
         "publishedAt": "2026-10-27T02:19:50Z",
-        "downloads": 3203
+        "downloads": 3205
       },
       {
         "tag": "v0.12.5",
         "publishedAt": "2026-10-26T23:05:20Z",
-        "downloads": 1305
+        "downloads": 1307
       },
       {
         "tag": "v0.12.4",
         "publishedAt": "2026-10-24T15:53:00Z",
-        "downloads": 6635
+        "downloads": 6637
       },
       {
         "tag": "v0.12.3",
         "publishedAt": "2026-10-22T08:01:56Z",
-        "downloads": 6198
+        "downloads": 6200
       },
       {
         "tag": "v0.12.2",
         "publishedAt": "2026-10-19T23:58:45Z",
-        "downloads": 5887
+        "downloads": 5889
       },
       {
         "tag": "v0.12.1",
         "publishedAt": "2026-10-16T01:12:50Z",
-        "downloads": 426
+        "downloads": 428
       },
       {
         "tag": "v0.12.0",
         "publishedAt": "2026-10-14T22:49:05Z",
-        "downloads": 163
+        "downloads": 165
       }
     ],
     "perAsset": [
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-arm64-mac.zip",
-        "downloads": 975
+        "downloads": 1039
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-arm64.dmg",
-        "downloads": 309
+        "downloads": 340
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-mac.zip",
-        "downloads": 101
+        "downloads": 111
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-x64.dmg",
-        "downloads": 75
+        "downloads": 80
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5.AppImage",
-        "downloads": 75
+        "downloads": 87
       },
       {
         "release": "v0.14.5",
         "asset": "ieumoffice-0.14.5.x86_64.rpm",
-        "downloads": 37
+        "downloads": 40
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-Setup-0.14.5.exe",
-        "downloads": 1721
+        "downloads": 1875
       },
       {
         "release": "v0.14.5",
         "asset": "ieumoffice_0.14.5_amd64.deb",
-        "downloads": 39
+        "downloads": 41
       },
       {
         "release": "v0.14.5",
         "asset": "latest-linux.yml",
-        "downloads": 152
+        "downloads": 178
       },
       {
         "release": "v0.14.5",
         "asset": "latest-mac.yml",
-        "downloads": 5834
+        "downloads": 6654
       },
       {
         "release": "v0.14.5",
         "asset": "latest.yml",
-        "downloads": 3792
+        "downloads": 4330
       },
       {
         "release": "v0.14.4",
@@ -73042,7 +73046,7 @@
       {
         "release": "v0.14.4",
         "asset": "IeumOffice-Setup-0.14.4.exe",
-        "downloads": 6801
+        "downloads": 6802
       },
       {
         "release": "v0.14.4",
@@ -73097,7 +73101,7 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-Setup-0.14.3.exe",
-        "downloads": 5635
+        "downloads": 5636
       },
       {
         "release": "v0.14.3",
@@ -73152,7 +73156,7 @@
       {
         "release": "v0.14.2",
         "asset": "IeumOffice-Setup-0.14.2.exe",
-        "downloads": 5218
+        "downloads": 5219
       },
       {
         "release": "v0.14.2",
@@ -73207,7 +73211,7 @@
       {
         "release": "v0.14.1",
         "asset": "IeumOffice-Setup-0.14.1.exe",
-        "downloads": 4687
+        "downloads": 4688
       },
       {
         "release": "v0.14.1",
@@ -73262,7 +73266,7 @@
       {
         "release": "v0.14.0",
         "asset": "IeumOffice-Setup-0.14.0.exe",
-        "downloads": 192
+        "downloads": 193
       },
       {
         "release": "v0.14.0",
@@ -73317,7 +73321,7 @@
       {
         "release": "v0.13.9",
         "asset": "IeumOffice-Setup-0.13.9.exe",
-        "downloads": 5385
+        "downloads": 5386
       },
       {
         "release": "v0.13.9",
@@ -73372,7 +73376,7 @@
       {
         "release": "v0.13.8",
         "asset": "IeumOffice-Setup-0.13.8.exe",
-        "downloads": 507
+        "downloads": 508
       },
       {
         "release": "v0.13.8",
@@ -73427,7 +73431,7 @@
       {
         "release": "v0.13.7",
         "asset": "IeumOffice-Setup-0.13.7.exe",
-        "downloads": 4156
+        "downloads": 4158
       },
       {
         "release": "v0.13.7",
@@ -73482,7 +73486,7 @@
       {
         "release": "v0.13.6",
         "asset": "IeumOffice-Setup-0.13.6.exe",
-        "downloads": 2812
+        "downloads": 2814
       },
       {
         "release": "v0.13.6",
@@ -73537,7 +73541,7 @@
       {
         "release": "v0.13.5",
         "asset": "IeumOffice-Setup-0.13.5.exe",
-        "downloads": 752
+        "downloads": 754
       },
       {
         "release": "v0.13.5",
@@ -73592,7 +73596,7 @@
       {
         "release": "v0.13.4",
         "asset": "IeumOffice-Setup-0.13.4.exe",
-        "downloads": 7599
+        "downloads": 7601
       },
       {
         "release": "v0.13.4",
@@ -73647,7 +73651,7 @@
       {
         "release": "v0.13.3",
         "asset": "IeumOffice-Setup-0.13.3.exe",
-        "downloads": 4658
+        "downloads": 4660
       },
       {
         "release": "v0.13.3",
@@ -73702,7 +73706,7 @@
       {
         "release": "v0.13.2",
         "asset": "IeumOffice-Setup-0.13.2.exe",
-        "downloads": 3904
+        "downloads": 3906
       },
       {
         "release": "v0.13.2",
@@ -73757,7 +73761,7 @@
       {
         "release": "v0.13.1",
         "asset": "IeumOffice-Setup-0.13.1.exe",
-        "downloads": 616
+        "downloads": 618
       },
       {
         "release": "v0.13.1",
@@ -73812,7 +73816,7 @@
       {
         "release": "v0.13.0",
         "asset": "IeumOffice-Setup-0.13.0.exe",
-        "downloads": 5808
+        "downloads": 5810
       },
       {
         "release": "v0.13.0",
@@ -73867,7 +73871,7 @@
       {
         "release": "v0.12.12",
         "asset": "IeumOffice-Setup-0.12.12.exe",
-        "downloads": 11575
+        "downloads": 11578
       },
       {
         "release": "v0.12.12",
@@ -73887,7 +73891,7 @@
       {
         "release": "v0.12.12",
         "asset": "latest.yml",
-        "downloads": 22086
+        "downloads": 22087
       },
       {
         "release": "v0.12.11",
@@ -74032,7 +74036,7 @@
       {
         "release": "v0.12.9",
         "asset": "IeumOffice-Setup-0.12.9.exe",
-        "downloads": 2658
+        "downloads": 2660
       },
       {
         "release": "v0.12.9",
@@ -74087,7 +74091,7 @@
       {
         "release": "v0.12.8",
         "asset": "IeumOffice-Setup-0.12.8.exe",
-        "downloads": 4492
+        "downloads": 4494
       },
       {
         "release": "v0.12.8",
@@ -74142,7 +74146,7 @@
       {
         "release": "v0.12.7",
         "asset": "IeumOffice-Setup-0.12.7.exe",
-        "downloads": 2702
+        "downloads": 2704
       },
       {
         "release": "v0.12.7",
@@ -74197,7 +74201,7 @@
       {
         "release": "v0.12.6",
         "asset": "IeumOffice-Setup-0.12.6.exe",
-        "downloads": 2258
+        "downloads": 2260
       },
       {
         "release": "v0.12.6",
@@ -74252,7 +74256,7 @@
       {
         "release": "v0.12.5",
         "asset": "IeumOffice-Setup-0.12.5.exe",
-        "downloads": 937
+        "downloads": 939
       },
       {
         "release": "v0.12.5",
@@ -74307,7 +74311,7 @@
       {
         "release": "v0.12.4",
         "asset": "IeumOffice-Setup-0.12.4.exe",
-        "downloads": 4595
+        "downloads": 4597
       },
       {
         "release": "v0.12.4",
@@ -74352,7 +74356,7 @@
       {
         "release": "v0.12.3",
         "asset": "IeumOffice-Setup-0.12.3.exe",
-        "downloads": 4543
+        "downloads": 4545
       },
       {
         "release": "v0.12.3",
@@ -74397,7 +74401,7 @@
       {
         "release": "v0.12.2",
         "asset": "IeumOffice-Setup-0.12.2.exe",
-        "downloads": 4261
+        "downloads": 4263
       },
       {
         "release": "v0.12.2",
@@ -74442,7 +74446,7 @@
       {
         "release": "v0.12.1",
         "asset": "IeumOffice-Setup-0.12.1.exe",
-        "downloads": 321
+        "downloads": 323
       },
       {
         "release": "v0.12.1",
@@ -74477,7 +74481,7 @@
       {
         "release": "v0.12.0",
         "asset": "IeumOffice-Setup-0.12.0.exe",
-        "downloads": 140
+        "downloads": 142
       },
       {
         "release": "v0.12.0",
