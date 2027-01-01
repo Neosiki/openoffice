@@ -7,6 +7,7 @@ Edytor PDF ma pięć kart na wstążce: **Narzędzia główne / Adnotacje / Edyc
 - Lewy pasek boczny: **miniatury** (kliknij, aby przejść, widoczny zakres wyróżniony) albo **spis treści** (zakładki, jeśli są).
 - Powiększenie: regulator współczynnika w prawym dolnym rogu; ctrl+kółko zmienia powiększenie stopniowo.
 - Powiększenie przy otwieraniu: opcja **Przy otwieraniu** na karcie Widok wybiera początkowy widok nowo otwieranego pliku PDF: dopasowanie do szerokości, dopasowanie do strony albo powiększenie od 50% do 200%. Plik PDF, w którym samodzielnie zmieniono powiększenie, otwiera się ponownie w tym powiększeniu.
+- Kolor papieru: opcja **Kolor papieru** na karcie Widok pozwala wybrać **Biały**, **Kremowy** lub **Ciemny**. Wybór obowiązuje także w kolejnych otwieranych plikach PDF. Zmienia tylko obraz na ekranie, a nie zapisany plik ani wydruk.
 - Przesuwanie widoku: włącz **Narzędzie Rączka** (karty Narzędzia główne i Widok) i przeciągaj, aby przesuwać stronę w każdą stronę. Gdy jest włączone, przeciąganie nie zaznacza tekstu, a zwykłe kliknięcie nadal otwiera łącze. Przeciąganie z wciśniętym środkowym przyciskiem (kółkiem) przesuwa widok bez narzędzia. Esc lub wybór innego narzędzia je wyłącza. Gdy żaden tekst nie jest zaznaczony, H je włącza i wyłącza. Jedno kliknięcie środkowym przyciskiem uruchamia automatyczne przewijanie.
 - Obracanie: dla jednej strony lub wszystkich z menu Strony; obroty są zapisywane w pliku przy zapisie.
 - Wyszukiwanie: ctrl+F na pełnym tekście z podświetleniem wszystkich trafień.
