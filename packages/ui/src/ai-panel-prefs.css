@@ -30,7 +30,11 @@ html[data-ai-panel-side='right'] .sheet-body > .copilot {
   order: 1;
 }
 
-html[data-ai-panel-side='right'] .app-shell.copilot-collapsed .sheet-body {
+/* Not while the panel is switched off or hidden for a presentation: this rule would
+   outrank the sheet's own ones that drop the column, and leave a blank strip. */
+html[data-ai-panel-side='right']
+  .app-shell.copilot-collapsed:not(.sheet-presenting)
+  .sheet-body:not(.ai-dock-off) {
   grid-template-columns: minmax(0, 1fr) 34px;
 }
 
