@@ -98,8 +98,12 @@ export class ModelStore {
       await this.getOne(model, signal, (bytes) => onProgress?.((before + bytes) / all))
       before += model.bytes
     }
-    // What an earlier version of the app needed for the same is of no use any more.
-    if (missing.length > 0) await this.remove(FORMER_MODELS).catch(() => {})
+    if (missing.length > 0) await this.removeFormer()
+  }
+
+  /** What an earlier version of the app needed for the same is of no use any more. */
+  private async removeFormer(): Promise<void> {
+    await this.remove(FORMER_MODELS).catch(() => {})
   }
 
   /**
@@ -133,6 +137,7 @@ export class ModelStore {
         const model = alike.find((one) => one.sha256 === sha256)
         if (!model) throw new SpeechError('wrong-file', 'this is not one of the models')
         if ((await this.find(model)) === null) await rename(copy, join(this.dir, model.file))
+        await this.removeFormer()
         return model
       } catch (error) {
         throw asSpeechError(error)
