@@ -354,6 +354,11 @@
  *   exact raw names before percent-decoded fallback, move and scroll the caret to the target
  *   bookmark, and skip applying visited-link purple formatting so TOC lines stay clean.
  *
+ * studio-table-grid-finger
+ *   The squares of the grid that asks for a new table's size are 16 px, for a mouse. Where a
+ *   finger picks (the phone, a touch screen) they are 28 px, the largest ten fit a phone 360 px
+ *   wide at. The grid gets a class too, by which the phone's Back closes it.
+ *
  * studio-mobile-keyboard-keeps-top, studio-mobile-keyboard-shows-caret
  *   On `host=ieum-mobile` the on-screen keyboard takes the lower part of the view. The studio
  *   keeps the middle of the view in place on every resize, so the page slid up by half the
@@ -1789,6 +1794,21 @@ const PATCHES = {
       {
         find: '        if (!parsed.ok) return undefined;',
         replace: '        if (!parsed.ok) return hasSelection ? this.cursor.getPosition() : null;',
+      },
+    ],
+  },
+  'studio-table-grid-finger': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]table-create-dialog\.ts$/,
+    edits: [
+      {
+        find: 'const CELL_SIZE = 16;',
+        replace:
+          "const CELL_SIZE = globalThis.matchMedia?.('(pointer: coarse)').matches === true ? 28 : 16;",
+      },
+      {
+        find: "    this.popup = document.createElement('div');\n",
+        replace:
+          "    this.popup = document.createElement('div');\n    this.popup.className = 'ieum-table-grid';\n",
       },
     ],
   },
@@ -5078,6 +5098,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-cell-block-range',
   'studio-context-menu',
   'studio-table-context-menu',
+  'studio-table-grid-finger',
   'studio-memo-command',
   'studio-memo-view-commands',
   'studio-memo-markers',

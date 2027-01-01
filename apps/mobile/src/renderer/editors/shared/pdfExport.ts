@@ -28,6 +28,7 @@ import {
 import { PdfFileWriter } from './pdfFile'
 import { drawSvgOn, pixelsOf } from './svgCanvas'
 import { TextLayerWriter } from './textLayerPdf'
+import { thinLinesOnPixels } from './thinLines'
 import { canvasToBlob } from '../../tools/engine/canvasBlob'
 
 /** A4 dimensions in PDF points (72 pt / inch). */
@@ -1089,7 +1090,7 @@ export async function renderSvgPageToJpeg(
  * where the text has spaces) is null. `fontCss`: the fonts it needs, as data.
  */
 export async function svgPageToJpeg(
-  svg: string,
+  pageSvg: string,
   fontCss: string,
   safeW: number,
   safeH: number,
@@ -1102,6 +1103,7 @@ export async function svgPageToJpeg(
   const scale = Math.max(1, Math.min(RASTER_SCALE, maxScale))
   const pixelW = Math.max(1, Math.round(safeW * scale))
   const pixelH = Math.max(1, Math.round(safeH * scale))
+  const svg = thinLinesOnPixels(pageSvg, pixelW, pixelH)
 
   const canvas = document.createElement('canvas')
   canvas.width = pixelW
