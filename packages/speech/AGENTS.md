@@ -4,7 +4,7 @@
 
 이 PC에서 소리를 글로 옮긴다. 녹음 노트(`apps/voice`), AI 창의 말로 적기, 영상 편집기의 자막(`apps/video`)이 함께 쓴다.
 
-- `src/models.ts`: 화자 모델 하나와 언어 묶음마다 하나인 받아쓰기 모델의 주소·크기·해시, 아는 언어(화면 언어 22개), 이제 쓰지 않는 파일(`FORMER_MODELS`). `src/store.ts`: 받기(이어 받기), 사람이 고른 파일 받아들이기, 크기, 지우기.
+- `src/models.ts`: 화자 모델 하나와 언어 묶음마다 하나인 받아쓰기 모델의 주소·크기·해시, 아는 언어(화면 언어 22개), 옛 버전만 쓰던 파일(`FORMER_FILES`, 앱이 켜질 때 `removeFormer`가 지운다). `src/store.ts`: 받기(이어 받기), 사람이 고른 파일 받아들이기, 크기, 지우기.
 - `src/speech.ts`: 노트 하나(`hearNote`)와 소리 하나(`hearWords`)를 옮기는 순서. 아직 녹음 중인 소리는 `grows`로 청한다. `src/queue.ts`: 앱 전체에서 한 번에 하나인 차례. `src/process.ts`: 프로세스 띄우기, 묻기, 끝내기, 우선순위. `src/listener.ts`: 녹음하는 동안 남아서 화자를 듣는 프로세스. `src/effort.ts`: 스레드 수와, 다른 일 곁에서 들어도 되는지.
 - `src/app.ts`: Electron 조각으로 앱에 하나뿐인 `Speech`를 만든다(`appSpeech`).
 - `src/dictate.ts`: 지금 하는 말을 받아 적기(`Speech.dictate`, 결정 0313). 소리를 파일이 아니라 메시지로 받고, 차례(`queue.ts`)에 서지 않는다. 앱에 하나이고, 새로 시작하면 앞의 것을 마친다. 프로세스는 5분 동안 남는다. 문장을 끊는 일은 엔진이 한다. 문장이 끝나기 전의 글은 모두 바뀔 수 있어, 두 번 이어 같게 들은 낱말만 굳은 글로 보낸다(`run.mjs`의 `parted`). 실제 모델로 보는 것은 `scripts/check-dictation.ts`다.

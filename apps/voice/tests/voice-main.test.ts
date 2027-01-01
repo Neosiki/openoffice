@@ -372,6 +372,7 @@ describe('a recorder that nobody named', () => {
     vi.stubEnv('IEUM_VOICE_RECORDER', '')
     await main.startVoice()
     expect(main.voiceIsBusy()).toBe(false)
+    expect(speech.isTidied).toBe(true)
   })
 })
 

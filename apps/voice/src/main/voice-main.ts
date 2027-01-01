@@ -33,7 +33,6 @@ import { getUiLang } from '@genoffice/i18n'
 import {
   appSpeech,
   canHearBeside,
-  FORMER_MODELS,
   SPEECH_LANGUAGES,
   SPEECH_MODELS,
   SpeechError,
@@ -1265,11 +1264,13 @@ export async function voiceReadText(contents: WebContents): Promise<string> {
 
 /**
  * Call once the app is ready: finds a recording that outlived the last app, and
- * has its tab opened. Also tidies what the last run left half deleted.
+ * has its tab opened. Also tidies what the last run left half deleted, and the speech
+ * model that only earlier versions used.
  */
 export function startVoice(): Promise<void> {
   registerVoiceIpc()
-  const { desk, folders, tool } = voice()
+  const { desk, folders, tool, speech } = voice()
+  void speech.models.removeFormer()
   // Without the recorder there can be no recording to find.
   if (tool.program === '') return started
   started = folders
@@ -1405,16 +1406,14 @@ export async function deleteUnsavedAfterAsking(
   if (done === 'held') await tell(window, tm('deleteRefusedMsg'))
 }
 
-const EVERY_MODEL = [...SPEECH_MODELS, ...FORMER_MODELS]
-
 /** The bytes the models take, for the settings. */
 export async function speechModelsSize(): Promise<number> {
   const { models } = voice().speech
-  const sizes = await Promise.all(EVERY_MODEL.map((model) => models.sizeOnDisk(model)))
+  const sizes = await Promise.all(SPEECH_MODELS.map((model) => models.sizeOnDisk(model)))
   return sizes.reduce((sum, size) => sum + size, 0)
 }
 
-export const removeSpeechModels = (): Promise<void> => voice().speech.removeModels(EVERY_MODEL)
+export const removeSpeechModels = (): Promise<void> => voice().speech.removeModels(SPEECH_MODELS)
 
 export function voiceNotifyFileRenamed(contents: WebContents, filePath: string): void {
   const view = views.get(contents.id)
