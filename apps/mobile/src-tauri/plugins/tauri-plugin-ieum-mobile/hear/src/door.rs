@@ -4,6 +4,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::Duration;
 
 use crate::engine::Speech;
@@ -18,15 +19,21 @@ struct Hearing {
 
 static HEARING: OnceLock<Hearing> = OnceLock::new();
 
-/// `voice` is the folder `voice` in the app's data. Only the first call counts.
+/// `voice` is the folder `voice` in the app's data. Only the first call counts: it comes when the app
+/// starts, and deletes what earlier versions left.
 pub fn open(voice: &str) {
     let voice = PathBuf::from(voice);
     safely((), || {
-        HEARING.get_or_init(|| Hearing {
-            models: Models::new(&voice),
-            worker: Worker::new(voice.clone(), |stop| {
-                Box::new(Speech::new(Models::new(&voice), stop))
-            }),
+        HEARING.get_or_init(|| {
+            // Half a gigabyte may take a moment, and this is the thread of the screen.
+            let former = voice.clone();
+            let _ = thread::Builder::new().spawn(move || models::drop_former(&former));
+            Hearing {
+                models: Models::new(&voice),
+                worker: Worker::new(voice.clone(), |stop| {
+                    Box::new(Speech::new(Models::new(&voice), stop))
+                }),
+            }
         });
     });
 }

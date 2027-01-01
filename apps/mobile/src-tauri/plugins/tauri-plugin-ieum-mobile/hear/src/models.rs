@@ -87,13 +87,22 @@ pub const TRANSCRIBE: [Model; 16] = [
     pack!("zh", ["zh", "zh-Hant"], 37_248_428, "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59"),
 ];
 
-/// Files of earlier versions of the app (1.0.8 to 1.0.9). Nothing uses them: they go when a model
-/// that writes down speech has come, or with all the others.
+/// Files of earlier versions of the app (1.0.8 to 1.0.9). Nothing uses them.
 const FORMER: [&str; 3] = [
     "cohere-transcribe-2.0-nano-Q8_0.gguf",
     "cohere-transcribe-2.0-nano-Q5_K_M.gguf",
     "silero-vad-v6.2-F32.gguf",
 ];
+
+/// Deletes what only earlier versions used. `voice` is the folder [`Models::new`] gets. What cannot go
+/// now goes at the next start.
+pub fn drop_former(voice: &Path) {
+    let folder = voice.join("models");
+    for name in FORMER {
+        let _ = fs::remove_file(folder.join(name));
+        let _ = fs::remove_file(folder.join(format!("{name}.part")));
+    }
+}
 
 fn all() -> impl Iterator<Item = &'static Model> {
     std::iter::once(&DIARIZE).chain(&TRANSCRIBE)
@@ -257,10 +266,8 @@ impl Models {
 
     /// Every file there can be, whole and in part.
     fn files(&self) -> Vec<PathBuf> {
-        let names = all().map(|model| model.file).chain(FORMER);
-        names
-            .flat_map(|name| [name.to_owned(), format!("{name}.part")])
-            .map(|name| self.folder.join(name))
+        all()
+            .flat_map(|model| [self.folder.join(model.file), self.part(model)])
             .collect()
     }
 
@@ -291,9 +298,6 @@ impl Models {
         }
         if right {
             *tally = Tally::default();
-            if !model.languages.is_empty() {
-                self.drop_former();
-            }
             Accepted::Taken
         } else if went_on && !tally.again {
             tally.again = true;
@@ -307,13 +311,6 @@ impl Models {
             } else {
                 Accepted::Next
             }
-        }
-    }
-
-    fn drop_former(&self) {
-        for name in FORMER {
-            let _ = fs::remove_file(self.folder.join(name));
-            let _ = fs::remove_file(self.folder.join(format!("{name}.part")));
         }
     }
 
@@ -465,22 +462,19 @@ mod tests {
     }
 
     #[test]
-    fn the_models_of_earlier_versions_go_when_a_new_one_has_come() {
+    fn what_only_earlier_versions_used_is_deleted() {
         let dir = tempfile::tempdir().unwrap();
+        drop_former(dir.path()); // there is no folder yet
         let models = Models::new(dir.path());
         models.state();
         let former = models.folder.join(FORMER[0]);
         let begun = models.folder.join(format!("{}.part", FORMER[1]));
-        for path in [&former, &begun] {
+        let kept = models.folder.join(DIARIZE.file);
+        for path in [&former, &begun, &kept] {
             put(path, 5);
         }
-        assert_eq!(models.state()["kept"], 10);
-        // Not for a wrong one.
-        fs::write(models.part(&TRANSCRIBE[0]), "not it").unwrap();
-        assert_eq!(models.accept(TRANSCRIBE[0].file, false), Accepted::Next);
-        assert!(former.exists());
-        models.drop_former();
-        assert!(!former.exists() && !begun.exists());
+        drop_former(dir.path());
+        assert!(!former.exists() && !begun.exists() && kept.exists());
     }
 
     #[test]
