@@ -12,6 +12,9 @@
 
 import { tablePropsAt } from './table-read.mjs'
 
+// the studio's delete commands take these from the same module (studio-emptied-look)
+export { keepLook, keepingLastLook, lookBeforeEmptying } from './emptied-look.mjs'
+
 /** Module specifier the studio-cell-edits patch imports; build-studio.mjs aliases it. */
 export const CELL_EDITS_MODULE = '@ieum/cell-edits'
 

@@ -6,6 +6,7 @@ import {
   STOPPED_BY_PERSON_REASON,
   type FailedRun,
 } from './failed-run'
+import { isAiBackedTool, onlySolarAnswers, type KeptAgentMessage } from './answer-source'
 import { isReadingTool } from './reading-tools'
 import type {
   AgentImage,
@@ -135,6 +136,13 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
    * Absent: such a run ends with empty text, as before.
    */
   askForReply?: boolean
+  /**
+   * This loop is the person's conversation from its start (or from `restore`),
+   * so it can say whether every answer in it is Solar's (`solarOnly`). A loop
+   * that works on text handed to it, such as one that builds pages from an
+   * outline, leaves it out: nobody knows here which AI wrote that text.
+   */
+  tracksAnswers?: boolean
 }
 
 const COMPACT_MAX_BYTES = 256 * 1024
@@ -796,6 +804,12 @@ function mechanicalDigest(dropped: readonly AgentMessage[]): string {
   return lines.join('\n').slice(0, 4_000) || '(earlier conversation omitted)'
 }
 
+/** A kept message as the model gets it: the mark on an answer is the app's own */
+function withoutMark(kept: KeptAgentMessage): AgentMessage {
+  const { ai: _ai, ...message } = kept
+  return message
+}
+
 /**
  * Generic ReAct loop: user message -> model turn (text + tool calls) ->
  * execute tools -> feed results back -> repeat until the model answers with
@@ -863,6 +877,12 @@ export class AgentLoop<TSnapshot = unknown> {
   private carriedFailure: FailedRun | null = null
   /** the note the current request carries, taken out of it when the next request starts */
   private carriedNote = ''
+  /**
+   * No answer or tool result of another AI entered this conversation, and none
+   * of unknown origin. Once false it stays so until `reset`: a summary, and any
+   * later answer, was written with the earlier ones in view.
+   */
+  private onlySolar = true
 
   constructor(options: AgentLoopOptions<TSnapshot>) {
     this.options = options
@@ -876,6 +896,16 @@ export class AgentLoop<TSnapshot = unknown> {
     return this.history
   }
 
+  /** Every AI answer in this conversation is known to be Upstage Solar's */
+  get solarOnly(): boolean {
+    return this.options.tracksAnswers === true && this.onlySolar
+  }
+
+  /** What this conversation tells the transport about its answers */
+  private answersKnown(): { solarOnly?: true } {
+    return this.solarOnly ? { solarOnly: true } : {}
+  }
+
   /**
    * Seed the conversation with restored history (e.g. transcript reloaded from
    * disk when a document reopens), so follow-up instructions keep their context.
@@ -883,8 +913,10 @@ export class AgentLoop<TSnapshot = unknown> {
    * Old messages over the compaction budget fold into a mechanical digest
    * (no LLM request on restore, guaranteeing zero latency).
    */
-  restore(messages: readonly AgentMessage[]): void {
-    if (this.running || this.history.length > 0 || messages.length === 0) return
+  restore(kept: readonly KeptAgentMessage[]): void {
+    if (this.running || this.history.length > 0 || kept.length === 0) return
+    if (!onlySolarAnswers(kept)) this.onlySolar = false
+    const messages = kept.map(withoutMark)
     // Edits-only runs persist an assistant message with no text; give it a placeholder
     // so the turn stays paired and providers never see an empty assistant content block.
     // Turn-limit notes persisted by older builds are stripped: they are stale
@@ -957,8 +989,9 @@ export class AgentLoop<TSnapshot = unknown> {
    * two turns of one role in a row. With no reply before it, it is left out.
    * Returns how many messages were taken (0 while running).
    */
-  appendHistory(messages: readonly AgentMessage[]): number {
+  appendHistory(messages: readonly KeptAgentMessage[]): number {
     if (this.running) return 0
+    if (!onlySolarAnswers(messages)) this.onlySolar = false
     const history = [...this.history]
     // a leftover unanswered user message would pair with the appended question as one turn
     while (history.at(-1)?.role === 'user') history.pop()
@@ -1217,6 +1250,7 @@ export class AgentLoop<TSnapshot = unknown> {
       if (m.role === 'user' && m.images?.length) return { role: 'user' as const, text: m.text }
       return m
     })
+    const generation = this.generation
     return new Promise((resolve) => {
       let text = ''
       let settled = false
@@ -1243,6 +1277,7 @@ export class AgentLoop<TSnapshot = unknown> {
             tools: [],
             // an internal summary is not the person's request: never gate it
             skipContextGate: true,
+            ...this.answersKnown(),
           },
           {
             onDelta: (t) => {
@@ -1252,7 +1287,11 @@ export class AgentLoop<TSnapshot = unknown> {
             onToolCall: () => {
               /* the summary turn gets no tools */
             },
-            onDone: () => finish(text.trim() || null),
+            onDone: (meta) => {
+              // after a reset the summary is dropped, and the flag is another conversation's
+              if (!meta?.solar && !settled && generation === this.generation) this.onlySolar = false
+              finish(text.trim() || null)
+            },
             onError: () => finish(null),
           },
         )
@@ -1303,6 +1342,8 @@ export class AgentLoop<TSnapshot = unknown> {
       this.running = false
       if (this.history.at(-1) !== this.runUserMsg || this.turnText) {
         this.dropTurnLimitNote()
+        // text of a turn that failed: it never said who wrote it
+        if (this.turnText) this.onlySolar = false
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.runUserMsg = null
       } else {
@@ -1330,6 +1371,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = false
     this.stallTurns = 0
     this.history = []
+    this.onlySolar = true
     this.runUserMsg = null
     this.runId = undefined
     this.failedRun = null
@@ -1560,6 +1602,8 @@ export class AgentLoop<TSnapshot = unknown> {
           return result
         }
         const textBeforeTool = this.turnText
+        // an agent program that runs its own tool loop is never Solar
+        this.onlySolar = false
         events?.onToolStart?.(call)
         const snapshot = !this.mutationSeen ? captureSnapshot?.() : undefined
         const raced = await awaitToolExecution(
@@ -1628,6 +1672,7 @@ export class AgentLoop<TSnapshot = unknown> {
           // one id for every turn of this run, so the context gate asks once
           ...(this.runId ? { runId: this.runId } : {}),
           interactive: true,
+          ...this.answersKnown(),
         },
         {
           onDelta: (text) => {
@@ -1695,6 +1740,7 @@ export class AgentLoop<TSnapshot = unknown> {
           onDone: (meta) => {
             if (generation !== this.generation || settled) return
             settled = true
+            if (!meta?.solar) this.onlySolar = false
             if (meta?.acpNative) {
               void liveToolChain
                 .then(() => {
@@ -1932,6 +1978,7 @@ export class AgentLoop<TSnapshot = unknown> {
         continue
       }
       executedInTurn = true
+      if (isAiBackedTool(call.name)) this.onlySolar = false
       events?.onToolStart?.(call)
       const snapshot = !this.mutationSeen ? captureSnapshot?.() : undefined
       const raced = await awaitToolExecution(
@@ -1953,6 +2000,7 @@ export class AgentLoop<TSnapshot = unknown> {
         continue
       }
       const execution = raced
+      if (execution.otherAi) this.onlySolar = false
       this.executedCalls.push({ name: call.name, ok: !execution.isError })
       if (execution.mutated && !execution.isError) {
         this.runApplied.push(appliedLine(call.name, execution.output))

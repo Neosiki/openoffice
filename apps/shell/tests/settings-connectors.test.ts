@@ -129,7 +129,7 @@ afterEach(() => {
 })
 
 describe('Settings → Integrations: 6-service curated connectors', () => {
-  it('renders Notion, Canva, Obsidian Vault, Korean Law MCP, and kordoc MCP in exact order', async () => {
+  it('renders Notion, Canva, Obsidian Vault, Korean Law MCP, kordoc MCP and the paperwork MCP in exact order', async () => {
     const h = makeFakeApi([])
     window.aiOfficeMcpServers = h.api
     await act(async () => {
@@ -139,7 +139,14 @@ describe('Settings → Integrations: 6-service curated connectors', () => {
     const presets = [...host.querySelectorAll('[data-preset]')].map((el) =>
       el.getAttribute('data-preset'),
     )
-    expect(presets).toEqual(['notion', 'canva', 'obsidian', 'korean-law', 'kordoc'])
+    expect(presets).toEqual([
+      'notion',
+      'canva',
+      'obsidian',
+      'korean-law',
+      'kordoc',
+      'korean-report-hwpx',
+    ])
   })
 
   it('runs Notion 1-flow: short notice → connectPreset → signIn → test', async () => {
@@ -228,6 +235,13 @@ describe('Settings → Integrations: 6-service curated connectors', () => {
     await click(kordoc.querySelector('button'))
     const setup = host.querySelector('[data-testid="preset-setup-kordoc"]')!
     expect(setup.textContent).toContain(connectorsText('en', 'kordocNotice'))
+    expect(setup.textContent).toContain(connectorsText('en', 'thirdPartyNote'))
+
+    // the paperwork card has no notice: Connect registers it, and the command review comes next
+    const paperwork = host.querySelector('[data-preset="korean-report-hwpx"]')!
+    await click(paperwork.querySelector('button'))
+    expect(host.querySelector('[data-testid="preset-setup-korean-report-hwpx"]')).toBeNull()
+    expect(h.api.connectPreset).toHaveBeenCalledWith({ presetId: 'korean-report-hwpx' })
     // Custom server list contains only c1 (not n1)
     const customList = host.querySelector('section > ul.mcp-list')!
     expect(customList.querySelectorAll('[data-mcp-server]')).toHaveLength(1)

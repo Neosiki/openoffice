@@ -7,6 +7,7 @@ Editor PDF punya lima tab di pita: **Beranda / Anotasi / Edit / Halaman / Tampil
 - Bilah sisi kiri: **Gambar mini** (klik untuk melompat, rentang yang terlihat disorot) atau **Kerangka** (bookmark, jika ada).
 - Zoom: kendali rasio di kanan bawah; ctrl+roda mengubah tingkat zoom.
 - Zoom saat dibuka: **Saat dibuka** di tab Tampilan memilih tampilan awal PDF yang baru dibuka: sesuaikan lebar, sesuaikan halaman, atau zoom 50% sampai 200%. PDF yang zoomnya Anda ubah sendiri akan dibuka lagi dengan zoom itu.
+- Warna kertas: **Warna kertas** di tab Tampilan menyediakan **Putih**, **Krem**, dan **Gelap**. Pilihan ini juga berlaku untuk PDF yang Anda buka berikutnya. Yang berubah hanya tampilan di layar, bukan file yang disimpan atau hasil cetak.
 - Menggeser tampilan: aktifkan **Alat Tangan** (tab Beranda dan Tampilan) lalu seret untuk menggeser halaman ke segala arah. Selama aktif, menyeret tidak memilih teks dan klik biasa tetap membuka tautan. Menyeret sambil menahan tombol tengah (roda) menggeser tampilan tanpa alat ini. Esc atau memilih alat lain mematikannya. Saat tidak ada teks yang dipilih, tekan H untuk menyalakan atau mematikannya. Satu klik tombol tengah memulai gulir otomatis.
 - Rotasi: per halaman atau semua halaman dari menu Halaman; rotasi ditulis kembali saat menyimpan.
 - Cari: ctrl+F untuk mencari seluruh teks dengan semua hasil disorot.

@@ -334,6 +334,7 @@ function printWindow(): PrintDialogWindow {
     },
     show: () => win.show(),
     focus: () => win.focus(),
+    once: (event, listener) => win.once(event, listener),
     isDestroyed: () => win.isDestroyed(),
     destroy: () => {
       release()
@@ -363,6 +364,7 @@ function arrangedPrintWindow(): PrintLayoutWindow {
     },
     show: () => win.show(),
     focus: () => win.focus(),
+    once: (event, listener) => win.once(event, listener),
     isDestroyed: () => win.isDestroyed(),
     destroy: () => {
       release()

@@ -1,7 +1,7 @@
 // The conversation of a document as it is kept on the device (Rust `ai/chats.rs` stores the text
 // as it is). Only what the panel shows: who said what, the name of a quick request, the text a
 // message was about, and the steps of a run. No photos, no tool results, no undo.
-import type { AgentMessage } from '@genoffice/agent-core'
+import type { AnswerAi, KeptAgentMessage } from '@genoffice/agent-core'
 import type { AiTurn } from './turns'
 
 /** One message of a kept conversation. */
@@ -11,6 +11,8 @@ export interface KeptMessage {
   readonly label?: string
   readonly scope?: string
   readonly steps?: readonly string[]
+  /** on an answer: it and every answer before it are Upstage Solar's (agent-core answer-source.ts) */
+  readonly ai?: AnswerAi
 }
 
 const VERSION = 1
@@ -21,7 +23,7 @@ const bytesOf = (text: string): number => new TextEncoder().encode(text).length
 
 /** The conversation as text to keep, its start left out when it is too long; null when empty. */
 export function chatToText(
-  messages: readonly AgentMessage[],
+  messages: readonly KeptAgentMessage[],
   turnOf: (index: number) => Pick<AiTurn, 'label' | 'scope' | 'steps'> | undefined,
   /** the AI read a Google Drive file in it: its outbound tools stay off (ai/driveAi.ts) */
   holdsDrive = false,
@@ -39,6 +41,7 @@ export function chatToText(
       ...(turn?.label !== undefined ? { label: turn.label } : {}),
       ...(turn?.scope !== undefined ? { scope: turn.scope } : {}),
       ...(steps && steps.length > 0 ? { steps } : {}),
+      ...(message.role === 'assistant' && message.ai ? { ai: message.ai } : {}),
     })
   })
   while (kept.length > 0) {
@@ -67,6 +70,7 @@ function isKeptMessage(value: unknown): value is KeptMessage {
     typeof message.text === 'string' &&
     optionalText(message.label) &&
     optionalText(message.scope) &&
+    optionalText(message.ai) &&
     (message.steps === undefined ||
       (Array.isArray(message.steps) && message.steps.every((step) => typeof step === 'string')))
   )

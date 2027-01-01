@@ -69,7 +69,7 @@ Pengaturan dapat mendaftarkan GenOffice sebagai aplikasi penangan .docx / .xlsx 
 
 Di bawah **Atur sendiri ▸ Server HTTP lokal**, aplikasi juga bisa menjalankan server itu sendiri — sakelar aktif dan port — dan **Lanjutan** menambahkan URL pemeriksaan kesehatan serta file log. Ia hanya mendengarkan di localhost.
 
-Di bagian atas **Pengaturan ▸ Integrasi**, **Layanan terhubung** menghimpun Google Drive, Notion, Canva, Brankas Obsidian, Korean Law MCP, kordoc MCP, dan server MCP khusus yang Anda tambahkan. Di sana AI GenOffice memakai alat dari luar; di **Pakai GenOffice dari program AI lain** arahnya sebaliknya.
+Di bagian atas **Pengaturan ▸ Integrasi**, **Layanan terhubung** menghimpun Google Drive, Notion, Canva, Brankas Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP, dan server MCP khusus yang Anda tambahkan. Di sana AI GenOffice memakai alat dari luar; di **Pakai GenOffice dari program AI lain** arahnya sebaliknya.
 
 ## Lembar pintasan baris perintah
 

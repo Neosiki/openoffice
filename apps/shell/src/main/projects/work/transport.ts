@@ -104,6 +104,7 @@ export function createWorkTransport(options: WorkTransportOptions): WorkTranspor
             ...(request.interactive && options.agentPrograms !== false
               ? { interactive: true as const }
               : {}),
+            ...(request.solarOnly ? { solarOnly: true as const } : {}),
           },
           {
             owner: { taskId: options.taskId },

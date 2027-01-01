@@ -5,6 +5,7 @@ import init, { HwpDocument } from '../../../vendor/rhwp-core/rhwp.js'
 import ts from 'typescript'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
+  CELL_EDITS_MODULE,
   HANCOM_KEYS_MODULE,
   IOS_INPUT_MODULE,
   NOTE_TEXT_MODULE,
@@ -12,6 +13,7 @@ import {
   applyPatch,
   patchTargets,
 } from '../scripts/rhwp-patches.mjs'
+import * as cellEdits from '../studio-plugin/cell-edits.mjs'
 import * as hancomKeys from '../studio-plugin/hancom-keys.mjs'
 import * as iosInput from '../studio-plugin/ios-input.mjs'
 import * as noteText from '../studio-plugin/note-text.mjs'
@@ -23,6 +25,7 @@ const src = join(__dirname, '../node_modules/.cache/rhwp-studio', rhwp.tag, 'rhw
 // Load the same input handlers and commands the studio builds. UI-only imports are unused.
 function studioText() {
   const modules: Record<string, unknown> = {
+    [CELL_EDITS_MODULE]: cellEdits,
     [HANCOM_KEYS_MODULE]: hancomKeys,
     [IOS_INPUT_MODULE]: iosInput,
     [NOTE_TEXT_MODULE]: noteText,
@@ -72,6 +75,11 @@ function tableCell(doc: HwpDocument, { text, listeners }: ReturnType<typeof stud
   const wasm = {
     getTextInCell: doc.getTextInCell.bind(doc),
     deleteTextInCell: doc.deleteTextInCell.bind(doc),
+    getCellParagraphLengthByPath: (sec: number, para: number, path: string) =>
+      doc.getCellParagraphLengthByPath(sec, para, path),
+    getCellCharPropertiesAtByPath: (sec: number, para: number, path: string, offset: number) =>
+      JSON.parse(doc.getCellCharPropertiesAtByPath(sec, para, path, offset)),
+    setCharShapeIdInCellByPath: doc.setCharShapeIdInCellByPath.bind(doc),
     insertTextInCellDeferredPagination: (
       ...args: Parameters<HwpDocument['insertTextInCellDeferredPagination']>
     ) => JSON.parse(doc.insertTextInCellDeferredPagination(...args)),

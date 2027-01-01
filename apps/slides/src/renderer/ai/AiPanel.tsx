@@ -88,6 +88,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
@@ -1111,7 +1114,7 @@ export function AiPanel({
         // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
         windowMcpState()?.newConversation()
         // Restore model context: follow-ups after reopening a file continue the earlier conversation (only when the loop is idle with no history)
-        loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+        loopRef.current?.restore(msgs.map(keptAnswer))
       })
       .catch(() => {
         /* History load failures are silent */
@@ -1174,6 +1177,7 @@ export function AiPanel({
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const record = {
       role,
@@ -1191,6 +1195,7 @@ export function AiPanel({
         : {}),
       ...(scope ? { scope } : {}),
       ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+      ...mark,
     }
     // a chosen project (or this document's earlier chat) records it; otherwise the per-document store
     if (projectPanelRef.current.chat.persist(record)) return
@@ -2072,6 +2077,7 @@ export function AiPanel({
     }
     accessRef.current = access
     loopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport: createElectronTransport(() => settingsRef.current, transportHooksRef.current),
       sentWithDocument: true,
       systemSuffix: aiLangDirective,
@@ -2233,7 +2239,15 @@ export function AiPanel({
           // Persist the assistant message (deckProgress not stored; tools store the whole run's full activity) —
           // side effects outside the updater (StrictMode double-invokes updaters, duplicating history writes)
           if (!cancelled && (finalText || runToolsRef.current.length > 0)) {
-            persistMessage('assistant', finalText, runToolsRef.current)
+            persistMessage(
+              'assistant',
+              finalText,
+              runToolsRef.current,
+              undefined,
+              undefined,
+              undefined,
+              answerMark(loopRef.current),
+            )
           }
           projectPanelRef.current.finishSend()
           // A stop with nothing streamed is just the user changing their mind; a stop
@@ -2954,7 +2968,7 @@ export function AiPanel({
       msgs.map((m) => (m.role === 'user' ? skillChipRefsOf(m.skills) : undefined)),
     )
     userTextsRef.current = storedUserTexts(msgs)
-    loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+    loopRef.current?.restore(msgs.map(keptAnswer))
   }
 
   /** the conversation on screen, in the loop and in the composer's helpers goes away */

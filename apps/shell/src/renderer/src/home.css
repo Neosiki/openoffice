@@ -1717,6 +1717,8 @@ html[dir='rtl'] .quick-pdf-tools-chevron {
   border-radius: 8px;
   cursor: pointer;
   color: var(--text);
+  /* the menu hangs from a narrow column header: without this the labels fold at its width */
+  white-space: nowrap;
 }
 
 .cloud-sort-check {

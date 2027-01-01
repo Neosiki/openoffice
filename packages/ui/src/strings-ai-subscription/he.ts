@@ -61,6 +61,8 @@ export const he = {
     'התוכנה {provider} הופעלה כשהכלים שלה עצמה פעילים, ולכן ההרצה נעצרה מטעמי בטיחות.',
   errMeteredNotAccepted:
     'החיבור {provider} מחויב לפי שימוש ועדיין לא אישרתם אותו. כדי להשתמש בו, בחרו "להשתמש בכל זאת" בהגדרות החיבור.',
+  errSafetyNotConfirmed: 'לא ניתן היה לאמת את הגדרות הבטיחות של {provider}, ולכן התוכנה לא הופעלה.',
+  errReasonLabel: 'הסיבה:',
   errNeedsUpdate: 'התוכנה {provider} ישנה מדי עבור התכונה הזו. עדכנו אותה ונסו שוב.',
   errHeadlessLimit: 'הושגה המכסה השעתית של בקשות אוטומטיות.',
   errHeadlessLimitReset:

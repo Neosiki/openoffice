@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import {
   createSystemFontSource,
   partitionFontFamilies,
@@ -26,16 +25,11 @@ export function pickerFontSections(
 /// that failed); every picker of the page shares the list. Returns every
 /// family: candidates vs system section is decided per render by
 /// partitionFontFamilies (which also hides candidates the machine lacks).
-/// A family PowerPoint does not know by its own name is listed by those of its
-/// weights, as PowerPoint lists it: a slide that names the group would open
-/// there in another font.
+/// The lists write a weight, and a family PowerPoint does not know by its own name,
+/// as PowerPoint names it (fontRows, familiesAndWeights): a slide that names the
+/// group would open there in another font.
 export function useSystemFontFamilies(): SystemFonts & { readonly load: () => void } {
-  const { families, info, load } = useSystemFontSource(source)
-  const listed = useMemo(
-    () => [...new Set(families.flatMap((family) => info.get(family)?.officeNames ?? [family]))],
-    [families, info],
-  )
-  return { families: listed, info, load }
+  return useSystemFontSource(source)
 }
 
 /** The faces a font fills of a run, by the kind of script they are for (a:latin, a:ea, a:cs) */

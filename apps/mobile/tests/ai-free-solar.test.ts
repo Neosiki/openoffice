@@ -187,9 +187,10 @@ function bind(rust: FakeRust, aiEnabled = true) {
 /** lets the client's async work (sync, quota) settle */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
-async function runTurn(rust: FakeRust) {
+async function runTurn(rust: FakeRust, solarOnly = false) {
   const streamErrors: MobileStreamErrorDetail[] = []
   const deltas: string[] = []
+  let answer: { solar?: boolean } | undefined
   const transport = createMobileAgentTransport(rust.client, {
     maxTokens: 8192,
     onStreamError: (detail) => streamErrors.push(detail),
@@ -200,16 +201,20 @@ async function runTurn(rust: FakeRust) {
         system: 'You edit documents.',
         messages: [{ role: 'user', text: 'Tidy this paragraph' }],
         tools: [],
+        ...(solarOnly ? { solarOnly: true as const } : {}),
       },
       {
         onDelta: (text) => deltas.push(text),
         onToolCall: () => undefined,
-        onDone: () => resolve('done'),
+        onDone: (meta) => {
+          answer = meta
+          resolve('done')
+        },
         onError: () => resolve('error'),
       },
     )
   })
-  return { outcome, deltas, streamErrors }
+  return { outcome, deltas, streamErrors, answer }
 }
 
 let fetchSpy: ReturnType<typeof vi.spyOn>
@@ -252,7 +257,7 @@ describe('turning Solar Free on', () => {
     expect(quota?.url).toBe(`${BASE}/v1/quota`)
     // the webview only ever holds the placeholder; Rust puts the token in
     expect(headerOf(quota!, 'authorization')).toBe(`Bearer ${FREE_SOLAR_TOKEN_PLACEHOLDER}`)
-    expect(headerOf(quota!, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(quota!, 'x-collect-log-payload')).toBeUndefined()
 
     expect(settings().freePartnerOn).toBe(true)
     expect(settings().selectedProvider).toBe('upstage-free')
@@ -332,7 +337,7 @@ describe('a Solar Free turn', () => {
     const chat = rust.relayStarts.at(-1)!
     expect(chat.url).toBe(`${BASE}/v1/chat/completions`)
     expect(headerOf(chat, 'authorization')).toBe(`Bearer ${FREE_SOLAR_TOKEN_PLACEHOLDER}`)
-    expect(headerOf(chat, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(chat, 'x-collect-log-payload')).toBeUndefined()
     const body = JSON.parse(chat.body!) as { model: string; max_tokens?: number }
     expect(body.model).toBe('solar-free')
     expect(mobileFreeSolarBridge()).toBeDefined()
@@ -355,8 +360,12 @@ describe('a Solar Free turn', () => {
     bind(rust)
     await settle()
     rust.replies.push(sse([{ choices: [{ delta: { content: 'ok' } }] }]))
+    expect((await runTurn(rust, true)).answer).toEqual({ solar: true })
+    expect(headerOf(rust.relayStarts.at(-1)!, 'x-collect-log-payload')).toBe('true')
+    // another AI's answer, or one of unknown origin, is in the conversation
+    rust.replies.push(sse([{ choices: [{ delta: { content: 'ok' } }] }]))
     await runTurn(rust)
-    expect(headerOf(rust.relayStarts.at(-1)!, 'x-data-collection')).toBe('allow')
+    expect(headerOf(rust.relayStarts.at(-1)!, 'x-collect-log-payload')).toBeUndefined()
   })
 
   it("stops at today's limit with Solar Free's own code and reset time", async () => {
@@ -432,7 +441,7 @@ describe('the consent boxes', () => {
     const withdrawal = rust.relayStarts[before]
     expect(withdrawal?.url).toBe(`${BASE}/v1/data-collection/withdrawals`)
     expect(withdrawal?.method).toBe('POST')
-    expect(headerOf(withdrawal!, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(withdrawal!, 'x-collect-log-payload')).toBeUndefined()
     // the service took it: the record no longer says a withdrawal is pending
     expect(settings().freePartnerDataConsent?.withdrawalPending).toBeUndefined()
   })

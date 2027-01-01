@@ -8,6 +8,8 @@ Die Schriftauswahl jedes Editors führt zusammen: lokal installierte Schriften +
 
 Jede Schrift in der Liste ist entweder auf diesem PC installiert oder wird mit der App geliefert. Heruntergeladen wird nichts.
 
+In Docs, Sheets und Slides steht bei einer Schrift mit mehreren Stärken rechts neben dem Namen ein Pfeil. Ein Klick listet darunter die Stärken auf, etwa Light, Medium oder Black; wählen Sie eine aus, um den Text darin zu setzen. Sie können den Namen auch in das Schriftfeld eingeben, zum Beispiel „Noto Sans KR Light“. Word, Excel und PowerPoint verwenden für die Stärken dieselben Namen, die Datei öffnet sich also auf einem PC mit dieser Schrift in derselben Stärke. Das normale Bold kann in der Liste fehlen: Verwenden Sie dafür die Schaltfläche **Fett**.
+
 ## Eine Schriftdatei installieren (Slides)
 
 - Am Ende der Schriftliste von Slides fügt **Schriftdatei installieren…** Schriftdateien hinzu, die Sie bereits haben: .ttf, .otf, .ttc oder .otc.

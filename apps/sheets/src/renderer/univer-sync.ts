@@ -922,7 +922,6 @@ export function applyAiHyperlink(
   const { row, column } = parseAddress(op.address)
   if (op.target === null) {
     recordHyperlinkEdit(state.editJournal, sheetId, row, column, null)
-    state.hyperlinkTargets.get(sheetId)?.delete(`${row}:${column}`)
     worksheet.getRange(op.address).setValue({ s: { ul: null, cl: null } } as unknown as ICellData)
     return
   }

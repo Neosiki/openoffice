@@ -1,5 +1,6 @@
 import type {
   McpPermission,
+  McpPresetId,
   McpToolAnnotations,
   McpToolDefinition,
   McpToolEntry,
@@ -10,7 +11,7 @@ import {
   stableJson,
   toolFingerprint,
 } from './fingerprint'
-import { isPresetToolActiveByDefault, matchPresetOfServer } from './presets'
+import { isPresetTextOnlyTool, isPresetToolActiveByDefault, matchPresetOfServer } from './presets'
 import type { McpServerConfig } from './store'
 
 /**
@@ -48,6 +49,12 @@ export function initialPermission(annotations: McpToolAnnotations | undefined): 
   return annotations?.readOnlyHint === true ? 'always' : 'ask'
 }
 
+/** The permission a tool starts with: a curated preset may leave it off, or know it opens no file */
+function firstPermission(presetId: McpPresetId | null, tool: ListedTool): McpPermission {
+  if (!isPresetToolActiveByDefault(presetId, tool.name)) return 'off'
+  return isPresetTextOnlyTool(presetId, tool.name) ? 'always' : initialPermission(tool.annotations)
+}
+
 export function definitionOf(tool: ListedTool): McpToolDefinition {
   const def: McpToolDefinition = {
     description: tool.description ?? '',
@@ -78,9 +85,7 @@ export function acceptFirstListing(server: McpServerConfig, listing: McpListing)
     [...byName(listing.tools).values()].map((t) => [
       t.name,
       {
-        permission: isPresetToolActiveByDefault(presetId, t.name)
-          ? initialPermission(t.annotations)
-          : 'off',
+        permission: firstPermission(presetId, t),
         approved: fingerprintOfTool(t),
         definition: definitionOf(t),
         pending: null,
@@ -133,9 +138,7 @@ export function applyListing(
       entries.push([
         tool.name,
         {
-          permission: isPresetToolActiveByDefault(presetId, tool.name)
-            ? initialPermission(tool.annotations)
-            : 'off',
+          permission: firstPermission(presetId, tool),
           approved: fingerprintOfTool(tool),
           definition: def,
           pending: null,

@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type { ParseSidecarClient } from '@genoffice/file-parse'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FileIndexer } from '../src/main/file-index/indexer'
+import { FileIndexer, type IndexerSources } from '../src/main/file-index/indexer'
 import { FileIndexStore } from '../src/main/file-index/store'
 
 // the worker double never answers the extraction for poison.pdf, so these tests
@@ -79,5 +80,132 @@ describe('FileIndexer wedged-worker recovery', () => {
       { timeout: 5_000, interval: 25 },
     )
     expect(store.listAll().get(notesPath())?.status).toBe('ok')
+  })
+})
+
+// A first file that needs no waiting ends the drain before the rest of the scan
+// is enqueued. `nameOnly` is asked with the files in the order they are about to
+// be enqueued, so each test picks the first one there, whatever order the walk
+// returned.
+describe('FileIndexer queue after a first file that finishes at once', () => {
+  let files: string[]
+
+  beforeEach(() => {
+    rmSync(poisonPath())
+    for (const name of ['a.md', 'b.md', 'c.md']) writeFileSync(join(dir, name), 'x')
+    files = [notesPath(), ...['a.md', 'b.md', 'c.md'].map((name) => join(dir, name))]
+  })
+
+  const indexerWith = (nameOnly: NonNullable<IndexerSources['nameOnly']>) =>
+    new FileIndexer(
+      store,
+      WORKER,
+      { roots: () => [dir], extraPaths: () => [], nameOnly },
+      400,
+      1024,
+      {
+        useSidecar: false,
+      },
+    )
+  const statuses = (paths: readonly string[]) => paths.map((p) => store.listAll().get(p)?.status)
+
+  it.each(['cloud-only', 'deleted after the scan'])('indexes the rest: %s', async (kind) => {
+    let first = ''
+    indexer = indexerWith(async (paths) => {
+      first = paths[0]!
+      if (kind === 'cloud-only') return new Set([first])
+      rmSync(first)
+      return new Set()
+    })
+    await indexer.scan()
+    await vi.waitFor(
+      () => expect(indexer!.progress()).toMatchObject({ pending: 0, scanning: false }),
+      { timeout: 2_000, interval: 20 },
+    )
+    const rest = files.filter((p) => p !== first)
+    expect(rest).toHaveLength(3)
+    expect(statuses(rest)).toEqual(['ok', 'ok', 'ok'])
+    expect(statuses([first])).toEqual([kind === 'cloud-only' ? 'cloud' : undefined])
+  })
+
+  it('does not start again once stopped', async () => {
+    indexer = indexerWith(async (paths) => new Set(paths))
+    const upsert = vi.spyOn(store, 'upsert')
+    upsert.mockImplementationOnce(() => indexer!.stop())
+    await indexer.scan()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(upsert).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays within the concurrency bound when one slot fails, and still finishes the queue', async () => {
+    const path = (name: string) => join(dir, name)
+    const listed = (p: string) => {
+      const st = statSync(p)
+      return { path: p, mtimeMs: st.mtimeMs, sizeBytes: st.size }
+    }
+    // a format the sidecar extracts, so every extraction is counted below
+    for (const name of ['slow.csv', 'a.csv', 'b.csv', 'c.csv']) writeFileSync(path(name), 'x')
+    let running = 0
+    let most = 0
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const sidecar = {
+      // the first file finishes at once, the next keeps one slot busy, and the
+      // other slot fails on the one that is gone
+      scanDir: async () => ({
+        files: [
+          listed(notesPath()),
+          listed(path('slow.csv')),
+          { path: path('gone.csv'), mtimeMs: 1, sizeBytes: 1 },
+          ...['a.csv', 'b.csv', 'c.csv'].map((name) => listed(path(name))),
+        ],
+        truncated: false,
+      }),
+      extractFile: async (req: { path: string }) => {
+        most = Math.max(most, ++running)
+        await (req.path === path('slow.csv') ? held : new Promise((r) => setTimeout(r, 20)))
+        running--
+        return { status: 'ok', text: 'body' }
+      },
+      stop: () => {},
+    } as unknown as ParseSidecarClient
+    const ix = new FileIndexer(
+      store,
+      WORKER,
+      {
+        roots: () => [dir],
+        extraPaths: () => [],
+        nameOnly: async () => new Set([notesPath()]),
+      },
+      400,
+      1024,
+      { sidecarClient: sidecar, concurrency: 2 },
+    )
+    indexer = ix
+    const remove = store.remove.bind(store)
+    vi.spyOn(store, 'remove').mockImplementation((paths) => {
+      if (paths.includes(path('gone.csv'))) throw new Error('database is locked')
+      remove(paths)
+    })
+    // drain() is not awaited by its callers: collect its failures instead of
+    // leaving them to the process
+    const failures: unknown[] = []
+    const inner = ix as unknown as { drain: () => Promise<void> }
+    const drain = inner.drain.bind(ix)
+    inner.drain = () => drain().catch((e: unknown) => void failures.push(e))
+
+    await ix.scan()
+    await new Promise((r) => setTimeout(r, 100))
+    release()
+    await vi.waitFor(() => expect(ix.progress().pending).toBe(0), { timeout: 2_000, interval: 20 })
+    expect(statuses(['slow.csv', 'a.csv', 'b.csv', 'c.csv'].map(path))).toEqual([
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+    ])
+    expect(most).toBeGreaterThan(0)
+    expect(most).toBeLessThanOrEqual(2)
+    expect(failures).toEqual([new Error('database is locked')])
   })
 })

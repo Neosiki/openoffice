@@ -8,6 +8,8 @@ Il selettore dei caratteri di ogni editor unisce: i caratteri installati localme
 
 Ogni carattere dell'elenco è installato su questo PC oppure fornito con l'app. Non viene scaricato nulla.
 
+In Docs, Sheets e Slides, un carattere con più pesi ha una freccia a destra del nome. Fai clic per elencare sotto i pesi, come Light, Medium o Black, e scegline uno per il testo. Puoi anche digitare il nome nella casella del carattere, ad esempio "Noto Sans KR Light". Word, Excel e PowerPoint chiamano i pesi con gli stessi nomi, quindi il file si apre con lo stesso peso su un PC che ha quel carattere. Il Bold normale può mancare dall'elenco: usa il pulsante **Grassetto**.
+
 ## Installare un file di carattere (Slides)
 
 - In fondo all'elenco dei caratteri di Slides, **Installa file di carattere…** aggiunge file di caratteri che hai già: .ttf, .otf, .ttc o .otc.

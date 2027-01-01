@@ -830,6 +830,7 @@ export class ProjectStore {
         const skills = skillChipsOf(msg.skills)
         if (skills.length > 0) record.skills = skills
       }
+      if (msg.role === 'assistant' && msg.ai === 'solar') record.ai = 'solar'
 
       const key = this.seqKey(projectId, chatId)
       if (msg.role !== 'assistant' && !existsSync(this.chatPath(projectId, chatId))) {

@@ -62,6 +62,9 @@ export const id = {
     'Program {provider} dimulai dengan alat bawaannya masih aktif, sehingga proses dihentikan demi keamanan.',
   errMeteredNotAccepted:
     'Koneksi {provider} ditagih sesuai pemakaian dan belum Anda izinkan. Pilih "Tetap gunakan" di pengaturan koneksi untuk memakainya.',
+  errSafetyNotConfirmed:
+    'Pengaturan keamanan {provider} tidak dapat dipastikan, jadi tidak dijalankan.',
+  errReasonLabel: 'Alasan:',
   errNeedsUpdate: 'Program {provider} terlalu lama untuk fitur ini. Perbarui lalu coba lagi.',
   errHeadlessLimit: 'Batas per jam untuk permintaan otomatis sudah tercapai.',
   errHeadlessLimitReset:

@@ -1542,6 +1542,11 @@ export function App() {
       },
     },
     onSelectionUpdate: () => forceRender(),
+    // a format picked at the caret changes neither the text nor the selection,
+    // yet the ribbon shows it (the font box kept the old name)
+    onTransaction: ({ transaction }) => {
+      if (transaction.storedMarksSet && !transaction.docChanged) forceRender()
+    },
     // typing in the main document takes ribbon routing back from any textbox
     onFocus: () => setActiveSubEditor(null),
     onUpdate: ({ transaction }) => {

@@ -540,18 +540,39 @@ Google LLC의 상표입니다. 그 밖에 이 글에 나오는 제품 이름도 
 
 ### 공식 배포처와 다시 배포할 때
 
-이음오피스는 무료입니다. 공식 배포처는
-[GitHub 릴리스](https://github.com/pblsketch/ieumoffice/releases)와
-[ieumoffice.com](https://ieumoffice.com) 두 곳뿐이고, 돈을 받고 파는 곳이
+이음오피스는 무료입니다. 공식 배포처는 다음 다섯 곳뿐이고, 돈을 받고 파는 곳이
 있다면 공식 배포가 아닙니다.
+
+- [ieumoffice.com](https://ieumoffice.com)
+- [GitHub 릴리스](https://github.com/pblsketch/ieumoffice/releases)
+- [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH)(Windows)
+- [Google Play](https://play.google.com/store/apps/details?id=com.ieumoffice.mobile)(Android)
+- [App Store](https://apps.apple.com/kr/app/id6840882729)(iPhone·iPad)
 
 Apache License 2.0은 누구나 고쳐서 다시 배포하는 것을 허락합니다. 다만 다시
 배포할 때는 [LICENSE](LICENSE)와 [NOTICE](NOTICE)를 함께 넣고, 고친 파일에는
-고쳤다는 사실을 밝혀야 합니다. 이 라이선스는 상표를 쓸 권리를 주지 않으므로
-(4조, 6조), "이음오피스"·"IeumOffice"와 "GenOffice"의 이름과 로고를 자기
-제품 이름처럼 쓸 수 없습니다. 이음오피스가 바탕으로 삼은 GenOffice, rhwp와
+고쳤다는 사실을 밝혀야 합니다. 이음오피스가 바탕으로 삼은 GenOffice, rhwp와
 여러 오픈소스 프로젝트도 각자의 라이선스 조건을 지켜야 합니다. 목록은
 [NOTICE](NOTICE)와 설치 폴더의 `THIRD-PARTY-NOTICES.txt`에 있습니다.
+
+### 이음오피스 이름과 로고
+
+Apache License 2.0은 코드를 쓸 권리를 주지만, 이름과 로고를 쓸 권리는 주지
+않습니다(6조). "이음오피스"·"IeumOffice"라는 이름과 로고는 다음 기준에 따라
+써 주세요.
+
+- **허락 없이 쓸 수 있는 경우:** "이음오피스를 바탕으로 만들었습니다"처럼
+  출처를 밝힐 때, 이음오피스를 소개하거나 설명할 때, 공식 배포처로 링크할 때.
+- **미리 서면(이메일 포함) 허락이 필요한 경우:** 고친 버전이나 다른
+  제품·서비스의 이름, 메뉴·기능 이름, 앱 아이콘, 도메인과 웹 주소, 저장소·패키지
+  이름, 앱 스토어 등록 이름에 쓸 때. 이음오피스에 기여하려고 만든 GitHub 포크는
+  저장소 이름을 바꾸지 않아도 됩니다.
+- **고쳐서 배포할 때:** 다른 이름과 아이콘을 쓰고, 이음오피스 공식 버전이
+  아니라는 사실을 밝혀 주세요. 제휴하거나 보증을 받은 것처럼 보이게 쓰면 안
+  됩니다.
+
+"GenOffice"의 이름과 로고도 이 라이선스로 쓸 수 있는 것이 아닙니다. 이름
+사용에 관한 문의는 pblsketch@gmail.com으로 보내 주세요.
 
 ### 보증하지 않음
 

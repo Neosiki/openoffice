@@ -68,6 +68,9 @@ export const de = {
     'Das Programm {provider} wurde mit eigenen aktivierten Tools gestartet; der Lauf wurde aus Sicherheitsgründen gestoppt.',
   errMeteredNotAccepted:
     'Die Verbindung {provider} wird nach Verbrauch abgerechnet und ist noch nicht freigegeben. Wählen Sie in den Verbindungseinstellungen „Trotzdem verwenden“, um sie zu nutzen.',
+  errSafetyNotConfirmed:
+    'Die Sicherheitseinstellungen von {provider} konnten nicht bestätigt werden, daher wurde es nicht gestartet.',
+  errReasonLabel: 'Grund:',
   errNeedsUpdate:
     'Das Programm {provider} ist für diese Funktion zu alt. Aktualisieren Sie es und versuchen Sie es erneut.',
   errHeadlessLimit: 'Das Stundenlimit für automatische Anfragen ist erreicht.',

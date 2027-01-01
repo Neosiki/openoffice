@@ -8,6 +8,8 @@ Výběr písma v každém editoru spojuje: místně nainstalovaná písma + bě�
 
 Každé písmo v seznamu je buď nainstalované v tomto počítači, nebo se dodává s aplikací. Nic se nestahuje.
 
+V Docs, Sheets a Slides má písmo s několika tloušťkami vpravo od názvu šipku. Kliknutím se pod ním vypíší tloušťky, například Light, Medium nebo Black, a jednu z nich vyberte pro text. Název můžete také napsat do pole písma, například „Noto Sans KR Light“. Word, Excel a PowerPoint používají pro tloušťky stejné názvy, takže se soubor na počítači s tímto písmem otevře ve stejné tloušťce. Běžný Bold v seznamu být nemusí: použijte tlačítko **Tučné**.
+
 ## Instalace souboru písma (Slides)
 
 - Na konci seznamu písem ve Slides přidá položka **Instalovat soubor písma…** soubory písem, které už máte: .ttf, .otf, .ttc nebo .otc.

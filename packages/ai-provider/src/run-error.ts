@@ -9,7 +9,12 @@ import type { FreePartnerStopCode } from './free-partner'
 import { classifyAiNetworkError } from './network-error'
 import { isAiOverloadedError } from './overload-error'
 import { AiCreditsError } from './protocols/shared'
-import type { AiRunErrorKind, AiStreamChunk, AiSubscriptionProviderId } from './types'
+import type {
+  AiProgramFacts,
+  AiRunErrorKind,
+  AiStreamChunk,
+  AiSubscriptionProviderId,
+} from './types'
 import { AiTimeoutError } from './watchdog'
 
 export class AiRunError extends Error {
@@ -20,6 +25,8 @@ export class AiRunError extends Error {
   readonly resetsAt?: number
   /** why the free AI stopped, on kind 'free-ai' */
   readonly freeCode?: FreePartnerStopCode
+  /** the program whose safety settings were not confirmed, on kind 'unsafe-tools' */
+  readonly program?: AiProgramFacts
 
   constructor(
     kind: AiRunErrorKind,
@@ -28,6 +35,7 @@ export class AiRunError extends Error {
       provider?: AiSubscriptionProviderId
       resetsAt?: number
       freeCode?: FreePartnerStopCode
+      program?: AiProgramFacts
     } = {},
   ) {
     super(message)
@@ -36,6 +44,7 @@ export class AiRunError extends Error {
     if (detail.provider !== undefined) this.provider = detail.provider
     if (detail.resetsAt !== undefined) this.resetsAt = detail.resetsAt
     if (detail.freeCode !== undefined) this.freeCode = detail.freeCode
+    if (detail.program !== undefined) this.program = detail.program
   }
 }
 
@@ -46,13 +55,17 @@ export class AiRunError extends Error {
  */
 export function aiStreamErrorFields(
   err: unknown,
-): Pick<AiStreamChunk, 'errorCode' | 'errorProvider' | 'errorResetsAt' | 'errorFreeCode'> {
+): Pick<
+  AiStreamChunk,
+  'errorCode' | 'errorProvider' | 'errorResetsAt' | 'errorFreeCode' | 'errorProgram'
+> {
   if (err instanceof AiRunError) {
     return {
       errorCode: err.kind,
       ...(err.provider !== undefined ? { errorProvider: err.provider } : {}),
       ...(err.resetsAt !== undefined ? { errorResetsAt: err.resetsAt } : {}),
       ...(err.freeCode !== undefined ? { errorFreeCode: err.freeCode } : {}),
+      ...(err.program !== undefined ? { errorProgram: err.program } : {}),
     }
   }
   if (err instanceof AiTimeoutError) return { errorCode: 'timeout' }

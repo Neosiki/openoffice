@@ -65,6 +65,8 @@ export const ja = {
     '{provider} のプログラムが独自のツールを有効にしたまま起動したため、安全のため実行を停止しました。',
   errMeteredNotAccepted:
     '{provider} の接続は従量課金のログインで、まだ許可されていません。接続設定で「それでも使用」を選ぶと使えます。',
+  errSafetyNotConfirmed: '{provider} の安全設定を確認できなかったため、開始しませんでした。',
+  errReasonLabel: '理由:',
   errNeedsUpdate:
     '{provider} のプログラムが古く、この機能を利用できません。更新してからもう一度お試しください。',
   errHeadlessLimit: '自動呼び出しの 1 時間あたりの上限に達しました。',

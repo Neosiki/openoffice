@@ -13,6 +13,7 @@
  * this way is refused, and the model sends it in two.
  */
 import {
+  columnIndex,
   formatAddress,
   parseAddress,
   parseRange,
@@ -25,6 +26,7 @@ import {
   MAX_EXPANDED_CELL_OPS,
   type WorkbookOperation,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range'
 import type { CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
 
 type CellReader = (address: string, sheetId: string) => CellState
@@ -34,6 +36,36 @@ const overlaps = (a: RangeBounds, b: RangeBounds): boolean =>
   a.endRow >= b.startRow &&
   a.startColumn <= b.endColumn &&
   a.endColumn >= b.startColumn
+
+/** A sort that was worked out into single-cell writes: which rows it put where. */
+export interface SortedRows {
+  readonly sheetId: string
+  /** The rows it sorts, without a header. */
+  readonly area: RangeBounds
+  /** For each row of the area, from the top: the row its cells come from. */
+  readonly from: readonly number[]
+  /** How many writes it came to. */
+  readonly writes: number
+}
+
+export function sortedRows(
+  op: Extract<WorkbookOperation, { op: 'sort_range' }>,
+  read: CellReader,
+  writes: number,
+): SortedRows {
+  const range = parseRange(op.range)
+  const area = { ...range, startRow: range.startRow + (op.hasHeader ? 1 : 0) }
+  const key = columnIndex(op.byColumn)
+  const keys = Array.from({ length: area.endRow - area.startRow + 1 }, (_row, at) => {
+    const { value, rawValue } = read(formatAddress(area.startRow + at, key), op.sheetId)
+    return [rawValue !== undefined ? rawValue : value]
+  })
+  const order = computeSortedRowOrder(keys, 0, op.order === 'asc')
+  return { sheetId: op.sheetId, area, from: order.map((row) => area.startRow + row), writes }
+}
+
+/** The sorts `settleBatchReads` worked out, by the first of their writes. */
+export const settledSorts = new WeakMap<WorkbookOperation, SortedRows>()
 
 const READERS: ReadonlySet<string> = new Set<WorkbookOperation['op']>([
   'sort_range',
@@ -158,11 +190,16 @@ export function settleBatchReads(
         throw apart(op.op, op.range, 'fills, copies, clears or rearranges that range')
       }
       const expanded = expandToPrimitiveOps([op], read)
+      const sorted =
+        op.op === 'sort_range' && touchesWritten && expanded.length > 0
+          ? sortedRows(op, read, expanded.length)
+          : null
       noteAll(expanded)
       if (!touchesWritten) {
         settled.push(op)
         continue
       }
+      const first = settled.length
       for (const change of expanded) {
         // the guard of a sort's write is the content before the batch, which was written over since
         if (change.op === 'set_cell')
@@ -173,6 +210,7 @@ export function settleBatchReads(
             value: change.value,
           })
       }
+      if (sorted) settledSorts.set(settled[first]!, sorted)
       continue
     }
     settled.push(op)

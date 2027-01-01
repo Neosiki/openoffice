@@ -4,12 +4,13 @@ Un server MCP è un servizio che offre all’IA strumenti esterni all’app, com
 
 ## Servizi connessi consigliati
 
-In cima a **Impostazioni ▸ Integrazioni**, GenOffice raggruppa Google Drive e cinque servizi pronti da collegare sopra i server MCP personalizzati:
+In cima a **Impostazioni ▸ Integrazioni**, GenOffice raggruppa Google Drive e sei servizi pronti da collegare sopra i server MCP personalizzati:
 
 - **Notion** e **Canva**: accesso in un solo passaggio dal browser. Puoi anche allegare fino a 20 pagine Notion direttamente dal menu **+** degli editor (le copie temporanee vengono rimosse dopo 7 giorni).
 - **Vault Obsidian**: integrato in GenOffice senza app o processi esterni. Aggiungi cartelle locali per cercare, leggere e modificare note `.md` (l'eliminazione sposta solo nel cestino, nessun file extra nel vault, funziona anche con gli strumenti Internet disattivati) e allegale dal menu **+**.
 - **Korean Law MCP**: cerca leggi e sentenze coreane dopo aver inserito il tuo `LAW_OC` e consentito il comando locale.
 - **kordoc MCP**: legge e converte file HWP/HWPX locali dopo aver consentito il comando. L'oscuramento dell'editor non si applica ai file letti direttamente da kordoc.
+- **Korean Report HWPX MCP**: crea bozze di approvazione, relazioni, piani, verbali e comunicati ministeriali nei formati della pubblica amministrazione coreana (HWPX). Dopo aver consentito il comando, esegue su questo PC un pacchetto open source pubblicato da Upstage. I file sono salvati in `korean-report-hwpx` nella tua cartella utente. L'oscuramento dell'editor non si applica ai file che legge direttamente.
 - **Pulsante Servizi connessi**: sempre visibile accanto al campo IA per attivare o disattivare Google Drive (negli editor), singoli vault Obsidian o server MCP per la chat corrente, o aprire **Impostazioni ▸ Integrazioni**.
 
 ## Aggiungere un server

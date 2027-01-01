@@ -8,6 +8,8 @@ Each editor's font picker merges: locally installed fonts + platform-common cand
 
 Every font in the list is either installed on this PC or shipped with the app. Nothing is downloaded.
 
+In Docs, Sheets and Slides, a font with several weights has an arrow at the right of its name. Click it to list the weights below, such as Light, Medium or Black, and pick one to set the text in it. You can also type the name in the font box, for example "Noto Sans KR Light". Word, Excel and PowerPoint call the weights by the same names, so the file opens in the same weight on a PC that has the font. The regular Bold may be missing from the list: use the **Bold** button for it.
+
 ## Installing a font file (Slides)
 
 - At the bottom of the Slides font list, **Install font file…** adds font files you already have: .ttf, .otf, .ttc or .otc.

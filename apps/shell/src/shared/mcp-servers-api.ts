@@ -23,7 +23,13 @@ export type McpServerKind = 'remote' | 'local' | 'vault'
 export type McpTransport = 'auto' | 'sse'
 
 /** Curated connector presets shown in Settings → Integrations */
-export const MCP_PRESET_IDS = ['notion', 'canva', 'korean-law', 'kordoc'] as const
+export const MCP_PRESET_IDS = [
+  'notion',
+  'canva',
+  'korean-law',
+  'kordoc',
+  'korean-report-hwpx',
+] as const
 export type McpPresetId = (typeof MCP_PRESET_IDS)[number]
 
 /** One Obsidian vault registered under the built-in `kind: 'vault'` connector */
@@ -475,7 +481,7 @@ export interface McpServersApi {
   answerRuntimeDownload(id: string, download: boolean): Promise<McpPlannedLaunchAnswer>
   /** clear a failure (and the three-failure lock) so the next use tries again */
   retry(id: string): Promise<McpSettingsResult>
-  /** register a curated connector preset (Notion, Canva, Korean Law MCP, kordoc MCP) */
+  /** register a curated connector preset (Notion, Canva, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP) */
   connectPreset(input: {
     presetId: McpPresetId
     lawOc?: string

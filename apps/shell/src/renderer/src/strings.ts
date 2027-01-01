@@ -39,6 +39,8 @@ export const strings = {
     askCtaRecents: '去最近文件收藏',
     askNoSave: '对话不会保存,重启应用后清空。',
     askUnknownError: 'AI 请求失败,请重试。',
+    cloudSortOpened: '最近打开',
+    cloudSortDefault: '默认顺序',
     cloudSortRecent: '最近',
     cloudSortOldest: '最早',
     secQuickStart: '快速开始',
@@ -469,6 +471,8 @@ export const strings = {
     setRightsContactSend: '写邮件',
     setTrademarks:
       'GenOffice 与 Microsoft、Hancom、Adobe、XMind、Google、Anthropic、OpenAI 均无关联，也未获得其赞助或认可。Word、Excel、PowerPoint 是 Microsoft 的商标；Hangul（한글）、HWP、HWPX 是 Hancom 的商标；XMind 是 XMind Ltd. 的商标；Google 云端硬盘是 Google 的商标；Claude 是 Anthropic 的商标；ChatGPT 和 Codex 是 OpenAI 的商标。这些名称仅用于说明本应用能打开哪些文件以及与哪些服务配合使用。',
+    setNameUse:
+      '注明来源或介绍本应用时，可以自由使用 GenOffice 的名称和标志。如要用于修改版本或其他产品、服务，请事先取得书面许可（电子邮件亦可）。详细说明见 GitHub 上的 README。',
     setHwpNotice:
       'HWP/HWPX 编辑器基于开源项目 rhwp（MIT 许可）。本产品参考 Hancom 公开的韩文文档文件格式（.hwp）文档开发。',
     setDisclaimer:
@@ -652,6 +656,8 @@ export const strings = {
     askCtaRecents: 'Star files from Recents',
     askNoSave: 'The conversation is not saved; it clears when the app restarts.',
     askUnknownError: 'The AI request failed. Try again.',
+    cloudSortOpened: 'Last opened',
+    cloudSortDefault: 'Default order',
     cloudSortRecent: 'Recent',
     cloudSortOldest: 'Oldest',
     secQuickStart: 'Quick start',
@@ -1100,6 +1106,8 @@ export const strings = {
     setRightsContactSend: 'Write an email',
     setTrademarks:
       'GenOffice is not affiliated with, sponsored by or endorsed by Microsoft, Hancom, Adobe, XMind, Google, Anthropic or OpenAI. Word, Excel and PowerPoint are trademarks of Microsoft; Hangul, HWP and HWPX of Hancom; XMind of XMind Ltd.; Google Drive of Google; Claude of Anthropic; ChatGPT and Codex of OpenAI. These names are used only to say which files the app opens and what it works with.',
+    setNameUse:
+      'You may use the GenOffice name and logo freely to credit or describe the app. To use them for a modified version or for another product or service, please get written permission first (email is fine). The README on GitHub has the details.',
     setHwpNotice:
       "The HWP/HWPX editor is built on the open-source project rhwp (MIT License). This product was developed with reference to Hancom's published document on the Hangul document file format (.hwp).",
     setDisclaimer:
@@ -1290,6 +1298,8 @@ export const strings = {
     askCtaRecents: 'Gắn sao từ Gần đây',
     askNoSave: 'Cuộc trò chuyện không được lưu; sẽ bị xóa khi khởi động lại ứng dụng.',
     askUnknownError: 'Yêu cầu AI thất bại. Thử lại.',
+    cloudSortOpened: 'Mở gần đây nhất',
+    cloudSortDefault: 'Thứ tự mặc định',
     cloudSortRecent: 'Gần đây',
     cloudSortOldest: 'Cũ nhất',
     secQuickStart: 'Bắt đầu nhanh',
@@ -1740,6 +1750,8 @@ export const strings = {
     setRightsContactSend: 'Viết email',
     setTrademarks:
       'GenOffice không liên kết với, không được tài trợ hay xác nhận bởi Microsoft, Hancom, Adobe, XMind, Google, Anthropic hoặc OpenAI. Word, Excel và PowerPoint là nhãn hiệu của Microsoft; Hangul, HWP và HWPX của Hancom; XMind của XMind Ltd.; Google Drive của Google; Claude của Anthropic; ChatGPT và Codex của OpenAI. Các tên này chỉ được dùng để cho biết ứng dụng mở được tệp nào và hoạt động cùng với gì.',
+    setNameUse:
+      'Bạn có thể tự do dùng tên và logo GenOffice để ghi nguồn hoặc giới thiệu ứng dụng. Để dùng cho phiên bản đã sửa đổi hoặc cho sản phẩm, dịch vụ khác, vui lòng xin phép trước bằng văn bản (có thể qua email). Xem chi tiết trong README trên GitHub.',
     setHwpNotice:
       'Trình chỉnh sửa HWP/HWPX được xây dựng trên dự án mã nguồn mở rhwp (Giấy phép MIT). Sản phẩm này được phát triển có tham khảo tài liệu công khai của Hancom về định dạng tệp tài liệu Hangul (.hwp).',
     setDisclaimer:
@@ -1932,6 +1944,8 @@ export const strings = {
     askCtaRecents: 'Son kullanılanlardan dosya yıldızlayın',
     askNoSave: 'Sohbet kaydedilmez; uygulama yeniden başlatıldığında silinir.',
     askUnknownError: 'Yapay zekâ isteği başarısız oldu. Tekrar deneyin.',
+    cloudSortOpened: 'Son açılan',
+    cloudSortDefault: 'Varsayılan sıra',
     cloudSortRecent: 'En yeni',
     cloudSortOldest: 'En eski',
     secQuickStart: 'Hızlı başlangıç',
@@ -2386,6 +2400,8 @@ export const strings = {
     setRightsContactSend: 'E-posta gönder',
     setTrademarks:
       "GenOffice; Microsoft, Hancom, Adobe, XMind, Google, Anthropic veya OpenAI ile bağlantılı değildir, onlar tarafından desteklenmez veya onaylanmaz. Word, Excel ve PowerPoint Microsoft'un; Hangul, HWP ve HWPX Hancom'un; XMind, XMind Ltd.'nin; Google Drive, Google'ın; Claude, Anthropic'in; ChatGPT ve Codex, OpenAI'nin ticari markalarıdır. Bu adlar yalnızca uygulamanın hangi dosyaları açtığını ve nelerle çalıştığını belirtmek için kullanılır.",
+    setNameUse:
+      'GenOffice adını ve logosunu kaynak göstermek veya uygulamayı tanıtmak için serbestçe kullanabilirsiniz. Değiştirilmiş bir sürümde ya da başka bir ürün veya hizmette kullanmak için lütfen önceden yazılı izin alın (e-posta yeterlidir). Ayrıntılar GitHub’daki README dosyasındadır.',
     setHwpNotice:
       "HWP/HWPX düzenleyicisi açık kaynaklı rhwp projesine (MIT License) dayanır. Bu ürün, Hancom'un Hangul belge dosya biçimi (.hwp) hakkında yayımladığı belgeye başvurularak geliştirilmiştir.",
     setDisclaimer:
@@ -2578,6 +2594,8 @@ export const strings = {
     askCtaRecents: '「最近」からスターを付ける',
     askNoSave: '会話は保存されません。アプリを再起動すると消えます。',
     askUnknownError: 'AI リクエストに失敗しました。もう一度お試しください。',
+    cloudSortOpened: '最後に開いた順',
+    cloudSortDefault: '既定の順序',
     cloudSortRecent: '新しい順',
     cloudSortOldest: '古い順',
     // Section headings
@@ -3037,6 +3055,8 @@ export const strings = {
     setRightsContactSend: 'メールを書く',
     setTrademarks:
       'GenOffice は Microsoft、Hancom、Adobe、XMind、Google、Anthropic、OpenAI と提携しておらず、これらの企業による後援や保証も受けていません。Word、Excel、PowerPoint は Microsoft の商標、Hangul（한글）、HWP、HWPX は Hancom の商標、XMind は XMind Ltd. の商標、Google ドライブは Google の商標、Claude は Anthropic の商標、ChatGPT と Codex は OpenAI の商標です。これらの名称は、開けるファイルや連携するサービスを示すためにのみ使用しています。',
+    setNameUse:
+      'GenOffice の名称とロゴは、出典を示すときやアプリを紹介するときに自由に使えます。改変版やほかの製品・サービスに使う場合は、事前に書面（メール可）で許可を得てください。詳しい基準は GitHub の README にあります。',
     setHwpNotice:
       'HWP/HWPX エディターはオープンソースプロジェクト rhwp（MIT ライセンス）を基にしています。本製品は、Hancom が公開しているハングル文書ファイル形式（.hwp）の資料を参考に開発しました。',
     setDisclaimer:
@@ -3233,6 +3253,8 @@ export const strings = {
     askCtaRecents: '최근 파일 즐겨찾기',
     askNoSave: '대화는 저장되지 않으며, 앱을 다시 시작하면 지워집니다.',
     askUnknownError: 'AI 요청에 실패했습니다. 다시 시도하세요.',
+    cloudSortOpened: '마지막으로 연 순',
+    cloudSortDefault: '기본 순서',
     cloudSortRecent: '최신순',
     cloudSortOldest: '오래된순',
     // Section headings
@@ -3675,6 +3697,8 @@ export const strings = {
     setRightsContactSend: '메일 쓰기',
     setTrademarks:
       'GenOffice는 Microsoft, 한글과컴퓨터, Adobe, XMind, Google, Anthropic, OpenAI와 제휴하지 않았고, 이들의 후원이나 보증을 받지 않습니다. Word·Excel·PowerPoint는 Microsoft의, 한글·HWP·HWPX는 한글과컴퓨터의, XMind는 XMind Ltd.의, Google 드라이브는 Google의, Claude는 Anthropic의, ChatGPT·Codex는 OpenAI의 상표입니다. 이 이름들은 어떤 파일을 열고 무엇과 함께 쓰는지 알리는 데만 씁니다.',
+    setNameUse:
+      'GenOffice의 이름과 로고는 출처를 밝히거나 앱을 소개할 때 허락 없이 쓸 수 있습니다. 고친 버전이나 다른 제품·서비스에 쓰려면 미리 서면(이메일 포함) 허락을 받아 주세요. 자세한 기준은 GitHub의 README에 있습니다.',
     setHwpNotice:
       '한글(HWP·HWPX) 편집기는 오픈소스 프로젝트 rhwp(MIT 라이선스)를 바탕으로 만들었습니다. 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.',
     setDisclaimer:
@@ -3868,6 +3892,8 @@ export const strings = {
     askCtaRecents: 'Ajouter depuis Récents',
     askNoSave: 'La conversation n’est pas enregistrée ; elle s’efface au redémarrage de l’app.',
     askUnknownError: 'La requête IA a échoué. Réessayez.',
+    cloudSortOpened: 'Derniers ouverts',
+    cloudSortDefault: 'Ordre par défaut',
     cloudSortRecent: 'Récents',
     cloudSortOldest: 'Plus anciens',
     // Section headings
@@ -4334,6 +4360,8 @@ export const strings = {
     setRightsContactSend: 'Écrire un e-mail',
     setTrademarks:
       'GenOffice n’est ni affilié à Microsoft, Hancom, Adobe, XMind, Google, Anthropic ou OpenAI, ni parrainé ou approuvé par eux. Word, Excel et PowerPoint sont des marques de Microsoft ; Hangul, HWP et HWPX de Hancom ; XMind de XMind Ltd. ; Google Drive de Google ; Claude d’Anthropic ; ChatGPT et Codex d’OpenAI. Ces noms servent uniquement à indiquer quels fichiers l’application ouvre et avec quoi elle fonctionne.',
+    setNameUse:
+      'Vous pouvez utiliser librement le nom et le logo GenOffice pour citer la source ou présenter l’application. Pour les utiliser dans une version modifiée ou pour un autre produit ou service, veuillez d’abord obtenir une autorisation écrite (un e-mail suffit). Les détails figurent dans le README sur GitHub.',
     setHwpNotice:
       'L’éditeur HWP/HWPX repose sur le projet open source rhwp (licence MIT). Ce produit a été développé en s’appuyant sur la documentation publiée par Hancom sur le format de fichier de document Hangul (.hwp).',
     setDisclaimer:
@@ -4532,6 +4560,8 @@ export const strings = {
     askCtaRecents: 'Aus Zuletzt verwendet markieren',
     askNoSave: 'Die Unterhaltung wird nicht gespeichert; sie wird beim Neustart der App gelöscht.',
     askUnknownError: 'Die KI-Anfrage ist fehlgeschlagen. Bitte erneut versuchen.',
+    cloudSortOpened: 'Zuletzt geöffnet',
+    cloudSortDefault: 'Standardreihenfolge',
     cloudSortRecent: 'Neueste',
     cloudSortOldest: 'Älteste',
     // Section headings
@@ -5001,6 +5031,8 @@ export const strings = {
     setRightsContactSend: 'E-Mail schreiben',
     setTrademarks:
       'GenOffice ist nicht mit Microsoft, Hancom, Adobe, XMind, Google, Anthropic oder OpenAI verbunden und wird von ihnen weder gesponsert noch unterstützt. Word, Excel und PowerPoint sind Marken von Microsoft; Hangul, HWP und HWPX von Hancom; XMind von XMind Ltd.; Google Drive von Google; Claude von Anthropic; ChatGPT und Codex von OpenAI. Diese Namen werden nur verwendet, um zu sagen, welche Dateien die App öffnet und womit sie zusammenarbeitet.',
+    setNameUse:
+      'Name und Logo von GenOffice dürfen Sie frei verwenden, um die Quelle zu nennen oder die App vorzustellen. Für eine geänderte Version oder ein anderes Produkt oder einen anderen Dienst holen Sie bitte vorher eine schriftliche Erlaubnis ein (E-Mail genügt). Einzelheiten stehen in der README auf GitHub.',
     setHwpNotice:
       'Der HWP/HWPX-Editor basiert auf dem Open-Source-Projekt rhwp (MIT-Lizenz). Dieses Produkt wurde unter Bezugnahme auf die von Hancom veröffentlichte Dokumentation zum Hangul-Dokumentdateiformat (.hwp) entwickelt.',
     setDisclaimer:
@@ -5204,6 +5236,8 @@ export const strings = {
     askCtaRecents: 'Marcar desde Recientes',
     askNoSave: 'La conversación no se guarda; se borra al reiniciar la aplicación.',
     askUnknownError: 'La solicitud de IA falló. Inténtalo de nuevo.',
+    cloudSortOpened: 'Últimos abiertos',
+    cloudSortDefault: 'Orden predeterminado',
     cloudSortRecent: 'Recientes',
     cloudSortOldest: 'Más antiguos',
     // Section headings
@@ -5668,6 +5702,8 @@ export const strings = {
     setRightsContactSend: 'Escribir un correo',
     setTrademarks:
       'GenOffice no está afiliado a Microsoft, Hancom, Adobe, XMind, Google, Anthropic ni OpenAI, ni cuenta con su patrocinio o respaldo. Word, Excel y PowerPoint son marcas de Microsoft; Hangul, HWP y HWPX, de Hancom; XMind, de XMind Ltd.; Google Drive, de Google; Claude, de Anthropic; ChatGPT y Codex, de OpenAI. Estos nombres se usan solo para indicar qué archivos abre la aplicación y con qué funciona.',
+    setNameUse:
+      'Puedes usar libremente el nombre y el logotipo de GenOffice para citar la fuente o presentar la aplicación. Para usarlos en una versión modificada o en otro producto o servicio, solicita antes un permiso por escrito (basta un correo electrónico). Los detalles están en el README de GitHub.',
     setHwpNotice:
       'El editor HWP/HWPX se basa en el proyecto de código abierto rhwp (licencia MIT). Este producto se desarrolló tomando como referencia la documentación publicada por Hancom sobre el formato de archivo de documentos Hangul (.hwp).',
     setDisclaimer:
@@ -5862,6 +5898,8 @@ export const strings = {
     askCtaRecents: 'ให้ดาวจากเมนูล่าสุด',
     askNoSave: 'บทสนทนาจะไม่ถูกบันทึก และจะล้างเมื่อรีสตาร์ทแอป',
     askUnknownError: 'คำขอ AI ล้มเหลว โปรดลองอีกครั้ง',
+    cloudSortOpened: 'เปิดล่าสุด',
+    cloudSortDefault: 'ลำดับเริ่มต้น',
     cloudSortRecent: 'ล่าสุด',
     cloudSortOldest: 'เก่าสุด',
     // Section headings
@@ -6306,6 +6344,8 @@ export const strings = {
     setRightsContactSend: 'เขียนอีเมล',
     setTrademarks:
       'GenOffice ไม่มีความเกี่ยวข้องกับ Microsoft, Hancom, Adobe, XMind, Google, Anthropic หรือ OpenAI และไม่ได้รับการสนับสนุนหรือรับรองจากบริษัทเหล่านี้ Word, Excel และ PowerPoint เป็นเครื่องหมายการค้าของ Microsoft; Hangul, HWP และ HWPX ของ Hancom; XMind ของ XMind Ltd.; Google Drive ของ Google; Claude ของ Anthropic; ChatGPT และ Codex ของ OpenAI ชื่อเหล่านี้ใช้เพียงเพื่อบอกว่าแอปเปิดไฟล์ใดได้และทำงานร่วมกับอะไร',
+    setNameUse:
+      'คุณใช้ชื่อและโลโก้ GenOffice ได้อย่างอิสระเพื่ออ้างอิงแหล่งที่มาหรือแนะนำแอป หากต้องการใช้กับเวอร์ชันที่ดัดแปลงหรือกับผลิตภัณฑ์หรือบริการอื่น โปรดขออนุญาตเป็นลายลักษณ์อักษรก่อน (ทางอีเมลก็ได้) ดูรายละเอียดได้ใน README บน GitHub',
     setHwpNotice:
       'ตัวแก้ไข HWP/HWPX สร้างขึ้นจากโครงการโอเพนซอร์ส rhwp (สัญญาอนุญาต MIT) ผลิตภัณฑ์นี้พัฒนาขึ้นโดยอ้างอิงเอกสารเผยแพร่ของ Hancom เกี่ยวกับรูปแบบไฟล์เอกสาร Hangul (.hwp)',
     setDisclaimer:
@@ -6499,6 +6539,8 @@ export const strings = {
     askCtaRecents: 'Tandai dari Terbaru',
     askNoSave: 'Percakapan tidak disimpan; akan hilang saat aplikasi dimulai ulang.',
     askUnknownError: 'Permintaan AI gagal. Coba lagi.',
+    cloudSortOpened: 'Terakhir dibuka',
+    cloudSortDefault: 'Urutan bawaan',
     cloudSortRecent: 'Terbaru',
     cloudSortOldest: 'Terlama',
     // Section headings
@@ -6958,6 +7000,8 @@ export const strings = {
     setRightsContactSend: 'Tulis email',
     setTrademarks:
       'GenOffice tidak berafiliasi dengan, disponsori, atau didukung oleh Microsoft, Hancom, Adobe, XMind, Google, Anthropic, atau OpenAI. Word, Excel, dan PowerPoint adalah merek dagang Microsoft; Hangul, HWP, dan HWPX milik Hancom; XMind milik XMind Ltd.; Google Drive milik Google; Claude milik Anthropic; ChatGPT dan Codex milik OpenAI. Nama-nama ini hanya digunakan untuk menyebutkan file apa yang dapat dibuka aplikasi dan dengan apa aplikasi bekerja.',
+    setNameUse:
+      'Anda boleh bebas menggunakan nama dan logo GenOffice untuk mencantumkan sumber atau memperkenalkan aplikasi. Untuk menggunakannya pada versi yang diubah atau pada produk atau layanan lain, mintalah izin tertulis terlebih dahulu (email sudah cukup). Rinciannya ada di README di GitHub.',
     setHwpNotice:
       'Editor HWP/HWPX dibuat berdasarkan proyek sumber terbuka rhwp (Lisensi MIT). Produk ini dikembangkan dengan mengacu pada dokumen terbitan Hancom tentang format file dokumen Hangul (.hwp).',
     setDisclaimer:
@@ -7156,6 +7200,8 @@ export const strings = {
     askCtaRecents: 'Добавить из «Недавних»',
     askNoSave: 'Диалог не сохраняется и очищается при перезапуске приложения.',
     askUnknownError: 'Запрос к ИИ не удался. Попробуйте снова.',
+    cloudSortOpened: 'Недавно открытые',
+    cloudSortDefault: 'Порядок по умолчанию',
     cloudSortRecent: 'Сначала новые',
     cloudSortOldest: 'Сначала старые',
     // Section headings
@@ -7613,6 +7659,8 @@ export const strings = {
     setRightsContactSend: 'Написать письмо',
     setTrademarks:
       'GenOffice не связан с Microsoft, Hancom, Adobe, XMind, Google, Anthropic или OpenAI и не спонсируется и не одобряется ими. Word, Excel и PowerPoint — товарные знаки Microsoft; Hangul, HWP и HWPX — Hancom; XMind — XMind Ltd.; Google Диск — Google; Claude — Anthropic; ChatGPT и Codex — OpenAI. Эти названия используются только для того, чтобы указать, какие файлы открывает приложение и с чем оно работает.',
+    setNameUse:
+      'Название и логотип GenOffice можно свободно использовать, чтобы указать источник или рассказать о приложении. Чтобы использовать их для изменённой версии либо для другого продукта или сервиса, сначала получите письменное разрешение (достаточно письма по электронной почте). Подробности — в README на GitHub.',
     setHwpNotice:
       'Редактор HWP/HWPX основан на проекте с открытым исходным кодом rhwp (лицензия MIT). Этот продукт разработан с опорой на опубликованную Hancom документацию по формату файлов документов Hangul (.hwp).',
     setDisclaimer:
@@ -7810,6 +7858,8 @@ export const strings = {
     askCtaRecents: 'أضف نجمة من الملفات الأخيرة',
     askNoSave: 'لا يتم حفظ المحادثة؛ تُمسح عند إعادة تشغيل التطبيق.',
     askUnknownError: 'فشل طلب الذكاء الاصطناعي. حاول مجدداً.',
+    cloudSortOpened: 'الأحدث فتحًا',
+    cloudSortDefault: 'الترتيب الافتراضي',
     cloudSortRecent: 'الأحدث',
     cloudSortOldest: 'الأقدم',
     // Section headings
@@ -8255,6 +8305,8 @@ export const strings = {
     setRightsContactSend: 'كتابة رسالة',
     setTrademarks:
       'GenOffice غير تابع لشركات Microsoft أو Hancom أو Adobe أو XMind أو Google أو Anthropic أو OpenAI، ولا يحظى برعايتها أو تأييدها. Word وExcel وPowerPoint علامات تجارية لشركة Microsoft؛ وHangul وHWP وHWPX لشركة Hancom؛ وXMind لشركة XMind Ltd.؛ وGoogle Drive لشركة Google؛ وClaude لشركة Anthropic؛ وChatGPT وCodex لشركة OpenAI. تُستخدم هذه الأسماء فقط لبيان الملفات التي يفتحها التطبيق وما يعمل معه.',
+    setNameUse:
+      'يمكنك استخدام اسم GenOffice وشعاره بحرية لذكر المصدر أو للتعريف بالتطبيق. أما استخدامهما في نسخة معدّلة أو في منتج أو خدمة أخرى فيتطلب الحصول أولًا على إذن كتابي (يكفي البريد الإلكتروني). تجد التفاصيل في ملف README على GitHub.',
     setHwpNotice:
       'محرر HWP/HWPX مبني على المشروع مفتوح المصدر rhwp (ترخيص MIT). طُوِّر هذا المنتج بالرجوع إلى المستند الذي نشرته Hancom حول تنسيق ملفات مستندات Hangul (.hwp).',
     setDisclaimer:
@@ -8448,6 +8500,8 @@ export const strings = {
     askCtaRecents: 'Marcar de Recentes',
     askNoSave: 'A conversa não é salva; ela é apagada quando o app reinicia.',
     askUnknownError: 'A solicitação de IA falhou. Tente novamente.',
+    cloudSortOpened: 'Últimos abertos',
+    cloudSortDefault: 'Ordem padrão',
     cloudSortRecent: 'Recentes',
     cloudSortOldest: 'Mais antigos',
     secQuickStart: 'Início rápido',
@@ -8905,6 +8959,8 @@ export const strings = {
     setRightsContactSend: 'Escrever e-mail',
     setTrademarks:
       'GenOffice não é afiliado à Microsoft, Hancom, Adobe, XMind, Google, Anthropic ou OpenAI, nem patrocinado ou endossado por elas. Word, Excel e PowerPoint são marcas da Microsoft; Hangul, HWP e HWPX, da Hancom; XMind, da XMind Ltd.; Google Drive, do Google; Claude, da Anthropic; ChatGPT e Codex, da OpenAI. Esses nomes são usados apenas para indicar quais arquivos o aplicativo abre e com o que ele funciona.',
+    setNameUse:
+      'Você pode usar livremente o nome e o logotipo do GenOffice para citar a fonte ou apresentar o aplicativo. Para usá-los em uma versão modificada ou em outro produto ou serviço, obtenha antes uma permissão por escrito (pode ser por e-mail). Os detalhes estão no README no GitHub.',
     setHwpNotice:
       'O editor HWP/HWPX é baseado no projeto de código aberto rhwp (Licença MIT). Este produto foi desenvolvido com base na documentação publicada pela Hancom sobre o formato de arquivo de documentos Hangul (.hwp).',
     setDisclaimer:
@@ -9098,6 +9154,8 @@ export const strings = {
     askCtaRecents: 'Stella da Recenti',
     askNoSave: 'La conversazione non viene salvata; si cancella al riavvio dell’app.',
     askUnknownError: 'La richiesta IA non è riuscita. Riprova.',
+    cloudSortOpened: 'Ultimi aperti',
+    cloudSortDefault: 'Ordine predefinito',
     cloudSortRecent: 'Recenti',
     cloudSortOldest: 'Meno recenti',
     secQuickStart: 'Avvio rapido',
@@ -9555,6 +9613,8 @@ export const strings = {
     setRightsContactSend: 'Scrivi un’email',
     setTrademarks:
       'GenOffice non è affiliato a Microsoft, Hancom, Adobe, XMind, Google, Anthropic od OpenAI, né sponsorizzato o approvato da loro. Word, Excel e PowerPoint sono marchi di Microsoft; Hangul, HWP e HWPX di Hancom; XMind di XMind Ltd.; Google Drive di Google; Claude di Anthropic; ChatGPT e Codex di OpenAI. Questi nomi sono usati solo per indicare quali file l’app apre e con cosa funziona.',
+    setNameUse:
+      'Puoi usare liberamente il nome e il logo di GenOffice per citare la fonte o presentare l’app. Per usarli in una versione modificata o per un altro prodotto o servizio, chiedi prima un’autorizzazione scritta (basta un’e-mail). I dettagli sono nel README su GitHub.',
     setHwpNotice:
       'L’editor HWP/HWPX è basato sul progetto open source rhwp (licenza MIT). Questo prodotto è stato sviluppato facendo riferimento alla documentazione pubblicata da Hancom sul formato di file dei documenti Hangul (.hwp).',
     setDisclaimer:
@@ -9750,6 +9810,8 @@ export const strings = {
     askCtaRecents: 'Oznacz z Ostatnich',
     askNoSave: 'Rozmowa nie jest zapisywana; znika po ponownym uruchomieniu aplikacji.',
     askUnknownError: 'Żądanie AI nie powiodło się. Spróbuj ponownie.',
+    cloudSortOpened: 'Ostatnio otwarte',
+    cloudSortDefault: 'Kolejność domyślna',
     cloudSortRecent: 'Najnowsze',
     cloudSortOldest: 'Najstarsze',
     secQuickStart: 'Szybki start',
@@ -10202,6 +10264,8 @@ export const strings = {
     setRightsContactSend: 'Napisz e-mail',
     setTrademarks:
       'GenOffice nie jest powiązany z firmami Microsoft, Hancom, Adobe, XMind, Google, Anthropic ani OpenAI, ani przez nie sponsorowany czy popierany. Word, Excel i PowerPoint są znakami towarowymi Microsoft; Hangul, HWP i HWPX — Hancom; XMind — XMind Ltd.; Dysk Google — Google; Claude — Anthropic; ChatGPT i Codex — OpenAI. Nazwy te służą wyłącznie do wskazania, jakie pliki otwiera aplikacja i z czym współpracuje.',
+    setNameUse:
+      'Nazwy i logo GenOffice można swobodnie używać, aby wskazać źródło lub przedstawić aplikację. Aby użyć ich w zmodyfikowanej wersji albo w innym produkcie lub usłudze, należy najpierw uzyskać pisemną zgodę (wystarczy e-mail). Szczegóły znajdują się w pliku README w serwisie GitHub.',
     setHwpNotice:
       'Edytor HWP/HWPX powstał na bazie projektu open source rhwp (licencja MIT). Ten produkt opracowano w oparciu o opublikowaną przez Hancom dokumentację formatu plików dokumentów Hangul (.hwp).',
     setDisclaimer:
@@ -10396,6 +10460,8 @@ export const strings = {
     askCtaRecents: 'Označit z Nedávných',
     askNoSave: 'Konverzace se neukládá; po restartu aplikace se vymaže.',
     askUnknownError: 'Požadavek na AI selhal. Zkuste to znovu.',
+    cloudSortOpened: 'Naposledy otevřené',
+    cloudSortDefault: 'Výchozí pořadí',
     cloudSortRecent: 'Nejnovější',
     cloudSortOldest: 'Nejstarší',
     secQuickStart: 'Rychlý start',
@@ -10795,6 +10861,8 @@ export const strings = {
     setRightsContactSend: 'Napsat e-mail',
     setTrademarks:
       'GenOffice není spojen se společnostmi Microsoft, Hancom, Adobe, XMind, Google, Anthropic ani OpenAI a není jimi sponzorován ani podporován. Word, Excel a PowerPoint jsou ochranné známky společnosti Microsoft; Hangul, HWP a HWPX společnosti Hancom; XMind společnosti XMind Ltd.; Disk Google společnosti Google; Claude společnosti Anthropic; ChatGPT a Codex společnosti OpenAI. Tyto názvy slouží jen k uvedení, které soubory aplikace otevírá a s čím spolupracuje.',
+    setNameUse:
+      'Název a logo GenOffice můžete volně používat k uvedení zdroje nebo k představení aplikace. Chcete-li je použít pro upravenou verzi nebo pro jiný produkt či službu, vyžádejte si předem písemný souhlas (stačí e-mail). Podrobnosti najdete v souboru README na GitHubu.',
     setHwpNotice:
       'Editor HWP/HWPX vychází z open source projektu rhwp (licence MIT). Tento produkt byl vyvinut s využitím dokumentace, kterou společnost Hancom zveřejnila k formátu souborů dokumentů Hangul (.hwp).',
     setDisclaimer:
@@ -11037,6 +11105,8 @@ export const strings = {
     askCtaRecents: 'Sterren vanuit Onlangs',
     askNoSave: 'Het gesprek wordt niet opgeslagen; het wordt gewist bij herstart van de app.',
     askUnknownError: 'De AI-aanvraag is mislukt. Probeer het opnieuw.',
+    cloudSortOpened: 'Laatst geopend',
+    cloudSortDefault: 'Standaardvolgorde',
     cloudSortRecent: 'Recent',
     cloudSortOldest: 'Oudste',
     secQuickStart: 'Snel starten',
@@ -11490,6 +11560,8 @@ export const strings = {
     setRightsContactSend: 'E-mail schrijven',
     setTrademarks:
       'GenOffice is niet verbonden aan Microsoft, Hancom, Adobe, XMind, Google, Anthropic of OpenAI en wordt niet door hen gesponsord of onderschreven. Word, Excel en PowerPoint zijn handelsmerken van Microsoft; Hangul, HWP en HWPX van Hancom; XMind van XMind Ltd.; Google Drive van Google; Claude van Anthropic; ChatGPT en Codex van OpenAI. Deze namen worden alleen gebruikt om aan te geven welke bestanden de app opent en waarmee hij samenwerkt.',
+    setNameUse:
+      'U mag de naam en het logo van GenOffice vrij gebruiken om de bron te vermelden of de app te beschrijven. Wilt u ze gebruiken voor een aangepaste versie of voor een ander product of een andere dienst, vraag dan eerst schriftelijke toestemming (e-mail volstaat). De details staan in de README op GitHub.',
     setHwpNotice:
       'De HWP/HWPX-editor is gebaseerd op het opensourceproject rhwp (MIT-licentie). Dit product is ontwikkeld met gebruik van de door Hancom gepubliceerde documentatie over het Hangul-documentbestandsformaat (.hwp).',
     setDisclaimer:
@@ -11684,6 +11756,8 @@ export const strings = {
     askCtaRecents: 'Tandakan dari Terkini',
     askNoSave: 'Perbualan tidak disimpan; ia dikosongkan apabila aplikasi dimulakan semula.',
     askUnknownError: 'Permintaan AI gagal. Cuba lagi.',
+    cloudSortOpened: 'Terakhir dibuka',
+    cloudSortDefault: 'Susunan lalai',
     cloudSortRecent: 'Terbaru',
     cloudSortOldest: 'Terlama',
     secQuickStart: 'Mula pantas',
@@ -12140,6 +12214,8 @@ export const strings = {
     setRightsContactSend: 'Tulis e-mel',
     setTrademarks:
       'GenOffice tidak bergabung dengan, ditaja atau disokong oleh Microsoft, Hancom, Adobe, XMind, Google, Anthropic atau OpenAI. Word, Excel dan PowerPoint ialah tanda dagangan Microsoft; Hangul, HWP dan HWPX milik Hancom; XMind milik XMind Ltd.; Google Drive milik Google; Claude milik Anthropic; ChatGPT dan Codex milik OpenAI. Nama-nama ini hanya digunakan untuk menyatakan fail yang dibuka oleh aplikasi dan perkara yang digunakan bersamanya.',
+    setNameUse:
+      'Anda boleh menggunakan nama dan logo GenOffice dengan bebas untuk menyatakan sumber atau memperkenalkan aplikasi. Untuk menggunakannya pada versi yang diubah suai atau pada produk atau perkhidmatan lain, sila dapatkan kebenaran bertulis terlebih dahulu (e-mel memadai). Butirannya ada dalam README di GitHub.',
     setHwpNotice:
       'Penyunting HWP/HWPX dibina berasaskan projek sumber terbuka rhwp (Lesen MIT). Produk ini dibangunkan dengan merujuk dokumen terbitan Hancom tentang format fail dokumen Hangul (.hwp).',
     setDisclaimer:
@@ -12332,6 +12408,8 @@ export const strings = {
     askCtaRecents: 'סימון מ״אחרונים״',
     askNoSave: 'השיחה אינה נשמרת; היא מתנקה כשהאפליקציה מופעלת מחדש.',
     askUnknownError: 'בקשת ה-AI נכשלה. נסה שוב.',
+    cloudSortOpened: 'נפתחו לאחרונה',
+    cloudSortDefault: 'סדר ברירת המחדל',
     cloudSortRecent: 'החדשים ביותר',
     cloudSortOldest: 'הישנים ביותר',
     secQuickStart: 'התחלה מהירה',
@@ -12766,6 +12844,8 @@ export const strings = {
     setRightsContactSend: 'כתיבת דוא״ל',
     setTrademarks:
       'GenOffice אינו קשור ל-Microsoft, Hancom, Adobe, XMind, Google, Anthropic או OpenAI, ואינו בחסותן או באישורן. Word, Excel ו-PowerPoint הם סימני מסחר של Microsoft; Hangul, HWP ו-HWPX של Hancom; XMind של XMind Ltd.; Google Drive של Google; Claude של Anthropic; ChatGPT ו-Codex של OpenAI. השמות האלה משמשים רק כדי לציין אילו קבצים האפליקציה פותחת ועם מה היא עובדת.',
+    setNameUse:
+      'מותר להשתמש בחופשיות בשם ובלוגו של GenOffice כדי לציין את המקור או להציג את האפליקציה. כדי להשתמש בהם בגרסה שעברה שינוי או במוצר או בשירות אחר, יש לקבל תחילה אישור בכתב (אפשר בדוא"ל). הפרטים נמצאים בקובץ README ב-GitHub.',
     setHwpNotice:
       'עורך HWP/HWPX מבוסס על פרויקט הקוד הפתוח rhwp (רישיון MIT). מוצר זה פותח בהסתמך על המסמך שפרסמה Hancom על פורמט קובצי המסמכים Hangul (.hwp).',
     setDisclaimer:
@@ -12951,6 +13031,8 @@ export const strings = {
     askCtaRecents: 'हाल की फ़ाइलों को तारांकित करें',
     askNoSave: 'बातचीत सहेजी नहीं जाती; ऐप पुनः आरंभ होने पर साफ़ हो जाती है।',
     askUnknownError: 'AI अनुरोध विफल रहा। फिर से प्रयास करें।',
+    cloudSortOpened: 'हाल ही में खोले गए',
+    cloudSortDefault: 'डिफ़ॉल्ट क्रम',
     cloudSortRecent: 'हाल के',
     cloudSortOldest: 'सबसे पुराने',
     secQuickStart: 'त्वरित प्रारंभ',
@@ -13399,6 +13481,8 @@ export const strings = {
     setRightsContactSend: 'ईमेल लिखें',
     setTrademarks:
       'GenOffice का Microsoft, Hancom, Adobe, XMind, Google, Anthropic या OpenAI से कोई संबंध नहीं है, और न ही यह उनके द्वारा प्रायोजित या समर्थित है। Word, Excel और PowerPoint, Microsoft के ट्रेडमार्क हैं; Hangul, HWP और HWPX, Hancom के; XMind, XMind Ltd. का; Google Drive, Google का; Claude, Anthropic का; और ChatGPT व Codex, OpenAI के ट्रेडमार्क हैं। ये नाम केवल यह बताने के लिए उपयोग किए जाते हैं कि ऐप कौन-सी फ़ाइलें खोलता है और किसके साथ काम करता है।',
+    setNameUse:
+      'स्रोत बताने या ऐप का परिचय देने के लिए आप GenOffice के नाम और लोगो का स्वतंत्र रूप से उपयोग कर सकते हैं। किसी संशोधित संस्करण या किसी दूसरे उत्पाद या सेवा में इनका उपयोग करने के लिए, कृपया पहले लिखित अनुमति लें (ईमेल पर्याप्त है)। विवरण GitHub पर README में है।',
     setHwpNotice:
       'HWP/HWPX एडिटर ओपन सोर्स प्रोजेक्ट rhwp (MIT लाइसेंस) पर आधारित है। यह उत्पाद Hancom द्वारा प्रकाशित Hangul दस्तावेज़ फ़ाइल फ़ॉर्मैट (.hwp) के दस्तावेज़ के संदर्भ से विकसित किया गया है।',
     setDisclaimer:
@@ -13586,6 +13670,8 @@ export const strings = {
     askCtaRecents: '去最近檔案收藏',
     askNoSave: '對話不會保存,重啟應用程式後清空。',
     askUnknownError: 'AI 請求失敗,請重試。',
+    cloudSortOpened: '最近開啟',
+    cloudSortDefault: '預設順序',
     cloudSortRecent: '最近',
     cloudSortOldest: '最早',
     secQuickStart: '快速開始',
@@ -14009,6 +14095,8 @@ export const strings = {
     setRightsContactSend: '寫信',
     setTrademarks:
       'GenOffice 與 Microsoft、Hancom、Adobe、XMind、Google、Anthropic、OpenAI 皆無關聯，也未獲其贊助或認可。Word、Excel、PowerPoint 是 Microsoft 的商標；Hangul（한글）、HWP、HWPX 是 Hancom 的商標；XMind 是 XMind Ltd. 的商標；Google 雲端硬碟是 Google 的商標；Claude 是 Anthropic 的商標；ChatGPT 與 Codex 是 OpenAI 的商標。這些名稱僅用於說明本應用程式能開啟哪些檔案，以及能與哪些服務搭配使用。',
+    setNameUse:
+      '註明來源或介紹本應用程式時，可以自由使用 GenOffice 的名稱與標誌。若要用於修改版本或其他產品、服務，請事先取得書面許可（電子郵件亦可）。詳細說明請見 GitHub 上的 README。',
     setHwpNotice:
       'HWP/HWPX 編輯器以開源專案 rhwp（MIT 授權）為基礎。本產品參考 Hancom 公開的韓文文件檔案格式（.hwp）文件開發。',
     setDisclaimer:

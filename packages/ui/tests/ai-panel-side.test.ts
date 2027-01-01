@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest'
 import {
   aiPanelInitiallyOpen,
@@ -53,6 +55,18 @@ describe('AI panel side in the renderer', () => {
     applyAiPanelPrefs({ side: 'right' })
     expect(aiPanelWidthAtPointer(850)).toBe(350)
     expect(aiPanelWidthAtPointer(750)).toBe(450)
+  })
+})
+
+describe('the sheet grid with the panel on the right', () => {
+  const css = readFileSync(join(__dirname, '../src/ai-panel-prefs.css'), 'utf8')
+
+  // jsdom has no grid layout; e2e/ai-panel-side.spec.ts measures the columns
+  it('scales the panel column with the interface, also where no scale is set', () => {
+    const rule = css.match(/\n(html\[data-ai-panel-side='right'\] \.sheet-body) \{([^}]*)\}/)
+    expect(rule?.[2]?.trim()).toBe(
+      'grid-template-columns: minmax(0, 1fr) calc(var(--copilot-width, 360px) * var(--ui-scale, 1));',
+    )
   })
 })
 

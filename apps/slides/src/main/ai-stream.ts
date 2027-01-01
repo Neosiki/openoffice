@@ -9,6 +9,7 @@ import {
   maxOutputTokensOf,
   normalizeAiSettings,
   selectAiProvider,
+  solarAnswer,
   streamForProvider,
   type AiProviderConfig,
   type AiProviderId,
@@ -107,39 +108,49 @@ export async function runAiStream(run: AiStreamRun): Promise<void> {
   try {
     let stopReason: string | undefined
     let acpNative = false
-    await (run.stream ?? streamForProvider)(provider, config, system, messages, tools, maxTokens, {
-      ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-      signal,
-      onDelta: (text) => send({ requestId, type: 'delta', text }),
-      onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
-      onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
-      // only a turn of the person's conversation may run on an ACP agent (decision 0192)
-      ...(run.onAcpToolCall && request.interactive === true
-        ? {
-            onAcpToolCall: run.onAcpToolCall,
-            onAcpNativeDone: () => {
-              acpNative = true
-            },
-          }
-        : {}),
-      onActivity: ping,
-      onStopReason: (reason) => {
-        stopReason = reason
+    await (run.stream ?? streamForProvider)(
+      provider,
+      config,
+      system,
+      messages,
+      tools,
+      maxTokens,
+      {
+        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+        signal,
+        onDelta: (text) => send({ requestId, type: 'delta', text }),
+        onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
+        onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
+        // only a turn of the person's conversation may run on an ACP agent (decision 0192)
+        ...(run.onAcpToolCall && request.interactive === true
+          ? {
+              onAcpToolCall: run.onAcpToolCall,
+              onAcpNativeDone: () => {
+                acpNative = true
+              },
+            }
+          : {}),
+        onActivity: ping,
+        onStopReason: (reason) => {
+          stopReason = reason
+        },
+        onUsage: (usage) => send({ requestId, type: 'usage', usage }),
+        onSubscriptionUsage: (subscriptionUsage) =>
+          send({ requestId, type: 'subscription-usage', subscriptionUsage }),
+        onInputTruncated: () => send({ requestId, type: 'input-truncated' }),
       },
-      onUsage: (usage) => send({ requestId, type: 'usage', usage }),
-      onSubscriptionUsage: (subscriptionUsage) =>
-        send({ requestId, type: 'subscription-usage', subscriptionUsage }),
-      onInputTruncated: () => send({ requestId, type: 'input-truncated' }),
-    })
+      request.solarOnly ? { solarOnly: true } : undefined,
+    )
     send({
       requestId,
       type: 'done',
       ...(stopReason !== undefined ? { stopReason } : {}),
       ...(acpNative ? { acpNative: true } : {}),
+      ...solarAnswer(provider, config.model),
     })
   } catch (err) {
     if (signal.aborted) {
-      send({ requestId, type: 'done' })
+      send({ requestId, type: 'done', ...solarAnswer(provider, config.model) })
     } else {
       const msg = err instanceof Error ? err.message : String(err)
       console.error(`[ai-stream] ${requestId} (${provider}/${config.model}) failed:`, msg)

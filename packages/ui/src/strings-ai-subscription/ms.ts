@@ -65,6 +65,9 @@ export const ms = {
     'Program {provider} bermula dengan alatnya sendiri masih aktif, jadi proses dihentikan demi keselamatan.',
   errMeteredNotAccepted:
     'Sambungan {provider} dicaj mengikut penggunaan dan anda belum membenarkannya. Pilih "Guna juga" dalam tetapan sambungan untuk menggunakannya.',
+  errSafetyNotConfirmed:
+    'Tetapan keselamatan {provider} tidak dapat disahkan, jadi ia tidak dimulakan.',
+  errReasonLabel: 'Sebab:',
   errNeedsUpdate: 'Program {provider} terlalu lama untuk ciri ini. Kemas kini dan cuba lagi.',
   errHeadlessLimit: 'Had sejam bagi permintaan automatik telah dicapai.',
   errHeadlessLimitReset:

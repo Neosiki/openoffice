@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core'
-import type { Node as PmNode } from '@tiptap/pm/model'
+import type { Node as PmNode, ResolvedPos } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import type { Lang } from '@genoffice/i18n'
 import { Extension } from '@tiptap/core'
@@ -297,24 +297,59 @@ export function setParagraphDirection(editor: Editor, dir: 'ltr' | 'rtl'): boole
 }
 
 /**
+ * Turns the paragraph around `$pos` to the side of its first letter; null when it
+ * has none or stands that way already.
+ */
+function turnToFirstLetter(tr: Transaction, $pos: ResolvedPos): Transaction | null {
+  for (let d = $pos.depth; d > 0; d -= 1) {
+    const para = $pos.node(d)
+    if (!DIR_BLOCKS.has(para.type.name)) continue
+    const dir = firstStrongDir(para.textContent)
+    if (!dir || para.attrs.bidi === undefined) return null
+    const bidi = dir === 'rtl'
+    if (effectiveBidi(para.attrs) === bidi) return null
+    // same attrs as the manual toggle, so auto-detect and ribbon
+    // round-trip to the user's original alignment
+    return tr.setNodeMarkup($pos.before(d), undefined, dirFlipAttrs(para.attrs, bidi))
+  }
+  return null
+}
+
+/**
  * Auto-detect paragraph direction while typing (Word's "detect language"):
  * when a text insertion gives a paragraph its first strong directional
  * character, the paragraph's bidi flag follows that character. Paragraphs
  * that already contained strong text are never touched, so existing content
- * and explicit direction choices survive edits.
+ * and explicit direction choices survive edits. A first letter that comes from an
+ * IME (phone keyboards compose every word, Korean is always composed) turns the
+ * paragraph once the composition is over.
  */
 export const AutoDirectionExtension = Extension.create({
   name: 'autoDirection',
 
   addProseMirrorPlugins() {
     const editor = this.editor
+    // start of the paragraph whose first letter an IME is composing: rewriting its DOM
+    // now would break the IME, so it waits for the transaction scriptFonts dispatches
+    // after compositionend
+    let composed: number | null = null
     return [
       new Plugin({
         key: new PluginKey('autoDirection'),
         appendTransaction(transactions, oldState, newState) {
+          for (const tr of transactions) {
+            if (composed === null) break
+            const mapped = tr.mapping.mapResult(composed, -1)
+            composed = mapped.deleted ? null : mapped.pos
+          }
+          const waiting =
+            editor.view?.composing || transactions.some((tr) => tr.getMeta('composition'))
+          if (composed !== null && !waiting) {
+            const $at = newState.doc.resolve(composed)
+            composed = null
+            return turnToFirstLetter(newState.tr, $at)
+          }
           if (!transactions.some((tr) => tr.docChanged)) return null
-          // rewriting the paragraph DOM mid-composition would break the IME
-          if (editor.view?.composing) return null
 
           // only plain text insertions (typing, text paste) qualify; block-level
           // replacements (document load, Enter splits, AI edits) are skipped
@@ -335,20 +370,7 @@ export const AutoDirectionExtension = Extension.create({
           if (!textInserted) return null
 
           const $head = newState.selection.$head
-          let depth = 0
-          for (let d = $head.depth; d > 0; d -= 1) {
-            if (DIR_BLOCKS.has($head.node(d).type.name)) {
-              depth = d
-              break
-            }
-          }
-          if (depth === 0) return null
-          const para = $head.node(depth)
-          if (para.attrs.bidi === undefined) return null
-          const dir = firstStrongDir(para.textContent)
-          if (!dir) return null
-          const bidi = dir === 'rtl'
-          if (effectiveBidi(para.attrs) === bidi) return null
+          if (!turnToFirstLetter(newState.tr, $head)) return null
 
           // the flip only happens on the paragraph's first strong character:
           // if the pre-change paragraph already had one, leave it alone
@@ -365,13 +387,11 @@ export const AutoDirectionExtension = Extension.create({
             break
           }
 
-          // same attrs as the manual toggle, so auto-detect and ribbon
-          // round-trip to the user's original alignment
-          return newState.tr.setNodeMarkup(
-            $head.before(depth),
-            undefined,
-            dirFlipAttrs(para.attrs, bidi),
-          )
+          if (waiting) {
+            composed = $head.start()
+            return null
+          }
+          return turnToFirstLetter(newState.tr, $head)
         },
       }),
     ]

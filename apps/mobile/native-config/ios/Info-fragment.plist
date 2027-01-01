@@ -46,6 +46,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Hangul Document (HWP)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -56,6 +58,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Hangul Document (HWPX)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -66,6 +70,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Markdown Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -79,6 +85,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Spreadsheet (XLSX)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -89,6 +97,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Macro-Enabled Spreadsheet (XLSM)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -99,6 +109,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Spreadsheet 97-2003 (XLS)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -109,6 +121,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>Comma-Separated Values (CSV)</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -121,6 +135,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>PDF Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>
@@ -133,6 +149,8 @@
     <dict>
       <key>CFBundleTypeName</key>
       <string>HTML Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
       <key>LSHandlerRank</key>
       <string>Alternate</string>
       <key>LSItemContentTypes</key>

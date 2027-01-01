@@ -69,7 +69,7 @@ Ustawienia mogą zarejestrować GenOffice jako obsługę plików .docx / .xlsx /
 
 W sekcji **Skonfiguruj ręcznie ▸ Lokalny serwer HTTP** aplikacja może też sama uruchomić serwer — przełącznik włączania i port —, a **Zaawansowane** dodaje adres sprawdzenia stanu i plik dziennika. Nasłuchuje wyłącznie na localhost.
 
-Na górze **Ustawienia ▸ Integracje** sekcja **Połączone usługi** grupuje Dysk Google, Notion, Canva, Skarbiec Obsidian, Korean Law MCP, kordoc MCP i serwery MCP dodane przez ciebie. Tam AI GenOffice korzysta z zewnętrznych narzędzi, a w **Używaj GenOffice w innych programach AI** jest odwrotnie.
+Na górze **Ustawienia ▸ Integracje** sekcja **Połączone usługi** grupuje Dysk Google, Notion, Canva, Skarbiec Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP i serwery MCP dodane przez ciebie. Tam AI GenOffice korzysta z zewnętrznych narzędzi, a w **Używaj GenOffice w innych programach AI** jest odwrotnie.
 
 ## Ściągawka z poleceń
 
