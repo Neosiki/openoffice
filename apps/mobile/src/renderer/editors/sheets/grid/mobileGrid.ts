@@ -21,6 +21,7 @@ import { installFormulaBarSync } from './formulaBarSync'
 import { installPinchZoom } from './pinchZoom'
 import { installSheetWheelScroll } from './wheelScroll'
 import { installConditionalFormatPaint } from './conditionalFormatPaint'
+import { installDarkCellContrast } from './darkCellContrast'
 import { installViewportStreaming, openLazyWorkbookOnPhone, type SheetView } from './lazyWorkbook'
 import { pcPasteSpecial, pcUniverSync } from './pcGridModules'
 import { installNoOptionButtons } from './autoFillOptions'
@@ -162,6 +163,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
   // The mobile conditional-format UI registers its render controller without ever building it, so a
   // file's rules would load and never paint; this installs the same cell-content interceptor.
   const conditionalFormatPaint = installConditionalFormatPaint(runtime)
+  const darkCellContrast = installDarkCellContrast(runtime)
   const formulaBarSync = installFormulaBarSync(runtime)
   const disposeNameBoxA11y = installNameBoxA11y(element, options.lang)
   const lazyWorkbookRef: { current: LazyWorkbookState | null } = { current: null }
@@ -353,6 +355,7 @@ export function createMobileGrid(options: MobileGridOptions): MobileGrid {
       disposeJournal()
       disposeNameBoxA11y()
       formulaBar.dispose()
+      darkCellContrast.dispose()
       conditionalFormatPaint.dispose()
       formulaBarSync.dispose()
       disposeStreaming()

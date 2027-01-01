@@ -62,6 +62,7 @@ import {
   pcNumfmtFix,
   pcUniverSync,
 } from './pcGridModules'
+import { installScrollCacheAlign } from './scrollCacheAlign'
 
 /** The desktop modules installed here, by file (reported by the prototype). */
 export const REUSED_PC_MODULES = [
@@ -135,6 +136,7 @@ export function installExcelCompat(
   installBorderOverflowExclusionFix()
   installCfEmptySheetFastPath()
   installStylesCacheReuse()
+  installScrollCacheAlign()
   installCellClipAnchorFix()
   installMergeBorderFix()
   installThickBorderFix()
