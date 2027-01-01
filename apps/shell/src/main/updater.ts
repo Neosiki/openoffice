@@ -899,7 +899,12 @@ async function checkForUpdatesWithFallback() {
     if (isNoReleaseError(err) || !canSwitchFeed()) throw err
     log('GitHub update check failed; retrying via mirror:', (err as Error)?.message ?? String(err))
     setUpdaterFeed('mirror')
-    return autoUpdater.checkForUpdates()
+    try {
+      return await autoUpdater.checkForUpdates()
+    } catch (mirrorErr) {
+      setUpdaterFeed('github')
+      throw mirrorErr
+    }
   }
 }
 
@@ -1273,6 +1278,7 @@ export function initAutoUpdater(
             return
           } catch (mirrorErr) {
             if (gen !== downloadGen) return
+            setUpdaterFeed('github')
             log('mirror download failed:', (mirrorErr as Error)?.message ?? mirrorErr)
             failDownload()
             return

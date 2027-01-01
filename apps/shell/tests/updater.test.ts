@@ -1470,7 +1470,8 @@ describe('quiet failure', () => {
       vi.advanceTimersByTime(FIRST_CHECK_DELAY_MS)
       await flushAsync()
 
-      expect(checkForUpdates).toHaveBeenCalledTimes(1)
+      // could-not-check errors (offline, 5xx) trigger one fallback check against the mirror
+      expect(checkForUpdates).toHaveBeenCalledTimes(manualAnswer === 'could-not-check' ? 2 : 1)
       expect(showMessageBox).not.toHaveBeenCalled()
       expect(showUpdateWindow).not.toHaveBeenCalled()
       expect(pushUpdateState).not.toHaveBeenCalled()
