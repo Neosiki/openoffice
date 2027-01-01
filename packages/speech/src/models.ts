@@ -173,16 +173,8 @@ export const DIARIZE_MODEL: SpeechModel = {
 
 export const SPEECH_MODELS: readonly SpeechModel[] = [...TRANSCRIBE_MODELS, DIARIZE_MODEL]
 
-/** Models of earlier versions of the app. Nothing uses them; they go with the others. */
-export const FORMER_MODELS: readonly SpeechModel[] = [
-  {
-    file: 'cohere-transcribe-2.0-nano-Q5_K_M.gguf',
-    url: '',
-    mirror: '',
-    bytes: 385788960,
-    sha256: 'b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f',
-  },
-]
+/** Files of earlier versions of the app. Nothing uses them: they go when the app starts. */
+export const FORMER_FILES: readonly string[] = ['cohere-transcribe-2.0-nano-Q5_K_M.gguf']
 
 /** Every language something can be written down in, by its code. */
 export const SPEECH_LANGUAGES: readonly string[] = TRANSCRIBE_MODELS.flatMap(

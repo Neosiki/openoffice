@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FORMER_MODELS, type SpeechModel } from '../src/models'
+import { FORMER_FILES, type SpeechModel } from '../src/models'
 import { ModelStore, type Fetch } from '../src/store'
 
 const model = (file: string, bytes: Buffer, mirror = ''): SpeechModel => ({
@@ -283,34 +283,17 @@ describe('a file the person has', () => {
   })
 })
 
-describe('the model of an earlier version', () => {
-  const [former] = FORMER_MODELS
-  const leaveFormer = async () => {
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, former!.file), 'old')
-    await writeFile(join(older, `${former!.file}.part`), 'half')
-  }
-
-  it('goes when a new one has been fetched, and stays as long as that fails', async () => {
-    await leaveFormer()
-    const offline: Fetch = () => Promise.reject(new Error('offline'))
-    await expect(store(offline).get([WORDS], { signal })).rejects.toMatchObject({
-      code: 'connection',
-    })
-    expect(await store().sizeOnDisk(former!)).toBe(7)
-    await store().get([WORDS], { signal })
-    expect(await readdir(dir)).toEqual(['words.gguf'])
-    expect(await readdir(older)).toEqual([])
-  })
-
-  it('goes when the person brought a new one, on a computer without the internet', async () => {
-    await leaveFormer()
-    const theirs = join(older, 'mine')
-    await writeFile(theirs, wordBytes)
-    await store().takeFile(theirs, { signal })
-    expect(await readdir(dir)).toEqual(['words.gguf'])
-    expect(await readdir(older)).toEqual(['mine'])
-  })
+it('deletes what only earlier versions used, also where the video editor kept it', async () => {
+  const models = store()
+  await models.removeFormer() // there is no folder yet
+  await models.get([WORDS], { signal })
+  const [former] = FORMER_FILES
+  await writeFile(join(dir, former!), 'old')
+  await writeFile(join(older, former!), 'old')
+  await writeFile(join(older, `${former!}.part`), 'half')
+  await models.removeFormer()
+  expect(await readdir(dir)).toEqual(['words.gguf'])
+  expect(await readdir(older)).toEqual([])
 })
 
 describe('deleting', () => {

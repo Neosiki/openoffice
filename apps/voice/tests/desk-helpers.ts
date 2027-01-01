@@ -87,6 +87,7 @@ export class FakeSpeech implements SpeechForNotes {
     this.word = 'w'
     this.voices = 1
     this.alike = []
+    this.isTidied = false
   }
   available(): boolean {
     return true
@@ -94,7 +95,10 @@ export class FakeSpeech implements SpeechForNotes {
   readonly models = {
     missing: (models: readonly { file: string }[]) =>
       Promise.resolve(this.absent.length > 0 ? (models as never) : []),
+    removeFormer: () => Promise.resolve(void (this.isTidied = true)),
   }
+  /** What earlier versions of the app left was deleted. */
+  isTidied = false
 
   async hearNote(note: NoteToHear, { signal, onRecord, onProgress }: HearNoteOptions) {
     this.asked.push(note)

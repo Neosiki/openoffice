@@ -10,7 +10,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, open, rename, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpeechError } from './error'
-import { FORMER_MODELS, SPEECH_MODELS, type SpeechModel } from './models'
+import { FORMER_FILES, SPEECH_MODELS, type SpeechModel } from './models'
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
@@ -98,12 +98,6 @@ export class ModelStore {
       await this.getOne(model, signal, (bytes) => onProgress?.((before + bytes) / all))
       before += model.bytes
     }
-    if (missing.length > 0) await this.removeFormer()
-  }
-
-  /** What an earlier version of the app needed for the same is of no use any more. */
-  private async removeFormer(): Promise<void> {
-    await this.remove(FORMER_MODELS).catch(() => {})
   }
 
   /**
@@ -137,7 +131,6 @@ export class ModelStore {
         const model = alike.find((one) => one.sha256 === sha256)
         if (!model) throw new SpeechError('wrong-file', 'this is not one of the models')
         if ((await this.find(model)) === null) await rename(copy, join(this.dir, model.file))
-        await this.removeFormer()
         return model
       } catch (error) {
         throw asSpeechError(error)
@@ -159,6 +152,16 @@ export class ModelStore {
     }
   }
 
+  /**
+   * Deletes what only earlier versions of the app used. Whoever had it fetched is asked about the
+   * new models when something is to be written down. What cannot go now goes at the next start.
+   */
+  async removeFormer(): Promise<void> {
+    for (const path of FORMER_FILES.flatMap((file) => this.filesOf({ file }))) {
+      await rm(path, REMOVE).catch(() => {})
+    }
+  }
+
   /** Makes the folder, and refuses what would leave the disk nearly full. */
   private async needRoom(bytes: number): Promise<void> {
     await mkdir(this.dir, { recursive: true })
@@ -167,11 +170,11 @@ export class ModelStore {
     }
   }
 
-  private placesOf(model: SpeechModel): string[] {
+  private placesOf(model: Pick<SpeechModel, 'file'>): string[] {
     return [this.dir, ...this.older].map((dir) => join(dir, model.file))
   }
 
-  private filesOf(model: SpeechModel): string[] {
+  private filesOf(model: Pick<SpeechModel, 'file'>): string[] {
     return this.placesOf(model).flatMap((path) => [path, `${path}.part`])
   }
 
