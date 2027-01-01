@@ -56,6 +56,7 @@ export type MobileTableActionRequest =
       readonly y: number
       readonly edge?: 'start' | 'end' | 'tap'
     }
+  | { readonly action: 'createTable'; readonly rows: number; readonly cols: number }
   | {
       readonly action: 'splitCells'
       readonly rows: number
@@ -142,6 +143,8 @@ export function hwpTableReasonKey(reason?: string): HwpTableStringKey | null {
       return 'errNoRoom'
     case 'nested_refused':
       return 'errNestedRefused'
+    case 'no_table_place':
+      return 'errNoTablePlace'
     default:
       return 'errGeneric'
   }

@@ -250,6 +250,21 @@ function runDeleteLines(services, ih, axis) {
 /**
  * Creates the command runner for mobile table structure actions.
  */
+const NOT_SAID = () => {}
+
+/** A new table at the caret, as wide as there is room; the caret goes into its first cell. */
+function runCreateTable(services, { rows, cols }) {
+  const refused = { ok: false, reason: 'no_table_place' }
+  if (services?.getInputHandler?.()?.isFormMode?.()) {
+    return { ...refused, state: readMobileTableState(services) }
+  }
+  // the phone says it in its own language
+  const room = tableCommands.roomForTable(services, NOT_SAID)
+  const spec = room && { rows, cols, width: room.column, treatAsChar: room.inCell }
+  const ok = room !== null && tableCommands.createTable(services, spec, NOT_SAID)
+  return { ...(ok ? { ok } : refused), state: readMobileTableState(services) }
+}
+
 export function createMobileTableStructure() {
   return function run(services, request) {
     if (!request || typeof request !== 'object') {
@@ -258,6 +273,7 @@ export function createMobileTableStructure() {
     if (request.action === 'layout' || request.action === 'read') {
       return { ok: true, state: readMobileTableState(services) }
     }
+    if (request.action === 'createTable') return runCreateTable(services, request)
     const ctx = tableContext(services)
     if (!ctx) {
       return { ok: false, reason: 'not_in_table', state: null }

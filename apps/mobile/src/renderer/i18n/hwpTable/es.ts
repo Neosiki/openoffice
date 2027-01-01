@@ -59,5 +59,6 @@ export const es = {
   errBlockHeightOverflow: 'Hay filas más altas que el valor guardado. Selecciona toda la tabla.',
   errNoRoom: 'El texto no cabe en una altura de fila uniforme.',
   errNestedRefused: 'Esta acción no está disponible en una tabla anidada.',
+  errNoTablePlace: 'Aquí no se puede insertar una tabla. Toca el texto e inténtalo de nuevo.',
   errGeneric: 'No se pudo actualizar la estructura de la tabla.',
 } as const satisfies Record<keyof typeof zh, string>

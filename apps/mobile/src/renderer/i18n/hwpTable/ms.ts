@@ -60,5 +60,6 @@ export const ms = {
     'Baris di atas atau dalam pilihan lebih tinggi daripada yang disimpan. Pilih seluruh jadual.',
   errNoRoom: 'Teks tidak muat dalam tinggi baris yang sama.',
   errNestedRefused: 'Tindakan ini tidak tersedia dalam jadual bersarang.',
+  errNoTablePlace: 'Jadual tidak boleh disisipkan di sini. Ketik pada teks, kemudian cuba lagi.',
   errGeneric: 'Tidak dapat mengemas kini struktur jadual.',
 } as const satisfies Record<keyof typeof zh, string>

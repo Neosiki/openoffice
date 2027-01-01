@@ -59,5 +59,6 @@ export const ar = {
   errBlockHeightOverflow: 'الصفوف أعلى أو ضمن التحديد أطول من المحفوظ. حدد الجدول بالكامل.',
   errNoRoom: 'النص لا يتسع في ارتفاع صف متساوٍ.',
   errNestedRefused: 'هذا الإجراء غير متاح في جدول متداخل.',
+  errNoTablePlace: 'لا يمكن إدراج جدول هنا. انقر داخل النص ثم حاول مرة أخرى.',
   errGeneric: 'تعذّر تحديث بنية الجدول.',
 } as const satisfies Record<keyof typeof zh, string>

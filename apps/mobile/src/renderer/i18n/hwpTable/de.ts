@@ -62,5 +62,7 @@ export const de = {
     'Zeilen über oder in der Auswahl sind höher als gespeichert. Wählen Sie die ganze Tabelle.',
   errNoRoom: 'Der Text passt nicht in eine gleichmäßige Zeilenhöhe.',
   errNestedRefused: 'Diese Aktion ist in einer verschachtelten Tabelle nicht verfügbar.',
+  errNoTablePlace:
+    'Hier kann keine Tabelle eingefügt werden. Tippe in den Text und versuche es erneut.',
   errGeneric: 'Tabellenstruktur konnte nicht geändert werden.',
 } as const satisfies Record<keyof typeof zh, string>

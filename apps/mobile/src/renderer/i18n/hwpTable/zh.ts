@@ -57,5 +57,6 @@ export const zh = {
   errBlockHeightOverflow: '上方或所选行高度大于保存值，请选择整个表格后再试。',
   errNoRoom: '单元格文字无法容纳在均分行高中，未作更改。',
   errNestedRefused: '嵌套表格不支持此操作。',
+  errNoTablePlace: '此处无法插入表格。请先点按正文，然后重试。',
   errGeneric: '无法修改表格结构。',
 } as const

@@ -60,5 +60,6 @@ export const en = {
     'Rows at or above the selection are taller than stored. Select the whole table.',
   errNoRoom: 'Text does not fit in an equal row height.',
   errNestedRefused: 'This action is not available in a nested table.',
+  errNoTablePlace: 'A table can’t go here. Tap in the text, then try again.',
   errGeneric: 'Could not update the table structure.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -60,5 +60,6 @@ export const ko = {
     '블록 위나 안의 줄이 커서 블록만 높이를 같게 할 수 없습니다. 표 전체를 선택해 주세요.',
   errNoRoom: '칸의 글이 같은 높이에 들어가지 않아 변경하지 않았습니다.',
   errNestedRefused: '중첩된 표에서는 이 작업을 할 수 없습니다.',
+  errNoTablePlace: '여기에는 표를 넣을 수 없습니다. 본문을 누른 뒤 다시 해 주세요.',
   errGeneric: '표 구조를 변경할 수 없습니다.',
 } as const satisfies Record<keyof typeof zh, string>

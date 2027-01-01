@@ -59,5 +59,6 @@ export const ru = {
   errBlockHeightOverflow: 'Высота строк превышает сохранённую. Выберите всю таблицу.',
   errNoRoom: 'Текст не помещается в одинаковую высоту строки.',
   errNestedRefused: 'Это действие недоступно для вложенной таблицы.',
+  errNoTablePlace: 'Здесь нельзя вставить таблицу. Коснитесь текста и повторите попытку.',
   errGeneric: 'Не удалось изменить структуру таблицы.',
 } as const satisfies Record<keyof typeof zh, string>

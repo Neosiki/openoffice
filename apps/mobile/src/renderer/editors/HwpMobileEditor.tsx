@@ -65,7 +65,6 @@ export type HwpQuickAction =
   | 'lineSpacingNarrower'
   | 'bulletList'
   | 'numberedList'
-  | 'insertTable'
 
 /** rhwp-studio command for each mobile action. */
 const HWP_ACTION_COMMANDS: Record<HwpQuickAction, string> = {
@@ -85,7 +84,6 @@ const HWP_ACTION_COMMANDS: Record<HwpQuickAction, string> = {
   lineSpacingNarrower: 'format:line-spacing-decrease',
   bulletList: 'format:toggle-bullet',
   numberedList: 'format:toggle-numbering',
-  insertTable: 'table:create',
 }
 
 export interface HwpMobileEditorHandle {
@@ -1056,19 +1054,8 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         if (!ed || !interactiveEditRef.current || loadRef.current?.lost || inputGate.isClosed()) {
           return Promise.resolve(false)
         }
-        const command = HWP_ACTION_COMMANDS[action]
-        if (action === 'insertTable') {
-          // it opens the page editor's grid, which the page editor refuses unless told that a
-          // person is there; the document changes, and says so, only when a size is picked. The
-          // keyboard would leave a small phone too little room for it
-          hideKeyboard()
-          return ed.commands.execute(command, {}, { allowDialog: true }).then(
-            (result) => result?.ok !== false,
-            () => false,
-          )
-        }
         onDocumentEditedRef.current?.()
-        return ed.commands.execute(command).then(
+        return ed.commands.execute(HWP_ACTION_COMMANDS[action]).then(
           (result) => {
             if (result?.ok === false) return false
             onDirtyRef.current()
@@ -1077,7 +1064,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           () => false,
         )
       },
-      [hideKeyboard, inputGate],
+      [inputGate],
     )
     const insertPicture = useCallback(
       async ({ bytes, extension, widthPx, heightPx }: FlowPicture): Promise<boolean> => {
