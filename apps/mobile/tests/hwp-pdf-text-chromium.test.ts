@@ -284,6 +284,21 @@ describe.skipIf(!existsSync(chromium.executablePath()))('the text of a Hangul PD
     expect(texts[5]).toContain('현재까지 올해 확보한 백신 1억 6천만회분 중 약 2천7백만회분이')
   })
 
+  it('draws Batang with serif letters, not the gothic ones', async () => {
+    const picture = (families: string) =>
+      page.evaluate((one) => window.plainPicture(one), {
+        svg: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><text x="20" y="60" font-size="40" font-family="${families}">바탕체</text></svg>`,
+        width: 200,
+        height: 100,
+        textLayout: '',
+      })
+    // The first name is on no device, as most fonts of a Hangul document are not on a phone. Names
+    // this computer may have a font of come after the ones the app answers for.
+    const batang = await picture("'No Such Myeongjo','Batang','바탕',serif")
+    expect(batang).toBe(await picture("'GenOffice Serif KR',serif"))
+    expect(batang).not.toBe(await picture("'Malgun Gothic','맑은 고딕',sans-serif"))
+  })
+
   it('does not change the page picture', async () => {
     const sheet = pagesOf(coveredTextDocument())[0]!
     const plain = await page.evaluate((one) => window.plainPicture(one), sheet)
