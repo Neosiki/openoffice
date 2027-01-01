@@ -69,7 +69,7 @@ As Configurações podem registar o GenOffice como a aplicação que abre fichei
 
 Em **Configurar manualmente ▸ Servidor HTTP local**, a aplicação também pode executar o servidor por conta própria — um interruptor de ativação e uma porta —, e **Avançado** acrescenta o URL de verificação de integridade e o arquivo de registro. Escuta apenas em localhost.
 
-No topo de **Configurações ▸ Integrações**, **Serviços conectados** reúne Google Drive, Notion, Canva, Cofre Obsidian, Korean Law MCP, kordoc MCP e os servidores MCP personalizados que você adicionar. Ali a IA do GenOffice usa ferramentas externas; em **Usar o GenOffice em outros programas de IA** é o contrário.
+No topo de **Configurações ▸ Integrações**, **Serviços conectados** reúne Google Drive, Notion, Canva, Cofre Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP e os servidores MCP personalizados que você adicionar. Ali a IA do GenOffice usa ferramentas externas; em **Usar o GenOffice em outros programas de IA** é o contrário.
 
 ## Folha de referência da linha de comandos
 

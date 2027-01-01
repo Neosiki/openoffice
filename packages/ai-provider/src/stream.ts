@@ -33,6 +33,8 @@ export interface StreamForProviderOptions {
    * for a longer wait than the default.
    */
   timeoutMs?: number | undefined
+  /** AiStreamRequest.solarOnly: Solar Free may be told that it may keep this request */
+  solarOnly?: boolean | undefined
 }
 
 /** route a streaming, tool-calling-capable turn by provider id */
@@ -86,7 +88,9 @@ export async function streamForProvider(
     return streamCopilotPanel(config, system, messages, tools, cb)
   }
   if (endpoint.protocol === 'upstage-free') {
-    return streamFreePartner(config, system, messages, tools, maxTokens, cb)
+    return streamFreePartner(config, system, messages, tools, maxTokens, cb, {
+      solarOnly: options.solarOnly === true,
+    })
   }
   const protocol: Exclude<
     AiProtocol,

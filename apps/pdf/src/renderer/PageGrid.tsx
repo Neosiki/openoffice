@@ -8,7 +8,8 @@ import { useVisibleSet } from './PdfPage'
 import { PdfThumb } from './PdfThumb'
 import { pageTargets } from './page-selection'
 import { useDragEdgeScroll } from './thumb-drag-scroll'
-import type { PageSize } from './view-config'
+import { paperClass } from './view-config'
+import type { PageSize, PaperColor } from './view-config'
 import {
   PAGE_GRID_SIZE_MAX,
   PAGE_GRID_SIZE_MIN,
@@ -42,7 +43,7 @@ export interface PageGridProps {
   currentPage: number
   pickedPages: readonly number[]
   readOnly: boolean
-  nightMode: boolean
+  paper: PaperColor
   tileSize: number
   onTileSizeChange: (next: number) => void
   isBlankPage: (origIdx: number) => boolean
@@ -74,7 +75,7 @@ export function PageGrid({
   currentPage,
   pickedPages,
   readOnly,
-  nightMode,
+  paper,
   tileSize,
   onTileSizeChange,
   isBlankPage,
@@ -206,7 +207,7 @@ export function PageGrid({
   return (
     <div
       ref={gridRef}
-      className={`pdf-grid${nightMode ? ' pdf-night' : ''}`}
+      className={`pdf-grid${paperClass(paper)}`}
       role="region"
       aria-label={pageGridText(lang, 'pageGrid')}
       onKeyDown={handleKeyDown}
@@ -389,7 +390,7 @@ export function PageGrid({
                       rotationDelta={rotDelta(origIdx)}
                       visible={isVisible}
                       rasterW={rasterW}
-                      nightMode={nightMode}
+                      nightMode={paper === 'dark'}
                     />
                   )}
                   {isVisible && renderPageOverlay?.(origIdx, contentW)}

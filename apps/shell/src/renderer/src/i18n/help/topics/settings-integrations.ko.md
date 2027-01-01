@@ -69,7 +69,7 @@ AI를 켜 두었어도 AI는 꺼진 편집기의 새 문서를 만들지 않고,
 
 **직접 설정하기 ▸ 로컬 HTTP 서버**에서는 앱이 서버를 직접 실행하게 할 수도 있습니다(켜기 스위치, 포트). 그리고 **고급**이 상태 확인 URL과 로그 파일을 더합니다. localhost에서만 수신합니다.
 
-**설정 ▸ 연동** 맨 위의 **연결한 서비스** 구역에서는 Google 드라이브, Notion, Canva, Obsidian 볼트, Korean Law MCP, kordoc MCP와 직접 추가한 MCP 서버를 모아 관리합니다. 여기서는 GenOffice의 AI가 바깥 도구를 쓰고, **다른 AI 프로그램에서 GenOffice 쓰기**에서는 그 반대입니다.
+**설정 ▸ 연동** 맨 위의 **연결한 서비스** 구역에서는 Google 드라이브, Notion, Canva, Obsidian 볼트, Korean Law MCP, kordoc MCP, 공문서 MCP와 직접 추가한 MCP 서버를 모아 관리합니다. 여기서는 GenOffice의 AI가 바깥 도구를 쓰고, **다른 AI 프로그램에서 GenOffice 쓰기**에서는 그 반대입니다.
 
 ## 명령줄 요약
 

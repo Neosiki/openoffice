@@ -69,7 +69,7 @@ Tetapan boleh mendaftar GenOffice sebagai aplikasi yang mengendalikan fail .docx
 
 Di bawah **Tetapkan sendiri ▸ Pelayan HTTP tempatan**, aplikasi ini juga boleh menjalankan pelayan itu sendiri — suis pendayakan dan port — dan **Lanjutan** menambah URL semakan kesihatan serta fail log. Ia hanya mendengar pada localhost.
 
-Di bahagian atas **Tetapan ▸ Integrasi**, **Perkhidmatan bersambung** menghimpunkan Google Drive, Notion, Canva, Peti Obsidian, Korean Law MCP, kordoc MCP dan pelayan MCP tersuai yang anda tambah. Di situ AI GenOffice menggunakan alat luar; dalam **Guna GenOffice daripada program AI lain** pula sebaliknya.
+Di bahagian atas **Tetapan ▸ Integrasi**, **Perkhidmatan bersambung** menghimpunkan Google Drive, Notion, Canva, Peti Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP dan pelayan MCP tersuai yang anda tambah. Di situ AI GenOffice menggunakan alat luar; dalam **Guna GenOffice daripada program AI lain** pula sebaliknya.
 
 ## Ringkasan baris arahan
 

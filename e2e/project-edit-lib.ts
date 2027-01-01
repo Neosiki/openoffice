@@ -201,6 +201,27 @@ export async function keptBases(userDataDir: string): Promise<string[]> {
   return names.filter((name) => name.includes('.base'))
 }
 
+interface KeptWork {
+  orders: { jobs: { name: string; state: { kind: string } }[] }[]
+}
+
+/** The document stands like this in the record of the work on disk: what the next start finds */
+export async function untilKept(userDataDir: string, name: string, kind: string): Promise<void> {
+  const dir = join(userDataDir, 'project-work')
+  const kinds = async () => {
+    const files = (await readdir(dir)).filter((file) => file.endsWith('.json'))
+    // one that is written just now is read again
+    const texts = await Promise.all(files.map((file) => readFile(join(dir, file), 'utf8'))).catch(
+      () => [],
+    )
+    return texts
+      .flatMap((text) => (JSON.parse(text) as KeptWork).orders)
+      .flatMap(({ jobs }) => jobs.filter((job) => job.name === name))
+      .map(({ state }) => state.kind)
+  }
+  await expect.poll(kinds, { message: name, timeout: 60_000 }).toEqual([kind])
+}
+
 export const idOf = (tab: Page): Promise<string> =>
   tab.evaluate(() => new URLSearchParams(location.search).get('project') ?? '')
 

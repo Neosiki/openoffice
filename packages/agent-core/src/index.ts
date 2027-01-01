@@ -13,6 +13,8 @@ export type {
   ToolDisplay,
   ToolExecution,
 } from './types'
+export { answerMark, isAiBackedTool, keptAnswer, onlySolarAnswers } from './answer-source'
+export type { AnswerAi, AnswerMark, KeptAgentMessage } from './answer-source'
 export {
   ASK_QUESTIONS_TOOL,
   ASK_QUESTIONS_TOOLS_OFF_PROMPT,

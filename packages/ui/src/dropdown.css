@@ -112,3 +112,37 @@
 .gs-dd-item.selected {
   background: var(--accent-soft);
 }
+
+/* A font of a ribbon's list and the button that lists its weights below it (FontWeightToggle) */
+.gs-font-row {
+  position: relative;
+}
+
+.gs-font-row > button.gs-font-weights {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.gs-font-row > button.gs-font-weights:hover {
+  background: var(--active-bg, var(--hover));
+  color: var(--text);
+}
+
+[dir='rtl'] .gs-font-weights[aria-expanded='false'] svg {
+  transform: scaleX(-1);
+}

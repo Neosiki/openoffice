@@ -62,6 +62,9 @@ export const en = {
     'The {provider} program started with its own tools turned on, so the run was stopped for safety.',
   errMeteredNotAccepted:
     'The {provider} connection is a pay-as-you-go login that you have not allowed yet. Choose "Use anyway" in the connection settings to use it.',
+  errSafetyNotConfirmed:
+    'The safety settings of {provider} could not be confirmed, so it was not started.',
+  errReasonLabel: 'Reason:',
   errNeedsUpdate: 'The {provider} program is too old for this feature. Update it and try again.',
   errHeadlessLimit: 'The hourly limit for automatic requests has been reached.',
   errHeadlessLimitReset:

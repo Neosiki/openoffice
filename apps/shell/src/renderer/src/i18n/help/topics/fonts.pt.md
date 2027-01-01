@@ -8,6 +8,8 @@ O seletor de tipos de letra de cada editor junta: tipos de letra instalados loca
 
 Todos os tipos de letra da lista estão instalados neste PC ou vêm com a aplicação. Nada é transferido.
 
+No Docs, no Sheets e no Slides, uma fonte com vários pesos tem uma seta à direita do nome. Clique nela para listar os pesos abaixo, como Light, Medium ou Black, e escolha um para o texto. Também é possível digitar o nome na caixa de fonte, por exemplo, "Noto Sans KR Light". O Word, o Excel e o PowerPoint usam os mesmos nomes para os pesos, então o arquivo abre com o mesmo peso em um PC que tenha a fonte. O Bold comum pode não aparecer na lista: use o botão **Negrito**.
+
 ## Instalar um ficheiro de tipo de letra (Slides)
 
 - Ao fundo da lista de tipos de letra do Slides, **Instalar arquivo de fonte…** acrescenta ficheiros de tipos de letra que já tem: .ttf, .otf, .ttc ou .otc.

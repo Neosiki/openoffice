@@ -52,6 +52,12 @@ export interface ChatMessage {
   scope?: ChatScope
   /** Skill chips a user message carried (references only, never the skill text) */
   skills?: ChatSkillChip[]
+  /**
+   * On an assistant message: this answer and every AI answer before it in the
+   * conversation are Upstage Solar's. Absent: another AI's, or not known (an
+   * older app wrote it). Never sent to a model.
+   */
+  ai?: 'solar'
 }
 
 /** A skill the person put on a user message: its identifier, source and title as shown */

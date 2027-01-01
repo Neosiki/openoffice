@@ -67,6 +67,9 @@ export const it = {
     'Il programma {provider} è stato avviato con i propri strumenti attivi, quindi l’esecuzione è stata interrotta per sicurezza.',
   errMeteredNotAccepted:
     'La connessione {provider} è a consumo e non l’hai ancora consentita. Scegli “Usa comunque” nelle impostazioni di connessione per usarla.',
+  errSafetyNotConfirmed:
+    'Non è stato possibile confermare le impostazioni di sicurezza di {provider}, quindi non è stato avviato.',
+  errReasonLabel: 'Motivo:',
   errNeedsUpdate:
     'Il programma {provider} è troppo vecchio per questa funzione. Aggiornalo e riprova.',
   errHeadlessLimit: 'È stato raggiunto il limite orario delle richieste automatiche.',

@@ -307,9 +307,16 @@ export class FileIndexer {
         }
       }
       const slots = Array.from({ length: workerCount }, () => runSlot())
-      await Promise.all(slots)
+      // wait for every slot, also when one fails: a slot left running beside the
+      // next drain would exceed the concurrency bound
+      const failed = (await Promise.allSettled(slots)).find((r) => r.status === 'rejected')
+      if (failed) throw failed.reason
     } finally {
       this.draining = false
+      // a first file that finishes without waiting (cloud-only, or gone since the
+      // scan) ends the slots before the rest is enqueued, and those enqueues find
+      // `draining` still set: what they left is picked up here
+      if (this.queue.length && !this.stopped) void this.drain()
     }
   }
 

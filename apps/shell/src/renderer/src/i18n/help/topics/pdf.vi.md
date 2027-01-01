@@ -7,6 +7,7 @@ Trình soạn thảo PDF có năm thẻ ruy-bâng: **Trang chủ / Chú thích /
 - Thanh bên trái: **hình thu nhỏ** (nhấp để nhảy, vùng đang hiện được đánh dấu) hoặc **mục lục** (bookmark, nếu có).
 - Thu phóng: bộ điều khiển tỉ lệ ở góc dưới bên phải; ctrl+lăn chuột thay đổi từng bậc.
 - Mức thu phóng khi mở: mục **Khi mở** trên tab Xem chọn chế độ xem ban đầu của PDF mới mở: vừa chiều rộng, vừa trang, hoặc mức thu phóng từ 50% đến 200%. PDF nào bạn đã tự đổi mức thu phóng sẽ mở lại theo mức đó.
+- Màu giấy: mục **Màu giấy** trên tab Xem cho phép chọn **Trắng**, **Kem** hoặc **Tối**. Lựa chọn được giữ cho các PDF bạn mở sau đó. Nó chỉ thay đổi hiển thị trên màn hình, không thay đổi tệp đã lưu hay bản in.
 - Di chuyển khung nhìn: bật **Công cụ bàn tay** (tab Trang chủ và Xem) rồi kéo để di chuyển trang theo mọi hướng. Khi bật, kéo sẽ không chọn chữ và nhấp thường vào liên kết vẫn mở liên kết. Kéo trong khi giữ nút giữa (con lăn) sẽ di chuyển khung nhìn mà không cần công cụ. Nhấn Esc hoặc chọn công cụ khác để tắt. Khi không chọn chữ nào, nhấn H để bật hoặc tắt. Nhấp nút giữa một lần để bắt đầu tự cuộn.
 - Xoay: theo từng trang hoặc tất cả các trang từ menu Trang; góc xoay được ghi lại khi lưu.
 - Tìm kiếm: ctrl+F tìm trong toàn văn, tô sáng mọi kết quả.

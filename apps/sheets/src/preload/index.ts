@@ -81,6 +81,7 @@ import {
   MAX_SAVE_STRUCTURAL_OPS,
   SAVE_EDITS_CHUNK_JSON_MAX,
 } from '../shared/ipc-channels'
+import { systemMemoryOf } from '../shared/system-memory'
 import {
   SUBSCRIPTION_USAGE_CHANNEL,
   isSubscriptionProviderId,
@@ -156,7 +157,7 @@ const aiSubscription: SubscriptionApi = {
 }
 
 const desktopApi: DesktopApi = {
-  systemMemoryBytes: process.getSystemMemoryInfo().total * 1024,
+  systemMemoryBytes: systemMemoryOf(process.argv),
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   fontFamilyInfo: (families) => ipcRenderer.invoke('app:font-family-info', families),
   openSourcePath: (path: string) => ipcRenderer.invoke('home:open-path', path),

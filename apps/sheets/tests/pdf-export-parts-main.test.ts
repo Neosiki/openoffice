@@ -15,6 +15,10 @@ vi.mock('electron', () => ({
     }
     static fromWebContents = () => null
     loadFile = async () => {}
+    show = () => {}
+    focus = () => {}
+    once = () => {}
+    isDestroyed = () => false
     destroy = () => {}
   },
   dialog: {},

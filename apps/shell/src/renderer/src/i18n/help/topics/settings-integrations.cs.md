@@ -69,7 +69,7 @@ Nastavení může zaregistrovat GenOffice jako aplikaci pro soubory .docx / .xls
 
 Pod **Nastavit ručně ▸ Místní HTTP server** umí aplikace server spustit sama — přepínač zapnutí a port — a část **Pokročilé** přidá adresu pro kontrolu stavu a soubor protokolu. Naslouchá pouze na localhostu.
 
-V horní části **Nastavení ▸ Integrace** sdružuje sekce **Připojené služby** Disk Google, Notion, Canva, Trezor Obsidian, Korean Law MCP, kordoc MCP a servery MCP, které jste přidali sami. Tam AI v GenOffice používá vnější nástroje; v části **Používat GenOffice z jiných programů AI** je to naopak.
+V horní části **Nastavení ▸ Integrace** sdružuje sekce **Připojené služby** Disk Google, Notion, Canva, Trezor Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP a servery MCP, které jste přidali sami. Tam AI v GenOffice používá vnější nástroje; v části **Používat GenOffice z jiných programů AI** je to naopak.
 
 ## Přehled příkazů
 

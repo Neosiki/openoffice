@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { Dropdown, fontFamilyLabel } from '@genoffice/ui'
+import { Dropdown, familiesAndWeights, fontFamilyLabel } from '@genoffice/ui'
 
 import { ColorDropdown } from './ColorDropdown'
 import { draftFromSelection, formatCellsCommands, type FormatCellsDraft } from './format-cells'
@@ -174,7 +174,7 @@ export function FormatCellsDialog({
   useEffect(() => loadSystemFonts(), [loadSystemFonts])
   // Korean UI: installed Korean fonts first, each with its Korean name (as in the ribbon)
   const koFontInfo = lang === 'ko' ? fontInfo : undefined
-  const fontGroups = fontFamilyGroups(systemFontFamilies, draft.family, koFontInfo)
+  const fontGroups = fontFamilyGroups(systemFontFamilies, draft.family, koFontInfo, fontInfo)
   const sizeOptions =
     !draft.size || FONT_SIZES.includes(draft.size)
       ? FONT_SIZES
@@ -438,9 +438,10 @@ export function FormatCellsDialog({
                   options={[
                     { value: '', label: t('dlgFcUnchanged') },
                     ...[
-                      ...fontGroups.common,
-                      ...[...fontGroups.hangul, ...fontGroups.system].filter(
-                        (f) => !fontGroups.common.includes(f),
+                      // a weight is a font of its own to Excel, listed after its family
+                      ...familiesAndWeights(
+                        [...fontGroups.common, ...fontGroups.hangul, ...fontGroups.system],
+                        fontInfo,
                       ),
                     ].map((f) => ({ value: f, label: fontFamilyLabel(f, koFontInfo) })),
                   ]}

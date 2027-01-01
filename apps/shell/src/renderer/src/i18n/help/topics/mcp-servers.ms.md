@@ -4,12 +4,13 @@ Pelayan MCP ialah perkhidmatan yang menyediakan alat yang boleh digunakan oleh A
 
 ## Perkhidmatan bersambung yang disyorkan
 
-Di bahagian atas **Tetapan ▸ Integrasi**, GenOffice menghimpunkan Google Drive bersama lima perkhidmatan sedia guna di atas pelayan MCP tersuai:
+Di bahagian atas **Tetapan ▸ Integrasi**, GenOffice menghimpunkan Google Drive bersama enam perkhidmatan sedia guna di atas pelayan MCP tersuai:
 
 - **Notion** dan **Canva**: sambung melalui satu aliran log masuk pelayar. Anda juga boleh melampirkan sehingga 20 halaman Notion terus dari menu **+** dalam editor (salinan sementara dibersihkan selepas 7 hari).
 - **Peti Obsidian**: terbina dalam GenOffice tanpa aplikasi atau proses tambahan. Tambah folder tempatan untuk mencari, membaca dan menyunting nota `.md` secara terus (pemadaman hanya ke tong sampah OS, tiada fail tambahan dicipta dalam peti, kekal tersedia walaupun alat internet dimatikan) serta lampirkannya dari menu **+**.
 - **Korean Law MCP**: mencari undang-undang Korea selepas memasukkan `LAW_OC` dan membenarkan arahan tempatan.
 - **kordoc MCP**: membaca dan menukar fail HWP/HWPX tempatan selepas membenarkan arahan. Penyembunyian editor tidak terpakai pada fail yang dibaca terus oleh kordoc.
+- **Korean Report HWPX MCP**: membuat draf kelulusan, laporan, pelan, minit mesyuarat dan siaran akhbar kementerian dalam format kerajaan Korea (HWPX). Selepas membenarkan arahan, pakej sumber terbuka terbitan Upstage dijalankan pada PC ini. Fail disimpan dalam `korean-report-hwpx` di folder pengguna anda. Penyembunyian editor tidak terpakai pada fail yang dibacanya terus.
 - **Butang Perkhidmatan bersambung**: sentiasa dipaparkan di sebelah medan AI untuk menogol Google Drive (dalam editor), setiap peti Obsidian atau pelayan MCP bagi sembang semasa, atau membuka **Tetapan ▸ Integrasi**.
 
 ## Menambah pelayan

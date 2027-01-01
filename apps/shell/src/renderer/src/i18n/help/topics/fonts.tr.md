@@ -8,6 +8,8 @@ Her düzenleyicinin yazı tipi seçicisi şunları birleştirir: bu bilgisayarda
 
 Listedeki her yazı tipi ya bu bilgisayarda kuruludur ya da uygulamayla birlikte gelir. Hiçbir şey indirilmez.
 
+Docs, Sheets ve Slides'ta birden çok kalınlığı olan yazı tipinin adının sağında bir ok bulunur. Oka tıklayınca Light, Medium, Black gibi kalınlıklar altta listelenir; birini seçerek metne uygulayın. Adı yazı tipi kutusuna da yazabilirsiniz, örneğin "Noto Sans KR Light". Word, Excel ve PowerPoint kalınlıkları aynı adlarla kullanır, bu yüzden dosya o yazı tipinin bulunduğu bir bilgisayarda aynı kalınlıkta açılır. Normal Bold listede olmayabilir: bunun için **Kalın** düğmesini kullanın.
+
 ## Yazı tipi dosyası kurma (Slides)
 
 - Slides yazı tipi listesinin altındaki **Yazı tipi dosyası kur…** elinizdeki yazı tipi dosyalarını ekler: .ttf, .otf, .ttc veya .otc.

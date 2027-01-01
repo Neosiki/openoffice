@@ -448,7 +448,7 @@ async fn placeholder_is_swapped_for_the_sealed_token() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:upstage-free"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some(r#"{"model":"solar-free"}"#),
         ),
@@ -465,7 +465,7 @@ async fn placeholder_is_swapped_for_the_sealed_token() {
         "authorization: bearer {}",
         TOKEN.to_ascii_lowercase()
     )));
-    assert!(seen.contains("x-data-collection: allow"));
+    assert!(seen.contains("x-collect-log-payload: true"));
     assert!(!seen.contains("__sealed__"));
     // an echoed token is masked like a key
     assert!(body_of(&events).contains("[redacted]"));
@@ -554,7 +554,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:openai"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some("{}"),
         ))
@@ -563,7 +563,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
         !planned
             .headers
             .iter()
-            .any(|(k, _)| k == "x-data-collection")
+            .any(|(k, _)| k == "x-collect-log-payload")
     );
 
     f.store
@@ -577,7 +577,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:upstage-free"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some("{}"),
         ))
@@ -587,7 +587,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
         planned
             .headers
             .iter()
-            .any(|(k, v)| k == "x-data-collection" && v == "allow")
+            .any(|(k, v)| k == "x-collect-log-payload" && v == "true")
     );
     assert!(planned.headers.iter().any(|(k, v)| {
         k == "authorization" && v == format!("Bearer {TOKEN}").as_str() && v.is_sensitive()

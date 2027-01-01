@@ -25,7 +25,7 @@ import {
   type PrintLayoutInvokeEvent,
 } from '@genoffice/electron-utils/print-arranged'
 import { uprightPaperPt } from '@genoffice/electron-utils/print-upright'
-import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
+import { PRINT_READY_SCRIPT, isNativeWayland } from '@genoffice/electron-utils/print-window'
 import { safeFileNameBase } from '../shared/formats'
 import { WHITEBOARD_CHANNELS } from '../shared/ipc'
 import type {
@@ -276,6 +276,13 @@ export function registerWhiteboardExportIpc(
         await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
         await win.webContents.executeJavaScript(PRINT_READY_SCRIPT).catch(() => {})
         return await new Promise<PrintResult>((resolve) => {
+          // on Wayland the dialog of a hidden window ends the app (printHtmlDocument), and
+          // print() never answers for a window closed under its dialog
+          if (isNativeWayland()) {
+            win.show()
+            win.focus()
+            win.once('closed', () => resolve({ ok: false, canceled: true }))
+          }
           win.webContents.print({ printBackground: true }, (success, failureReason) => {
             if (success) resolve({ ok: true })
             else if (isPrintCancel(failureReason)) resolve({ ok: false, canceled: true })

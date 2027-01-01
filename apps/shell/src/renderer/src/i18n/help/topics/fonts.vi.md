@@ -8,6 +8,8 @@ Bộ chọn phông của mỗi trình soạn thảo gộp: các phông đã cài
 
 Mọi phông trong danh sách đều là phông đã cài trên máy tính này hoặc phông đi kèm ứng dụng. Không có gì được tải về.
 
+Trong Docs, Sheets và Slides, phông chữ có nhiều độ đậm sẽ có mũi tên ở bên phải tên. Bấm vào đó để liệt kê các độ đậm bên dưới, như Light, Medium hoặc Black, rồi chọn một độ đậm cho văn bản. Bạn cũng có thể gõ tên vào ô phông chữ, ví dụ "Noto Sans KR Light". Word, Excel và PowerPoint gọi các độ đậm bằng cùng tên, nên tệp mở ra với cùng độ đậm trên máy tính có phông chữ đó. Bold thông thường có thể không có trong danh sách: hãy dùng nút **In đậm**.
+
 ## Cài đặt tệp phông chữ (Slides)
 
 - Ở cuối danh sách phông của Slides, **Cài đặt tệp phông chữ…** thêm các tệp phông mà bạn đã có sẵn: .ttf, .otf, .ttc hoặc .otc.

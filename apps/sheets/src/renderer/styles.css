@@ -1612,6 +1612,14 @@ html.genoffice-popover-open .ribbon-tabs {
   font-weight: 600;
 }
 
+.menu-select-drop button.nested {
+  padding-left: 28px;
+}
+
+.gs-font-row:has(.gs-font-weights) > button:first-child {
+  padding-right: 32px;
+}
+
 /* group break above the enumerated system fonts */
 .menu-select-drop button.sep-above {
   border-top: 1px solid var(--border-strong);

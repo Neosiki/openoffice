@@ -35,6 +35,7 @@ interface ListedFace {
   bold: boolean
   italic: boolean
   weight?: string
+  stretch?: string
   src?: string
   installed?: boolean
   strikes?: boolean
@@ -119,6 +120,7 @@ export async function syncPrivateFonts(): Promise<void> {
           face = new FontFace(f.family, data, {
             weight: f.weight ?? (f.bold ? '700' : '400'),
             style: f.italic ? 'italic' : 'normal',
+            ...(f.stretch ? { stretch: f.stretch } : {}),
           })
           document.fonts.add(face)
           await face.load()

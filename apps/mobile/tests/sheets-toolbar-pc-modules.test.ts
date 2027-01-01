@@ -76,6 +76,8 @@ describe('the desktop code behind the phone edit toolbar', () => {
     // 2026-12-27 (decision 0290): the desktop's changes of a great many cells at once
     // (`wideEdits`), its waiting for a workbook that is still loading and its own calculation are
     // not on the phone, whose context has null for them.
+    // 2026-12-31 (#1357): `sortsLinks` says that a sort takes the links along. The phone's context
+    // leaves it out until its own sort does (docs/tracking/status.md, next mobile version).
     expect(
       blockDigest(
         'App.tsx',
@@ -83,7 +85,7 @@ describe('the desktop code behind the phone edit toolbar', () => {
         'function handleUndo(',
       ),
       'App.tsx runUiOps and opExecutorContext',
-    ).toBe('bb50a73bde11d5731402004d1f1b54d3a1b1d2829a5406808af8e2d6b1cd4a01')
+    ).toBe('f6e7b2886ffc0a0d148303e15ad793e865d505a79602891479eeede22120622d')
     expect(
       blockDigest(
         'App.tsx',

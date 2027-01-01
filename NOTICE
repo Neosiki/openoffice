@@ -596,7 +596,11 @@ what it works with. The file-type icons and the AI provider marks in the app
 are original drawings, not those companies' logos.
 
 The Apache License 2.0 grants no rights to the names or logos "IeumOffice",
-"이음오피스" or "GenOffice" (section 6).
+"이음오피스" or "GenOffice" (section 6). "IeumOffice" and "이음오피스" may be used
+to credit the source. Using either name or the logo for a modified version or
+for another product, service, web address, repository or package needs prior
+written permission; README.md ("이음오피스 이름과 로고") and README.en.md ("The
+IeumOffice name and logo") give the details.
 
 Contact
 

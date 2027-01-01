@@ -12,6 +12,8 @@ Apabila sistem dapat menyenaraikan fon tempatan, senarai itu dikumpulkan mengiku
 
 Setiap fon dalam senarai itu sama ada dipasang pada PC ini atau disertakan bersama aplikasi. Tiada apa-apa yang dimuat turun.
 
+Dalam Docs, Sheets dan Slides, fon yang mempunyai beberapa ketebalan ada anak panah di sebelah kanan namanya. Klik untuk menyenaraikan ketebalan di bawahnya, seperti Light, Medium atau Black, dan pilih satu untuk teks. Anda juga boleh menaip namanya dalam kotak fon, contohnya "Noto Sans KR Light". Word, Excel dan PowerPoint menggunakan nama yang sama untuk ketebalan, jadi fail dibuka dengan ketebalan yang sama pada PC yang mempunyai fon itu. Bold biasa mungkin tiada dalam senarai: gunakan butang **Tebal**.
+
 ## Memasang fail fon (Slides)
 
 - Di bahagian bawah senarai fon Slides, **Pasang fail fon…** menambah fail fon yang anda sudah ada: .ttf, .otf, .ttc atau .otc.

@@ -240,8 +240,6 @@ export async function openForSave(
 
   const main = await import('../src/main/sheets-main')
   if (!electron.bridge.contents) main.createSheetsView({ includeAiHandlers: false })
-  // What Electron adds to a preload's process.
-  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   const exposed = electron.exposed.get('desktopApi') as DesktopApi
   const sent: unknown[][] = []
