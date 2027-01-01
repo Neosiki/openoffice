@@ -118,6 +118,12 @@ describe('Connector preset improvements', () => {
     expect(text).toContain('open_generated_hwp')
   })
 
+  it('asks the paperwork server for chapter headings in a band', () => {
+    // the server's own default is a plain line, which runs into the text above it
+    const text = MCP_PRESETS['korean-report-hwpx'].presetInstructions
+    expect(text).toContain('structure.heading_style to "band"')
+  })
+
   it('formats ISO timestamps into readable local dates in the connector picker', () => {
     const formatted = formatPickerSubtitle(
       { id: 'p1', title: 'Test', subtitle: '2026-11-16T05:22:00.000Z', pageCount: 12 },

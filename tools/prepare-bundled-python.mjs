@@ -19,8 +19,9 @@
  *      names agents look up on PATH;
  *   4. when the result runs on this host, import the self-check modules.
  * The folder is written only when every step succeeded; a stamp file makes a
- * second run with the same lock a no-op. Exit code 0 = ready, 1 = failed
- * (the packaging hook then ships that platform without Python).
+ * second run with the same lock a no-op. Exit code 0 = ready, 1 = failed.
+ * The packaging hook runs this through tools/retry-on-network-error.mjs, which
+ * reads the error printed here to tell a dropped connection from the rest.
  */
 
 import { execFileSync } from 'node:child_process'
@@ -429,6 +430,10 @@ try {
   if (args.lock) await refreshLock()
   else await prepare(args)
 } catch (err) {
-  console.error(`[bundled-python] ${err instanceof Error ? err.message : err}`)
+  // fetch says only "fetch failed" or "terminated"; its cause names the error
+  const cause = err?.cause?.code ?? err?.cause?.message
+  console.error(
+    `[bundled-python] ${err instanceof Error ? err.message : err}${cause ? ` (${cause})` : ''}`,
+  )
   process.exit(1)
 }

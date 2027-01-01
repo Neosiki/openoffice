@@ -64,7 +64,7 @@ workflows:
 
       - name: Install dependencies
         # dependency install scripts never see the signing secrets
-        script: env -u MAC_CSC_LINK -u MAC_CSC_KEY_PASSWORD -u IOS_CERTIFICATE -u IOS_CERTIFICATE_PASSWORD -u IOS_MOBILE_PROVISION -u APP_STORE_CONNECT_KEY_P8 -u APP_STORE_CONNECT_KEY_ID -u APP_STORE_CONNECT_ISSUER_ID -u GENOFFICE_GOOGLE_CLIENT_ID -u GENOFFICE_GOOGLE_CLIENT_SECRET npm ci
+        script: env -u MAC_CSC_LINK -u MAC_CSC_KEY_PASSWORD -u IOS_CERTIFICATE -u IOS_CERTIFICATE_PASSWORD -u IOS_MOBILE_PROVISION -u APP_STORE_CONNECT_KEY_P8 -u APP_STORE_CONNECT_KEY_ID -u APP_STORE_CONNECT_ISSUER_ID -u GENOFFICE_GOOGLE_CLIENT_ID -u GENOFFICE_GOOGLE_CLIENT_SECRET node tools/retry-on-network-error.mjs npm ci
 
       - name: Build apps and the sidecars for both CPUs
         script: |

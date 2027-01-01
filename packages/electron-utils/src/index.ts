@@ -45,6 +45,8 @@ export {
   GITHUB_REPO_OWNER,
   GITHUB_REPO_SLUG,
   GITHUB_REPO_URL,
+  PRODUCT_MIRROR_UPDATE_URL,
+  PRODUCT_WEBSITE_DOWNLOAD_URL,
   githubReleaseTagUrl,
 } from './github-menu'
 export {
