@@ -40,9 +40,12 @@ export function ownIds(svg: string, prefix: string): string {
     .replace(/\bhref="#([^"]+)"/g, (_, id: string) => `href="#${prefix}${id}"`)
 }
 
-/** A line exactly as the engine draws a solid one: no dash, no marker, nothing else on it. */
+/**
+ * A line exactly as the engine draws a solid one: no dash, no marker, nothing else on it. Pages
+ * drawn for print have `crispEdges` on the thin ones.
+ */
 const SOLID_LINE =
-  /<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)" stroke="([^"]+)" stroke-width="([\d.]+)"\/>/g
+  /<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)" stroke="([^"]+)" stroke-width="([\d.]+)"(?: shape-rendering="crispEdges")?\/>/g
 
 /** Ends this close (px) are level: the engine's own sums leave that much behind. */
 const LEVEL_PX = 0.005
