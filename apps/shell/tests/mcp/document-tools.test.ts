@@ -269,6 +269,11 @@ describe('path policy helpers', () => {
     expect(sanitizeFileBase('com10')).toBe('com10')
   })
 
+  it('never cuts a character in half at the length limit', () => {
+    // the cut at 80 falls between the two halves of the emoji
+    expect(sanitizeFileBase(`${'a'.repeat(79)}😀 report`)).toBe('a'.repeat(79))
+  })
+
   it('rejects a relative explicit path', () => {
     expect(() =>
       resolveTargetPath({ version: 'x', defaultSaveDir: () => dir }, 't', 'relative.docx'),
