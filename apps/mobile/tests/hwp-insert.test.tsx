@@ -1,19 +1,11 @@
-// Putting a table and a picture in on the page view: the table asks the page editor for its grid,
-// which the page editor only opens when told a person is there; the picture goes to the plugin.
+// Putting a picture in on the page view: it goes to the plugin. What the page editor refuses is not
+// taken for a change.
 import { act, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const studio = vi.hoisted(() => ({
-  execute: vi.fn(
-    async (
-      _id: string,
-      _params?: unknown,
-      _options?: { allowDialog?: boolean },
-    ): Promise<unknown> => ({
-      ok: true,
-    }),
-  ),
+  execute: vi.fn(async (_id: string): Promise<unknown> => ({ ok: true })),
   invoke: vi.fn(async (_id: string, _method: string, _args: unknown[]): Promise<unknown> => null),
 }))
 
@@ -92,18 +84,7 @@ afterEach(() => {
   studio.invoke.mockImplementation(async () => null)
 })
 
-describe('the page view’s insert buttons', () => {
-  it('open the grid for a table, and nothing counts as changed until a size is picked', async () => {
-    await open('edit')
-    // the page editor’s own rule (automation/host.ts)
-    studio.execute.mockImplementation(async (_id, _params, options) =>
-      options?.allowDialog ? { ok: true } : { ok: false, reason: 'needs-dialog' },
-    )
-    await expect(act(() => ref.current!.runAction('insertTable'))).resolves.toBe(true)
-    expect(studio.execute).toHaveBeenCalledWith('table:create', {}, { allowDialog: true })
-    expect(onDirty).not.toHaveBeenCalled()
-  })
-
+describe('the page view’s commands', () => {
   it('do not take a command the page editor refused for a change', async () => {
     await open('edit')
     studio.execute.mockImplementation(async () => ({ ok: false, reason: 'disabled' }))
@@ -132,7 +113,6 @@ describe('the page view’s insert buttons', () => {
   it('put nothing in while the document is only viewed', async () => {
     await open('view')
     await expect(act(() => ref.current!.insertPicture(PICTURE))).resolves.toBe(false)
-    await expect(act(() => ref.current!.runAction('insertTable'))).resolves.toBe(false)
     expect(studio.invoke.mock.calls.some(([, method]) => method === 'insertMobilePicture')).toBe(
       false,
     )

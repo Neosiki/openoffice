@@ -60,5 +60,6 @@ export const ja = {
     '選択範囲より上または内の行が高いため、選択範囲のみ均等にできません。表全体を選択してください。',
   errNoRoom: '文字が均等な行高に収まらないため変更しませんでした。',
   errNestedRefused: '入れ子の表ではこの操作を実行できません。',
+  errNoTablePlace: 'ここには表を挿入できません。本文をタップしてから、もう一度お試しください。',
   errGeneric: '表の構造を変更できませんでした。',
 } as const satisfies Record<keyof typeof zh, string>

@@ -60,6 +60,7 @@ import type {
 import type { FlowFormatAction, FlowMemo, HwpFontSelection } from './flowEditing'
 import { createFlowSyncedPort } from './flowSyncedPort'
 import { HwpCellSplitSheet } from './HwpCellSplitSheet'
+import { HwpInsertTableSheet } from './HwpInsertTableSheet'
 import { HwpFlowView, type HwpFlowViewHandle } from './HwpFlowView'
 import { HwpMobileEditor, type HwpMobileEditorHandle, type HwpQuickAction } from './HwpMobileEditor'
 import { HwpTableSheet } from './HwpTableSheet'
@@ -1203,6 +1204,7 @@ function startHwpDocument(
     const [tableState, setTableState] = useState<MobileTableState | null>(null)
     const [tableSheetOpen, setTableSheetOpen] = useState(false)
     const [cellSplitOpen, setCellSplitOpen] = useState(false)
+    const [insertTableOpen, setInsertTableOpen] = useState(false)
     /** The shell's format sheet ([Aa]); the block menu of the page view opens it too. */
     const [formatSheetOpen, setFormatSheetOpen] = useState(false)
     const [alignSheetOpen, setAlignSheetOpen] = useState(false)
@@ -1310,6 +1312,7 @@ function startHwpDocument(
     useEffect(() => {
       if (mode !== 'edit' || !canEditActive || hwpLayout !== 'page' || lost) {
         setCellSplitOpen(false)
+        setInsertTableOpen(false)
         setTableSheetOpen(false)
         setTableState(null)
         dismissTableDeleteUndo()
@@ -1325,7 +1328,7 @@ function startHwpDocument(
 
     // The sheet lies over the lower half, where the keyboard would come up again over its
     // buttons; the docked panel stands beside the page and leaves the typing alone.
-    const tableSheetCovers = tableSheetOpen && !isWideTableDock
+    const tableSheetCovers = (tableSheetOpen && !isWideTableDock) || insertTableOpen
     useEffect(() => {
       if (tableSheetCovers) hwpEditorRef.current?.hideKeyboard()
     }, [tableSheetCovers])
@@ -1412,6 +1415,11 @@ function startHwpDocument(
       },
       [handleTableAction],
     )
+
+    const openInsertTable = useCallback(() => {
+      setAlignSheetOpen(false)
+      setInsertTableOpen(true)
+    }, [])
 
     const openPageThumbs = useCallback(async () => {
       await ensureStudioMounted()
@@ -1612,6 +1620,11 @@ function startHwpDocument(
         label: tNow(label),
         onPress: () => void hwpEditorRef.current?.runAction(id),
       })
+      const insertTable: EditorQuickActionItem = {
+        id: 'insertTable',
+        label: tNow('insertTable'),
+        onPress: openInsertTable,
+      }
       const tableAction: EditorQuickActionItem[] =
         mode === 'edit' && canEditActive && tableState !== null
           ? [
@@ -1641,7 +1654,7 @@ function startHwpDocument(
           hwp('numberedList', 'numberedList'),
           hwp('fontBigger', 'fontBigger'),
           hwp('fontSmaller', 'fontSmaller'),
-          hwp('insertTable', 'insertTable'),
+          insertTable,
         ],
         formatGroups: [
           {
@@ -1672,7 +1685,7 @@ function startHwpDocument(
             id: 'insert',
             title: tNow('fmtGroupInsert'),
             items: [
-              hwp('insertTable', 'insertTable'),
+              insertTable,
               {
                 id: 'image',
                 label: tNow('insertImage'),
@@ -1697,6 +1710,7 @@ function startHwpDocument(
       lang,
       mode,
       openFontPicker,
+      openInsertTable,
       openMemos,
       openPageNumbers,
       tNow,
@@ -2066,6 +2080,12 @@ function startHwpDocument(
           lang={lang}
           onClose={() => setCellSplitOpen(false)}
           onApply={handleSplitCells}
+        />
+        <HwpInsertTableSheet
+          open={insertTableOpen}
+          lang={lang}
+          onClose={() => setInsertTableOpen(false)}
+          onInsert={(size) => handleTableAction({ action: 'createTable', ...size })}
         />
       </>
     )

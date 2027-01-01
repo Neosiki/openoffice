@@ -59,5 +59,6 @@ export const th = {
   errBlockHeightOverflow: 'แถวเหนือหรือภายในช่วงที่เลือกสูงกว่าค่าที่บันทึกไว้ โปรดเลือกทั้งตาราง',
   errNoRoom: 'ข้อความไม่พอดีกับความสูงแถวที่เท่ากัน',
   errNestedRefused: 'ไม่รองรับคำสั่งนี้ในตารางซ้อน',
+  errNoTablePlace: 'แทรกตารางตรงนี้ไม่ได้ แตะที่ข้อความแล้วลองอีกครั้ง',
   errGeneric: 'ไม่สามารถแก้ไขโครงสร้างตารางได้',
 } as const satisfies Record<keyof typeof zh, string>

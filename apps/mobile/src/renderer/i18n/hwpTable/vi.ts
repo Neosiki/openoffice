@@ -60,5 +60,6 @@ export const vi = {
     'Hàng phía trên hoặc trong vùng chọn cao hơn mức đã lưu. Hãy chọn cả bảng.',
   errNoRoom: 'Văn bản không vừa chiều cao hàng bằng nhau.',
   errNestedRefused: 'Thao tác này không khả dụng trong bảng lồng nhau.',
+  errNoTablePlace: 'Không thể chèn bảng ở đây. Hãy chạm vào văn bản rồi thử lại.',
   errGeneric: 'Không thể cập nhật cấu trúc bảng.',
 } as const satisfies Record<keyof typeof zh, string>

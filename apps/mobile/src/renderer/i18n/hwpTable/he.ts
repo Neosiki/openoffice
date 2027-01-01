@@ -59,5 +59,6 @@ export const he = {
   errBlockHeightOverflow: 'שורות מעל או בתוך הבחירה גבוהות מהשמור. בחרו את כל הטבלה.',
   errNoRoom: 'הטקסט אינו נכנס בגובה שורה שווה.',
   errNestedRefused: 'פעולה זו אינה זמינה בטבלה מקוננת.',
+  errNoTablePlace: 'לא ניתן להוסיף כאן טבלה. יש להקיש בתוך הטקסט ולנסות שוב.',
   errGeneric: 'לא ניתן לעדכן את מבנה הטבלה.',
 } as const satisfies Record<keyof typeof zh, string>

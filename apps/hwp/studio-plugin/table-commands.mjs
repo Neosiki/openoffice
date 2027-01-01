@@ -261,16 +261,17 @@ export function createTableCommands(host) {
 
   /**
    * Where 표 만들기 would put a table: the widths that fit there (`column`, `paragraph`, HWPUNIT) and
-   * whether it is in a cell. Null where none can be made, and then that is said.
+   * whether it is in a cell. Null where none can be made, and then that is said, or handed to
+   * `refuse`.
    */
-  function roomForTable(services) {
+  function roomForTable(services, refuse = say) {
     const ih = services?.getInputHandler?.()
     const cursor = ih?.cursor
     const pos = ih?.getCursorPosition?.()
     if (!pos) return null
     // the caret's place is the body's there, and the table would go into it unseen
     if (cursor?.isInHeaderFooter?.() || cursor?.isInFootnote?.()) {
-      say(
+      refuse(
         '머리말·꼬리말과 주석에는 아직 표를 만들 수 없습니다. 본문에 커서를 두세요.',
         'A table cannot be made in a header, a footer or a note yet. Put the caret in the text.',
       )
@@ -278,7 +279,7 @@ export function createTableCommands(host) {
     }
     const widths = fittingWidths(services.wasm, pos, cursor?.getRect?.())
     if (!widths) {
-      say(
+      refuse(
         '묶은 개체의 글상자에는 아직 표를 만들 수 없습니다. 글상자 밖에 커서를 두세요.',
         'A table cannot be made in a text box of grouped objects yet. Put the caret outside it.',
       )
@@ -288,13 +289,13 @@ export function createTableCommands(host) {
   }
 
   /** 표 만들기 at the caret, which goes into the first cell (table-create.mjs createTableAt). */
-  function createTable(services, spec) {
+  function createTable(services, spec, refuse = say) {
     const ih = services?.getInputHandler?.()
     const pos = ih?.getCursorPosition?.()
     if (!pos) return false
     if (ih.cursor?.isInCellSelectionMode?.()) ih.exitCellSelectionMode?.()
     const done = run({ ih }, 'createTable', (wasm) => createTableAt(wasm, pos, spec))
-    if (!done) say('이 자리에는 표를 만들 수 없습니다.', 'A table cannot be made here.')
+    if (!done) refuse('이 자리에는 표를 만들 수 없습니다.', 'A table cannot be made here.')
     ih.focus?.()
     return done
   }
