@@ -30,7 +30,12 @@ function tableLines(model: TableModel, out: string[]): void {
     const cells: string[] = []
     const nested: TableModel[] = []
     for (const cell of row) {
-      if (cell.vMerge === 'continue' || cell.hMerge === 'continue') continue
+      if (cell.hMerge === 'continue') continue
+      if (cell.vMerge === 'continue') {
+        // under a merged cell: its place stays, or the row would move over
+        cells.push('')
+        continue
+      }
       if (cell.cellRevision?.kind === 'del') continue
       const paras = cell.richParas
         ? cell.richParas.map((para) => runText(para.runs))
@@ -106,6 +111,54 @@ function isTextBlock(node: DocxEditorJson): boolean {
   return (node.content ?? []).some((child) => child.type === 'text' || child.type === 'hardBreak')
 }
 
+const spanOf = (value: unknown): number =>
+  typeof value === 'number' && value > 1 ? Math.floor(value) : 1
+
+/**
+ * A table of the editor's document. A cell merged over rows is only in its first one; the rows
+ * under it get an empty place for it, so that every value stays in its column.
+ */
+function tableNodeLines(table: DocxEditorJson, out: string[]): void {
+  /** merged cells that reach into the row being read: first column, columns and rows left */
+  let above: { column: number; width: number; rows: number }[] = []
+  for (const row of table.content ?? []) {
+    const nested: string[] = []
+    const cells: string[] = []
+    const next = above.filter(({ rows }) => rows > 1).map((m) => ({ ...m, rows: m.rows - 1 }))
+    let column = 0
+    const skipMerged = () => {
+      for (let m = at(); m; m = at()) {
+        cells.push('')
+        column += m.width
+      }
+      function at() {
+        return above.find((merged) => merged.column === column)
+      }
+    }
+    for (const cell of (row.content ?? []).filter(({ type }) => TABLE_CELLS.has(type))) {
+      skipMerged()
+      const parts: string[] = []
+      for (const child of cell.content ?? []) {
+        blockLines(child, child.type === 'docNestedTable' ? nested : parts)
+      }
+      cells.push(
+        parts
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .join(' '),
+      )
+      const width = spanOf(cell.attrs?.colspan)
+      const rows = spanOf(cell.attrs?.rowspan)
+      if (rows > 1) next.push({ column, width, rows: rows - 1 })
+      column += width
+    }
+    skipMerged()
+    if (cells.some(Boolean)) out.push(cells.join(CELL_SEPARATOR))
+    out.push(...nested)
+    above = next
+  }
+}
+
 function blockLines(node: DocxEditorJson, out: string[]): void {
   if (SKIPPED_NODES.has(node.type)) return
   if (node.type === 'docNestedTable') {
@@ -120,23 +173,8 @@ function blockLines(node: DocxEditorJson, out: string[]): void {
     if (text) out.push(text)
     return
   }
-  if (node.type === 'docTableRow' || node.type === 'tableRow') {
-    const nested: string[] = []
-    const cells = (node.content ?? [])
-      .filter((cell) => TABLE_CELLS.has(cell.type))
-      .map((cell) => {
-        const parts: string[] = []
-        for (const child of cell.content ?? []) {
-          if (child.type === 'docNestedTable') blockLines(child, nested)
-          else blockLines(child, parts)
-        }
-        return parts
-          .map((part) => part.trim())
-          .filter(Boolean)
-          .join(' ')
-      })
-    if (cells.some(Boolean)) out.push(cells.join(CELL_SEPARATOR))
-    out.push(...nested)
+  if (node.type === 'docTable' || node.type === 'table') {
+    tableNodeLines(node, out)
     return
   }
   if (node.type !== 'doc' && (isTextBlock(node) || !node.content?.length)) {

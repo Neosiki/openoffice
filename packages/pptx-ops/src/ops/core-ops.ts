@@ -13,12 +13,11 @@ import {
   dissolveLoneMemberGroup,
   editGroupChildStroke,
   findGroupChild,
+  isPatternFillPatch,
   isSchemeFillPatch,
   resolveSchemePick,
   setElementFill,
   setElementStroke,
-  type GradientFillPatch,
-  type SchemeFillPatch,
   type StrokePatch,
   type TextElement,
 } from '@genoffice/pptx-engine'
@@ -29,6 +28,7 @@ import {
   requireFinite,
   requireGradientStops,
   requireHexColor,
+  requirePattern,
   requireSchemeColor,
   formatDiagram,
   resolveDiagram,
@@ -100,6 +100,8 @@ register({
       if (op.fill !== 'none') requireHexColor(op.fill, 'setFill', 'fill')
     } else if (isSchemeFillPatch(op.fill)) {
       requireSchemeColor(op.fill, 'setFill', 'fill')
+    } else if (isPatternFillPatch(op.fill)) {
+      requirePattern(op.fill, 'setFill', 'fill')
     } else if (typeof op.fill === 'object' && op.fill !== null && 'alpha' in op.fill) {
       requireAlpha(op.fill.alpha, 'setFill', 'fill.alpha')
     } else if (typeof op.fill === 'object' && op.fill !== null) {
@@ -108,7 +110,7 @@ register({
       if (grad.angle !== undefined) requireFinite(grad.angle, 'setFill', 'angle')
     } else {
       throw new GuidedError(
-        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, a theme color { scheme, lumMod?, lumOff? }, or { alpha } for another transparency of its solid color.',
+        'op "setFill" needs "fill": "none", a "#RRGGBB" color, a gradient patch object, a theme color { scheme, lumMod?, lumOff? }, a pattern { pattern, fg?, bg? }, or { alpha } for another transparency of its solid color.',
       )
     }
     if (op.group) {
@@ -125,7 +127,7 @@ register({
     resolveElement(ctx, op, { types: ['text', 'shape'], allowPart: true })
   },
   apply(op, ctx): OpRecord {
-    const fill = op.fill as string | GradientFillPatch | SchemeFillPatch | { alpha: number }
+    const fill = op.fill as Parameters<typeof setElementFill>[3]
     const diagram = resolveDiagram(ctx, op)
     if (diagram) {
       if (

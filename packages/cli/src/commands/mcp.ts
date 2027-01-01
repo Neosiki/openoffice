@@ -3,14 +3,16 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import {
   mcpAgentIds,
+  mcpAgentLabel,
+  mcpAgentPresent,
   mcpConfigFile,
   mcpSnippet,
   readMcpEntry,
   removeMcpEntry,
   writeMcpEntry,
+  type McpAgentId,
   type McpEntryState,
 } from '../agent-mcp'
-import { agentLabel, agentPresent, type AgentId } from '../agent-skills'
 import { flagBool, flagString } from '../args'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type Warning } from '../result'
@@ -23,7 +25,7 @@ const SUBCOMMANDS = ['install', 'uninstall', 'list']
 export const mcpCommand: CommandDef = {
   name: 'mcp',
   summary:
-    "Serve every command as a Model Context Protocol tool: on stdio for an MCP client on this machine (`claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`, Cursor, Claude Desktop), or with --http as a Streamable HTTP server that clients on other machines reach by URL. Over HTTP, files travel too: PUT /files/<name> uploads one and every tool takes http(s) URLs in place of paths; outputs come back as download URLs and, when small, as embedded resources. Ops, specs and Markdown are passed inline either way; a new deck goes through deck_start, deck_page and deck_build. `mcp install <agent|all>` registers the stdio server in a coding agent's MCP config (Claude Code, Codex, Cursor, Gemini CLI, Copilot CLI, OpenCode, Windsurf); `mcp uninstall <agent>` removes it; `mcp list` shows where each agent stands. The ops, cells and data parameters of the apply and create tools are advertised with the typed per-op schema of `guide <domain> --json`; --compact-schemas (or GENOFFICE_MCP_COMPACT_SCHEMAS=1) advertises them as plain arrays for clients with a small context budget.",
+    "Serve every command as a Model Context Protocol tool: on stdio for an MCP client on this machine (`claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`, Cursor, Claude Desktop), or with --http as a Streamable HTTP server that clients on other machines reach by URL. Over HTTP, files travel too: PUT /files/<name> uploads one and every tool takes http(s) URLs in place of paths; outputs come back as download URLs and, when small, as embedded resources. Ops, specs and Markdown are passed inline either way; a new deck goes through deck_start, deck_page and deck_build. `mcp install <agent|all>` registers the stdio server in an AI app's MCP config (Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf); `mcp uninstall <agent>` removes it; `mcp list` shows where each agent stands. The ops, cells and data parameters of the apply and create tools are advertised with the typed per-op schema of `guide <domain> --json`; --compact-schemas (or GENOFFICE_MCP_COMPACT_SCHEMAS=1) advertises them as plain arrays for clients with a small context budget.",
   usage:
     'mcp [--http <port> [--host <addr>] [--token <secret>]] [--compact-schemas] | mcp install <agent|all> [--dir <path>] [--force] | mcp uninstall <agent|all> [--dir <path>] [--force] | mcp list',
   quiet: (args) => args.positionals.length === 0,
@@ -178,7 +180,7 @@ type InstallStatus = 'installed' | 'updated' | 'unchanged' | 'occupied' | 'manua
 type UninstallStatus = 'removed' | 'absent' | 'occupied' | 'manual' | 'not_detected'
 
 interface AgentRow {
-  agent: AgentId
+  agent: McpAgentId
   label: string
   detected: boolean
   config: string
@@ -188,7 +190,7 @@ interface AgentRow {
 }
 
 interface Target {
-  id: AgentId
+  id: McpAgentId
   label: string
   file: string
   detected: boolean
@@ -239,23 +241,25 @@ function list(ctx: CommandContext) {
 }
 
 function target(
-  id: AgentId,
+  id: McpAgentId,
   dir: string | undefined,
-  detected: Set<AgentId>,
+  detected: Set<McpAgentId>,
   ctx: CommandContext,
 ): Target {
   const opts = { env: ctx.env, home: home(ctx.env), ...(dir ? { dir: resolve(ctx.cwd, dir) } : {}) }
   return {
     id,
-    label: agentLabel(id),
+    label: mcpAgentLabel(id),
     file: mcpConfigFile(id, opts)!,
     detected: dir !== undefined || detected.has(id),
   }
 }
 
 /** An agent counts when its own dotfolder exists; the skill table's shared row plays no part in MCP. */
-function mcpDetected(ctx: CommandContext): Set<AgentId> {
-  return new Set(mcpAgentIds().filter((id) => agentPresent(id, ctx.env, home(ctx.env))))
+function mcpDetected(ctx: CommandContext): Set<McpAgentId> {
+  return new Set(
+    mcpAgentIds().filter((id) => mcpAgentPresent(id, { env: ctx.env, home: home(ctx.env) })),
+  )
 }
 
 function edit(
@@ -278,7 +282,7 @@ function edit(
       suggestion: 'name the agent whose config lives in that folder',
     })
   }
-  if (name !== 'all' && !ids.includes(name as AgentId)) {
+  if (name !== 'all' && !ids.includes(name as McpAgentId)) {
     const guess = didYouMean(name, ids)
     throw new CliError(
       EXIT.usage,
@@ -292,7 +296,7 @@ function edit(
   }
   const { launcher: bin, launch } = launcher()
   const detected = mcpDetected(ctx)
-  const targets = (name === 'all' ? ids : [name as AgentId]).map((id) =>
+  const targets = (name === 'all' ? ids : [name as McpAgentId]).map((id) =>
     target(id, dir, detected, ctx),
   )
   const single = targets.length === 1 ? targets[0]! : null

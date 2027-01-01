@@ -10,7 +10,7 @@ import { createReadStream } from 'node:fs'
 import { mkdir, open, rename, rm, stat, statfs, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SpeechError } from './error'
-import { SPEECH_MODELS, type SpeechModel } from './models'
+import { FORMER_FILES, SPEECH_MODELS, type SpeechModel } from './models'
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
@@ -152,6 +152,16 @@ export class ModelStore {
     }
   }
 
+  /**
+   * Deletes what only earlier versions of the app used. Whoever had it fetched is asked about the
+   * new models when something is to be written down. What cannot go now goes at the next start.
+   */
+  async removeFormer(): Promise<void> {
+    for (const path of FORMER_FILES.flatMap((file) => this.filesOf({ file }))) {
+      await rm(path, REMOVE).catch(() => {})
+    }
+  }
+
   /** Makes the folder, and refuses what would leave the disk nearly full. */
   private async needRoom(bytes: number): Promise<void> {
     await mkdir(this.dir, { recursive: true })
@@ -160,11 +170,11 @@ export class ModelStore {
     }
   }
 
-  private placesOf(model: SpeechModel): string[] {
+  private placesOf(model: Pick<SpeechModel, 'file'>): string[] {
     return [this.dir, ...this.older].map((dir) => join(dir, model.file))
   }
 
-  private filesOf(model: SpeechModel): string[] {
+  private filesOf(model: Pick<SpeechModel, 'file'>): string[] {
     return this.placesOf(model).flatMap((path) => [path, `${path}.part`])
   }
 

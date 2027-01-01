@@ -23,6 +23,7 @@ import {
 } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { appendsAtEnd, touchedTopLevelBlocks } from './touched-blocks'
+import { readWebCellMarker, readWebTableMarker } from './paste-web-table'
 import { containsNode, localEditBlocks, touchedNeedsRecompute } from './local-edit'
 import { installProseMirrorPerf } from './prosemirror-perf'
 import type { EditorView } from '@tiptap/pm/view'
@@ -3611,7 +3612,11 @@ export const DocTable = Node.create({
     }
   },
   parseHTML() {
-    return [{ tag: 'table.doc-table' }, { tag: 'table' }]
+    // the layout of a pasted foreign table comes in markers (paste-web-table.ts)
+    return [
+      { tag: 'table.doc-table' },
+      { tag: 'table', getAttrs: (element) => ({ ...readWebTableMarker(element) }) },
+    ]
   },
   renderHTML({ node }) {
     const attrs: Record<string, string> = { class: 'doc-table' }
@@ -3982,7 +3987,7 @@ export const DocTableCell = Node.create({
     return tableCellAttrs
   },
   parseHTML() {
-    return [{ tag: 'td' }]
+    return [{ tag: 'td', getAttrs: (element) => ({ ...readWebCellMarker(element) }) }]
   },
   renderHTML({ node }) {
     return tableCellSpec('td', node)
@@ -3997,7 +4002,7 @@ export const DocTableHeader = Node.create({
     return tableCellAttrs
   },
   parseHTML() {
-    return [{ tag: 'th' }]
+    return [{ tag: 'th', getAttrs: (element) => ({ ...readWebCellMarker(element) }) }]
   },
   renderHTML({ node }) {
     return tableCellSpec('th', node)

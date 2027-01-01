@@ -7,12 +7,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { PictureRenderNode, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
 import type { ThemeColorPick } from '@genoffice/ui'
+import { PATTERN_PRESETS } from '@genoffice/pptx-engine/pattern-presets'
 import type { FillSpec, SetEffectsPatch, StrokeEdit, TextVert } from '../../shared/ipc'
 import { Dropdown, useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { canTurn, pathGradientCanvas } from '../konva-adapter'
 import { listedVert, TEXT_DIRECTIONS, writtenVert } from '../text-direction'
 import { ColorWell } from './ColorWell'
+import { PatternPicker } from './PatternPicker'
 import { IconSidebarCollapse } from './icons'
 import { ArrowRows, type LineEnds } from './LineEnds'
 
@@ -518,7 +520,7 @@ interface Props {
   chartData?: {
     kind: string
     categories: string[]
-    series: Array<{ name: string; values: number[] }>
+    series: Array<{ name: string; values: Array<number | null> }>
     /** rows that hold a bubble series' sizes: no marks of their own to colour */
     sizeRows: number[]
     seriesShapes?: Array<ChartColumnShape | null>
@@ -1756,6 +1758,12 @@ export function FormatPane({
                           ],
                         }),
                     )}
+                    {radioRow(
+                      `fill-${node.sourceId}`,
+                      fillKind === 'pattern',
+                      t('panePatternFill'),
+                      () => onFill(node.sourceId, { pattern: PATTERN_PRESETS[0] }),
+                    )}
                     {onImageFill &&
                       radioRow(
                         `fill-${node.sourceId}`,
@@ -1992,6 +2000,14 @@ export function FormatPane({
                         />
                       </label>
                     </>
+                  )}
+                  {shape.fill.kind === 'pattern' && (
+                    <PatternPicker
+                      {...shape.fill}
+                      onPick={(pick, live) =>
+                        live ? debouncedFill(node.sourceId, pick) : onFill(node.sourceId, pick)
+                      }
+                    />
                   )}
                   {fillKind === 'image' && onImageFill && (
                     <div className="fp-prow fp-prow-end">

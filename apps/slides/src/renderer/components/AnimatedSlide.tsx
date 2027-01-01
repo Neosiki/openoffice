@@ -9,7 +9,7 @@
  *   transformed around the node center).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Stage, Layer, Group } from 'react-konva'
+import { Stage, Group } from 'react-konva'
 import type Konva from 'konva'
 import type { Context } from 'konva/lib/Context'
 import type {
@@ -66,6 +66,7 @@ import { measureRun } from './MorphStage'
 import { SlideBackground } from '../SlideBackground'
 import { hasMemberWhere, memberOnSlide } from '../group-members'
 import { StaticNode } from '../NodeBody'
+import { SlideLayer } from '../shown-scale'
 import { STAGE_BACKDROP, STAGE_CONTENT } from '../transition-options'
 
 export interface LoadOptions {
@@ -463,7 +464,7 @@ export function AnimatedSlideStage({
       style={{ pointerEvents: 'none' }}
       ref={stageRef}
     >
-      <Layer scaleX={scale} scaleY={scale} listening={false}>
+      <SlideLayer scale={scale}>
         {/* what a Dynamic Content transition holds still: the background and the master's and layout's own shapes */}
         <Group name={STAGE_BACKDROP} listening={false}>
           <SlideBackground slide={slide} images={images} />
@@ -472,7 +473,7 @@ export function AnimatedSlideStage({
         <Group name={STAGE_CONTENT} listening={false}>
           {slide.nodes.slice(contentFrom).map(animNode)}
         </Group>
-      </Layer>
+      </SlideLayer>
     </Stage>
   )
 }

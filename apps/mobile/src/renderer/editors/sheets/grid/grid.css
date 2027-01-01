@@ -203,10 +203,10 @@
   content: '';
 }
 
-/* Univer inverts the white document background to black in dark mode.
-   Screen the canvas over the chrome so that black shows the chrome color. */
+/* The white document background is painted in the sheet's dark page color (darkCellContrast.ts).
+   That is darker than the chrome, so the lighter of the two shows the chrome and the text. */
 .m-sheets-grid-host .univer-dark [data-u-comp='formula-bar'] canvas {
-  mix-blend-mode: screen;
+  mix-blend-mode: lighten;
 }
 
 .m-sheets-grid-host [data-u-comp='sheets-filter-panel'] {

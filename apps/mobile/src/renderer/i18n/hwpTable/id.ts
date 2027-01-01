@@ -60,5 +60,6 @@ export const id = {
     'Baris di atas atau dalam pilihan lebih tinggi dari nilai tersimpan. Pilih seluruh tabel.',
   errNoRoom: 'Teks tidak muat dalam tinggi baris yang sama.',
   errNestedRefused: 'Tindakan ini tidak tersedia pada tabel bersarang.',
+  errNoTablePlace: 'Tabel tidak dapat disisipkan di sini. Ketuk teks, lalu coba lagi.',
   errGeneric: 'Tidak dapat memperbarui struktur tabel.',
 } as const satisfies Record<keyof typeof zh, string>

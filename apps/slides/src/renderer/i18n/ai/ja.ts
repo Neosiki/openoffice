@@ -73,6 +73,11 @@ export const ja = {
   aiQueueHint: '各ページで直したい箇所に印を付け、まとめて送信できます。',
   aiQueueSend: '{count} 件を送信',
   aiQueueDiscard: '破棄',
+  aiSampleTitle: '例の数値でグラフを入れますか？',
+  aiSampleBody:
+    'AI が実際のデータではなく架空の例の数値で、グラフや図解を {n} 個スライドに入れようとしています。どれにも例のデータであることが表示されます。',
+  aiSampleAllow: '例として入れる',
+  aiSampleDecline: '入れない',
   aiQueueDiscardConfirm: '{count} 件の編集をすべて破棄しますか?',
   aiQueueRowEdit: '編集',
   aiQueuePending: '{count} 件の編集が未送信です',
@@ -248,6 +253,11 @@ export const ja = {
   aiTplPreviewAlt: '{name} の表紙プレビュー',
   aiTplAppliesToNew:
     '今あるスライドはそのままです。これから AI が作るスライドにこのテンプレートが適用されます。',
+  aiTplAppliesOnGenerate:
+    'テンプレートを選択しました。下にテーマを入力すると、このスタイルでスライドを作成します。',
+  aiTplApplyToExisting: '現在のスライドに適用',
+  aiTplApplyExistingPrompt:
+    '選択したテンプレートを現在のすべてのスライドに適用してください。既存のテキストとデータはそのまま維持してください。',
   aiTplFontsNotice:
     'テンプレートのフォントはこのアプリに含まれています。PowerPoint などほかのアプリで開くと、別のフォントで表示されることがあります。',
   aiTplOpenFonts: 'フォント フォルダーを開く',

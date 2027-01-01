@@ -4,11 +4,11 @@ GenOffice, Model Context Protocol ile konuşur; böylece bir kodlama ajanı belg
 
 ## Uygulamadan kaydetme
 
-Bunu yapacağınız yer **Ayarlar ▸ Entegrasyonlar**. Bölmenin iki yarısı vardır; ikisini de kullanabilir ya da yalnızca birini seçebilirsiniz.
+Bu, **Ayarlar ▸ Entegrasyonlar** içindeki **GenOffice’i başka AI programlarından kullanın** bölümünde yapılır.
 
-**Beceri.** Bu makinede bulunan her kodlama ajanı için bir satır — Claude Code, ortak klasör `~/.agents` (Codex, Cursor, Gemini CLI, Copilot CLI ve OpenCode tarafından okunur), Windsurf — her birinde **Yükle**, **Güncelle** ve **Kaldır** ile birlikte **Başka bir klasöre kur…**, **Beceriyi indir (zip)** ve **Yolu kopyala**. Asistanınız listede yoksa GenOffice’i `SKILL.md` okuduğu bir klasöre yönlendirin ya da zip’i kaydedip asistanın kurmasına izin verin. Beceri ile MCP yan yana durabilir: asistan birini seçer ve ikisi tam olarak aynı şeyleri yapar. Daha önce bu beş aracın kendi klasörlerinden birine kurulan bir kopya ortak satırın altında listelenmeye ve güncellenmeye devam eder; ortak klasörde beceri olduğunda o kopyayı kaldırabilirsiniz.
+**Her program için tek tık.** Bu makinede bulunan her AI programı bir satır alır: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Bağlan** önce yazacağı dosyayı gösterir, sonra GenOffice’i o programın MCP ayarlarına ekler. Beceri okuyan bir programa beceri de kurulur. **Bağlantıyı kes** yalnızca MCP girdisini çıkarır, beceriyi bırakır. Başka bir program `ieumoffice` adını zaten kullanıyorsa satırda **Değiştir** çıkar. Ayar dosyasında uygulamanın koruyamayacağı yorumlar varsa satır, yapıştırılacak girdiyi gösterir. **Bağlantıyı denetle** sunucuyu bir AI programının yapacağı gibi bir kez başlatır ve kaç araç sunduğunu söyler. Claude Desktop’ta GenOffice araçları, programı tamamen kapatıp yeniden açtıktan sonra görünür; diğerlerinde yeni bir sohbette ya da pencerede.
 
-**MCP.** İki yol sunulur: **Asistan tarafından başlatılır (önerilen)** — gösterilen yapılandırmayı istemcinize eklersiniz ve sunucuyu asistanın kendisi başlatır — ve uygulamanın sizin için çalıştırdığı **Yerel HTTP sunucusu**. Her iki durumda da asistan GenOffice ile konuşur ve siz hiç komut yazmazsınız.
+**Elle.** **Elle ayarla** geri kalanını içerir: yalnızca beceri (ajan başına, başka bir klasöre, zip olarak ya da `npx` ile), Claude Code komutu ve yapıştırılacak JSON, uygulamanın sizin için çalıştırabileceği **Yerel HTTP sunucusu** ve `ieumoffice` komut satırı. **Her program için kılavuzu görün** web sitesindeki adım adım kılavuzu açar.
 
 ## Komut satırından kaydetme
 

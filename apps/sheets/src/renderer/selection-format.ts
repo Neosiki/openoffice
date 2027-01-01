@@ -140,16 +140,16 @@ export function selectionFormatEquals(
 /// Category label for the Number group indicator.
 export function numberFormatLabel(pattern: string): string {
   if (!pattern || pattern === 'General') return 'General'
-  // Color/condition sections and quoted literals are display-only; category
+  // Color/condition sections and quoted/escaped literals are display-only; category
   // detection must not read date/digit letters inside them.
-  const bare = pattern.replace(/\[[^\]]*\]/g, '').replace(/"[^"]*"/g, '')
+  const bare = pattern.replace(/\\[\s\S]|\[[^\]]*\]|"[^"]*"/g, '')
   if (bare.includes('%')) return 'Percentage'
   if (isAccountingPattern(pattern)) return 'Accounting'
   // Accounting is currency plus the aligning fill/padding tokens (_( and *).
-  const quoted = pattern.match(/"[^"]*"/g)?.join('') ?? ''
+  const literals = pattern.match(/\\[\s\S]|"[^"]*"/g)?.join('') ?? ''
   // Currency symbols appear bare ($#,##0), quoted ("$"#,##0), or as a
   // [$<symbol>-<locale>] prefix — a plain [$-409] locale tag is not one.
-  const currency = /[$¥€£₩]/.test(bare + quoted) || /\[\$[^\-\]]/.test(pattern)
+  const currency = /[$¥€£₩]/.test(bare + literals) || /\[\$[^\-\]]/.test(pattern)
   if (currency && bare.includes('_(') && bare.includes('*')) return 'Accounting'
   if (currency) return 'Currency'
   if (/E[+-]/i.test(bare)) return 'Scientific'

@@ -65,6 +65,9 @@ export const pt = {
     'O programa {provider} foi iniciado com as próprias ferramentas ativadas, então a execução foi interrompida por segurança.',
   errMeteredNotAccepted:
     'A conexão {provider} é cobrada por consumo e você ainda não a permitiu. Escolha “Usar mesmo assim” nas configurações de conexão para usá-la.',
+  errSafetyNotConfirmed:
+    'Não foi possível confirmar as configurações de segurança do {provider}, então ele não foi iniciado.',
+  errReasonLabel: 'Motivo:',
   errNeedsUpdate:
     'O programa {provider} é antigo demais para este recurso. Atualize-o e tente novamente.',
   errHeadlessLimit: 'O limite por hora de solicitações automáticas foi atingido.',
@@ -226,7 +229,8 @@ export const pt = {
   errSolarMonth: 'A cota de Solar Free deste mês acabou. Você poderá usar de novo no mês que vem.',
   errSolarShared:
     'O uso grátis está limitado nesta rede porque hoje foi usado em várias redes. Ele continua funcionando nas redes que você já usou hoje.',
-  errSolarTooNew: 'O uso grátis está limitado por um tempo. Tente novamente em algumas horas.',
+  errSolarTooNew:
+    'O uso grátis está limitado por enquanto. Isso pode durar até um dia depois de começar a usar. Se você remover e reinstalar o aplicativo, a espera recomeça do zero.',
   errSolarRevoked:
     'A permissão de uso grátis foi retirada. Ligue o Solar Free de novo em Configurações → IA.',
   errSolarRegion:

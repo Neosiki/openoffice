@@ -30,6 +30,10 @@ const html = (head: string, body: Buffer) =>
   ])
 
 describe('create --type docx --from <html> decodes the file by its declared charset', () => {
+  it('does not corrupt UTF-8 text after a commented-out legacy declaration', async () => {
+    const head = '<!-- <meta charset="euc-kr"> --><meta charset="utf-8">'
+    expect(await bodyText(html(head, Buffer.from('한글 본문')))).toBe('한글 본문')
+  })
   it.each([
     ['meta charset', '<meta charset="euc-kr">'],
     ['uppercase and unquoted', '<META CHARSET=EUC-KR>'],
@@ -61,5 +65,46 @@ describe('create --type docx --from <html> decodes the file by its declared char
     expect(await bodyText(html('<meta charset="no-such-charset">', Buffer.from('한글 본문')))).toBe(
       '한글 본문',
     )
+  })
+
+  it('does not take charset= from an unrelated meta description', async () => {
+    const head =
+      '<meta name="description" content="Set charset=iso-8859-1 on the server">' +
+      '<meta charset="euc-kr">'
+    expect(await bodyText(html(head, EUC_KR_HANGUL))).toBe('한글 본문')
+  })
+
+  it('reads an EUC-KR XHTML page from its XML encoding declaration', async () => {
+    const source = Buffer.concat([
+      Buffer.from('<?xml version="1.0" encoding="euc-kr"?><html><body><p>'),
+      EUC_KR_HANGUL,
+      Buffer.from('</p></body></html>'),
+    ])
+    expect(await bodyText(source)).toBe('한글 본문')
+  })
+
+  it.each([
+    ['single-quoted charset inside double-quoted content', `content="text/html; charset='euc-kr'"`],
+    ['double-quoted charset inside single-quoted content', `content='text/html; charset="euc-kr"'`],
+  ])('reads a quoted charset value (%s)', async (_name, content) => {
+    const head = `<meta http-equiv="Content-Type" ${content}>`
+    expect(await bodyText(html(head, EUC_KR_HANGUL))).toBe('한글 본문')
+  })
+
+  it('takes the first charset declaration in document order', async () => {
+    const head =
+      '<meta http-equiv="Content-Type" content="text/html; charset=euc-kr">' +
+      '<meta charset="utf-8">'
+    expect(await bodyText(html(head, EUC_KR_HANGUL))).toBe('한글 본문')
+  })
+
+  it('maps a BOM-less utf-16 label to UTF-8 and x-user-defined to windows-1252', async () => {
+    expect(await bodyText(html('<meta charset="utf-16">', Buffer.from('한글 본문')))).toBe(
+      '한글 본문',
+    )
+    const latin = Buffer.from(
+      '<html><head><meta charset="x-user-defined"></head><body><p>café</p></body></html>',
+    )
+    expect(await bodyText(latin)).toContain('caf')
   })
 })

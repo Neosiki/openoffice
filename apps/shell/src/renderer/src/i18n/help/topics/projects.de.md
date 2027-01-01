@@ -27,7 +27,7 @@ Ein Projekt öffnet sich in einem eigenen Tab. Dort halten Sie die Dokumente ein
 Öffnen Sie ein Projekt unter **Projekte** auf der Startseite oder mit **Projekt öffnen** in einem KI-Bereich. Links steht der Projektchat, in der Mitte stehen Ihre Dokumente.
 
 - **Dokumente, die Sie erstellen**, werden aneinander angeglichen. Beim ersten Mal fragt der Tab, welche das sein sollen. Mit **Überspringen** verschieben Sie die Auswahl. Solange weniger als zwei Dokumente gewählt sind, öffnet **Dokumente wählen** unter **Gemeinsame Inhalte** sie wieder, danach die Schaltfläche **Dokumente**. Nach der Auswahl kommen Dokumente, die die KI in diesem Projekt erstellt, und Dokumente des Ordners, die Sie in der App bearbeiten und speichern, von selbst dazu.
-- **Referenzdokumente** sind die übrigen Dateien. Beim Angleichen werden sie nie geändert. Ziehen Sie eine Zeile oder nutzen Sie ihr Menü, um ein Dokument in die andere Liste zu verschieben. Es bleibt, wo Sie es ablegen.
+- **Referenzdokumente** sind die übrigen Dateien. Beim Angleichen werden sie nie geändert, und auch die KI ändert sie nur, wenn Sie in einem Plan auf **Starten** klicken. Ziehen Sie eine Zeile oder nutzen Sie ihr Menü, um ein Dokument in die andere Liste zu verschieben. Es bleibt, wo Sie es ablegen.
 - Jede Zeile zeigt, was noch zu tun ist: alte Stellen, geänderte Stellen zum Prüfen oder **Angleichen nicht möglich** mit dem Grund, etwa ein Kennwort, nicht gespeicherte Änderungen oder ein anderes Programm, das die Datei verwendet. Die Startseite zeigt diese Zahlen neben dem Namen des Projekts.
 - Sie können den Tab in der geteilten Ansicht neben ein Dokument stellen, aber nicht in ein eigenes Fenster verschieben.
 
@@ -63,8 +63,8 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 
 ## Geänderte Stellen und Zurücknehmen
 
-- Die App bewahrt eine Kopie von vor jedem Angleichen auf. Klicken Sie in der Zeile des Dokuments auf **Prüfen**, um die geänderten Stellen zu sehen.
-- **Zurücknehmen** bringt die Datei auf den Stand vor dem letzten Angleichen, auch nachdem die App geschlossen war. Haben Sie das Dokument danach bearbeitet, fragt die App zuerst, denn diese Änderungen gehen mit verloren. Die gemeinsamen Inhalte behalten ihren Wert. **Doch wieder angleichen** stellt das Angleichen wieder her.
+- Die App bewahrt von einem Dokument eine Kopie von vor jeder Änderung auf, egal ob Sie es angeglichen haben oder die KI es geändert hat. Klicken Sie in der Zeile des Dokuments auf **Prüfen**, um die geänderten Stellen zu sehen.
+- **Zurücknehmen** bringt die Datei auf den Stand vor der letzten Änderung, auch nachdem die App geschlossen war. Haben Sie das Dokument danach bearbeitet, fragt die App zuerst, denn auch das geht verloren. Die gemeinsamen Inhalte behalten ihren Wert. **Zurücknehmen rückgängig machen** stellt die Änderung wieder her.
 - **Prüfung abgeschlossen** löscht die Kopien. Nach 30 Tagen werden sie ohnehin gelöscht.
 - Öffnen Sie das Dokument, sind die geänderten Stellen gelb markiert, bis Sie auf **Prüfung abgeschlossen** oder **Zurücknehmen** klicken oder dort eine neue Anfrage an die KI senden. Die Markierungen werden nie gespeichert, gedruckt oder exportiert. Manche Stellen, etwa Kopf- und Fußzeilen, bekommen keine Markierung.
 
@@ -83,9 +83,9 @@ Zum Schluss liest die App die Dokumente noch einmal und nennt, was übrig ist. N
 
 ## Aufgaben übergeben
 
-Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses Jahr vor, nach dem Workshop vom letzten Frühjahr“. Die KI teilt die Arbeit in Dokumente auf, und die App schreibt sie als neue Dateien. Vorhandene Dokumente werden nicht geändert. Sie können bis zu acht Dokumente auf einmal übergeben: Hangul, Word, Excel, PowerPoint und Markdown.
+Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses Jahr vor, nach dem Workshop vom letzten Frühjahr“. Die KI teilt die Arbeit in Dokumente auf, und die App schreibt sie im Hintergrund. Das können neue Dokumente sein oder Änderungen in vorhandenen, wie unten unter **Vorhandene Dokumente ändern** beschrieben. Sie können bis zu zwölf Dokumente auf einmal übergeben: Hangul, Word, Excel, PowerPoint und Markdown.
 
-- Bei zwei oder mehr Dokumenten oder bei Werten für die gemeinsamen Inhalte öffnet sich zuerst **Vor dem Start bitte prüfen**. Mit **Weglassen** nehmen Sie ein Dokument heraus, mit **Bearbeiten** ändern Sie ein Datum oder einen Ort, dann klicken Sie auf **Starten**. Vorher wird nichts geschrieben. Ein einzelnes Dokument startet sofort.
+- Bei zwei oder mehr Dokumenten, bei Werten für die gemeinsamen Inhalte oder wenn ein vorhandenes Dokument geändert werden soll, öffnet sich zuerst **Vor dem Start bitte prüfen**. Mit **Weglassen** nehmen Sie ein Dokument heraus, mit **Bearbeiten** ändern Sie ein Datum oder einen Ort, dann klicken Sie auf **Starten**. Vorher wird nichts geschrieben. Ein einzelnes neues Dokument startet sofort.
 - **Nacheinander** stellt ein Dokument fertig, bevor das nächste beginnt. **Gleichzeitig** ist schneller fertig, verbraucht aber auch Ihr Abo-Limit schneller. Wird der Arbeitsspeicher des PCs knapp, warten die übrigen Dokumente. Kostenlose KIs, KIs auf dem eigenen PC, Antigravity und GitHub Copilot schreiben immer nur ein Dokument auf einmal.
 - Das Schreiben geht weiter, während Sie andere Dokumente öffnen oder den Tab des Projekts schließen. Die Zeilen unter **Dokumente, die Sie erstellen** zeigen, wie weit jedes ist, und **Anhalten** hält es an.
 - Steht etwas in keiner der Dateien, fragt die KI pro Dokument einmal nach. Klicken Sie in der Zeile auf **Antworten**. Was Sie offen lassen, bleibt im Dokument als ○○○ stehen.
@@ -94,6 +94,19 @@ Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses J
 - Ein fertiges Dokument trägt die Markierung **Neues Dokument**, bis Sie es öffnen. Öffnen Sie es und prüfen Sie, ob stimmt, was die KI geschrieben hat.
 - Die KI, die die Dokumente schreibt, liest nur die Dateien dieses Projekts. Sie kann nicht im Web suchen und keine Fotos einfügen, und sie nutzt weder Ihre MCP-Server noch Ihre Skills.
 - Neue Dokumente werden oben im Projektordner gespeichert. Was bisher geschrieben wurde und Ihre Antworten bleiben nur auf diesem PC, bis das Dokument erstellt ist.
+
+## Vorhandene Dokumente ändern
+
+Schreiben Sie im Projektchat zum Beispiel „Mittags gibt es jetzt ein Buffet, übernimm das in die Dokumente“. Die KI sucht die Dokumente, in denen das vorkommt, und ändert sie. Bevor ein vorhandenes Dokument geändert wird, erscheint immer der Plan, auch bei einem einzigen, und es ändert sich nichts, bis Sie auf **Starten** klicken.
+
+- Bitten Sie um „den Bericht für dieses Jahr auf Grundlage des letzten“, dann ändert die KI eine Kopie. Das alte Dokument bleibt, wie es ist, und Formatierung, Tabellen und Bilder bleiben im neuen erhalten. Im Plan können Sie von **Kopie ändern** zu **Neu schreiben** wechseln.
+- Die KI ändert Text, Absätze und Tabellenzeilen, in Excel-Dateien Werte, Formeln und Zeilen. Formatierung, Bilder, Diagramme und Tabellenspalten kann sie nicht ändern, und neue Tabellen oder Folien kann sie nicht einfügen. Öffnen Sie dafür das Dokument und ändern Sie es dort.
+- Sie können in dem Dokument weiterschreiben und es speichern, während die KI daran arbeitet. Enthält es nicht gespeicherte Änderungen, wartet die KI, bis Sie speichern. Hat ein anderes Programm wie Word es geöffnet, wartet die KI, bis es dort geschlossen ist. Wenn die Änderungen eingefügt werden, wird ein geöffnetes Dokument neu geöffnet. Danach können Sie Ihre früheren Schritte darin nicht mehr rückgängig machen.
+- Wenn alles fertig ist, klicken Sie in der Zeile des Dokuments auf **Prüfen** und sehen sich jede Stelle an, die die KI geändert hat. Stimmt alles, klicken Sie auf **Prüfung abgeschlossen**, sonst auf **Zurücknehmen**.
+- Stellen, die Sie in der Zwischenzeit selbst bearbeitet und gespeichert haben, bleiben so, wie Sie sie geschrieben haben. Unter **Nicht eingefügt** sehen Sie Ihren Text und den der KI nebeneinander, und **Text der KI übernehmen** ändert nur diese Stelle. Findet die App für einen Text keine Stelle, nehmen Sie **Text kopieren** und fügen ihn selbst ein.
+- Dokumente, die nicht geändert werden können, stehen mit dem Grund im Plan. Ein Dokument mit nachverfolgten Änderungen, mit Teilen, die vor der KI verborgen sind, mit Passwort oder Signatur oder eines, das nicht auf diesen PC heruntergeladen ist, wird weder geändert noch kopiert. Eine schreibgeschützte Datei kann nur als Kopie geändert werden.
+- Ein Dokument, das Sie selbst zum Referenzdokument gemacht haben, wird ebenfalls nicht geändert. Klicken Sie im Plan auf **Zu den Dokumenten, die Sie erstellen**, um es zu erlauben. Jedes Referenzdokument, das die KI ändert, wandert zu den Dokumenten, die Sie erstellen.
+- Ändert sich später eine Datei, die die KI für eines dieser Dokumente gelesen hat, sagt Ihnen das die Zeile des Dokuments. **Aktualisieren** erstellt einen Plan, der die Änderungen übernimmt, und es ändert sich nichts, bis Sie auf **Starten** klicken. Mit **So lassen** werden Sie auf diese Änderung nicht mehr hingewiesen.
 
 ## Anweisungen und Erinnerungen
 
@@ -128,7 +141,7 @@ Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses J
 **Einstellungen** oben im Tab des Projekts öffnet Folgendes.
 
 - **Allgemein**: der Name (eine Umbenennung ändert den Ordnernamen nicht), der Ordnerpfad, **Im Datei-Explorer öffnen** (auf dem Mac **Im Finder zeigen**), der Status und ob die KI `AGENTS.md` und `CLAUDE.md` liest und Erinnerungen anlegt. Wird das Projekt ohne Anweisungen verwendet, erscheint **Anweisungen auch verwenden**.
-- **Aufgaben übergeben**: ob vor dem Start der Plan erscheint, die Reihenfolge beim Schreiben und wie viele Dokumente gleichzeitig entstehen, ob der PC beim Schreiben wach bleibt, und Benachrichtigungen. Unter **Verwendete KI** können Sie für die Unterhaltung in diesem Projekt eine andere KI wählen als für das Schreiben von Dokumenten. Diese Einstellungen bleiben nur auf diesem PC.
+- **Aufgaben übergeben**: ob vor dem Start der Plan erscheint (vor Änderungen an einem vorhandenen Dokument erscheint er immer), die Reihenfolge beim Schreiben und wie viele Dokumente gleichzeitig entstehen, ob der PC beim Schreiben wach bleibt, und Benachrichtigungen. Unter **Verwendete KI** können Sie für die Unterhaltung in diesem Projekt eine andere KI wählen als für das Schreiben von Dokumenten. Diese Einstellungen bleiben nur auf diesem PC.
 - **Anweisungen**: das Feld für die Anweisungen sowie die mitgelesenen `AGENTS.md` und `CLAUDE.md`.
 - **Erinnerungen**: die Liste der Notizen, **Alles bearbeiten** und **Aufräumen**.
 - **Dateien**: die Dateien, die die KI sieht, und die, die vor ihr verborgen sind. Ein Klick auf einen Dateinamen öffnet die Datei.
@@ -139,7 +152,7 @@ Schreiben Sie im Projektchat zum Beispiel „Bereite die Dokumente für dieses J
 
 - Anweisungen, Erinnerungen, gemeinsame Inhalte und Unterhaltungen liegen als Textdateien in einem Ordner `.ieumoffice` innerhalb des Projektordners. Verschieben Sie den Ordner oder kopieren Sie ihn auf einen anderen PC, wandern sie mit. Auf dem anderen PC wählen Sie ihn einmal mit **Ordner hinzufügen** in einem KI-Bereich oder mit **Vorhandenen Ordner verwenden** unter **Projekte** auf der Startseite.
 - Der Ordner `.ieumoffice` entsteht erst, wenn es etwas zu schreiben gibt. Seine Dateien können Sie im Editor von Windows öffnen und bearbeiten.
-- Die Kopien von vor dem Angleichen bleiben auf diesem PC und liegen nicht im Ordner. Ein anderer PC kann dieses Angleichen deshalb nicht zurücknehmen.
+- Die Kopien von vor einer Änderung bleiben auf diesem PC und liegen nicht im Ordner. Ein anderer PC kann diese Änderung deshalb nicht zurücknehmen. Auch der Text der Dateien, die die KI zum Erstellen oder Ändern eines Dokuments gelesen hat, bleibt auf diesem PC, damit die App merkt, wenn sich eine davon ändert.
 - Was Sie in einer Unterhaltung eingeben, kann in den Erinnerungen landen. Um etwas herauszuhalten, löschen Sie es mit **Löschen** in der Zeile „Gemerkt“, oder schalten Sie die Erinnerungen ab.
 - Wählen Sie einen synchronisierten Ordner als Projekt, werden dessen Anweisungen, Erinnerungen und Unterhaltungen ebenfalls zu diesem Dienst hochgeladen. Die App weist Sie einmal darauf hin, wenn Sie ihn zum ersten Mal wählen.
 - In einem freigegebenen Ordner, den mehrere Personen nutzen, können sich Erinnerungen und Unterhaltungen vermischen.

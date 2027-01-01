@@ -134,7 +134,7 @@ export function readFile<File extends Parts>(
 /** Splices of the parts of a file, gathered and then written at once */
 export class PartEdits {
   private readonly splices = new Map<string, { start: number; end: number; text: string }[]>()
-  private readonly dropped = new Set<Span>()
+  private readonly dropped = new Set<string>()
   private readonly changed = new Map<Piece, readonly CharChange[]>()
 
   constructor(private readonly parts: Parts) {}
@@ -151,8 +151,9 @@ export class PartEdits {
 
   /** Takes something out. Two units can stand in one paragraph and drop the same. */
   drop(span: Span): void {
-    if (this.dropped.has(span)) return
-    this.dropped.add(span)
+    const place = `${span.start} ${span.part}`
+    if (this.dropped.has(place)) return
+    this.dropped.add(place)
     this.splice(span, '')
   }
 
@@ -170,7 +171,9 @@ export class PartEdits {
       const xml = this.parts.xml(name)
       const chunks: string[] = []
       let at = 0
-      for (const { start, end, text } of splices.sort((a, b) => a.start - b.start)) {
+      for (const { start, end, text } of splices.sort(
+        (a, b) => a.start - b.start || a.end - b.end,
+      )) {
         if (start < at) throw new Error(`two changes of one place in ${name}`)
         chunks.push(xml.slice(at, start), text)
         at = end

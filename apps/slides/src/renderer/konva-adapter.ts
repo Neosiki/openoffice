@@ -308,25 +308,30 @@ export function radialCircleGeometry(
   return { fx: cx + dx * inside, fy: cy + dy * inside, cx, cy, r }
 }
 
+export const isPattern = (fill: RenderFill | undefined): boolean => fill?.kind === 'pattern'
+
 export function fillToKonva(
   fill: RenderFill,
   w: number,
   h: number,
   images?: Map<string, HTMLImageElement>,
-  // Pattern phase: the shape's page position (GDI/PDF hatches anchor at the page
-  // origin, so the cell grid must not restart at every shape's own origin)
-  phase?: { x: number; y: number },
   // What a path="shape" gradient follows (gradient-outline.ts): the box when left out
   outline?: string | null,
+  /** How large the canvas draws the box: under 1 in thumbnails and small previews */
+  shown = 1,
 ): KonvaFillProps {
   switch (fill.kind) {
     case 'solid':
       return { fill: normalizeColor(fill.color) }
-    case 'pattern':
+    case 'pattern': {
+      const { image, perPx } = patternSheet(fill, w, h, shown)
       return {
-        fillPatternImage: patternCanvas(fill, w, h, phase) as HTMLImageElement,
+        fillPatternImage: image as unknown as HTMLImageElement,
         fillPatternRepeat: 'no-repeat',
+        fillPatternScaleX: 1 / perPx,
+        fillPatternScaleY: 1 / perPx,
       }
+    }
     case 'gradient': {
       if (fill.radial) {
         // rect / shape: concentric bands toward the focus point
@@ -539,7 +544,7 @@ export function overlayShadowPath(
 export function shadowGeom(shape: ShapeRenderNode, outline: boolean): ShadowGeom {
   const { w, h } = shape.box
   const path = overlayShadowPath(shape, outline)
-  if (path) return { kind: 'path', data: path }
+  if (path) return { kind: 'path', data: path, ...(shape.fillRule ? { rule: shape.fillRule } : {}) }
   if (shape.polygonPoints) return { kind: 'polygon', points: shape.polygonPoints }
   const kind = presetToShapeKind(shape.presetGeometry)
   if (kind === 'ellipse') return { kind: 'ellipse', w, h }
@@ -590,7 +595,9 @@ export type ShadowGeom =
   | { kind: 'rect'; w: number; h: number; cornerRadius?: number }
   | { kind: 'ellipse'; w: number; h: number }
   | { kind: 'polygon'; points: number[] }
-  | { kind: 'path'; data: string }
+  | { kind: 'path'; data: string; rule?: 'nonzero' }
+
+const ruleOf = (g: ShadowGeom): CanvasFillRule => (g.kind === 'path' && g.rule) || 'evenodd'
 
 function geomPath2D(g: ShadowGeom): Path2D {
   const p = new Path2D()
@@ -649,9 +656,18 @@ export function shapeShadowOverlay(
   boxW: number,
   boxH: number,
   outlinePx?: number,
+  /** what the silhouette stands on and turns about, when that is not the box */
+  base?: ShapeRenderNode['base'],
 ): ShadowOverlay | null {
   if (!shadow || !isOverlayShadow(shadow) || boxW < 1 || boxH < 1) return null
-  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4), outlinePx])
+  const key = JSON.stringify([
+    shadow,
+    geom,
+    Math.round(boxW * 4),
+    Math.round(boxH * 4),
+    outlinePx,
+    base,
+  ])
   const hit = shadowOverlayCache.get(key)
   if (hit !== undefined) return hit
   if (shadowOverlayCache.size > 200) shadowOverlayCache.clear()
@@ -665,12 +681,13 @@ export function shapeShadowOverlay(
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
       ctx.scale(dpr, dpr)
-      ctx.clip(path, 'evenodd')
+      ctx.clip(path, ruleOf(geom))
       // canvas shadow params live in device space (transforms don't apply to them)
       ctx.shadowColor = normalizeColor(shadow.color)
       ctx.shadowBlur = shadowSigma(shadow.blurPx) * 2 * dpr
-      ctx.shadowOffsetX = shadow.offsetX * dpr
-      ctx.shadowOffsetY = shadow.offsetY * dpr
+      // it lies along the edge its direction points at: what throws it moves the other way
+      ctx.shadowOffsetX = -shadow.offsetX * dpr
+      ctx.shadowOffsetY = -shadow.offsetY * dpr
       const pad = shadow.blurPx + Math.abs(shadow.offsetX) + Math.abs(shadow.offsetY) + 4
       const inv = new Path2D()
       inv.rect(-pad, -pad, boxW + 2 * pad, boxH + 2 * pad)
@@ -690,7 +707,8 @@ export function shapeShadowOverlay(
     ctx.scale(dpr, dpr)
     // (a filter's lengths are in canvas pixels whatever the transform)
     if (shadow.blurPx) ctx.filter = `blur(${shadowSigma(shadow.blurPx) * dpr}px)`
-    const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
+    const [bx, by] = algnPoint(shadow.algn, base?.w ?? boxW, base?.h ?? boxH)
+    const [ax, ay] = [bx + (base?.x ?? 0), by + (base?.y ?? 0)]
     ctx.translate(pad + shadow.offsetX + ax, pad + shadow.offsetY + ay)
     ctx.transform(
       shadow.scaleX ?? 1,
@@ -707,7 +725,7 @@ export function shapeShadowOverlay(
       ctx.stroke(path)
     } else {
       ctx.fillStyle = normalizeColor(shadow.color)
-      ctx.fill(path, 'evenodd')
+      ctx.fill(path, ruleOf(geom))
     }
     return { canvas, x: -pad, y: -pad, w: boxW + 2 * pad, h: boxH + 2 * pad, under: true }
   }
@@ -767,7 +785,7 @@ export function shapeGlowOverlay(
     ctx.fillStyle = '#000'
     ctx.strokeStyle = '#000'
     // one opaque silhouette: the fill and the stroke overlap, and the colour comes after
-    if (opts.filled) ctx.fill(path, 'evenodd')
+    if (opts.filled) ctx.fill(path, ruleOf(geom))
     ctx.stroke(path)
     ctx.restore()
     ctx.globalCompositeOperation = 'source-in'
@@ -816,68 +834,125 @@ export function insetFillTile(
 }
 
 const patternCellCache = new Map<string, HTMLCanvasElement>()
-const patternCanvasCache = new Map<string, HTMLCanvasElement>()
+const patternSheetCache = new Map<string, PatternSheet>()
+let keptPixels = 0
 
-/** One pattern cell (8×8 mask pixels) rendered crisp at the viewport cell size. */
-function patternCellCanvas(
-  preset: string,
-  fg: string,
-  bg: string,
-  size: number,
-): HTMLCanvasElement {
-  const key = `${preset}|${fg}|${bg}|${size}`
+/** One pattern cell (8×8 dots), every dot a square of `dot` pixels. */
+function patternCell(preset: string, fg: string, bg: string, dot: number): HTMLCanvasElement {
+  const key = `${preset}|${fg}|${bg}|${dot}`
   let c = patternCellCache.get(key)
   if (!c) {
-    const grid = patternGrid(preset)
-    const base = document.createElement('canvas')
-    base.width = 8
-    base.height = 8
-    const bctx = base.getContext('2d')!
-    bctx.fillStyle = normalizeColor(bg)
-    bctx.fillRect(0, 0, 8, 8)
-    bctx.fillStyle = normalizeColor(fg)
-    for (let v = 0; v < 8; v++)
-      for (let u = 0; u < 8; u++) if (grid[v]![u]) bctx.fillRect(u, v, 1, 1)
     c = document.createElement('canvas')
-    c.width = size
-    c.height = size
+    c.width = 8 * dot
+    c.height = 8 * dot
     const ctx = c.getContext('2d')!
-    ctx.imageSmoothingEnabled = false
-    ctx.drawImage(base, 0, 0, size, size)
+    const under = normalizeColor(bg)
+    const over = normalizeColor(fg)
+    patternGrid(preset).forEach((row, v) =>
+      row.forEach((cover, u) => {
+        // the two colors share a dot, each with its own transparency
+        for (const [color, share] of [
+          [under, 1 - cover],
+          [over, cover],
+        ] as const) {
+          if (!share) continue
+          ctx.globalAlpha = share
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.fillStyle = color
+          ctx.fillRect(u * dot, v * dot, dot, dot)
+        }
+      }),
+    )
     if (patternCellCache.size > 200) patternCellCache.clear()
     patternCellCache.set(key, c)
   }
   return c
 }
 
-/**
- * Shape-sized pattern canvas, cell grid phase-locked to the page origin (pre-composited
- * with no-repeat for the same Skia pixelRatio reason as anchoredTileCanvas).
- */
-export function patternCanvas(
-  fill: { preset: string; fg: string; bg: string; cellPx: number },
+/** A pattern over a box: a picture `perPx` times as fine as the box, which it covers. */
+export interface PatternSheet {
+  image: HTMLCanvasElement
+  perPx: number
+}
+
+/** Beyond this many pixels a sheet gets coarser. */
+const SHEET_PIXELS = 4096 * 4096
+/** Beyond this many pixels in all, the sheets kept are given back. */
+const KEPT_PIXELS = 3 * SHEET_PIXELS
+
+function drawPattern(
+  fill: Extract<RenderFill, { kind: 'pattern' }>,
   w: number,
   h: number,
-  phase?: { x: number; y: number },
-): HTMLCanvasElement | HTMLImageElement {
-  const size = Math.max(2, Math.round(fill.cellPx))
-  const cell = patternCellCanvas(fill.preset, fill.fg, fill.bg, size)
-  if (w * h > 4096 * 4096) return cell
-  const px = ((Math.round(phase?.x ?? 0) % size) + size) % size
-  const py = ((Math.round(phase?.y ?? 0) % size) + size) % size
-  const key = `${fill.preset}|${fill.fg}|${fill.bg}|${size}|${Math.ceil(w)}x${Math.ceil(h)}|${px},${py}`
-  let c = patternCanvasCache.get(key)
-  if (!c) {
-    c = document.createElement('canvas')
-    c.width = Math.max(1, Math.ceil(w))
-    c.height = Math.max(1, Math.ceil(h))
-    const ctx = c.getContext('2d')!
-    for (let y = -py; y < h; y += size)
-      for (let x = -px; x < w; x += size) ctx.drawImage(cell, x, y)
-    if (patternCanvasCache.size > 100) patternCanvasCache.clear()
-    patternCanvasCache.set(key, c)
+  dot: number,
+): PatternSheet {
+  const dotPx = fill.cellPx / 8
+  const perPx = dot / dotPx
+  const image = document.createElement('canvas')
+  image.width = Math.max(1, Math.ceil(w * perPx))
+  image.height = Math.max(1, Math.ceil(h * perPx))
+  const ctx = image.getContext('2d')!
+  const [a, b, c, d, e, f] = fill.toPage ?? [1, 0, 0, 1, 0, 0]
+  // the page as the sheet sees it: the way there, inverted. The start of the grid goes to a
+  // whole pixel, or every dot would straddle two
+  const det = a * d - b * c
+  ctx.setTransform(
+    d / det,
+    -b / det,
+    -c / det,
+    a / det,
+    Math.round(((c * f - d * e) / det) * perPx),
+    Math.round(((b * e - a * f) / det) * perPx),
+  )
+  ctx.fillStyle = ctx.createPattern(patternCell(fill.preset, fill.fg, fill.bg, dot), 'repeat')!
+  const xs = [0, a * w, c * h, a * w + c * h].map((x) => (x + e) * perPx)
+  const ys = [0, b * w, d * h, b * w + d * h].map((y) => (y + f) * perPx)
+  const x0 = Math.min(...xs) - 8
+  const y0 = Math.min(...ys) - 8
+  ctx.fillRect(x0, y0, Math.max(...xs) + 8 - x0, Math.max(...ys) + 8 - y0)
+  return { image, perPx }
+}
+
+/**
+ * The pattern as it shows in a box, its dots where the page has them (pattern-anchor.ts). Drawn
+ * into a sheet of its own, with no-repeat, for the same Skia pixelRatio reason as
+ * anchoredTileCanvas; two pixels to a dot, so that it stays sharp when zoomed in. `shown` is how
+ * large the canvas draws the box: where the dots get smaller than a pixel they run together here,
+ * and not into stripes when the canvas picks some of them.
+ */
+export function patternSheet(
+  fill: Extract<RenderFill, { kind: 'pattern' }>,
+  w: number,
+  h: number,
+  shown = 1,
+): PatternSheet {
+  const key = [fill.preset, fill.fg, fill.bg, fill.cellPx, w, h, fill.toPage, shown].join('|')
+  const had = patternSheetCache.get(key)
+  if (had) return had
+  const dotPx = fill.cellPx / 8
+  const small = dotPx * shown < 1
+  const dot = small ? 1 : Math.max(2, Math.ceil(2 * dotPx))
+  const pixels = (each: number) => (w * h * each * each) / (dotPx * dotPx)
+  let sheet = drawPattern(fill, w, h, pixels(dot) > SHEET_PIXELS ? 1 : dot)
+  if (small) {
+    const perPx = Math.min(2 * shown, sheet.perPx)
+    const image = document.createElement('canvas')
+    image.width = Math.max(1, Math.ceil(w * perPx))
+    image.height = Math.max(1, Math.ceil(h * perPx))
+    const ctx = image.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.scale(perPx / sheet.perPx, perPx / sheet.perPx)
+    ctx.drawImage(sheet.image, 0, 0)
+    sheet = { image, perPx }
   }
-  return c
+  const area = sheet.image.width * sheet.image.height
+  keptPixels += area
+  if (keptPixels > KEPT_PIXELS) {
+    patternSheetCache.clear()
+    keptPixels = area
+  }
+  patternSheetCache.set(key, sheet)
+  return sheet
 }
 
 const anchoredTileCache = new Map<string, HTMLCanvasElement>()
@@ -1371,6 +1446,8 @@ export function presetToShapeKind(preset: string | undefined): ShapeKind {
 /** Absolute positioning of one glyph run as Konva Text (relative to the text box top-left). */
 export interface GlyphDraw {
   text: string
+  /** Index of the layout line the run is on */
+  line?: number
   x: number
   /** Konva Text y = top, derived from the baseline: baselineY - ascent ≈ fontSize*0.8 */
   y: number
@@ -1410,6 +1487,7 @@ export interface GlyphDraw {
   scaleY?: number
   offsetX?: number
   offsetY?: number
+  skewX?: number
   /** Picture bullet: image data URL drawn in an x/y/imageW/imageH box instead of text */
   image?: string
   imageW?: number
@@ -1753,9 +1831,9 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
 export function layoutGlyphs(text: RenderTextLayout | undefined): GlyphDraw[] {
   if (!text) return []
   const out: GlyphDraw[] = []
-  for (const line of text.lines) {
+  for (const [index, line] of text.lines.entries()) {
     for (const run of line.runs) {
-      const g = glyphToDraw(run)
+      const g: GlyphDraw = { ...glyphToDraw(run), line: index }
       // PowerPoint draws the highlight over the full line box (not just the glyph extent).
       // Vertical layouts are skipped entirely: their "lines" are full columns, so the
       // line box would paint a column-tall background.

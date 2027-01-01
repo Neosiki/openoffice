@@ -65,11 +65,11 @@ Les paramètres peuvent enregistrer GenOffice comme gestionnaire de .docx / .xls
 
 ## Intégration MCP (pour les utilisateurs avancés / clients IA)
 
-**Intégrations** est le panneau qui relie GenOffice à un agent de codage, et il a son propre article : Connecter un agent de codage. La version courte — choisissez une voie (la ligne de commande, ou MCP), suivez la section correspondante, puis ouvrez une nouvelle conversation et posez votre question.
+**Intégrations** est l’endroit où d’autres programmes d’IA se connectent à GenOffice, et il a son propre article : Connecter un agent de codage. La version courte — appuyez sur **Connecter** sur la ligne du programme, quittez puis rouvrez Claude Desktop (ou ouvrez une nouvelle conversation dans les autres programmes), puis posez votre question.
 
-Sous **Serveur HTTP local**, l’application peut aussi lancer le serveur elle-même — un interrupteur d’activation et un port —, et **Avancé** ajoute l’URL du test de santé et le fichier journal, au lieu de le laisser à l’assistant. Elle n’écoute que sur localhost.
+Sous **Configurer à la main ▸ Serveur HTTP local**, l’application peut lancer le serveur elle-même — un interrupteur d’activation et un port —, et **Avancé** ajoute l’URL du test de santé et le fichier journal. Elle n’écoute que sur localhost.
 
-En haut de **Paramètres ▸ Intégrations**, la section **Services connectés** regroupe Google Drive, Notion, Canva, Coffre Obsidian, Korean Law MCP, kordoc MCP et vos serveurs MCP personnalisés au-dessus de la connexion aux agents de code.
+En haut de **Paramètres ▸ Intégrations**, **Services connectés** regroupe Google Drive, Notion, Canva, Coffre Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP et les serveurs MCP personnalisés que vous ajoutez. Là, l’IA de GenOffice utilise des outils extérieurs ; sous **Utiliser GenOffice depuis d’autres programmes d’IA**, c’est l’inverse.
 
 ## Aide-mémoire de la ligne de commande
 

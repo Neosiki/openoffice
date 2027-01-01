@@ -118,6 +118,7 @@ export const hi = {
   saveStateDirty: 'सहेजा नहीं गया',
   saveStateSaving: 'सहेजा जा रहा है…',
   saveStateFailed: 'सहेजा नहीं जा सका',
+  doneSaveCancelled: 'सहेजना रद्द किया गया। आपके परिवर्तन अभी किसी फ़ाइल में नहीं सहेजे गए हैं।',
   readonlyShareNotice:
     'अस्थायी साझा फ़ाइल को ओवरराइट नहीं किया जा सकता। "इस रूप में सहेजें" चुनें।',
   hwpTrackingDroppedNotice:

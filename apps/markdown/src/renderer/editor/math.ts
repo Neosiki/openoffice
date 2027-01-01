@@ -41,12 +41,37 @@ function isLatexLike(inner: string): boolean {
 export function normalizePastedMath(text: string, plain = false): string {
   if (plain) return text
   // Leave fenced and inline code untouched even when formulas surround it.
-  return text
-    .split(
-      /(^[ \t]*`{3,}[^\n]*\n[\s\S]*?^[ \t]*`{3,}[ \t]*$|^[ \t]*~{3,}[^\n]*\n[\s\S]*?^[ \t]*~{3,}[ \t]*$|`+[^`]*`+)/m,
-    )
+  return splitPastedCode(text)
     .map((part, index) => (index % 2 ? part : normalizeMathDelimiters(part)))
     .join('')
+}
+
+/** Even parts are prose, odd parts are code. A fence can run to the end of a paste. */
+function splitPastedCode(text: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  let fence = ''
+  const addProse = (end: number) => {
+    for (const part of text.slice(start, end).split(/(`+[^`]*`+)/)) parts.push(part)
+  }
+  for (const match of text.matchAll(/^[ \t]*(`{3,}|~{3,})([^\r\n]*)/gm)) {
+    const marker = match[1]!
+    const tail = match[2]!
+    if (!fence) {
+      if (marker.startsWith('`') && tail.includes('`')) continue
+      addProse(match.index!)
+      start = match.index!
+      fence = marker
+    } else if (marker.startsWith(fence) && !tail.trim()) {
+      const end = match.index! + match[0].length
+      parts.push(text.slice(start, end))
+      start = end
+      fence = ''
+    }
+  }
+  if (fence) parts.push(text.slice(start))
+  else addProse(text.length)
+  return parts
 }
 
 function normalizeMathDelimiters(text: string): string {
@@ -181,11 +206,7 @@ const MathClickEdit = Extension.create({
                   )
               })
             }
-            const parts = plain
-              ? [text]
-              : text.split(
-                  /(^[ \t]*`{3,}[^\n]*\n[\s\S]*?^[ \t]*`{3,}[ \t]*$|^[ \t]*~{3,}[^\n]*\n[\s\S]*?^[ \t]*~{3,}[ \t]*$|`+[^`]*`+)/m,
-                )
+            const parts = plain ? [text] : splitPastedCode(text)
             parts.forEach((part, index) => {
               if (plain || index % 2) {
                 appendText(part)

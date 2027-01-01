@@ -2,6 +2,7 @@
  * The text of an animated shape as its effects need it: cut into the letters or words
  * a build plays one by one, and set again in the lines a font-style effect breaks it into.
  */
+import { withLines } from '@genoffice/pptx-render'
 import type {
   GlyphRun,
   RenderNode,
@@ -88,7 +89,10 @@ export function pieceNode(node: RenderNode, line: number, runs: GlyphRun[]): Ren
     ...shape,
     fill: { kind: 'none' },
     stroke: undefined,
-    text: { ...text, lines: text.lines.map((l, i) => ({ ...l, runs: i === line ? runs : [] })) },
+    text: withLines(
+      text,
+      text.lines.map((l, i) => ({ ...l, runs: i === line ? runs : [] })),
+    ),
   } as ShapeRenderNode
 }
 
@@ -202,10 +206,10 @@ export function reflowText(
     }
     shift += styled.extent * r - block.extent
   }
-  if (!changed) return { ...text, lines: out }
+  if (!changed) return withLines(text, out)
   const lift = text.anchor === 'middle' ? shift / 2 : text.anchor === 'bottom' ? shift : 0
   return {
-    ...text,
+    ...withLines(text, out),
     contentHeight: text.contentHeight + shift,
     lines: lift
       ? out.map((line) => ({

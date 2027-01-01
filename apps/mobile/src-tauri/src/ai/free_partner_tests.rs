@@ -307,6 +307,42 @@ async fn key_store_failure_is_an_error_not_a_missing_token() {
     assert!(tokens.is_present(&base).unwrap());
 }
 
+/// The first install on a fresh device: no token file yet, so nothing but the install
+/// request itself asks the key store.
+#[tokio::test]
+async fn first_install_is_not_sent_while_the_key_store_fails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bridge = Arc::new(FlakyBridge {
+        down: Mutex::new(true),
+    });
+    let vault = Arc::new(SealedVault::new(tmp.path().to_path_buf(), bridge.clone()));
+    let tokens = FreePartnerTokenStore::new(vault.clone());
+    let store = Arc::new(MobileAiSettingsStore::new(tmp.path().to_path_buf(), vault));
+    let relay = MobileAiRelay::new(store);
+    let server = spawn_mock(200, &format!(r#"{{"token":"{TOKEN}"}}"#)).await;
+    relay.allow_test_route("upstage-free", &server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
+    let install = request(&format!("{base}/v1/installs"), "POST", &[], Some("{}"));
+
+    assert!(!tokens.is_present(&base).unwrap());
+    // pressed again and again, the service still hears nothing
+    for _ in 0..3 {
+        let (res, events) = run(&relay, install.clone()).await;
+        let err = res.unwrap_err();
+        assert_eq!(err.message_key, "mobile.vault.keystoreUnavailable");
+        assert_eq!(err.code, MobileErrorCode::InternalError);
+        assert!(events.is_empty());
+    }
+    assert!(server.requests.lock().unwrap().is_empty());
+
+    // once the key store answers, one request gets and keeps the token
+    *bridge.down.lock().unwrap() = false;
+    let (res, _) = run(&relay, install).await;
+    res.unwrap();
+    assert_eq!(server.requests.lock().unwrap().len(), 1);
+    assert_eq!(tokens.read(&base).unwrap().as_deref(), Some(TOKEN));
+}
+
 #[test]
 fn vault_check_covers_the_token_slot() {
     let tmp = tempfile::tempdir().unwrap();
@@ -448,7 +484,7 @@ async fn placeholder_is_swapped_for_the_sealed_token() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:upstage-free"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some(r#"{"model":"solar-free"}"#),
         ),
@@ -465,7 +501,7 @@ async fn placeholder_is_swapped_for_the_sealed_token() {
         "authorization: bearer {}",
         TOKEN.to_ascii_lowercase()
     )));
-    assert!(seen.contains("x-data-collection: allow"));
+    assert!(seen.contains("x-collect-log-payload: true"));
     assert!(!seen.contains("__sealed__"));
     // an echoed token is masked like a key
     assert!(body_of(&events).contains("[redacted]"));
@@ -554,7 +590,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:openai"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some("{}"),
         ))
@@ -563,7 +599,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
         !planned
             .headers
             .iter()
-            .any(|(k, _)| k == "x-data-collection")
+            .any(|(k, _)| k == "x-collect-log-payload")
     );
 
     f.store
@@ -577,7 +613,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:upstage-free"),
-                ("X-Data-Collection", "allow"),
+                ("X-Collect-Log-Payload", "true"),
             ],
             Some("{}"),
         ))
@@ -587,7 +623,7 @@ async fn data_collection_header_goes_to_solar_free_only() {
         planned
             .headers
             .iter()
-            .any(|(k, v)| k == "x-data-collection" && v == "allow")
+            .any(|(k, v)| k == "x-collect-log-payload" && v == "true")
     );
     assert!(planned.headers.iter().any(|(k, v)| {
         k == "authorization" && v == format!("Bearer {TOKEN}").as_str() && v.is_sensitive()

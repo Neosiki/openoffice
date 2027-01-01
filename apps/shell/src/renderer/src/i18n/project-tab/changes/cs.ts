@@ -3,7 +3,7 @@ import type { en } from './en'
 export const cs = {
   title: 'Změněná místa v {name}',
   titleCount: 'Změněná místa v {name}: {count}',
-  lead: 'Aplikace si nechala kopii z doby před každým sjednocením, takže se můžete vrátit i po zavření dokumentu. Tlačítko „Zkontrolováno“ kopie odstraní. Po 30 dnech se odstraní tak jako tak.',
+  lead: 'Aplikace si nechala kopii z doby před každou změnou, takže se můžete vrátit i po zavření dokumentu. Tlačítko „Zkontrolováno“ kopie odstraní. Po 30 dnech se odstraní tak jako tak.',
   reading: 'Načítání změněných míst…',
   none: 'Nejsou žádná změněná místa ke kontrole.',
   changedTo: 'změněno na',
@@ -12,17 +12,17 @@ export const cs = {
   openNote:
     'Tento dokument je otevřený. Otevře se znovu a zmizí historie vracení změn i text rozepsaný v panelu AI.',
   openNoteNoAi: 'Tento dokument je otevřený. Otevře se znovu a zmizí historie vracení změn.',
-  revert: 'Vrátit před sjednocení',
+  revert: 'Vrátit zpět',
   ask: 'Ztratí se i to, co jste upravili potom.',
   askNo: 'Zrušit',
-  reverted: 'Dokument je zase jako před sjednocením.',
+  reverted: 'Dokument je zase jako před změnou.',
   revertedAt: 'Vráceno: {when}.',
-  undo: 'Znovu sjednotit',
-  undone: 'Dokument je znovu sjednocený.',
+  undo: 'Zrušit vrácení',
+  undone: 'Změny jsou znovu v dokumentu.',
   stuck:
     'Soubor je změněný, ale otevřená karta pořád ukazuje starý text. Zavřete ji a otevřete dokument znovu.',
 
-  gone: 'Soubor nebyl nalezen. Možná byl přejmenován. Můžete si uložit kopii z doby před posledním sjednocením.',
+  gone: 'Soubor nebyl nalezen. Možná byl přejmenován. Můžete si uložit kopii z doby před poslední změnou.',
   exportCopy: 'Uložit kopii jako…',
   exportFailed: 'Tam se uložit nepodařilo. Zvolte jiný název, ne název otevřeného souboru.',
 

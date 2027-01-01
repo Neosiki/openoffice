@@ -4,11 +4,11 @@ GenOffice speaks the Model Context Protocol, so a coding agent can read, write a
 
 ## Registering it from the app
 
-**Settings ▸ Integrations** is the place to do this. The pane has two halves, and you can use either or both.
+**Settings ▸ Integrations** is the place to do this, under **Use GenOffice from other AI apps**.
 
-**The skill.** One row per coding agent found on this machine — Claude Code, the shared folder `~/.agents` (read by Codex, Cursor, Gemini CLI, Copilot CLI and OpenCode), Windsurf — each with **Install**, **Update** and **Uninstall**, plus **Install into another folder…**, **Download skill (zip)** and **Copy path**. If your assistant is not listed, point GenOffice at a folder it reads `SKILL.md` from, or save the zip and let the assistant install it. The skill and MCP can sit side by side: the assistant picks one, and they do exactly the same things. A copy installed earlier into one of those five tools' own folders stays listed under the shared row and keeps being updated; once the shared folder has the skill, you can remove that copy.
+**One click per app.** Each AI app found on this machine gets a row: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Connect** first shows the file it will write, then adds GenOffice to that app's MCP settings; an app that reads skills gets the skill too. **Disconnect** takes the MCP entry back out and leaves the skill. If another program already uses the name `ieumoffice`, the row offers **Replace**; if the settings file has comments the app cannot keep, the row shows the entry to paste. **Check** starts the server once, the way an app would, and says how many tools it offers. Claude Desktop shows the GenOffice tools after you quit and reopen it; the others in a new chat or window.
 
-**MCP.** Two routes are offered: **Started by the assistant (recommended)**, where you add the shown config to your client and the assistant launches the server itself, and **Local HTTP server**, which the app runs for you. Either way the assistant ends up talking to GenOffice and you never type a command.
+**By hand.** **Set up by hand** holds the rest: the skill alone (per agent, into another folder, as a zip, or with `npx`), the Claude Code command and the JSON to paste, the **Local HTTP server** the app can run for you, and the `ieumoffice` command line. **See the guide for each app** opens the step-by-step guide on the website.
 
 ## Registering it from the command line
 

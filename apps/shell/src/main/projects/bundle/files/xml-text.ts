@@ -59,6 +59,8 @@ export interface ElementHandler {
 
 export interface XmlHandlers {
   elements: Readonly<Record<string, ElementHandler>>
+  /** for the elements that are not named in `elements` */
+  others?: ElementHandler
   /** character data inside the root; a handler knows from `open` and `close` which element it is in */
   text?(start: number, end: number, cdata: boolean): void
 }
@@ -88,7 +90,7 @@ class Names {
   private readonly elements = new Map<string, { name: string; handler?: ElementHandler }>()
 
   constructor(
-    private readonly handlers: Readonly<Record<string, ElementHandler>>,
+    private readonly handlers: Pick<XmlHandlers, 'elements' | 'others'>,
     /** prefix → known prefix; null when names count without their prefix */
     private readonly prefixes: ReadonlyMap<string, string> | null,
     private readonly outer?: Names,
@@ -98,10 +100,8 @@ class Names {
     let known = this.elements.get(raw)
     if (!known) {
       const name = this.resolve(raw, true)
-      known = {
-        name,
-        handler: Object.hasOwn(this.handlers, name) ? this.handlers[name] : undefined,
-      }
+      const { elements, others } = this.handlers
+      known = { name, handler: Object.hasOwn(elements, name) ? elements[name] : others }
       this.elements.set(raw, known)
     }
     return known
@@ -161,7 +161,7 @@ class CurrentTag implements Tag {
 }
 
 /** The attributes written between two positions, names and values as they stand there */
-function attributesOf(xml: string, from: number, to: number): [string, string][] {
+export function attributesOf(xml: string, from: number, to: number): [string, string][] {
   const out: [string, string][] = []
   let at = from
   for (;;) {
@@ -216,7 +216,7 @@ export function scanXml(xml: string, handlers: XmlHandlers, style?: 'local'): vo
   const opened: { name: string; handler?: ElementHandler }[] = []
   /** what held outside an element that declares namespaces or `xml:space` */
   const outer: { depth: number; names: Names; keepsSpace: boolean }[] = []
-  let names = new Names(handlers.elements, style === 'local' ? null : new Map())
+  let names = new Names(handlers, style === 'local' ? null : new Map())
   let keepsSpace = false
   let at = 0
   let root = false

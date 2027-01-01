@@ -65,7 +65,10 @@ function endpointsInBounds(body: string): boolean {
 /// whole-column span, or a whole-row span in A1 notation.
 export function isA1Reference(ref: string): boolean {
   const { sheet, body } = splitSheetPrefix(ref)
-  if (ref.includes('!') && sheet === '') return false
+  if (ref.includes('!')) {
+    // A comma or a second bang is part of a name only inside quotes.
+    if (!sheet.trim() || !/^(?:'(?:[^']|'')+'|[^'!,:]+)$/.test(sheet)) return false
+  }
   if (!CELL_OR_RANGE.test(body) && !COLUMN_SPAN.test(body) && !ROW_SPAN.test(body)) {
     return false
   }

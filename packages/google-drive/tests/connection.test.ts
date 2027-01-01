@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DriveConnection, type TokenVault } from '../src/connection'
 import { GOOGLE_REVOKE_URL, GOOGLE_TOKEN_URL, type FetchLike } from '../src/oauth'
 
@@ -53,6 +53,57 @@ describe('DriveConnection', () => {
     expect(a.ok && b.ok).toBe(true)
     expect(refreshes).toBe(1)
     expect(connection.state()).toMatchObject({ state: 'connected', persisted: true })
+  })
+
+  it('does not let one aborted caller cancel a refresh another caller is waiting on', async () => {
+    let refreshes = 0
+    const fetch: FetchLike = async (url, init) => {
+      if (url === GOOGLE_TOKEN_URL) {
+        refreshes += 1
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, 40)
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer)
+              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+            },
+            { once: true },
+          )
+        })
+        return json({ access_token: `at${refreshes}`, expires_in: 3600 })
+      }
+      if (url.includes('/about?')) {
+        return json({ user: { displayName: 'Kim', emailAddress: '' } })
+      }
+      return json({
+        id: 'f1',
+        name: 'a.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      })
+    }
+    let now = 1_000_000
+    const connection = new DriveConnection({
+      client,
+      vault: memoryVault('rt').vault,
+      fetch,
+      now: () => now,
+    })
+    await connection.load()
+    await vi.waitFor(() => {
+      const state = connection.state()
+      expect(state.state === 'connected' && state.account !== null).toBe(true)
+    })
+    // load() already refreshed once for the account lookup; expire that token
+    now += 4_000_000
+    const before = refreshes
+    const first = new AbortController()
+    const pending = connection.api.file('f1', first.signal)
+    const other = connection.api.file('f1')
+    first.abort()
+    const [, kept] = await Promise.all([pending, other])
+    expect(kept.ok).toBe(true)
+    expect(refreshes).toBe(before + 1)
   })
 
   it('forgets a token Google revoked and says so', async () => {

@@ -60,5 +60,6 @@ export const pt = {
     'Linhas acima ou na seleção são maiores que o valor salvo. Selecione a tabela inteira.',
   errNoRoom: 'O texto não cabe em uma altura de linha igual.',
   errNestedRefused: 'Esta ação não está disponível em uma tabela aninhada.',
+  errNoTablePlace: 'Não é possível inserir uma tabela aqui. Toque no texto e tente novamente.',
   errGeneric: 'Não foi possível atualizar a estrutura da tabela.',
 } as const satisfies Record<keyof typeof zh, string>

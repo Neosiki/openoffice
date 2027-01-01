@@ -7,6 +7,7 @@ import type {
   ChangeList,
   ChangeRun,
   DocumentRefusal,
+  LeftText,
   RevertResult,
 } from '@genoffice/project-store/bundle-api'
 import { REFUSALS } from '../src/renderer/src/project/refusal'
@@ -16,6 +17,7 @@ import { later, openPage, textOf, type Page } from './helpers/project-tab-page'
 const tx = textOf('changes')
 const documents = textOf('documents')
 const shell = textOf('shell')
+const edit = textOf('workEdit')
 const document_ = { projectId: PROJECT.id, path: 'sub/plan.hwp' }
 
 let page: Page
@@ -57,6 +59,15 @@ const revert = () => page.row('way:revert')
 const undo = () => page.row('way:undoRevert')
 
 describe('the changed places of a document', () => {
+  it('opens from the line above the document itself', async () => {
+    page.bundle.changes.mockResolvedValue(twice())
+    await page.show()
+    act(() => page.bundle.showView({ view: 'changes', path: document_.path }))
+    await page.settle()
+    expect(page.bundle.changes).toHaveBeenCalledWith(document_)
+    expect(page.title()).toBe('Changed places in plan.hwp: 3')
+  })
+
   it('shows every alignment, the newest first, each place before and after', async () => {
     await open(twice())
     expect(page.bundle.changes).toHaveBeenCalledWith(document_)
@@ -241,6 +252,130 @@ describe('taking back', () => {
     await page.settle()
     expect(page.title()).toBeUndefined()
     expect(page.bundle.changes).not.toHaveBeenCalled()
+  })
+})
+
+describe('what an AI changed', () => {
+  const left = (id: string, patch: Partial<LeftText> = {}): LeftText => ({
+    ...{ id, where: { area: 'body' }, now: `mine ${id}`, wanted: `its ${id}` },
+    ...patch,
+  })
+  const ofAi = (id: string, count: number, texts: LeftText[] = []): ChangeRun => ({
+    ...run(id, [], count),
+    byAi: { summary: 'Lunch is a buffet', left: texts },
+  })
+  const frames = () => page.all('.project-frame')
+  const deferred = (texts: LeftText[]) =>
+    page.bundle.changes.mockResolvedValue(listOf([ofAi('ai', 1, texts)]))
+
+  it('has its summary, and taking it back is about this document alone', async () => {
+    await open(listOf([ofAi('ai', 2), run('old', ['Date'], 1)]))
+    expect(frames()[0]!.textContent).toContain('Changed by AI: Lunch is a buffet')
+    expect(frames()[1]!.textContent).toContain('Date')
+    expect(revert().textContent).toContain(edit('revertNote'))
+    expect(revert().textContent).not.toContain(tx('revertNote'))
+  })
+
+  it('shows added and removed lines with one text each, and an empty row in words', async () => {
+    const whole = (was: string, now: string) => ({
+      ...{ where: { area: 'table' } as const, before: '', was, now, after: '' },
+    })
+    await open(
+      listOf([{ ...ofAi('ai', 0), places: [whole('', 'New'), whole('Old', ''), whole('', '')] }]),
+    )
+    const [added, removed, empty] = page.all('.align-sentence')
+    expect([added!.textContent, added!.querySelectorAll('del')]).toEqual([
+      `${edit('added')}New`,
+      expect.objectContaining({ length: 0 }),
+    ])
+    expect(removed!.textContent).toBe(`${edit('removed')}Old`)
+    expect(removed!.querySelectorAll('ins')).toHaveLength(0)
+    expect(empty!.textContent).toBe(edit('emptyRow'))
+  })
+
+  it('takes back the newest run that changed something, under one that only left places', async () => {
+    await open(listOf([ofAi('late', 0, [left('1')]), ofAi('ai', 2)]))
+    expect(page.title()).toBe('Changed places in plan.hwp: 2')
+    expect(frames()[0]!.textContent).toContain('Not put in: Lunch is a buffet')
+    expect(frames()[0]!.contains(revert())).toBe(false)
+    expect(frames()[1]!.contains(revert())).toBe(true)
+  })
+
+  it('has only left places to check when nothing could go in', async () => {
+    await open(listOf([ofAi('ai', 0, [left('1'), left('2')])]))
+    expect(page.title()).toBe('Not put into plan.hwp: 2')
+    expect(page.all('[data-row^="way:"]')).toHaveLength(0)
+    expect(page.text()).not.toContain(tx('lead'))
+    expect(page.buttons(tx('confirm'))).toHaveLength(1)
+  })
+
+  it('puts one text in, and goes to the next', async () => {
+    await open(listOf([ofAi('ai', 1, [left('1'), left('2')])]))
+    const row = page.row('left:ai:1')
+    expect(row.textContent).toContain('Now: mine 1')
+    expect(row.textContent).toContain('Written by AI: its 1')
+    deferred([left('2')])
+    await page.click(page.button(edit('take'), row))
+    expect(page.bundle.takeLeft).toHaveBeenCalledExactlyOnceWith({
+      ...document_,
+      ...{ run: 'ai', left: '1' },
+    })
+    expect(page.said()).toBe(edit('taken'))
+    expect(document.activeElement).toBe(page.button(edit('take'), page.row('left:ai:2')))
+    deferred([])
+    await page.click(page.button(edit('take')))
+    expect(document.activeElement).toBe(page.button(tx('revert')))
+  })
+
+  it('shows the text anew when it is another one by now', async () => {
+    await open(listOf([ofAi('ai', 1, [left('1')])]))
+    page.bundle.takeLeft.mockResolvedValue({ status: 'refused', why: 'changed-since' })
+    deferred([left('1', { now: 'mine again' })])
+    await page.click(page.button(edit('take')))
+    expect(page.said()).toBe(edit('readsAnew'))
+    expect(page.row('left:ai:1').textContent).toContain('mine again')
+  })
+
+  it('says why it could not, and tries again', async () => {
+    await open(listOf([ofAi('ai', 1, [left('1')])]))
+    page.bundle.takeLeft.mockResolvedValueOnce({ status: 'refused', why: 'tracked' })
+    await page.click(page.button(edit('take')))
+    expect(page.said()).toBe(`${edit('notTaken')} ${textOf('work')('cannotTracked')}`)
+    page.bundle.takeLeft.mockResolvedValueOnce({ status: 'refused', why: 'locked' })
+    await page.click(page.button(edit('take')))
+    expect(page.said()).toContain(documents('whyLocked'))
+    await page.click(page.button(shell('tryAgain')))
+    expect(page.bundle.takeLeft).toHaveBeenCalledTimes(3)
+    expect(page.said()).toBe(edit('taken'))
+  })
+
+  it('offers to delete, or to copy what has no place, but never to put it in', async () => {
+    const written: string[] = []
+    const clipboard = { writeText: async (text: string) => void written.push(text) }
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true })
+    const texts = [
+      left('gone', { wanted: '' }),
+      left('added', { now: '' }),
+      left('hand', { byHand: true }),
+      left('lost', { byHand: true, wanted: '' }),
+    ]
+    await open(listOf([ofAi('ai', 1, texts)]))
+    const labels = texts.map(({ id }) =>
+      page.all('button', page.row(`left:ai:${id}`)).map((node) => node.textContent),
+    )
+    expect(labels).toEqual([[edit('takeRemove')], [edit('copy')], [edit('copy')], []])
+    expect(page.text()).toContain(edit('leftByHand'))
+    await page.click(page.button(edit('copy'), page.row('left:ai:added')))
+    expect(written).toEqual(['its added'])
+    expect(page.said()).toBe(edit('copied'))
+    expect(page.bundle.takeLeft).not.toHaveBeenCalled()
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
+
+  it('puts nothing into a document that is gone', async () => {
+    await open(listOf([ofAi('ai', 0, [left('1')])], { exists: false }))
+    expect(page.buttons(edit('take'))).toHaveLength(0)
+    expect(page.buttons(tx('exportCopy'))).toHaveLength(0)
   })
 })
 

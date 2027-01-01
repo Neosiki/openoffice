@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Mikrofon służy do nagrywania notatek głosowych i do pokazywania poziomu dźwięku, zanim zaczniesz. Aplikacja sama nigdzie nie wysyła nagrań.";
+"NSMicrophoneUsageDescription" = "Mikrofon służy do nagrywania notatek głosowych i narracji slajdów, do pokazywania poziomu dźwięku, zanim zaczniesz, oraz do zapisywania na tym komputerze tego, co dyktujesz AI. Aplikacja sama nigdzie nie wysyła nagrań.";

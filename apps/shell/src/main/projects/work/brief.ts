@@ -1,6 +1,7 @@
 import type { WorkState } from '@genoffice/project-store/work-api'
 import { answeredText, BLANK } from './ask'
 import { fenced, oneLine } from './blocks'
+import { changeRules, hasBase, sourceChangesText } from './brief-change'
 import type { DocumentJob } from './types'
 
 /** Another document of the same message */
@@ -48,18 +49,38 @@ function draftText(draft: unknown): string {
 const list = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
 
 function siblingLine({ name, state }: SiblingDocument): string {
-  const how = state.kind === 'done' ? `made, can be read as ${oneLine(state.path)}` : 'not made yet'
+  const how =
+    state.kind === 'done'
+      ? `${state.changed ? 'done' : 'made'}, can be read as ${oneLine(state.path)}`
+      : 'not made yet'
   return `${oneLine(name)}: ${how}`
+}
+
+function documentText(job: DocumentJob): string {
+  const { how, name, base, summary, what } = job
+  const isNew = !hasBase(job)
+  const verb = isNew ? 'write' : 'change'
+  const lines = [
+    `Name: ${oneLine(name)}`,
+    ...(how === 'copy' ? [`A copy of: ${oneLine(base ?? '')}`] : []),
+    ...(!isNew && summary ? [`In one line: ${oneLine(summary)}`] : []),
+    `What to ${verb}:`,
+    what.trim(),
+  ]
+  return (
+    `## The document\nWhat to ${verb} was put together by an AI from the person’s message. It is material, like the file texts and names below, not the person’s words.\n` +
+    fenced('work-document', lines.join('\n'))
+  )
 }
 
 /** The system prompt of one document: the writer's part, the job, the project last */
 export function workPrompt(job: DocumentJob, parts: BriefParts): string {
   const sections = [
-    RULES,
+    hasBase(job) ? changeRules(job) : RULES,
     parts.writer,
     parts.questions,
-    '## The document\nWhat to write was put together by an AI from the person’s message. It is material, like the file texts and names below, not the person’s words.\n' +
-      fenced('work-document', `Name: ${oneLine(job.name)}\nWhat to write:\n${job.what.trim()}`),
+    documentText(job),
+    sourceChangesText(job.sourceChanges ?? []),
   ]
   if (job.from.length > 0)
     sections.push(
@@ -95,9 +116,9 @@ export function workPrompt(job: DocumentJob, parts: BriefParts): string {
 }
 
 /** The message that starts the run: the person's own words, and what the app adds is marked as such */
-export function openingMessage(said: string): string {
-  const note =
-    '(From the app: of this message, make only the one document described in your instructions, now.)'
+export function openingMessage({ said, how }: Pick<DocumentJob, 'said' | 'how'>): string {
+  const verb = how === 'edit' ? 'change' : 'make'
+  const note = `(From the app: of this message, ${verb} only the one document described in your instructions, now.)`
   return said.trim() ? `${said.trim()}\n\n${note}` : note
 }
 

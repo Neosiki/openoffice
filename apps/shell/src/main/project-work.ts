@@ -4,10 +4,8 @@
  * app it has to hear. What is written when, and what may go where, is decided in
  * `projects/work/`.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { freemem, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import type { AiSettings } from '@genoffice/ai-provider'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
@@ -20,9 +18,12 @@ import { AI_RUN_TEXTS, hwpCopy } from '../../../docs/src/main/docs-main'
 import { atomicWriteFile } from './atomic-write'
 import { detachedFilePaths, detachedWindows, findDetachedTabByPath } from './detached-windows'
 import type { DriveService } from './drive/drive-ipc'
+import type { FileIndexStore } from './file-index/store'
 import type { KbRunScopes, ScopeOwner } from './knowledge-base'
 import type { CliRunner } from './mcp/cli-runner'
-import type { BundleService } from './projects/bundle/service'
+import type { Reviser } from './projects/bundle/revise/reviser'
+import type { RunSheet } from './projects/bundle/revise/sheet-ops'
+import type { BundleService, ReadFolder } from './projects/bundle/service'
 import type { ProjectChatStore } from './projects/chat-store'
 import type { HandedDocument } from './projects/overview'
 import type { NewDocumentPlacer } from './projects/new-documents'
@@ -34,10 +35,16 @@ import { installWorkClosing } from './projects/work/ask-before-closing'
 import { createAttention, createStayAwake } from './projects/work/attention'
 import { ProjectWork } from './projects/work'
 import { registerProjectWorkIpc, type WorkIpcController } from './projects/work/ipc'
+import { createSourceReader } from './projects/work/source-reader'
 import { keepPcAwake, showSystemNotice } from './projects/work/system-signs'
+import { createTempFolders } from './projects/work/temp-folders'
+import type { MakeDeps } from './projects/work/types'
+import { sheetCommand } from './projects/work/writers/sheet-command'
 import { createSlidesWriter } from './projects/work/writers/slides'
 import { createTextWriter } from './projects/work/writers/text'
 import { createWorkbookWriter } from './projects/work/writers/workbook'
+import type { OpenTab } from './projects/work/notices'
+import type { NoticeSource } from './save-notices'
 import type { TabManager } from './tab-manager'
 import { settingsWith } from '../shared/project-ai-pick'
 
@@ -53,6 +60,10 @@ export interface ShellWorkDeps {
   }
   projectIpc(): ProjectIpcController | null
   bundles(): BundleService
+  reviser(): Reviser
+  /** the search index, null while it cannot be had */
+  index(): FileIndexStore | null
+  refreshIndex(): void
   placer: NewDocumentPlacer
   files: CachedFileLister
   resolveCloudOnly: CloudOnlyResolver
@@ -70,10 +81,15 @@ export interface ShellWorkDeps {
   track(contents: WebContents): void
   send(target: number, channel: string, payload: unknown): boolean
   quitIsOff(): void
+  /** shows the changed places of a document (folder-relative) in the project's tab */
+  showChanges(projectId: ProjectId, path: string): void
+  /** the lines above the open documents are other ones now */
+  noticesChanged(): void
   language(): Lang
 }
 
 const MB = 1024 * 1024
+const NO_NOTICES: NoticeSource = { notices: () => [], answer: async () => false }
 const log = (message: string, error?: unknown): void => console.warn(message, error ?? '')
 
 /** What programs can still get. A Mac counts pages it would give back at once as taken */
@@ -81,18 +97,6 @@ export function freeMemoryMB(platform = process.platform): number {
   if (platform !== 'darwin') return freemem() / MB
   const { free, fileBacked, purgeable } = process.getSystemMemoryInfo()
   return (free + fileBacked + purgeable) / 1024
-}
-
-/** A new folder for `make`. A converter that was just ended may hold it for a moment longer */
-async function withTempDir<T>(make: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'ieumoffice-work-'))
-  try {
-    return await make(dir)
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(
-      (error: unknown) => log('[work] a temporary folder is left', error),
-    )
-  }
 }
 
 /** One after another, whoever asks */
@@ -131,7 +135,22 @@ export class ShellProjectWork {
   private readonly attention: ReturnType<typeof createAttention>
   private readonly awake: ReturnType<typeof createStayAwake>
 
+  /** One at a time, whether a document is made or changed */
+  private readonly converters: MakeDeps
+  private readonly tempFolders = createTempFolders({ dir: tmpdir(), log })
+  /** Ends the command for changes that go into a document: no run is there any more to stop it */
+  private closing = new AbortController()
+
   constructor(private readonly deps: ShellWorkDeps) {
+    this.converters = {
+      cli: { run: (args, options) => deps.cli().run(args, options) },
+      docxFromMarkdown: deps.docxFromMarkdown,
+      // the Word bytes only carry what was written in Markdown
+      hangulFromDocx: async (docx, format, signal) =>
+        (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
+      withTempDir: this.tempFolders.withTempDir,
+      alone: createAlone(),
+    }
     this.aiSettings = createSettingsReader(deps.aiSettingsPath, deps.readAiSettings)
     const settings = (projectId: ProjectId) => this.work.service.settingsOf(projectId)
     this.attention = createAttention({
@@ -187,15 +206,12 @@ export class ShellProjectWork {
         xlsx: createWorkbookWriter,
         pptx: createSlidesWriter,
       },
-      make: {
-        cli: { run: (args, options) => deps.cli().run(args, options) },
-        docxFromMarkdown: deps.docxFromMarkdown,
-        // the Word bytes only carry what was written in Markdown
-        hangulFromDocx: async (docx, format, signal) =>
-          (await hwpCopy.convert(docx, format, 'hangul', signal)).bytes,
-        withTempDir,
-        alone: createAlone(),
-      },
+      make: this.converters,
+      reviser: deps.reviser(),
+      sourceReader: createSourceReader({ index: deps.index, refresh: deps.refreshIndex }),
+      openTabs: () => this.openTabs(),
+      showChanges: deps.showChanges,
+      noticesChanged: deps.noticesChanged,
       memory: () => ({ freeMB: freeMemoryMB(), totalMB: totalmem() / MB }),
       language: deps.language,
       isAnswering: (ref) => deps.projectIpc()?.isAnswering(ref) ?? false,
@@ -240,12 +256,25 @@ export class ShellProjectWork {
     this.isStarted = true
     const { deps } = this
     void this.work.load().then(() => this.tabsChanged())
-    this.stopHearing = onAiChanged(() => {
+    void this.tempFolders.sweep()
+    const stopHearingAi = onAiChanged(() => {
       if (!this.isClosed) this.work.connectionsChanged()
     })
+    const stopHearingDocuments = deps.bundles().freed.onFreed(() => this.work.documentFreed())
+    this.stopHearing = () => {
+      stopHearingAi()
+      stopHearingDocuments()
+    }
     installWorkClosing({
       remaining: () => this.remaining(),
-      stopForClosing: () => this.work.stopForClosing(),
+      stopForClosing: () => {
+        // told first: what is cut short counts as stopped by the closing
+        const stopped = this.work.stopForClosing()
+        this.closing.abort()
+        // on a Mac the app stays, and the person may go on
+        this.closing = new AbortController()
+        return stopped
+      },
       windows: () => [deps.shellWindow(), ...detachedWindows()],
       ask: async (parent, options) => {
         const { response } = parent
@@ -299,13 +328,8 @@ export class ShellProjectWork {
     this.looked()
     if (!this.isStarted || this.isClosed) return
     const { deps, work } = this
-    const tabs = deps.tabs()
-    const open = [
-      ...(tabs?.list() ?? []).flatMap(({ id, filePath }) =>
-        filePath && !tabs!.isTabUnloaded(id) ? [filePath] : [],
-      ),
-      ...detachedFilePaths(),
-    ]
+    work.tabsChanged()
+    const open = [...this.openTabs().map(({ path }) => path), ...detachedFilePaths()]
     void work.shown(open).catch((error: unknown) => log('[work] an opened document', error))
     void work.load().then(() => {
       for (const path of open) {
@@ -321,6 +345,25 @@ export class ShellProjectWork {
         }
       }
     })
+  }
+
+  private openTabs(): OpenTab[] {
+    const tabs = this.deps.tabs()
+    return (tabs?.list() ?? []).flatMap(({ id, filePath }) =>
+      filePath && !tabs!.isTabUnloaded(id) ? [{ tabId: id, path: filePath }] : [],
+    )
+  }
+
+  /** The part of changing a workbook that the bundled command does */
+  readonly runSheet: RunSheet = (draft, run, signal) => {
+    const closing = this.closing.signal
+    const ends = signal ? AbortSignal.any([signal, closing]) : closing
+    return sheetCommand(this.converters)(draft, run, ends)
+  }
+
+  /** The lines above open documents the work changes */
+  get notices(): NoticeSource {
+    return this.made?.notices ?? NO_NOTICES
   }
 
   /** Another tab is shown, or the shell window got the focus */
@@ -349,6 +392,23 @@ export class ShellProjectWork {
   sharedChanged(projectId: ProjectId): void {
     this.made?.sharedChanged(projectId)
     this.filesChanged()
+  }
+
+  /** The person checked what was changed in a document: it is not news any more */
+  changesConfirmed(projectId: ProjectId, path: string): void {
+    void this.work
+      .confirmed(projectId, path)
+      .catch((error: unknown) => log('[work] a checked document', error))
+  }
+
+  /** A project's tab asked for its documents, and they were read */
+  documentsRead(projectId: ProjectId, folder: ReadFolder): void {
+    void this.work.documentsRead(projectId, folder)
+  }
+
+  /** Other shared values go into a document, or are taken back out */
+  aligning(projectId: ProjectId, path: string): Promise<() => Promise<void>> {
+    return this.work.aligning(projectId, path)
   }
 
   projectRemoved(projectId: ProjectId): void {
@@ -384,5 +444,6 @@ export class ShellProjectWork {
     this.stopHearing()
     this.awake.end()
     void this.made?.close()
+    this.closing.abort()
   }
 }

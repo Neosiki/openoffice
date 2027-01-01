@@ -123,6 +123,8 @@ export const id = {
     'Kunci keamanan perangkat berubah, jadi info koneksi AI yang tersimpan telah dihapus. Silakan hubungkan lagi.',
   aiKeyStoreUnavailable: 'Tidak dapat memeriksa saat ini. Coba lagi.',
   aiKeyStoreSaveBlocked: 'Tidak dapat menyimpan saat ini. Coba lagi sebentar lagi.',
+  aiFreeSolarKeyStore:
+    'Solar Free tidak dapat dimulai karena penyimpanan aman perangkat sedang tidak tersedia. Buka kunci perangkat lalu coba lagi sebentar lagi. Jika terus terjadi, mulai ulang perangkat.',
   aiPlaceholderAsk: 'Tanya tentang dokumen',
   aiNewChat: 'Obrolan baru',
   aiNewChatTitle: 'Mulai obrolan baru?',

@@ -86,6 +86,8 @@ export class NoteHistory {
     if (next === this.current) return false
     const before = group !== undefined && this.open?.group === group ? this.open.before : null
     const change = compare(before ?? this.current, next)
+    // A copy that compares equal is still no edit: keep the redo that undo left.
+    if (change === null && before === null) return false
     if (before !== null) {
       const { changes } = this.past[this.past.length - 1]!
       changes.pop()

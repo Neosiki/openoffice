@@ -3,7 +3,7 @@ import type { en } from './en'
 export const vi = {
   pickTitle: 'Chọn các tài liệu cần khớp nhau',
   pickLead:
-    'Nội dung dùng chung như ngày, địa điểm và số tiền được thống nhất giữa các tài liệu bạn chọn. Các tệp khác vẫn là tài liệu tham khảo và không bao giờ bị thay đổi.',
+    'Nội dung dùng chung như ngày, địa điểm và số tiền được thống nhất giữa các tài liệu bạn chọn. Các tệp khác vẫn là tài liệu tham khảo và không được thống nhất.',
   pickLater: 'Sau này bạn có thể đổi lại cho từng tài liệu.',
   pickSkip: 'Bỏ qua',
   pickCancel: 'Hủy',

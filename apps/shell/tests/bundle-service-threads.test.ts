@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { createBundleReader } from '../src/main/projects/bundle/reader'
+import { readerOver } from '../src/main/projects/bundle/reader'
+import { WorkerPool } from '../src/main/projects/bundle/worker-pool'
 import { officeFile, textPara, wordPart } from './helpers/bundle-office'
 import { hangulX, workbook, type Cell } from './helpers/bundle-reader'
 import { ServiceWorld } from './helpers/bundle-service'
@@ -26,7 +27,7 @@ beforeAll(async () => {
     logLevel: 'error',
   })
   world = new ServiceWorld()
-  world.start({ reader: createBundleReader({ workerPath }) })
+  world.start({ reader: readerOver(new WorkerPool(workerPath), {}) })
 }, 120_000)
 afterAll(() => {
   world?.dispose()

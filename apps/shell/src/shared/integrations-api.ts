@@ -5,8 +5,41 @@ import type {
   SkillInstallStatus,
 } from '@genoffice/cli/agent-skills'
 import type { InstallOutcome } from '@genoffice/cli/install'
+import type { McpAgentId } from '@genoffice/cli/agent-mcp'
 
-export type { AgentId, AgentTarget, SkillInstallState, SkillInstallStatus }
+export type { AgentId, AgentTarget, McpAgentId, SkillInstallState, SkillInstallStatus }
+
+/**
+ * An AI app's row under "use GenOffice from other AI apps", judged by its MCP entry:
+ * - `connected`: our entry, as this install would write it
+ * - `update`: our entry from another install path, or the skill it reads is older than the bundled one
+ * - `notConnected`: no ieumoffice entry
+ * - `occupied`: an entry named ieumoffice starts another program
+ * - `manual`: the config cannot be edited safely (comments, a shape we do not know), or it does not
+ *   exist yet and Windows would hide the one a Store build creates
+ */
+export type ProgramState = 'connected' | 'update' | 'notConnected' | 'occupied' | 'manual'
+
+export interface ProgramRow {
+  id: McpAgentId
+  /** product name, shown as is */
+  label: string
+  state: ProgramState
+  /** the config file [Connect] writes */
+  config: string
+  /** the skills folder [Connect] also installs to, when the app reads one */
+  skillsDir?: string
+  /** our entry starts a program that is no longer there: the AI app has no tools until it is updated */
+  broken?: boolean
+  /** what the occupying entry starts */
+  occupiedBy?: string
+  /** `manual`: what to paste into the config by hand */
+  snippet?: string
+}
+
+export type McpCheckResult =
+  | { ok: true; tools: number }
+  | { ok: false; error: 'timeout' | 'start' | 'exited' | 'protocol' | 'ephemeral'; detail?: string }
 
 /**
  * The shared `~/.agents` row (`SHARED_AGENT_ID` of @genoffice/cli/agent-skills, which the
@@ -32,6 +65,8 @@ export interface IntegrationsStatus {
   skillNeedsCli: string
   /** install rows present on this machine, then the legacy copies (`legacy: true`), in pane order */
   agents: Array<AgentTarget & { state: SkillInstallState }>
+  /** AI apps found here (or already holding our entry), in pane order */
+  programs: ProgramRow[]
 }
 
 export interface IntegrationsApi {
@@ -53,6 +88,28 @@ export interface IntegrationsApi {
   saveSkillZip(title: string): Promise<string | null>
   /** put text on the clipboard (paths, the manual PATH command) */
   copyText(text: string): Promise<void>
+  /** register the MCP server in one AI app (and its skill); `replace` overwrites another program's ieumoffice entry */
+  connectProgram(id: McpAgentId, opts?: { replace?: boolean }): Promise<ProgramRow>
+  /** remove our MCP entry from one AI app */
+  disconnectProgram(id: McpAgentId): Promise<ProgramRow>
+  /** start the registered server once and list its tools */
+  checkMcp(): Promise<McpCheckResult>
+  /** open the website's guide for using GenOffice from other AI apps, at one app's section */
+  openAgentsHelp(id?: McpAgentId): Promise<void>
+}
+
+/** The website's section for each app; the site keeps these anchors (apps without one share "other"). */
+export const AGENTS_HELP_SECTIONS: Record<McpAgentId, string> = {
+  'claude-desktop': 'claude-desktop',
+  'claude-code': 'claude-code',
+  codex: 'codex',
+  cursor: 'cursor',
+  vscode: 'vscode',
+  gemini: 'gemini',
+  copilot: 'other',
+  opencode: 'other',
+  windsurf: 'other',
+  agents: 'other',
 }
 
 export const INTEGRATIONS_CHANNELS = {
@@ -63,4 +120,8 @@ export const INTEGRATIONS_CHANNELS = {
   pickSkillDir: 'integrations:pick-skill-dir',
   saveSkillZip: 'integrations:save-skill-zip',
   copyText: 'integrations:copy-text',
+  connectProgram: 'integrations:connect-program',
+  disconnectProgram: 'integrations:disconnect-program',
+  checkMcp: 'integrations:check-mcp',
+  openAgentsHelp: 'integrations:open-agents-help',
 } as const

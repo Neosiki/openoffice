@@ -14,7 +14,7 @@ import type { ChangedPlace, LookPlace, RewriteRequest, RewriteResult } from './t
 const PARTS = { date: 'date', time: 'time', amount: 'number' } as const
 
 /** Where a place is in the text of its unit */
-interface Span {
+export interface Span {
   start: number
   end: number
 }
@@ -91,7 +91,7 @@ const withoutBlanks = (text: string) => text.replace(/\s+/g, '')
  * Where places are after the change. `wanted` is the new text as it was asked for; in the
  * file a tab or a line break inside a replaced value stays, so blanks are not counted.
  */
-function spansAfter(text: string, wanted: string, spans: readonly Span[]): Span[] {
+export function spansAfter(text: string, wanted: string, spans: readonly Span[]): Span[] {
   if (text === wanted) return [...spans]
   const solid: number[] = []
   for (let at = 0; at < text.length; at++) if (/\S/.test(text[at]!)) solid.push(at)
@@ -129,13 +129,13 @@ function readAgain(was: TextUnit, now: TextUnit, own: readonly Chosen[]): Span[]
 /** Far more than an alignment mark keeps of a paragraph; one of a megabyte is not read for each */
 const MARK_REACH = 4096
 
-function markAt(text: string, { start, end }: Span): AlignMark {
+export function markAt(text: string, { start, end }: Span): AlignMark {
   const from = Math.max(0, start - MARK_REACH)
   return alignMarkAt(text.slice(from, end + MARK_REACH), start - from, end - from)
 }
 
 /** Plain bytes whose memory is their own, so that it can be handed to another thread */
-function owned(bytes: Uint8Array): Uint8Array {
+export function owned(bytes: Uint8Array): Uint8Array {
   const isWhole = bytes.byteLength === bytes.buffer.byteLength
   return isWhole ? new Uint8Array(bytes.buffer as ArrayBuffer) : new Uint8Array(bytes)
 }

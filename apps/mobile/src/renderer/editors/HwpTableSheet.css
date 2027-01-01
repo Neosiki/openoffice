@@ -96,6 +96,19 @@
   gap: var(--m-space-3);
 }
 
+.mobile-hwp-new-table {
+  display: flex;
+  justify-content: center;
+  padding: var(--m-space-4);
+  border-radius: var(--m-radius-card);
+  background: var(--surface-subtle);
+}
+
+.mobile-hwp-new-table path {
+  fill: var(--surface);
+  stroke: var(--text-secondary);
+}
+
 .mobile-hwp-split-row {
   display: flex;
   align-items: center;

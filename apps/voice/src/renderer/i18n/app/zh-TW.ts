@@ -33,8 +33,6 @@ export const zhTW = {
   openSettings: '開啟設定',
   tryAgain: '再試一次',
   language: '說話的語言',
-  languageAuto: '自動辨識',
-  languageUnknown: '介面語言{name}的談話無法轉成文字。仍然可以錄音，其他語言的談話會轉成文字。',
   noEngineHere: '這台電腦無法把談話轉成文字。錄音、播放和備忘照常可用。',
   startRecording: '開始錄音',
   starting: '正在開始',

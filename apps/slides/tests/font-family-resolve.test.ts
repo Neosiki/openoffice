@@ -5,9 +5,9 @@
  * "Paperlogy 1", "Eras Bold ITC" as "Eras ITC"); a family no file declares still falls to
  * the substitute chain.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as opentype from 'opentype.js'
 
@@ -28,6 +28,7 @@ import {
   familyAvailable,
   fvarInstanceNames,
   instanceFamilyKeys,
+  listPrivateFontFaces,
   resetFontRegistry,
   setUserFontDir,
 } from '../src/main/fonts'
@@ -96,6 +97,17 @@ beforeAll(() => {
     join(store, 'IeumProbePairB.ttf'),
     fontBytes('Ieum Probe Pair', 'Bold', { weight: 700, advance: 700 }),
   )
+  // the same in files that do not say so, the regular one first (malgun.ttf, malgunbd.ttf)
+  writeFileSync(join(store, 'first.ttf'), fontBytes('Ieum Probe Duo', 'Regular'))
+  writeFileSync(
+    join(store, 'second.ttf'),
+    fontBytes('Ieum Probe Duo', 'Bold', { weight: 700, advance: 700 }),
+  )
+  // One file for weights 400 to 900, each a font by its own name to Office
+  copyFileSync(
+    resolve(__dirname, '../../../packages/ui/template-fonts/PlayfairDisplay[wght].ttf'),
+    join(store, 'variable.ttf'),
+  )
   setUserFontDir(store)
   resetFontRegistry()
 })
@@ -146,12 +158,56 @@ describe('the bold of a family', () => {
     expect(measure('Ieum Probe Pair', true)).toBeCloseTo(70, 6)
   })
 
+  it.each(['Ieum Probe Pair', 'Ieum Probe Duo'])('is what its bold italic leans: %s', (family) => {
+    const metrics = createSystemFontMetrics()
+    const style = { fontFamily: family, fontSizePx: 100, bold: true, italic: true }
+    expect(metrics.measure('A', style)).toBeCloseTo(70, 6)
+    expect(metrics.textOutline!('A', style)).toMatchObject({ advance: 700, slant: true })
+    expect(metrics.textOutline!('A', style)).not.toHaveProperty('thicken')
+    const plain = { ...style, italic: false }
+    expect(metrics.textOutline!('A', plain)).not.toHaveProperty('slant')
+    // a family without a bold is made bold, and without an italic made to lean
+    const made = { ...style, fontFamily: 'Ieum Probe Family' }
+    expect(metrics.textOutline!('A', made)).toMatchObject({ slant: true, thicken: true })
+    expect(metrics.textOutline!('힣', { ...made, fontFamily: 'Ieum Probe Nowhere' })?.d).not.toBe(
+      '',
+    )
+  })
+
   // PowerPoint for Windows: Pretendard has a bold, and yet "Pretendard Bold" is its regular
   it.skipIf(process.platform !== 'win32')('is not asked for by a name in a CFF family', () => {
     expect(measure('Ieum Probe Pair Bold', false)).toBeCloseTo(60, 6)
     expect(measure('Ieum Probe Pair Bold', true)).toBeCloseTo(70, 6)
     expect(measure('Ieum Probe Pair-Whatever', false)).toBeCloseTo(60, 6)
     expect(familyAvailable('Ieum Probe Pair Light')).toBe(false)
+  })
+})
+
+describe('a weight of a variable font by its name', () => {
+  const width = (fontFamily: string, bold = false) =>
+    createSystemFontMetrics().measure('Hamburg', {
+      fontFamily,
+      fontSizePx: 100,
+      bold,
+      italic: false,
+    })
+
+  it('is measured where it stands on the axis, and is not another font', () => {
+    expect(familyAvailable('Playfair Display Black')).toBe(true)
+    // a weight the file lacks: the plain one stands in for it, except on Windows
+    expect(familyAvailable('Playfair Display Thin')).toBe(process.platform !== 'win32')
+    const widths = ['', ' Medium', ' ExtraBold', ' Black'].map((w) => width(`Playfair Display${w}`))
+    expect(widths).toEqual([...widths].sort((a, b) => a - b))
+    expect(new Set(widths).size).toBe(4)
+    // its bold is made out of it
+    expect(width('Playfair Display Medium', true)).toBeCloseTo(widths[1]!, 6)
+  })
+
+  it('tells the page which weight of the file to draw', () => {
+    width('Playfair Display Medium')
+    const face = listPrivateFontFaces().find((f) => f.family === 'Playfair Display Medium')
+    expect(face).toMatchObject({ weight: '500', bold: false })
+    expect(face).not.toHaveProperty('stretch')
   })
 })
 

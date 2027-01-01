@@ -476,6 +476,7 @@ import {
   clampScale,
   loadSeparateCover,
   saveSeparateCover,
+  paperClass,
 } from './view-config'
 import type { PageSize, FitMode, DefaultView } from './view-config'
 import { useVisibleSet, PdfPage, MarkupOverlay } from './PdfPage'
@@ -484,6 +485,7 @@ import { loadPdfForView } from './open-document'
 import { PdfThumb, ThumbPendingOverlay } from './PdfThumb'
 import type { ThumbMenu } from './PdfThumb'
 import { IconPageGrid, PageGrid } from './PageGrid'
+import { PaperColorMenu, usePaperColor } from './PaperColorMenu'
 import { loadPageGridSize, stepPageGridSize } from './page-grid-layout'
 import { pageGridText } from './i18n/strings-page-grid'
 import {
@@ -611,7 +613,6 @@ import {
   IconInsertImage,
   IconEditImage,
   IconLink,
-  IconNight,
   IconSpread,
   IconSpreadCover,
   IconSinglePage,
@@ -922,7 +923,8 @@ export default function App() {
   const [bilingualRev, setBilingualRev] = useState(0)
   /** bumped when the open file was rewritten in place (a page operation, not a save) */
   const [docReloadRev, setDocReloadRev] = useState(0)
-  const [nightMode, setNightMode] = useState(false)
+  const [paper, setPaper] = usePaperColor()
+  const nightMode = paper === 'dark'
   const [outline, setOutline] = useState<OutlineNode[] | null>(null)
   const [outlineGenerated, setOutlineGenerated] = useState(false)
   /** Edited bookmark tree (user add/rename/delete over the file's own outline).
@@ -12004,16 +12006,7 @@ export default function App() {
             <span>{t('blToggle')}</span>
           </button>
         )}
-        <button
-          className={`rb-big${nightMode ? ' active' : ''}`}
-          data-tip={t('nightMode')}
-          onClick={() => setNightMode((v) => !v)}
-        >
-          <span className="rb-big-icon">
-            <IconNight />
-          </span>
-          <span>{t('nightMode')}</span>
-        </button>
+        <PaperColorMenu paper={paper} onChange={setPaper} t={t} />
         {aiOn && (
           <>
             <button
@@ -13938,7 +13931,7 @@ export default function App() {
                 currentPage={currentPage}
                 pickedPages={pickedPages}
                 readOnly={readOnly}
-                nightMode={nightMode}
+                paper={paper}
                 tileSize={pageGridSize}
                 onTileSizeChange={setPageGridSize}
                 isBlankPage={isBlankPage}
@@ -13967,7 +13960,7 @@ export default function App() {
               ref={scrollRef}
               hidden={pageGridOn}
               style={pageGridOn ? { display: 'none' } : undefined}
-              className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handTool ? ' pdf-hand' : ''}${nightMode ? ' pdf-night' : ''}`}
+              className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handTool ? ' pdf-hand' : ''}${paperClass(paper)}`}
               // pictures dragged in from the OS land before or after the page they are over
               onDragOver={(e) => {
                 if (!imageDropAllowed(e)) return

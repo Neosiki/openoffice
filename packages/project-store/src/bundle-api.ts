@@ -210,7 +210,7 @@ export type DocumentState =
   | { kind: 'old'; count: number }
   /** The person wrote another value in this document only */
   | { kind: 'differs'; shared: string[] }
-  /** Aligned and not confirmed yet */
+  /** Changed by the app and not confirmed yet */
   | { kind: 'changed'; count: number }
   | { kind: 'idle'; editedAt: string }
 
@@ -227,8 +227,16 @@ export interface DocumentRow {
   /** Places per shared item id, old and current together */
   places: Record<string, number>
   state: DocumentState
-  /** Unconfirmed changed places, also when another state is shown */
+  /**
+   * Unconfirmed changed places, also when another state is shown. When an AI's changes were
+   * only left: how many
+   */
   changed: number
+  /**
+   * When an AI was among those that changed it: the summary of its newest run, and how many
+   * places were left as the person wrote them. `onlyLeft`: nothing was changed at all
+   */
+  byAi?: { summary: string; left: number; onlyLeft: boolean }
 }
 
 export interface BundleSnapshot {
@@ -404,13 +412,33 @@ export type AlignResult =
 // Changed places: confirm, take back
 // ────────────────────────────────────────────────────────────
 
+/** A text of an AI that is not in the document */
+export interface LeftText {
+  id: string
+  where: PlaceWhere
+  /** What is there; '' when nothing is, as for a line that was to be added */
+  now: string
+  /** '' for a line that was to be removed */
+  wanted: string
+  /** `takeLeft` cannot put it in: the person copies the text */
+  byHand?: true
+}
+
 export interface ChangeRun {
   id: string
   /** ISO 8601 */
   at: string
   /** As they were named at that time; an item may be gone since */
   shared: { id: string; name: string }[]
+  /** `was` is '' for a line that was added, `now` for one that was removed */
   places: { where: PlaceWhere; before: string; was: string; now: string; after: string }[]
+  /** Set when an AI changed the document, and not an alignment */
+  byAi?: {
+    /** What is different, in its one short line */
+    summary: string
+    /** Places the person changed meanwhile: theirs stayed */
+    left: LeftText[]
+  }
 }
 
 export interface ChangeList {
@@ -419,7 +447,7 @@ export interface ChangeList {
   exists: boolean
   /** Open in a tab: taking back opens it again and its undo history is gone */
   open: boolean
-  /** Newest first; only the newest can be taken back */
+  /** Newest first; only the newest one with places can be taken back */
   runs: ChangeRun[]
   /** The last taking back can itself be undone */
   undo?: { at: string }
@@ -430,6 +458,12 @@ export type RevertResult =
   /** The document was edited since: those edits would go too */
   | { status: 'ask'; reason: 'changed-since' }
   | { status: 'refused'; why: DocumentRefusal }
+  | { status: 'nothing' | 'missing' }
+
+export type TakeLeftResult =
+  | { status: 'ok'; reopen?: 'stuck' }
+  /** `changed-since`: it does not read as it was shown, and `changes` tells how it does now */
+  | { status: 'refused'; why: DocumentRefusal | 'tracked' | 'hides' }
   | { status: 'nothing' | 'missing' }
 
 // ────────────────────────────────────────────────────────────
@@ -488,6 +522,9 @@ export interface PreviewPlacesArgs extends ProjectIdArgs {
 
 export type WorkspaceView = 'documents' | 'align' | 'settings'
 
+/** What the project's tab is asked to show. Only main asks for the changes of one document */
+export type ShownView = { view: WorkspaceView } | { view: 'changes'; path: string }
+
 /** Unconfirmed and old places as last counted, for home's list */
 export type BundleCounts = Record<ProjectId, { old: number; unconfirmed: number }>
 
@@ -526,7 +563,9 @@ export interface ProjectBundleApi {
   answerDiffers(args: BundleDocumentRef & { answer: 'align' | 'keep' }): Promise<BundleDone>
   changes(args: BundleDocumentRef): Promise<ChangeList | null>
   confirmChanges(args: BundleDocumentRef): Promise<BundleDone>
-  /** Writes the document back as it was before the newest alignment */
+  /** Puts one text of an AI in where the person's own stayed: `run` and `left` as `changes` told */
+  takeLeft(args: BundleDocumentRef & { run: string; left: string }): Promise<TakeLeftResult>
+  /** Writes the document back as it was before the newest change of the app */
   revert(args: BundleDocumentRef & { force: boolean }): Promise<RevertResult>
   undoRevert(args: BundleDocumentRef & { force: boolean }): Promise<RevertResult>
   /** Saves the copy of a document that is gone somewhere the person picks */
@@ -549,8 +588,8 @@ export interface ProjectBundleApi {
   // ---- events ----
   /** Something shown may have changed: call `open` again */
   onChanged(listener: (event: ProjectIdArgs) => void): () => void
-  /** Another window asks this tab to show a view */
-  onShowView(listener: (event: ProjectIdArgs & { view: WorkspaceView }) => void): () => void
+  /** Another window or an editor's tab asks this tab to show a view */
+  onShowView(listener: (event: ProjectIdArgs & ShownView) => void): () => void
 }
 
 export type ProjectBundleEventMethod = 'onChanged' | 'onShowView'
@@ -581,6 +620,7 @@ export const PROJECT_BUNDLE_CHANNELS = {
   answerDiffers: 'projectBundle:answerDiffers',
   changes: 'projectBundle:changes',
   confirmChanges: 'projectBundle:confirmChanges',
+  takeLeft: 'projectBundle:takeLeft',
   revert: 'projectBundle:revert',
   undoRevert: 'projectBundle:undoRevert',
   exportCopy: 'projectBundle:exportCopy',

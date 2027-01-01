@@ -62,6 +62,9 @@ export const en = {
     'The {provider} program started with its own tools turned on, so the run was stopped for safety.',
   errMeteredNotAccepted:
     'The {provider} connection is a pay-as-you-go login that you have not allowed yet. Choose "Use anyway" in the connection settings to use it.',
+  errSafetyNotConfirmed:
+    'The safety settings of {provider} could not be confirmed, so it was not started.',
+  errReasonLabel: 'Reason:',
   errNeedsUpdate: 'The {provider} program is too old for this feature. Update it and try again.',
   errHeadlessLimit: 'The hourly limit for automatic requests has been reached.',
   errHeadlessLimitReset:
@@ -220,7 +223,8 @@ export const en = {
   errSolarMonth: "This month's Solar Free allowance is used up. You can use it again next month.",
   errSolarShared:
     'Free use is limited on this network because it was used from several networks today. It still works on the networks you used earlier today.',
-  errSolarTooNew: 'Free use is limited for a while. Try again in a few hours.',
+  errSolarTooNew:
+    'Free use is limited for now. This can last up to a day after you first start it. Removing and reinstalling the app starts the wait again.',
   errSolarRevoked: 'Free use was withdrawn. Try turning Solar Free on again in Settings → AI.',
   errSolarRegion: 'Solar Free cannot be started from outside Korea right now. Try again later.',
   errSolarNetwork: 'Solar Free cannot be used on this network (cloud or hosting).',

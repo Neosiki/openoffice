@@ -121,6 +121,18 @@ describe('parseTextEnvelope / serializeTextEnvelope', () => {
     expect(parseTextEnvelope(encode('one line')).envelope).toEqual(IDENTITY_TEXT_ENVELOPE)
   })
 
+  it('keeps classic Mac CR line ends through an edit', () => {
+    const parsed = parseTextEnvelope(encode('hello\rworld\r'))
+    expect(parsed.envelope.eol).toBe('\r')
+    expect(parsed.body).toBe('hello\nworld\n')
+    expect(new TextDecoder().decode(serializeTextEnvelope(parsed.body, parsed.envelope))).toBe(
+      'hello\rworld\r',
+    )
+    expect(
+      new TextDecoder().decode(serializeTextEnvelope(`${parsed.body}!`, parsed.envelope)),
+    ).toBe('hello\rworld\r!')
+  })
+
   it('keeps a BOM that only a BOM-aware decoder would see', () => {
     const parsed = parseTextEnvelope(encode('﻿text', { bom: true }))
     // only the first U+FEFF is the BOM; a second one is text

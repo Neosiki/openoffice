@@ -18,10 +18,12 @@ describe('solidCells', () => {
     ])
   })
 
-  it('leaves out other fills, and the ring of a bevel', () => {
+  it('leaves out other fills, and the ring of a bevel where one can see through', () => {
     const table = makeTable(1, 2)
     table.cells[0]!.fill = { kind: 'solid', color: '#111111' }
     table.cells[0]!.bevel = { widthPx: 5 } as never
+    expect([...solidCells(table).values()]).toEqual(['M0 0h100v40h-100z'])
+    table.cells[0]!.fill = { kind: 'solid', color: '#11111180' }
     expect([...solidCells(table).values()]).toEqual(['M5 5h90v30h-90z'])
     expect(cellFace(table.cells[1]!)).toEqual({ x: 100, y: 0, width: 100, height: 40 })
   })

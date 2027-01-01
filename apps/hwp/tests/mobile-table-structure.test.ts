@@ -416,6 +416,56 @@ async function sectionXml(hwpx: Uint8Array): Promise<string> {
   return xml!
 }
 
+describe('a new table from the phone', () => {
+  const BODY: CursorPos = { sectionIndex: 0, paragraphIndex: 0, charOffset: 2 }
+  const withText = () => {
+    const doc = new HwpDocument(readFileSync(BLANK_HWP))
+    doc.insertText(0, 0, 0, '가나다')
+    return createStudioHarness(doc, BODY)
+  }
+  const run = createMobileTableStructure()
+  const ask = { action: 'createTable', rows: 4, cols: 3 }
+
+  it('has the rows and columns asked for, and the caret in its first cell', () => {
+    const studio = withText()
+    const result = run(studio.services, ask)
+    expect(result).toMatchObject({
+      ok: true,
+      state: { rowCount: 4, colCount: 3, row: 0, col: 0, isNested: false },
+    })
+    expect(studio.undoCount()).toBe(1)
+    studio.undo()
+    studio.setPos(BODY)
+    expect(readMobileTableState(studio.services)).toBeNull()
+  })
+
+  it('goes into the cell the caret is in', () => {
+    const { bytes, pos } = makeDocWithTable(2, 2)
+    const studio = createStudioHarness(new HwpDocument(bytes), pos)
+    expect(run(studio.services, ask)).toMatchObject({
+      ok: true,
+      state: { rowCount: 4, colCount: 3, isNested: true },
+    })
+  })
+
+  it.each([{ headerFooter: true }, { footnote: true }, { formMode: true }])(
+    'is refused with a code where none can go (%o), and the phone says it',
+    (flags) => {
+      const showToast = vi.fn()
+      hancomCommands('en', { showToast })
+      const studio = withText()
+      studio.setFlags(flags)
+      expect(run(studio.services, ask)).toEqual({
+        ok: false,
+        reason: 'no_table_place',
+        state: null,
+      })
+      expect(studio.undoCount()).toBe(0)
+      expect(showToast).not.toHaveBeenCalled()
+    },
+  )
+})
+
 describe('equal sizes that cannot be made', () => {
   it('are told on a PC, and handed to the phone with a code instead', () => {
     const showToast = vi.fn()

@@ -6,5 +6,5 @@ export const ko = {
   homeAsking: '물어볼 것 {count}',
   homeStopped: '멈춤 {count}',
   homeMade: '새 문서 {count}',
-  homeWriting: '쓰는 중 {count}',
+  homeWriting: '진행 중 {count}',
 } satisfies Record<keyof typeof en, string>

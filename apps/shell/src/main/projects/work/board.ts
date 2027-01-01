@@ -3,7 +3,10 @@ import type { WorkAi, WorkCounts, WorkSnapshot } from '@genoffice/project-store/
 import type { WorkEvent } from './events'
 import { pathKeys, rebased } from '../bundle/documents'
 import { advance, type JobEvent } from './job-state'
+import { samePath } from './line'
+import { movedJobs, movedPlan } from './moves'
 import type {
+  AskedDocument,
   AskedWork,
   StoredJob,
   StoredOrder,
@@ -44,6 +47,16 @@ export interface WorkEntry {
   dropped: boolean
 }
 
+export interface BeginOptions {
+  /** Values of this work the AI may know, one line each */
+  values: string[]
+  ai: WorkAi | null
+  /** The plan it was */
+  planId?: string
+  /** Of the documents, by id: those that became ones the person makes with this start */
+  takenUp?: ReadonlySet<string>
+}
+
 interface Dropped {
   /** As it was before, for when nothing of it is left */
   order: StoredOrder
@@ -69,8 +82,6 @@ const madeLast = ({ jobs }: StoredOrder): StoredJob | undefined =>
     .at(-1)
 const isNeeded = (order: StoredOrder) =>
   order.jobs.some(({ state }) => state.kind !== 'done' || !state.seen)
-const samePath = (a: string, b: string) =>
-  a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
 
 /** Nothing is being written when the app starts, and nothing starts by itself */
 function afterStart({ plan, orders }: WorkRecord, now: number): WorkRecord {
@@ -85,6 +96,16 @@ function afterStart({ plan, orders }: WorkRecord, now: number): WorkRecord {
     orders: orders
       .map((order) => ({ ...order, jobs: order.jobs.filter(isKept).map(settled) }))
       .filter(isNeeded),
+  }
+}
+
+/** What the work on a document keeps of the plan. One that is written anew forgets its base */
+function asked(document: AskedDocument): AskedDocument {
+  const { id, name, format, what, from, after, how, base, summary, sourceChanges } = document
+  return {
+    ...{ id, name, format, what, from, after },
+    ...((how === 'edit' || how === 'copy') && { how, base, summary }),
+    ...(sourceChanges && { sourceChanges }),
   }
 }
 
@@ -210,7 +231,7 @@ export class WorkBoard {
   /** Takes the place of the plan that was there */
   async propose(
     projectId: ProjectId,
-    plan: AskedWork & Pick<StoredPlan, 'values' | 'alwaysAsks' | 'oneAtATime'>,
+    plan: AskedWork & Pick<StoredPlan, 'values' | 'alwaysAsks' | 'oneAtATime' | 'cannot'>,
   ): Promise<string> {
     const id = this.deps.newId()
     const project = this.projectOf(projectId)
@@ -262,7 +283,8 @@ export class WorkBoard {
     if (plan) await this.editPlan(projectId, plan.id, () => 'gone')
   }
 
-  private async editPlan(
+  /** false when the plan is not there any more, or `edit` changes nothing */
+  async editPlan(
     projectId: ProjectId,
     planId: string,
     edit: (plan: StoredPlan) => StoredPlan | 'gone' | null,
@@ -282,7 +304,7 @@ export class WorkBoard {
   begin(
     projectId: ProjectId,
     work: AskedWork,
-    { values, ai, planId }: { values: string[]; ai: WorkAi | null; planId?: string },
+    { values, ai, planId, takenUp }: BeginOptions,
   ): StoredOrder {
     const { documents, chatId, said, answer, drive } = work
     const order: StoredOrder = {
@@ -293,12 +315,13 @@ export class WorkBoard {
       ...(answer !== undefined && { answer }),
       ...(drive && { drive }),
       values,
-      jobs: documents.map(({ id, name, format, what, from, after }, place) => ({
-        ...{ id, name, format, what, from, after, place, ai },
+      jobs: documents.map((document, place) => ({
+        ...{ ...asked(document), place, ai },
         state: { kind: 'waiting' },
         begun: false,
         answered: [],
         read: [],
+        ...(takenUp?.has(document.id) && { takenUp: true as const }),
       })),
     }
     const project = this.projectOf(projectId)
@@ -338,6 +361,8 @@ export class WorkBoard {
     const order = project.record.orders.find(({ id }) => id === orderId)
     if (!order || order.jobs.length === 0 || !isOrderOver(order)) return this.prune(project)
     const { chatId, said, answer, closed } = order
+    const existed = order.jobs.filter(({ how }) => how === 'edit')
+    const changed = existed.filter(({ state }) => state.kind === 'done' && state.changed?.made)
     const close = (one: StoredOrder): StoredOrder =>
       one.id === orderId ? { ...one, closed: true } : one
     project.record = { ...project.record, orders: project.record.orders.map(close) }
@@ -348,6 +373,7 @@ export class WorkBoard {
         kind: 'finished',
         ...{ projectId, chatId, said },
         made: order.jobs.flatMap(({ state }) => (state.kind === 'done' ? [state.path] : [])),
+        ...(existed.length > 0 && { changed: changed.length }),
         drive: !!order.drive || order.jobs.some(({ drive }) => drive),
         ai: madeLast(order)?.ai ?? null,
         ...(answer !== undefined && !closed && mayAnswer && { answer }),
@@ -451,27 +477,17 @@ export class WorkBoard {
     if (!project) return
     const keyOf = pathKeys(this.deps.platform ?? process.platform)
     const now = (path: string) => rebased(path, from, to, keyOf) ?? path
-    const follow = (job: StoredJob): StoredJob => ({
-      ...job,
-      from: job.from.map(now),
-      read: job.read.map(now),
-      state: job.state.kind === 'done' ? { ...job.state, path: now(job.state.path) } : job.state,
-    })
-    const inside = <T extends { jobs: StoredJob[] }>(owner: T): T => ({
-      ...owner,
-      jobs: owner.jobs.map(follow),
-    })
     const { plan, orders } = project.record
     const next: WorkRecord = {
-      plan: plan && {
-        ...plan,
-        documents: plan.documents.map((one) => ({ ...one, from: one.from.map(now) })),
-      },
-      orders: orders.map(inside),
+      plan: plan && movedPlan(plan, now),
+      orders: orders.map((order) => movedJobs(order, now)),
     }
     if (JSON.stringify(next) === JSON.stringify(project.record)) return
     project.record = next
-    project.dropped = project.dropped.map((one) => ({ ...inside(one), order: inside(one.order) }))
+    project.dropped = project.dropped.map((one) => ({
+      ...movedJobs(one, now),
+      order: movedJobs(one.order, now),
+    }))
     await this.keep(projectId)
   }
 
@@ -491,8 +507,11 @@ export class WorkBoard {
 /** What a run and the file's landing get to know of a document */
 export function jobOf({ projectId, order, job }: WorkEntry): DocumentJob {
   const { id, name, format, what, from, ai, answered, draft } = job
+  const { how, base, summary, sourceChanges } = job
   return {
     ...{ id, projectId, name, format, what, from, ai, answered },
+    ...(base !== undefined && { how, base, summary }),
+    ...(sourceChanges && { sourceChanges }),
     said: order.said,
     values: order.values,
     ...(draft !== undefined && { draft }),

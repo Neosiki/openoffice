@@ -45,6 +45,8 @@ export {
   GITHUB_REPO_OWNER,
   GITHUB_REPO_SLUG,
   GITHUB_REPO_URL,
+  PRODUCT_MIRROR_UPDATE_URL,
+  PRODUCT_WEBSITE_DOWNLOAD_URL,
   githubReleaseTagUrl,
 } from './github-menu'
 export {
@@ -290,3 +292,10 @@ export type {
 } from './version-timeline-channels'
 export { GENERATE_EDITOR_CHANNELS } from './generate-editor-channels'
 export type { GenerateEditorBridge, GenerateEditorOpenResult } from './generate-editor-channels'
+export {
+  captureScreenSource,
+  listScreenSources,
+  type ScreenCapture,
+  type ScreenSource,
+  type ScreenSourcesList,
+} from './screen-capture'

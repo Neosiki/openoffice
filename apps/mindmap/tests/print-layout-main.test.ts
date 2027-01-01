@@ -79,6 +79,7 @@ vi.mock('electron', () => {
     }
     show(): void {}
     focus(): void {}
+    once(): void {}
     isDestroyed(): boolean {
       return this.destroyed
     }

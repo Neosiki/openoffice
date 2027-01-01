@@ -36,7 +36,7 @@ describe('seedDraftColors', () => {
 describe('paperCss / erase keys', () => {
   it('goes transparent once erased, else the sampled color, else nothing', () => {
     expect(paperCss(true, '#0b1220')).toEqual({ background: 'transparent' })
-    expect(paperCss(false, '#0b1220')).toEqual({ background: '#0b1220' })
+    expect(paperCss(false, '#0b1220')).toEqual({ backgroundColor: '#0b1220' })
     expect(paperCss(false, undefined)).toEqual({})
   })
 

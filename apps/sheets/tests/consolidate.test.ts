@@ -46,10 +46,7 @@ describe('parseConsolidateReference', () => {
 
 describe('buildPositionMatrix', () => {
   it('aggregates the same offsets across areas', () => {
-    const matrix = buildPositionMatrix('sum', [
-      area('Q1', 1, 1, 2, 2),
-      area('Q2', 0, 4, 2, 2),
-    ])
+    const matrix = buildPositionMatrix('sum', [area('Q1', 1, 1, 2, 2), area('Q2', 0, 4, 2, 2)])
     expect(matrix).toHaveLength(2)
     expect(matrix[0]?.[0]).toEqual({ f: '=SUM(Q1!B2,Q2!E1)' })
     expect(matrix[1]?.[1]).toEqual({ f: '=SUM(Q1!C3,Q2!F2)' })
@@ -66,8 +63,26 @@ describe('buildPositionMatrix', () => {
 })
 
 describe('buildLabelMatrix', () => {
+  it('gives labels that differ only in case one row', () => {
+    const matrix = buildLabelMatrix(
+      'sum',
+      [area('S1', 0, 0, 2, 2), area('S2', 0, 0, 1, 2)],
+      [['Apple', 'apple'], ['APPLE']],
+      { row: 9, column: 0 },
+    )
+    expect(matrix).toEqual([
+      [
+        { v: 'Apple' },
+        { f: '=SUMIF(S1!$A$1:$A$2,$A10,S1!B1:B2)+SUMIF(S2!$A$1:$A$1,$A10,S2!B1:B1)' },
+      ],
+    ])
+  })
+
   const areas = [area('Q1', 1, 0, 3, 2), area('Q2', 1, 3, 2, 2)]
-  const labels = [['East', 'West', 'East'], ['West', 'North']]
+  const labels = [
+    ['East', 'West', 'East'],
+    ['West', 'North'],
+  ]
 
   it('unions labels in first-appearance order with per-area SUMIF parts', () => {
     const matrix = buildLabelMatrix('sum', areas, labels, { row: 0, column: 6 })
@@ -85,17 +100,18 @@ describe('buildLabelMatrix', () => {
     const matrix = buildLabelMatrix('average', areas, labels, { row: 0, column: 6 })
     if (typeof matrix === 'string') throw new Error(matrix)
     expect(matrix[2]?.[1]?.f).toBe(
-      '=(SUMIF(Q2!$D$2:$D$3,$G3,Q2!E2:E3))/(COUNTIF(Q2!$D$2:$D$3,$G3))',
+      '=(SUMIF(Q2!$D$2:$D$3,$G3,Q2!E2:E3))/(COUNTIFS(Q2!$D$2:$D$3,$G3,Q2!E2:E3,"<9.99E+307"))',
     )
   })
 
   it('rejects max/min, single-column areas, and label-less sources', () => {
-    expect(buildLabelMatrix('max', areas, labels, { row: 0, column: 0 }))
-      .toMatch(/不支持/)
-    expect(buildLabelMatrix('sum', [area('Q1', 0, 0, 2, 1)], [['A']], { row: 0, column: 0 }))
-      .toMatch(/两列/)
-    expect(buildLabelMatrix('sum', areas, [[''], []], { row: 0, column: 0 }))
-      .toMatch(/没有找到标签/)
+    expect(buildLabelMatrix('max', areas, labels, { row: 0, column: 0 })).toMatch(/不支持/)
+    expect(
+      buildLabelMatrix('sum', [area('Q1', 0, 0, 2, 1)], [['A']], { row: 0, column: 0 }),
+    ).toMatch(/两列/)
+    expect(buildLabelMatrix('sum', areas, [[''], []], { row: 0, column: 0 })).toMatch(
+      /没有找到标签/,
+    )
   })
 })
 
@@ -103,11 +119,14 @@ describe('targetOverlapsSource', () => {
   const sources = [area('Sheet1', 0, 0, 3, 2)]
 
   it('detects same-sheet overlap and clears disjoint or cross-sheet targets', () => {
-    expect(targetOverlapsSource(sources, 'Sheet1', { row: 2, column: 1, rows: 2, columns: 2 }))
-      .toBe(true)
-    expect(targetOverlapsSource(sources, 'Sheet1', { row: 0, column: 2, rows: 3, columns: 2 }))
-      .toBe(false)
-    expect(targetOverlapsSource(sources, 'Sheet2', { row: 0, column: 0, rows: 3, columns: 2 }))
-      .toBe(false)
+    expect(
+      targetOverlapsSource(sources, 'Sheet1', { row: 2, column: 1, rows: 2, columns: 2 }),
+    ).toBe(true)
+    expect(
+      targetOverlapsSource(sources, 'Sheet1', { row: 0, column: 2, rows: 3, columns: 2 }),
+    ).toBe(false)
+    expect(
+      targetOverlapsSource(sources, 'Sheet2', { row: 0, column: 0, rows: 3, columns: 2 }),
+    ).toBe(false)
   })
 })

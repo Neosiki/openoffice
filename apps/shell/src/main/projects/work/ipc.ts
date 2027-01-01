@@ -78,6 +78,12 @@ function planEdit(value: unknown): PlanEdit {
   const raw = record(value)
   if (raw.remove !== undefined) return { remove: id(raw.remove) }
   if (raw.restore === true) return { restore: true }
+  if (raw.move !== undefined) return { move: text(raw.move) }
+  if (raw.way !== undefined) {
+    const way = record(raw.way)
+    const how = way.how === 'new' || way.how === 'copy' ? way.how : bad()
+    return { way: { id: id(way.id), how } }
+  }
   const short = maybe(raw.short, text)
   return { value: id(raw.value), raw: text(raw.raw), ...(short !== undefined && { short }) }
 }
@@ -90,15 +96,21 @@ function requestedDocuments(value: unknown): RequestedDocument[] | string {
   // one too many is enough to say so
   for (const each of value.slice(0, WORK_LIMITS.documents + 1)) {
     try {
-      const { name, format, what, from, after } = record(each)
+      const { name, format, what, from, after, how, path, summary } = record(each)
       const [sources, needed] = [texts(from), texts(after)]
+      const known = {
+        how: maybe(how, text),
+        path: maybe(path, text),
+        summary: maybe(summary, text),
+      }
       documents.push({
         ...{ name: text(name), format: text(format), what: text(what) },
+        ...Object.fromEntries(Object.entries(known).filter(([, value]) => value)),
         ...(sources && { from: sources }),
         ...(needed && { after: needed }),
       })
     } catch {
-      return 'Each document needs a name, a format and what to write as texts; from and after are lists of texts.'
+      return 'Each document needs a name, a format and what to write as texts; how, path and summary are texts, from and after lists of texts.'
     }
   }
   return documents
@@ -125,6 +137,8 @@ export function registerProjectWorkIpc(deps: WorkIpcDeps): WorkIpcController {
       return service().open(projectId)
     },
     editPlan: (projectId, raw) => service().editPlan(projectId, id(raw.planId), planEdit(raw.edit)),
+    reflect: (projectId, raw) => service().reflect(projectId, text(raw.path)),
+    keepAsIs: (projectId, raw) => service().keepAsIs(projectId, text(raw.path)),
     start(projectId, raw) {
       const mode = raw.mode === 'turn' || raw.mode === 'together' ? raw.mode : bad()
       return service().start(projectId, { planId: id(raw.planId), mode, ask: flag(raw.ask) })

@@ -70,4 +70,8 @@ describe('isBesideDocument', () => {
     expect(isBesideDocument(join(dir, 'a.md'), join(dir, '..', 'elsewhere.md'))).toBe(false)
     expect(isBesideDocument(undefined, join(dir, 'b.md'))).toBe(false)
   })
+  it('accepts a sibling whose name starts with two dots', () => {
+    expect(isBesideDocument(join(dir, 'a.md'), join(dir, '..foo.md'))).toBe(true)
+    expect(isBesideDocument(join(dir, 'a.md'), join(dir, '..', 'foo.md'))).toBe(false)
+  })
 })

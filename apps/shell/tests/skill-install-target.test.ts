@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => tmpdir() },
   clipboard: { writeText: () => {} },
+  shell: { openExternal: async () => {} },
   dialog: {
     showOpenDialog: async () => h.dialogResult,
     showSaveDialog: async () => ({ canceled: true, filePath: undefined }),
@@ -31,6 +32,18 @@ vi.mock('electron', () => ({
       h.handlers.set(channel, fn)
     },
   },
+}))
+
+// the AI-app rows read real config folders; this file is about the skill IPC only
+vi.mock('../src/main/agent-programs', () => ({
+  programRows: () => [],
+  connectProgram: () => {
+    throw new Error('not under test')
+  },
+  disconnectProgram: () => {
+    throw new Error('not under test')
+  },
+  programLaunch: () => ({ command: 'ieumoffice', args: ['mcp'] }),
 }))
 
 vi.mock('@genoffice/cli/agent-skills', () => {

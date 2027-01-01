@@ -35,7 +35,13 @@ export function appendHwpMemoReply(
 ): { ok: true; nextText: string } | { ok: false; reason: 'empty' | 'too-long' } {
   const cleanReply = replyText.replace(/\r\n?/g, '\n').trim()
   if (!cleanReply) return { ok: false, reason: 'empty' }
-  const cleanAuthor = author.trim() || 'AI'
+  // the signs the line of a reply is read back by (`REPLY_BLOCK_RE`)
+  const cleanAuthor =
+    author
+      .replace(/\[/g, '(')
+      .replace(/\]/g, ')')
+      .replace(/[·\s]+/g, ' ')
+      .trim() || 'AI'
   const block = `---\n[답글 · ${cleanAuthor} · ${formatHwpReplyTimestamp(now)}]\n${cleanReply}`
   const base = existingText.replace(/\r\n?/g, '\n').trimEnd()
   const nextText = base ? `${base}\n${block}` : block

@@ -151,6 +151,36 @@ describe('MindMapCard exports', () => {
   })
 })
 
+describe('MindMapCard open in the map editor', () => {
+  it('shows the button only when the panel can open a map tab, and calls it once', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const onOpenEditor = vi.fn()
+    const render = (open?: () => void) =>
+      act(() => {
+        root.render(
+          createElement(MindMapCard, {
+            tree,
+            onAsk: () => {},
+            onJumpBlock: () => {},
+            onOpenEditor: open,
+          }),
+        )
+      })
+    render()
+    expect(container.querySelectorAll('.ai-mindmap-actions button').length).toBe(4)
+    render(onOpenEditor)
+    const buttons = container.querySelectorAll('.ai-mindmap-actions button')
+    expect(buttons.length).toBe(5)
+    act(() => {
+      ;(buttons[4] as HTMLButtonElement).click()
+    })
+    expect(onOpenEditor).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('MindMapCard layout', () => {
   it('the layout button switches the card between the two orientations', () => {
     const { canvas } = renderCard()

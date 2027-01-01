@@ -10,6 +10,9 @@ import type { Slide } from './types'
 import { escapeXmlAttr } from './xml-utils'
 import { schemeFillXml, type SchemeColorSpec } from './scheme-color'
 import { tableBordersXml, type TableBorderPreset } from './table-borders'
+import { topLevelChildren } from './generate'
+import { patchEffectLstInner, type EffectLstPatch } from './effects-xml'
+import { patternFillXml, type PatternFillPatch } from './pattern-fill'
 
 /** Table style edit parameters (engine side of the IPC EditTableStyleOp) */
 export interface TableStyleEdit {
@@ -31,6 +34,10 @@ export interface TableStyleEdit {
   shadingColor?: string | null
   /** The shading is this color of the theme and follows it (instead of shadingColor) */
   shadingScheme?: SchemeColorSpec
+  /** The shading is this pattern; what it leaves out stays as each cell has it (instead of shadingColor) */
+  shadingPattern?: PatternFillPatch
+  /** The bevel of the cells, one of CELL_BEVELS; 'none' takes it away */
+  cellBevel?: string
   /** One of PowerPoint's border commands; 'all' when only the color, width or dash is given */
   borderPreset?: TableBorderPreset | null
   /** #RRGGBB; without it the theme's text color */
@@ -248,7 +255,13 @@ export function patchTableStyleXml(originalXml: string, edit: TableStyleEdit): s
   }
 
   // ── 2. Shading / borders: patch the targeted <a:tcPr> nodes ────────
-  if (edit.shadingColor !== undefined || edit.shadingScheme || edit.clearDirectFormatting) {
+  if (
+    edit.shadingColor !== undefined ||
+    edit.shadingScheme ||
+    edit.shadingPattern ||
+    edit.cellBevel ||
+    edit.clearDirectFormatting
+  ) {
     xml = edit.cells ? patchCellsTcPr(xml, edit) : patchAllTcPr(xml, edit)
   }
   const { borderPreset, borderColor, borderScheme, borderWidthEmu, borderDash } = edit
@@ -347,15 +360,20 @@ function applyTcPrEdit(inner: string, edit: TableStyleEdit): string {
     const at = inner.search(/<a:(headers|extLst)[\s>/]/)
     return at >= 0 ? inner.slice(0, at) + fill + inner.slice(at) : inner + fill
   }
+  if (edit.cellBevel) inner = beveled(inner, edit.cellBevel)
   // Replace existing cell-level fill nodes (border fills stay untouched)
-  if (edit.shadingColor !== undefined || edit.shadingScheme) {
+  if (edit.shadingColor !== undefined || edit.shadingScheme || edit.shadingPattern) {
+    const was = topLevelChildren(inner, 0, inner.length).find((c) => c.name === 'a:pattFill')
+    const wasXml = was && inner.slice(was.start, was.end)
     inner = outsideLns(inner, (seg) =>
       seg
         .replace(/<a:(solidFill|gradFill|pattFill|blipFill)(?:\s[^>]*)?>.*?<\/a:\1>/gs, '')
         .replace(/<a:(noFill|grpFill)\/>/g, '')
         .replace(/<a:(noFill|grpFill)><\/a:\1>/g, ''),
     )
-    if (edit.shadingScheme) {
+    if (edit.shadingPattern) {
+      inner = insertFill(patternFillXml(edit.shadingPattern, wasXml))
+    } else if (edit.shadingScheme) {
       inner = insertFill(schemeFillXml(edit.shadingScheme))
     } else if (edit.shadingColor === 'none') {
       inner = insertFill('<a:noFill/>')
@@ -367,10 +385,70 @@ function applyTcPrEdit(inner: string, edit: TableStyleEdit): string {
   return inner
 }
 
+/** The bevels of PowerPoint's gallery for cells, each with the size PowerPoint writes. */
+export const CELL_BEVELS: Record<string, string> = {
+  circle: '',
+  relaxedInset: ' prst="relaxedInset"',
+  cross: ' prst="cross"',
+  coolSlant: ' prst="coolSlant"',
+  angle: ' w="25400" h="25400" prst="angle"',
+  softRound: ' w="77470" h="12700" prst="softRound"',
+  convex: ' prst="convex"',
+  slope: ' prst="slope"',
+  divot: ' h="50800" prst="divot"',
+  riblet: ' prst="riblet"',
+  hardEdge: ' w="50800" prst="hardEdge"',
+  artDeco: ' prst="artDeco"',
+}
+
+/** A cell's properties with another bevel; the light and the material it has stay. */
+function beveled(inner: string, bevel: string): string {
+  const children = topLevelChildren(inner, 0, inner.length)
+  const had = children.find((c) => c.name === 'a:cell3D')
+  if (bevel === 'none') return had ? inner.slice(0, had.start) + inner.slice(had.end) : inner
+  const bevelXml = `<a:bevel${CELL_BEVELS[bevel]}/>`
+  if (had) {
+    const was = inner.slice(had.start, had.end)
+    const next = was.replace(/<a:bevel(?:\s[^>]*)?(?:\/>|>[\s\S]*?<\/a:bevel>)/, bevelXml)
+    return inner.slice(0, had.start) + next + inner.slice(had.end)
+  }
+  const at = children.find((c) => !c.name.startsWith('a:ln'))?.start ?? inner.length
+  const cell3D = `<a:cell3D prstMaterial="dkEdge">${bevelXml}<a:lightRig rig="flood" dir="t"/></a:cell3D>`
+  return inner.slice(0, at) + cell3D + inner.slice(at)
+}
+
+/**
+ * The effects of the table as a whole, in its <a:tblPr>. A list that is there, even an empty one,
+ * replaces the effect of the table's style, so taking the last one off leaves an empty list.
+ */
+export function patchTableEffectsXml(xml: string, patch: EffectLstPatch): string {
+  if (!/<a:tblPr[\s>/]/.test(xml)) xml = replaceTblPr(xml, '<a:tblPr/>')
+  const m = /<a:tblPr((?:\s[^>]*?)?)(?:\/>|>([\s\S]*?)<\/a:tblPr>)/.exec(xml)
+  if (!m) return xml
+  const inner = m[2] ?? ''
+  const children = topLevelChildren(inner, 0, inner.length)
+  const lst = children.find((c) => c.name === 'a:effectLst')
+  const had =
+    lst && /^<a:effectLst[^>]*>([\s\S]*)<\/a:effectLst>$/.exec(inner.slice(lst.start, lst.end))
+  const list = patchEffectLstInner(had?.[1], patch)
+  // CT_TableProperties: fill, effects, style, extLst
+  const at = lst ?? children.find((c) => /^a:(?:tableStyle|tableStyleId|extLst)$/.test(c.name))
+  const [from, to] = lst
+    ? [lst.start, lst.end]
+    : [at?.start ?? inner.length, at?.start ?? inner.length]
+  return (
+    xml.slice(0, m.index) +
+    `<a:tblPr${m[1]}>${inner.slice(0, from)}` +
+    (list ? `<a:effectLst>${list}</a:effectLst>` : '<a:effectLst/>') +
+    `${inner.slice(to)}</a:tblPr>` +
+    xml.slice(m.index + m[0].length)
+  )
+}
+
 /** Patch the fill/borders of every <a:tcPr> in the XML. */
 function patchAllTcPr(xml: string, edit: TableStyleEdit): string {
   // a cell that has none yet gets one to hold the fill
-  if (edit.shadingColor || edit.shadingScheme)
+  if (edit.shadingColor || edit.shadingScheme || edit.shadingPattern || edit.cellBevel)
     xml = xml.replace(/<a:tc(?:\s[^>]*)?>[\s\S]*?<\/a:tc>/g, (tc) =>
       /<a:tcPr[\s>/]/.test(tc) ? tc : tc.replace(/<\/a:tc>$/, '<a:tcPr/></a:tc>'),
     )

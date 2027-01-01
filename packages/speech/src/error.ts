@@ -12,6 +12,8 @@ export type SpeechErrorCode =
   | 'no-space'
   /** The disk does not let a model be written or read. */
   | 'storage'
+  /** Something else is heard now, or a recording goes on, and this computer has no room for both. */
+  | 'busy'
   /** The sound could not be read. */
   | 'sound'
   /** The engine failed or its process ended. What was finished stays. */

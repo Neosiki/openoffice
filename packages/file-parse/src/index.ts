@@ -1,4 +1,5 @@
 export {
+  decodeTextBytes,
   parseFileToText,
   SIDECAR_EXTS,
   type ParsedFile,
@@ -79,3 +80,4 @@ export {
   type XlsxHidingMark,
   type XlsxRedactor,
 } from './xlsx-redaction'
+export { decodeHtmlBytes } from './html-charset'

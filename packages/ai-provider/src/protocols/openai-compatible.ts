@@ -18,6 +18,7 @@ import {
   throwIfToolJsonOverBudget,
   openAiUsage,
   type StreamCallbacks,
+  requestJson,
 } from './shared'
 import type { AiTokenUsage } from '../types'
 
@@ -294,7 +295,7 @@ async function openAiCompatibleTurn(
       ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
       ...opencodeSessionHeaders(baseUrl, cb.sessionId),
     },
-    body: JSON.stringify({
+    body: requestJson({
       model: config.model,
       ...(options.useMaxCompletionTokens
         ? { max_completion_tokens: maxOutputTokens }
@@ -512,7 +513,7 @@ async function chatOpenAiCompatibleTurn(
       ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
       ...opencodeSessionHeaders(baseUrl),
     },
-    body: JSON.stringify({
+    body: requestJson({
       model: config.model,
       messages: [
         { role: 'system', content: system },

@@ -53,12 +53,93 @@ function decodeOutlineTitle(value: unknown): string {
   return ''
 }
 
+const MAX_NAME_TREE_NODES = 4096
+
+function decodePdfText(obj: unknown): string {
+  if (obj instanceof PDFHexString || obj instanceof PDFString) {
+    try {
+      return obj.decodeText()
+    } catch {
+      return ''
+    }
+  }
+  if (obj instanceof PDFName) return obj.decodeText()
+  return ''
+}
+
+/** Named destinations from /Catalog /Dests and /Names /Dests, same sources split uses. */
+function namedDestinations(srcDoc: PDFDocument): Map<string, PDFArray> {
+  const map = new Map<string, PDFArray>()
+  const extractArray = (raw: unknown): PDFArray | null => {
+    const resolved = raw instanceof PDFRef ? srcDoc.context.lookup(raw) : raw
+    if (resolved instanceof PDFArray) return resolved
+    if (resolved instanceof PDFDict) {
+      const d = resolved.lookupMaybe(PDFName.of('D'), PDFArray)
+      if (d) return d
+    }
+    return null
+  }
+
+  const legacyDests = srcDoc.catalog.lookupMaybe(PDFName.of('Dests'), PDFDict)
+  if (legacyDests) {
+    for (const [k, v] of legacyDests.entries()) {
+      const arr = extractArray(v)
+      if (arr) map.set(k.decodeText(), arr)
+    }
+  }
+
+  const namesDict = srcDoc.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)
+  const destsTree = namesDict?.lookupMaybe(PDFName.of('Dests'), PDFDict)
+  if (destsTree) {
+    const visited = new Set<PDFDict>()
+    const stack: PDFDict[] = [destsTree]
+    while (stack.length > 0 && visited.size < MAX_NAME_TREE_NODES) {
+      const node = stack.pop()!
+      if (visited.has(node)) continue
+      visited.add(node)
+      const pairs = node.lookupMaybe(PDFName.of('Names'), PDFArray)
+      if (pairs) {
+        for (let i = 0; i + 1 < pairs.size(); i += 2) {
+          const key = decodePdfText(pairs.lookup(i))
+          const arr = extractArray(pairs.get(i + 1))
+          if (key && arr && !map.has(key)) map.set(key, arr)
+        }
+      }
+      const kids = node.lookupMaybe(PDFName.of('Kids'), PDFArray)
+      if (kids) {
+        for (let i = kids.size() - 1; i >= 0; i--) {
+          const kid = kids.lookup(i)
+          if (kid instanceof PDFDict) stack.push(kid)
+        }
+      }
+    }
+  }
+  return map
+}
+
+function destArray(
+  srcDoc: PDFDocument,
+  dest: unknown,
+  named: ReadonlyMap<string, PDFArray>,
+): PDFArray | null {
+  let resolved = dest instanceof PDFRef ? srcDoc.context.lookup(dest) : dest
+  if (resolved instanceof PDFName) resolved = named.get(resolved.decodeText())
+  else if (resolved instanceof PDFString || resolved instanceof PDFHexString) {
+    resolved = named.get(decodePdfText(resolved))
+  } else if (resolved instanceof PDFDict) {
+    const inner = resolved.lookupMaybe(PDFName.of('D'), PDFArray)
+    if (inner) resolved = inner
+  }
+  return resolved instanceof PDFArray && resolved.size() > 0 ? resolved : null
+}
+
 /** Resolve an outline item's destination to a 0-based page index in `srcDoc`, or -1 */
 function resolveOutlinePageIndex(
   srcDoc: PDFDocument,
   item: PDFDict,
   pageRefToIndex: Map<string, number>,
   seats: readonly (number | null)[],
+  named: ReadonlyMap<string, PDFArray>,
 ): number {
   let dest: unknown = item.get(PDFName.of('Dest'))
   if (!dest) {
@@ -70,8 +151,8 @@ function resolveOutlinePageIndex(
       }
     }
   }
-  const resolved = dest instanceof PDFRef ? srcDoc.context.lookup(dest) : dest
-  if (resolved instanceof PDFArray && resolved.size() > 0) {
+  const resolved = destArray(srcDoc, dest, named)
+  if (resolved) {
     const first = resolved.get(0)
     if (first instanceof PDFRef) return pageRefToIndex.get(first.toString()) ?? -1
     if (first instanceof PDFNumber) return seats[first.asNumber()] ?? -1
@@ -90,6 +171,13 @@ function extractMappedOutlines(
   const pageRefToIndex = new Map<string, number>()
   const pages = srcDoc.getPages()
   const seats = pageSeats(srcDoc)
+  let named: ReadonlyMap<string, PDFArray>
+  try {
+    named = namedDestinations(srcDoc)
+  } catch {
+    // names written in a form of their own cost the bookmarks that use them, not the merge
+    named = new Map()
+  }
   for (let i = 0; i < pages.length; i++) {
     pageRefToIndex.set(pages[i]!.ref.toString(), i)
   }
@@ -105,7 +193,7 @@ function extractMappedOutlines(
       const dict = srcDoc.context.lookup(cur)
       if (!(dict instanceof PDFDict)) break
       const title = decodeOutlineTitle(dict.lookup(PDFName.of('Title'))).trim()
-      const srcIdx = resolveOutlinePageIndex(srcDoc, dict, pageRefToIndex, seats)
+      const srcIdx = resolveOutlinePageIndex(srcDoc, dict, pageRefToIndex, seats, named)
       const mergedIdx = sourceIndexToMerged.get(srcIdx)
       const children = walkSiblings(dict.get(PDFName.of('First')))
       if (title && mergedIdx !== undefined) {

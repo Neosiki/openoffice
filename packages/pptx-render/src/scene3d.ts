@@ -1016,6 +1016,17 @@ export function inPlaneRotationDeg(scene: Scene3DProps): number | null {
   return rev === 0 ? 0 : -rev
 }
 
+/** Whether a camera looks at the scene from the side: a spin in the plane does not count. */
+export function isTurned(scene: Scene3DProps): boolean {
+  const { cameraPreset, cameraRot, cameraFov } = scene
+  const camera = { cameraPreset, ...(cameraRot ? { cameraRot } : {}), cameraFov }
+  return cameraPreset in CAMERA_PRESETS && inPlaneRotationDeg(camera as Scene3DProps) === null
+}
+
+/** Whether a scene shows a thing any other than flat and level: turned, deep or with an edge. */
+export const isSpatial = (scene: Scene3DProps): boolean =>
+  inPlaneRotationDeg(scene) !== 0 || !!scene.bevelTop || (scene.contour?.wEmu ?? 0) > 0
+
 /**
  * Parallel camera whose lat/lon are exact multiples of 180°: the flat content projects
  * as a plain mirror (lon 180° = horizontal, lat 180° = vertical) plus the in-plane rev

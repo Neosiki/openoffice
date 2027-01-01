@@ -287,6 +287,7 @@ import type {
   PictureTargetRef,
   SetAltTextOp,
   SetEffectsOp,
+  SetTextEffectsOp,
   GroupElementsOp,
   UngroupElementOp,
   BatchEditTransformOp,
@@ -406,9 +407,11 @@ import { comparedParts, endCompare, registerCompareIpc } from './compare-ipc'
 import { clipboardHtml, registerPasteIpc } from './paste-ipc'
 import { registerSmartArtIpc } from './smartart-ipc'
 import { registerShowIpc } from './show-ipc'
+import { registerScreenshotIpc } from './screenshot-ipc'
 import { memberPlace, registerActionsIpc } from './actions-ipc'
 import { registerVideoExportIpc } from './video-export'
 import { AV_MIME, hiddenMediaIds, registerMediaIpc } from './media-ipc'
+import { registerModel3dIpc } from './model3d-ipc'
 import { registerThemeColorsIpc } from './theme-colors-ipc'
 import { registerViewIpc } from './view-ipc'
 
@@ -460,7 +463,7 @@ const gradientFillTo = (
 
 /** IPC fill → the `fill` of a setFill op */
 function fillPatch(fill: FillSpec): unknown {
-  if (typeof fill === 'string' || 'alpha' in fill) return fill
+  if (typeof fill === 'string' || 'alpha' in fill || 'pattern' in fill) return fill
   if ('scheme' in fill) {
     const { hex: _shown, ...scheme } = fill
     return scheme
@@ -2042,7 +2045,14 @@ export function registerSlidesIpc(): void {
     touched: markMetaDirty,
   })
   registerSmartArtIpc(sessionTxn)
-  registerPasteIpc(sessionTxn, (session, req) => journaledTxn(session, 'edit', req))
+  const sameStep = (session: Session, req: TxnRequest) => journaledTxn(session, 'edit', req)
+  const pickFile = async (options: Electron.OpenDialogOptions): Promise<string | null> => {
+    const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
+    return r.canceled ? null : (r.filePaths[0] ?? null)
+  }
+  registerPasteIpc(sessionTxn, sameStep)
+  registerModel3dIpc(sessionTxn, sameStep, pickFile)
+  registerScreenshotIpc()
   registerShowIpc(sessionTxn)
   const pickSavePath = async (options: Electron.SaveDialogOptions): Promise<string | null> => {
     const r = await showSaveDialogWithMemory(dialog, dialogParent(), options, getDraftsDir())
@@ -2050,10 +2060,7 @@ export function registerSlidesIpc(): void {
   }
   registerMediaIpc(sessionTxn, pickSavePath)
   registerVideoExportIpc(pickSavePath)
-  registerActionsIpc(sessionTxn, async (options) => {
-    const r = await showOpenDialogWithMemory(dialog, dialogParent(), options)
-    return r.canceled ? null : (r.filePaths[0] ?? null)
-  })
+  registerActionsIpc(sessionTxn, pickFile)
   registerThemeColorsIpc({
     txn: sessionTxn,
     redraw: (session, fitWidthPx) => {
@@ -3406,9 +3413,11 @@ export function registerSlidesIpc(): void {
                 ...(op.angleDeg !== undefined ? { angleDeg: op.angleDeg } : {}),
                 ...(op.radial ? { radial: true } : {}),
               }
-            : op.kind === 'reset'
-              ? { kind: 'reset' }
-              : { kind: 'graphics', hidden: op.hidden }
+            : op.kind === 'pattern'
+              ? { kind: 'pattern', pattern: op.pattern, fg: op.fg, bg: op.bg }
+              : op.kind === 'reset'
+                ? { kind: 'reset' }
+                : { kind: 'graphics', hidden: op.hidden }
       pushHistory(session)
       const r = journaledTxn(session, 'edit', {
         ops: slides
@@ -4183,6 +4192,7 @@ export function registerSlidesIpc(): void {
         slideIndex: number
         sourceId: string
         adjust: Record<string, number>
+        warp?: string
         groupId?: string
         preview?: boolean
       },
@@ -4190,9 +4200,10 @@ export function registerSlidesIpc(): void {
       const session = sessions.get(e.sender.id)
       if (!session) return null
       const payload = {
-        op: 'setShapeAdjust',
+        ...(op.warp
+          ? { op: 'setTextBodyProps', props: { warp: { prst: op.warp, adj: op.adjust } } }
+          : { op: 'setShapeAdjust', adjust: op.adjust }),
         target: { slide: op.slideIndex, el: op.sourceId },
-        adjust: op.adjust,
         ...(op.groupId ? { group: op.groupId } : {}),
       }
       // Validate before the preview bookkeeping (same contract as edit-transform):
@@ -4313,6 +4324,32 @@ export function registerSlidesIpc(): void {
         effects: op.effects,
         ...(t.groupId ? { group: t.groupId } : {}),
       })),
+    })
+    return r ? rebuildSlide(session, op.slideIndex) : null
+  })
+
+  ipcMain.handle('slides:set-text-effects', (e, op: SetTextEffectsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    const { shadow, glow, reflection, warp, camera, bevel, extrusion } = op.effects ?? {}
+    const given = (patch: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+    const font = given({ shadow, glow, reflection, outline: op.outline })
+    const text3d = given({ camera, bevel, extrusion })
+    const props = given({ warp, text3d: Object.keys(text3d).length ? text3d : undefined })
+    const r = sessionTxn(session, {
+      // one shape that takes no text does not hold back the rest of the selection
+      ...(op.targets.length > 1 ? { isolation: 'per_op' as const } : {}),
+      ops: op.targets.flatMap((t) => {
+        const at = {
+          target: { slide: op.slideIndex, el: t.sourceId },
+          ...(t.groupId ? { group: t.groupId } : {}),
+        }
+        return [
+          ...(Object.keys(font).length ? [{ op: 'setFont', ...at, font }] : []),
+          ...(Object.keys(props).length ? [{ op: 'setTextBodyProps', ...at, props }] : []),
+        ]
+      }),
     })
     return r ? rebuildSlide(session, op.slideIndex) : null
   })
@@ -4785,57 +4822,6 @@ export function registerSlidesIpc(): void {
       center: op.centerPx ? { x: toEmu(op.centerPx.x), y: toEmu(op.centerPx.y) } : undefined,
       fitWidthPx: op.fitWidthPx,
     })
-  })
-
-  // 3D model (simplified): glb embed + poster placeholder image
-  ipcMain.handle('slides:insert-model3d', async (e, slideIndex: number, fitWidthPx: number) => {
-    const session = sessions.get(e.sender.id)
-    if (!session || !session.opened.deck.slides[slideIndex]) return null
-    const parent = dialogParent()
-    const options = {
-      title: tm('dlgInsert3d'),
-      properties: ['openFile' as const],
-      filters: [{ name: tm('filter3d'), extensions: ['glb', 'gltf'] }],
-    }
-    const r = await showOpenDialogWithMemory(dialog, parent, options)
-    if (r.canceled || !r.filePaths[0]) return null
-    const filePath = r.filePaths[0]
-    const bytes = await readFile(filePath)
-    const ext = filePath.split('.').pop()!.toLowerCase()
-
-    let poster: { bytes: Uint8Array; ext: string } | undefined
-    try {
-      const thumb = await nativeImage.createThumbnailFromPath(filePath, { width: 640, height: 640 })
-      if (!thumb.isEmpty()) poster = { bytes: new Uint8Array(thumb.toPNG()), ext: 'png' }
-    } catch {
-      /* Dark-gray fallback */
-    }
-
-    const deckSize = session.opened.deck.size
-    const cy = Math.round(deckSize.cy * 0.5)
-    const cx = cy
-    const txn = sessionTxn(session, {
-      ops: [
-        {
-          op: 'addModel3d',
-          target: { slide: slideIndex },
-          bytes: new Uint8Array(bytes),
-          ext,
-          ...(poster ? { poster } : {}),
-          offset: {
-            x: Math.round((deckSize.cx - cx) / 2),
-            y: Math.round((deckSize.cy - cy) / 2),
-            cx,
-            cy,
-          },
-          name: baseName(filePath),
-        },
-      ],
-    })
-    if (!txn) return null
-    session.fitWidthPx = fitWidthPx
-    const rebuilt = rebuildSlide(session, slideIndex)
-    return rebuilt ? { slide: rebuilt, sourceId: txn.records![0]!.created![0]! } : null
   })
 
   ipcMain.handle('slides:set-link', (e, op: SetLinkOp) => {
@@ -5573,7 +5559,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: session.path,
-        passwordPending: openPasswordOf(session).status.pending,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {
@@ -5618,6 +5604,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: written,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {
@@ -5668,7 +5655,7 @@ export function registerSlidesIpc(): void {
       return {
         ok: true,
         path: target,
-        passwordPending: openPasswordOf(session).status.pending,
+        dirty: slidesIsDirty(e.sender.id),
         slides: buildAllRenderSlides(session.opened, session.fitWidthPx),
       }
     } catch (err) {
@@ -5980,6 +5967,7 @@ export function registerProjectIpc(): void {
         scope?: { label: string; text?: string }
         /** skill chips of a user message; the store bounds and filters them */
         skills?: unknown
+        ai?: unknown
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -5999,6 +5987,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.ai === 'solar') msg.ai = 'solar'
       if (Array.isArray(args.skills)) msg.skills = args.skills as NonNullable<typeof msg.skills>
 
       getSlidesProjectStore().appendChatMessage(args.projectId, args.chatId, msg)

@@ -60,7 +60,11 @@ beforeEach(async () => {
   shown = new Map()
   await launch()
 })
-afterEach(() => rm(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  // The app does not wait for its marks. The folder goes once the last of them is on disk.
+  await marks.markDocument(path('last'))
+  await rm(dir, { recursive: true, force: true })
+})
 
 describe('a copy of a Drive file under another name', () => {
   it('is Drive content in every window, and after the app started again', async () => {

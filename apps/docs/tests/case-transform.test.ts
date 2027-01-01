@@ -33,6 +33,36 @@ describe('transformCase', () => {
 })
 
 describe('applyCase', () => {
+  it('reads a word and a sentence across formatting', () => {
+    const bold = [{ type: 'bold' }]
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'docParagraph',
+            content: [
+              { type: 'text', text: 'he' },
+              { type: 'text', text: 'llo big', marks: bold },
+              { type: 'text', text: ' world' },
+            ],
+          },
+          { type: 'docParagraph', content: [{ type: 'text', text: 'next one' }] },
+        ],
+      },
+    })
+    const textAfter = (mode: 'title' | 'sentence') => {
+      editor.commands.selectAll()
+      applyCase(editor, mode)
+      return editor.state.doc.textBetween(0, editor.state.doc.content.size, '|')
+    }
+    expect(textAfter('title')).toBe('Hello Big World|Next One')
+    expect(textAfter('sentence')).toBe('Hello big world|Next one')
+    editor.destroy()
+  })
+
   it('rewrites only the selected run and keeps the selection', () => {
     const editor = new Editor({
       element: document.createElement('div'),

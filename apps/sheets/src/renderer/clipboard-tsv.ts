@@ -35,7 +35,7 @@ export function displayedField(cell: ICellData, displayed: ICellData['v'] | unde
   }
   const text =
     cell.t === CellValueType.BOOLEAN
-      ? Number(cell.v) === 0
+      ? Number(cell.v) === 0 || (typeof cell.v === 'string' && cell.v.toUpperCase() === 'FALSE')
         ? 'FALSE'
         : 'TRUE'
       : String(

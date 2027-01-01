@@ -252,7 +252,9 @@ export function registerDiagnosticsIpc(
   ipcMain.handle(DIAGNOSTICS_CHANNELS.preview, () => makePreview())
   ipcMain.handle(DIAGNOSTICS_CHANNELS.saveZip, async () => {
     const preview = makePreview()
-    const stamp = new Date().toISOString().slice(0, 10)
+    const now = new Date()
+    const two = (n: number): string => String(n).padStart(2, '0')
+    const stamp = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
     const outPath = await deps.pickSavePath(`ieumoffice-diagnostics-${stamp}.zip`)
     if (!outPath) return { ok: false, cancelled: true }
     writeFileSync(outPath, buildDiagnosticsZip(preview))

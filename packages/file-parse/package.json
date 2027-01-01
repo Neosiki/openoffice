@@ -7,6 +7,7 @@
   "description": "shared attachment parsing: PDF, Office, HWP and plain-text formats to text; images flagged for multimodal input",
   "exports": {
     ".": "./src/index.ts",
+    "./html-charset": "./src/html-charset.ts",
     "./hwp": "./src/hwp.ts"
   },
   "scripts": {

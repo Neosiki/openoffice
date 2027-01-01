@@ -10,6 +10,7 @@ import type {
   PreviewPlace,
   ProjectBundleApi,
   SharedRow,
+  ShownView,
   WorkspaceView,
 } from '@genoffice/project-store/bundle-api'
 
@@ -144,7 +145,7 @@ export function alignedDocument(
 export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
   const listeners = {
     changed: new Set<(event: { projectId: string }) => void>(),
-    view: new Set<(event: { projectId: string; view: WorkspaceView }) => void>(),
+    view: new Set<(event: { projectId: string } & ShownView) => void>(),
   }
   const ok = () => vi.fn(async () => ({ status: 'ok' as const }))
   const saved = () =>
@@ -162,8 +163,9 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
     changed: (projectId = PROJECT.id) => {
       for (const listener of listeners.changed) listener({ projectId })
     },
-    showView: (view: WorkspaceView, projectId = PROJECT.id) => {
-      for (const listener of listeners.view) listener({ projectId, view })
+    showView: (view: WorkspaceView | ShownView, projectId = PROJECT.id) => {
+      const event = { projectId, ...(typeof view === 'string' ? { view } : view) }
+      for (const listener of listeners.view) listener(event)
     },
     open: vi.fn<ProjectBundleApi['open']>(async () => fake.snapshot),
     pickable: vi.fn(async () => PICKABLE),
@@ -187,6 +189,7 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
     forgetKept: ok() as ReturnType<typeof vi.fn>,
     setShort: saved() as ReturnType<typeof vi.fn>,
     changes: vi.fn<ProjectBundleApi['changes']>(async () => null),
+    takeLeft: vi.fn<ProjectBundleApi['takeLeft']>(async () => ({ status: 'ok' })),
     confirmChanges: ok() as ReturnType<typeof vi.fn>,
     revert: vi.fn<ProjectBundleApi['revert']>(async () => ({ status: 'ok' })),
     undoRevert: vi.fn<ProjectBundleApi['undoRevert']>(async () => ({ status: 'ok' })),
@@ -203,7 +206,7 @@ export function fakeBundleBridge(first: BundleSnapshot = snapshotOf()) {
       listeners.changed.add(listener)
       return () => listeners.changed.delete(listener)
     },
-    onShowView: (listener: (event: { projectId: string; view: WorkspaceView }) => void) => {
+    onShowView: (listener: (event: { projectId: string } & ShownView) => void) => {
       listeners.view.add(listener)
       return () => listeners.view.delete(listener)
     },

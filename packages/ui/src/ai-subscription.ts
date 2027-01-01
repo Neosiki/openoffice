@@ -16,6 +16,7 @@ import {
   subscriptionStateOf,
   subscriptionStatusErrorKind,
   type AiProviderChoice,
+  type AiProgramFacts,
   type AiProviderId,
   type AiRunErrorKind,
   type AiSettings,
@@ -32,7 +33,7 @@ import {
   isFreePartnerStopCode,
   type FreePartnerStopCode,
 } from '@genoffice/ai-provider/browser'
-import { htmlLang, type Lang } from '@genoffice/i18n'
+import { htmlLang, isRtlLang, type Lang } from '@genoffice/i18n'
 import { aiSubscriptionText, type AiSubscriptionStringKey } from './strings-ai-subscription'
 import { aiContextText } from './strings-ai-context'
 import { aiDiagnosticsText } from './strings-ai-diagnostics'
@@ -731,6 +732,8 @@ export interface AiRunErrorCause {
   readonly resetsAt?: number | undefined
   /** why free Solar stopped, on kind 'free-ai' */
   readonly freeCode?: string | undefined
+  /** the program whose safety settings were not confirmed, on kind 'unsafe-tools' */
+  readonly program?: AiProgramFacts | undefined
 }
 
 /**
@@ -787,6 +790,24 @@ export function freeSolarStopText(lang: Lang, code: unknown, time?: string): str
 }
 
 /**
+ * Codex was not started because its safety settings could not be confirmed. The
+ * sentence, then a line each for the file the app runs and for the reason.
+ */
+function codexNotConfirmedText(lang: Lang, program: AiProgramFacts = {}): string {
+  const name = aiProviderDisplayName('codex')
+  const provider = program.version ? `${name} ${program.version}` : name
+  // a path and an English reason keep their own direction in a right-to-left line
+  const own = (text: string): string => (isRtlLang(lang) ? `\u2068${text}\u2069` : text)
+  const fact = (key: AiSubscriptionStringKey, text: string | undefined): string[] =>
+    text ? [`${aiSubscriptionText(lang, key)} ${own(text)}`] : []
+  return [
+    aiSubscriptionText(lang, 'errSafetyNotConfirmed', { provider }),
+    ...fact('cardErrNeedsUpdatePath', program.path),
+    ...fact('errReasonLabel', program.reason),
+  ].join('\n')
+}
+
+/**
  * The localized message for a run error of the subscription contract or the
  * context gate, so every editor words it the same way. Returns undefined for
  * the kinds each editor already words itself (`timeout`, `credits`, `network`,
@@ -819,6 +840,7 @@ export function aiRunErrorText(
         ? aiSubscriptionText(lang, 'errRateLimitReset', { provider, time })
         : aiSubscriptionText(lang, 'errRateLimit', { provider })
     case 'unsafe-tools':
+      if (cause.provider === 'codex') return codexNotConfirmedText(lang, cause.program)
       return aiSubscriptionText(lang, 'errUnsafeTools', { provider })
     case 'metered-not-accepted':
       return aiSubscriptionText(lang, 'errMeteredNotAccepted', { provider })

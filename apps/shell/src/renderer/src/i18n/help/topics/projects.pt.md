@@ -27,7 +27,7 @@ Um projeto abre em sua própria aba, onde você mantém coerentes os documentos 
 Abra um projeto em **Projetos** no Início ou com **Abrir o projeto** em um painel de IA. À esquerda fica a conversa do projeto e, no centro, seus documentos.
 
 - **Documentos que você prepara**: os que ficam coerentes entre si. Na primeira vez, a aba pede que você os escolha. **Pular** deixa para depois. Enquanto houver menos de dois escolhidos, **Escolher documentos**, em **Conteúdo comum**, abre a escolha de novo; a partir daí, é o botão **Documentos**. Feita a escolha, os documentos que a IA cria neste projeto e os da pasta que você edita e salva no app entram sozinhos.
-- **Documentos de referência**: os outros arquivos. A uniformização nunca os altera. Para passar um documento de uma lista para a outra, arraste a linha ou use o menu dela. Ele fica onde você o colocar.
+- **Documentos de referência**: os outros arquivos. A uniformização nunca os altera, e a IA também não, a menos que você clique em **Começar** em um plano. Para passar um documento de uma lista para a outra, arraste a linha ou use o menu dela. Ele fica onde você o colocar.
 - Cada linha diz o que falta fazer: lugares antigos, lugares alterados a verificar, ou **Não dá para uniformizar** e o motivo, como uma senha, alterações não salvas ou outro programa usando o arquivo. O Início mostra esses números ao lado do nome do projeto.
 - Você pode deixar a aba ao lado de um documento na tela dividida, mas não movê-la para uma janela separada.
 
@@ -63,8 +63,8 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 
 ## Lugares alterados e como voltar atrás
 
-- O app guarda uma cópia de antes de cada uniformização. Clique em **Verificar** na linha do documento para ver os lugares alterados.
-- **Voltar atrás** deixa o arquivo como estava antes da última uniformização, mesmo depois de fechar o app. Se você editou o documento depois disso, o app pergunta antes, porque essas edições também se perdem. O conteúdo comum mantém seu valor. **Refazer a uniformização** traz a uniformização de volta.
+- O app guarda uma cópia do documento de antes de cada alteração, tanto se você o uniformizou como se pediu à IA para alterá-lo. Clique em **Verificar** na linha do documento para ver os lugares alterados.
+- **Voltar atrás** deixa o arquivo como estava antes da última alteração, mesmo depois de fechar o app. Se você editou o documento depois disso, o app pergunta antes, porque essas edições também se perdem. O conteúdo comum mantém seu valor. **Refazer as alterações** traz a alteração de volta.
 - **Verificação concluída** apaga as cópias. Elas são apagadas depois de 30 dias de qualquer forma.
 - Ao abrir o documento, os lugares alterados aparecem marcados em amarelo até você clicar em **Verificação concluída** ou **Voltar atrás**, ou fazer ali um novo pedido à IA. As marcas nunca são salvas, impressas nem exportadas. Alguns lugares, como cabeçalhos e rodapés, não recebem marca.
 
@@ -83,9 +83,9 @@ No fim, o app lê os documentos de novo e diz o que sobrou. Ele não procura o q
 
 ## Delegar trabalho
 
-Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a partir da oficina de primavera do ano passado". A IA divide o trabalho em documentos, e o app os escreve como arquivos novos. Os documentos que você já tem não são alterados. Você pode delegar até oito documentos do Hangul, Word, Excel, PowerPoint e Markdown de uma vez.
+Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a partir da oficina de primavera do ano passado". A IA divide o trabalho em documentos, e o app os escreve em segundo plano. Podem ser documentos novos ou alterações nos que você já tem, como explicado abaixo em **Alterar documentos que você já tem**. Você pode delegar até doze documentos do Hangul, Word, Excel, PowerPoint e Markdown de uma vez.
 
-- Com dois ou mais documentos, ou com valores para o conteúdo comum, **Verifique antes de começar** abre primeiro. Use **Remover** em um documento que você não quer e **Editar** em uma data ou um local, e clique em **Começar**. Nada é escrito antes disso. Um documento sozinho começa na hora.
+- Com dois ou mais documentos, com valores para o conteúdo comum ou quando um documento que você já tem vai ser alterado, **Verifique antes de começar** abre primeiro. Use **Remover** em um documento que você não quer e **Editar** em uma data ou um local, e clique em **Começar**. Nada é escrito antes disso. Um único documento novo começa na hora.
 - **Um após o outro** termina um documento antes do próximo. **Ao mesmo tempo** termina antes, mas também gasta mais rápido o limite da sua assinatura, e os outros documentos esperam se faltar memória no PC. As IAs grátis, as IAs do seu próprio PC, o Antigravity e o GitHub Copilot escrevem um documento de cada vez.
 - A escrita continua enquanto você abre outros documentos ou fecha a aba do projeto. As linhas em **Documentos que você prepara** mostram em que ponto cada um está, e **Parar** interrompe a escrita.
 - Quando algo não está em nenhum dos arquivos, a IA pergunta uma vez por documento. Clique em **Responder** na linha dele. O que você deixar sem resposta fica no documento como ○○○.
@@ -94,6 +94,19 @@ Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a par
 - Um documento terminado leva a marca **Documento novo** até você abri-lo. Abra-o e verifique se o que a IA escreveu está certo.
 - A IA que escreve os documentos lê só os arquivos deste projeto. Ela não pode pesquisar na web nem adicionar fotos, e não usa seus servidores MCP nem suas habilidades.
 - Os documentos novos são salvos na raiz da pasta do projeto. O que já foi escrito e suas respostas ficam só neste PC até o documento ser criado.
+
+## Alterar documentos que você já tem
+
+Na conversa do projeto, escreva algo como "O almoço agora é um bufê, coloque isso nos documentos", e a IA encontra os documentos que falam disso e os altera. Antes de alterar um documento que você já tem, o plano sempre aparece, mesmo que seja um só, e nada muda até você clicar em **Começar**.
+
+- Peça "o relatório deste ano a partir do relatório do ano passado", e a IA altera uma cópia. O documento antigo fica como está, e a formatação, as tabelas e as imagens são mantidas no novo. No plano você pode trocar **Alterar uma cópia** por **Escrever do zero**.
+- A IA altera textos, parágrafos e linhas de tabelas e, em arquivos do Excel, valores, fórmulas e linhas. Ela não pode alterar formatação, imagens, gráficos nem colunas de uma tabela, nem adicionar tabelas ou slides novos. Para isso, abra o documento e altere ali.
+- Você pode continuar escrevendo no documento e salvá-lo enquanto a IA trabalha nele. Se houver alterações não salvas, a IA espera você salvar. Se outro programa, como o Word, estiver com ele aberto, a IA espera até ele ser fechado lá. Quando as alterações entram, o documento que você tem aberto é aberto de novo, e não dá mais para desfazer o que foi feito nele antes.
+- Quando terminar, clique em **Verificar** na linha do documento para ver cada lugar que a IA alterou. Se estiver certo, clique em **Verificação concluída**. Se não, clique em **Voltar atrás**.
+- Os lugares que você mesmo editou e salvou nesse meio-tempo ficam como você escreveu. Em **Não incluído** você vê o seu texto e o da IA lado a lado, e **Usar o texto da IA** muda só aquele lugar. Quando o app não encontra lugar para um texto, use **Copiar texto** e coloque-o você mesmo.
+- Os documentos que não podem ser alterados aparecem no plano com o motivo. Um documento com alterações controladas, com partes ocultas da IA, com senha ou assinatura, ou que não foi baixado neste PC não é alterado nem copiado. De um arquivo somente leitura só dá para alterar uma cópia.
+- Um documento que você mesmo definiu como documento de referência também não é alterado. Clique em **Mover para os documentos que você prepara** no plano para permitir. Todo documento de referência que a IA altera passa para os documentos que você prepara.
+- Quando um arquivo que a IA leu para um desses documentos muda depois, a linha do documento avisa. **Atualizar** cria um plano para incluir essas mudanças, e nada muda até você clicar em **Começar**. Com **Deixar como está** você não é mais avisado dessa mudança.
 
 ## Instruções e memória
 
@@ -128,7 +141,7 @@ Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a par
 **Configurações**, no alto da aba do projeto, abre o seguinte.
 
 - **Geral**: o nome (renomeá-lo não renomeia a pasta), o caminho da pasta, **Abrir no Explorador de Arquivos** (no Mac, **Mostrar no Finder**), o estado e se a IA lê `AGENTS.md` e `CLAUDE.md` e guarda memória. Quando o projeto é usado sem instruções, aparece **Usar também as instruções**.
-- **Delegar trabalho**: se o plano aparece antes de começar, a ordem de escrita e quantos documentos ao mesmo tempo, se o PC deve ficar sem entrar em suspensão durante a escrita, e os avisos. Em **IA a usar** você pode escolher uma IA para a conversa deste projeto e outra para escrever documentos. Essas configurações ficam só neste PC.
+- **Delegar trabalho**: se o plano aparece antes de começar (antes de alterar um documento que você já tem, ele sempre aparece), a ordem de escrita e quantos documentos ao mesmo tempo, se o PC deve ficar sem entrar em suspensão durante a escrita, e os avisos. Em **IA a usar** você pode escolher uma IA para a conversa deste projeto e outra para escrever documentos. Essas configurações ficam só neste PC.
 - **Instruções**: a caixa de instruções e os `AGENTS.md` e `CLAUDE.md` lidos junto com ela.
 - **Memória**: a lista de anotações, **Editar tudo** e **Organizar**.
 - **Arquivos**: os arquivos que a IA vê e os que ficam escondidos dela. Clique no nome de um arquivo para abri-lo.
@@ -139,7 +152,7 @@ Na conversa do projeto, escreva algo como "Prepare os documentos deste ano a par
 
 - As instruções, a memória, o conteúdo comum e as conversas ficam guardadas como arquivos de texto em uma pasta `.ieumoffice` dentro da pasta do projeto. Se você mover a pasta ou copiá-la para outro PC, elas vão junto. No outro PC, escolha a pasta uma vez com **Adicionar pasta** em um painel de IA ou com **Usar uma pasta existente** na tela Projetos do Início.
 - A pasta `.ieumoffice` só é criada quando há algo para gravar. Você pode abrir e editar os arquivos dela no Bloco de Notas.
-- As cópias de antes de uma uniformização ficam neste PC, e não na pasta. Por isso, em outro PC não dá para voltar atrás nessa uniformização.
+- As cópias de antes de uma alteração ficam neste PC, e não na pasta. Por isso, em outro PC não dá para voltar atrás nessa alteração. O texto dos arquivos que a IA leu para criar ou alterar um documento também fica neste PC, para o app saber quando algum deles muda.
 - O que você digita em uma conversa pode ir parar na memória. Para deixar algo de fora, apague com **Apagar** na linha "Memorizado" ou desative a memória.
 - Se você escolher uma pasta sincronizada como projeto, as instruções, a memória e as conversas também são enviadas para esse serviço. O app avisa uma vez, na primeira vez que você a escolhe.
 - Em uma pasta compartilhada usada por várias pessoas, a memória e as conversas podem se misturar.

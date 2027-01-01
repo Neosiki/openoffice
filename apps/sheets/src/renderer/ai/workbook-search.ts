@@ -83,7 +83,22 @@ function buildMatcher(
   }
 }
 
+/** 1,234,000 / ₩1,234,000 / 1,234,000원: cells hold the number without its commas. */
+const WRITTEN_AMOUNT = /^[₩￦$€£¥]?\s*(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?)\s*원?$/
+
 export async function findWorkbookCells(
+  ctx: WorkbookReadContext,
+  options: FindCellsOptions,
+): Promise<FindCellsOutcome> {
+  const found = await findCellsAsWritten(ctx, options)
+  if (found.error || found.matches.length > 0) return found
+  if (options.regex || options.errorsOnly || options.lookIn === 'formulas') return found
+  const amount = WRITTEN_AMOUNT.exec(options.query.trim())?.[1]
+  if (!amount) return found
+  return findCellsAsWritten(ctx, { ...options, query: amount.replaceAll(',', '') })
+}
+
+async function findCellsAsWritten(
   ctx: WorkbookReadContext,
   options: FindCellsOptions,
 ): Promise<FindCellsOutcome> {

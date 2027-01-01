@@ -50,13 +50,15 @@ openoffice/
 │   │   ├── pdf-tools.md           ← PDF 도구 모음 계획(초안)
 │   │   ├── print-upgrade.md       ← 인쇄 기능 고도화 계획(구현됨, 사람 확인 남음)
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
-│   │   ├── project-workspace.md   ← 프로젝트를 이어진 문서 묶음으로 다시 짓기(공통 내용 맞추기, 일 맡기기, 에이전트 합치기) 계획(확정, 1단계 구현됨·사람 확인 남음)
+│   │   ├── project-workspace.md   ← 프로젝트를 이어진 문서 묶음으로 다시 짓기(공통 내용 맞추기, 일 맡기기, 에이전트 합치기) 계획(3단계까지 구현됨, 4단계 남음)
 │   │   ├── scan-upgrade.md        ← 모바일 문서 스캔 고도화(묶음·보정·책 스캔·엔진) 계획(구현됨, 사람 확인 남음)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
 │   │   ├── slides-powerpoint-parity.md ← 슬라이드 편집기를 PowerPoint와 맞추기 계획(확정, 진행 중)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
 │   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
-│   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
+│   │   ├── voice-input.md         ← AI 창의 음성(말로 적기, 음성 대화) 계획(확정, 1판 구현)
+│   │   ├── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
+│   │   └── web-publishing-research.md ← 문서 웹 게시 사전 검토(구현 보류)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
@@ -117,6 +119,7 @@ openoffice/
 │   ├── zip-gate/AGENTS.md         ← 압축 파일 안전 검사
 │   ├── print-layout/AGENTS.md     ← 고급 인쇄 배치(모아찍기·소책자·포스터·라벨·홀짝·회색조), 쪽 그림 만들기
 │   ├── google-drive/AGENTS.md     ← Google 드라이브 로그인과 파일 주고받기
+│   ├── webdav/AGENTS.md           ← WebDAV 로그인(Basic·Digest)과 파일 주고받기
 │   ├── font-metrics/AGENTS.md     ← 글꼴 치수
 │   ├── pipelines/AGENTS.md        ← 슬라이드 생성 단계
 │   └── project-store/AGENTS.md    ← 프로젝트와 대화 기록 저장

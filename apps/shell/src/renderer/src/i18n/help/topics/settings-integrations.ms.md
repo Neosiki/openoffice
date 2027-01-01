@@ -65,11 +65,11 @@ Tetapan boleh mendaftar GenOffice sebagai aplikasi yang mengendalikan fail .docx
 
 ## Integrasi MCP
 
-**Integrasi** ialah panel yang menyambungkan GenOffice kepada ejen penulisan kod, dan ia ada babnya sendiri: Menyambungkan ejen penulisan kod. Versi ringkas — pilih satu laluan (baris arahan, atau MCP), ikut bahagian itu, kemudian mulakan sembang baharu dan bertanya.
+**Integrasi** ialah tempat program AI lain bersambung kepada GenOffice, dan ia ada babnya sendiri: Menyambungkan ejen penulisan kod. Versi ringkas — tekan **Sambung** pada baris program itu, tutup dan buka semula Claude Desktop (atau buka sembang baharu dalam program lain), kemudian bertanya.
 
-Di bawah **Pelayan HTTP tempatan**, aplikasi ini juga boleh menjalankan pelayan itu sendiri — suis pendayakan dan port — dan **Lanjutan** menambah URL semakan kesihatan serta fail log, dan bukannya meninggalkannya kepada pembantu. Ia hanya mendengarkan pada localhost.
+Di bawah **Tetapkan sendiri ▸ Pelayan HTTP tempatan**, aplikasi ini juga boleh menjalankan pelayan itu sendiri — suis pendayakan dan port — dan **Lanjutan** menambah URL semakan kesihatan serta fail log. Ia hanya mendengar pada localhost.
 
-Di bahagian atas **Tetapan ▸ Integrasi**, **Perkhidmatan bersambung** menghimpunkan Google Drive, Notion, Canva, Peti Obsidian, Korean Law MCP, kordoc MCP dan pelayan MCP tersuai di atas bahagian ejen pengekodan.
+Di bahagian atas **Tetapan ▸ Integrasi**, **Perkhidmatan bersambung** menghimpunkan Google Drive, Notion, Canva, Peti Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP dan pelayan MCP tersuai yang anda tambah. Di situ AI GenOffice menggunakan alat luar; dalam **Guna GenOffice daripada program AI lain** pula sebaliknya.
 
 ## Ringkasan baris arahan
 

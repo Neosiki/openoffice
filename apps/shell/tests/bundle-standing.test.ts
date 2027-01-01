@@ -119,6 +119,20 @@ describe('a file that may not', () => {
     expect(await ask('a.txt')).toBe('recovery')
   })
 
+  it('of a document that is open is no question, as long as there is something to save', async () => {
+    const path = world.write('a.txt', 'x')
+    world.leftovers.add(path)
+    for (const [state, why] of [
+      ['dirty', 'unsaved'],
+      ['detached', 'detached'],
+      ['busy', 'ai-busy'],
+      ['clean', 'recovery'],
+    ] as const) {
+      world.states.set(path, state)
+      expect(await ask('a.txt')).toBe(why)
+    }
+  })
+
   it.each([
     ['dirty', 'unsaved'],
     ['busy', 'ai-busy'],

@@ -4,11 +4,11 @@ GenOffice spreekt het Model Context Protocol, zodat een coding agent je document
 
 ## Registreren vanuit de app
 
-**Instellingen ▸ Integraties** is de plek waar dit gebeurt. Het paneel heeft twee helften, en je kunt een van beide gebruiken of allebei.
+Dit doe je in **Instellingen ▸ Integraties**, onder **GenOffice gebruiken vanuit andere AI-programma’s**.
 
-**De skill.** Eén rij per coding agent die op deze computer is gevonden — Claude Code, de gedeelde map `~/.agents` (die Codex, Cursor, Gemini CLI, Copilot CLI en OpenCode lezen), Windsurf —, elk met **Installeren**, **Bijwerken** en **Verwijderen**, plus **In een andere map installeren…**, **Skill downloaden (zip)** en **Pad kopiëren**. Staat je assistent er niet bij, wijs GenOffice dan een map aan waaruit hij `SKILL.md` leest, of sla de zip op en laat de assistent hem installeren. Skill en MCP kunnen naast elkaar staan: de assistent kiest er één, en ze doen precies hetzelfde. Een kopie die eerder in de eigen map van een van die vijf tools is geïnstalleerd, blijft onder de rij van de gedeelde map staan en wordt verder bijgewerkt; zodra de gedeelde map de skill heeft, kun je die kopie verwijderen.
+**Eén klik per programma.** Elk AI-programma dat op deze computer is gevonden, krijgt een rij: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Verbinden** toont eerst het bestand dat wordt geschreven en voegt daarna GenOffice toe aan de MCP-instellingen van dat programma. Leest het programma skills, dan krijgt het ook de skill. **Verbinding verbreken** haalt het MCP-item weer weg en laat de skill staan. Gebruikt een ander programma al de naam `ieumoffice`, dan biedt de rij **Vervangen** aan. Staan er in het instellingenbestand opmerkingen die de app niet kan bewaren, dan toont de rij het item om te plakken. **Verbinding controleren** start de server één keer, zoals een AI-programma dat zou doen, en zegt hoeveel tools hij biedt. Claude Desktop toont de tools van GenOffice nadat je het helemaal hebt afgesloten en opnieuw geopend; de andere programma’s in een nieuw gesprek of venster.
 
-**MCP.** Er worden twee routes aangeboden: **Gestart door de assistent (aanbevolen)**, waarbij je de getoonde configuratie aan je client toevoegt en de assistent de server zelf start, en de **Lokale HTTP-server**, die de app voor je draait. Hoe dan ook eindigt de assistent tegen GenOffice te praten en typ je nooit een commando.
+**Met de hand.** **Handmatig instellen** bevat de rest: alleen de skill (per agent, in een andere map, als zip of met `npx`), de opdracht voor Claude Code en de JSON om te plakken, de **Lokale HTTP-server** die de app voor je kan draaien, en de opdrachtregel `ieumoffice`. **Handleiding per programma bekijken** opent de stapsgewijze handleiding op de website.
 
 ## Registreren vanaf de opdrachtregel
 

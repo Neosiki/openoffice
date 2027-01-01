@@ -3,7 +3,7 @@ import type { en } from './en'
 export const fr = {
   title: 'Endroits modifiés dans {name}',
   titleCount: 'Endroits modifiés dans {name} : {count}',
-  lead: 'L’application garde une copie d’avant chaque harmonisation : vous pouvez revenir en arrière même après avoir fermé le document. « Vérification terminée » supprime les copies. Elles sont de toute façon supprimées au bout de 30 jours.',
+  lead: 'L’application garde une copie d’avant chaque modification : vous pouvez revenir en arrière même après avoir fermé le document. « Vérification terminée » supprime les copies. Elles sont de toute façon supprimées au bout de 30 jours.',
   reading: 'Lecture des endroits modifiés…',
   none: 'Aucun endroit modifié à vérifier.',
   changedTo: 'devenu',
@@ -16,14 +16,14 @@ export const fr = {
   revert: 'Revenir en arrière',
   ask: 'Ce qui a été modifié ensuite sera aussi perdu.',
   askNo: 'Annuler',
-  reverted: 'L’harmonisation a été retirée du document.',
+  reverted: 'Le document est redevenu comme avant la modification.',
   revertedAt: 'Retour en arrière : {when}.',
-  undo: 'Rétablir l’harmonisation',
-  undone: 'L’harmonisation est de nouveau dans le document.',
+  undo: 'Rétablir les modifications',
+  undone: 'Les modifications sont de nouveau dans le document.',
   stuck:
     'Le fichier est modifié, mais l’onglet ouvert affiche encore l’ancien texte. Fermez-le et rouvrez-le.',
 
-  gone: 'Le fichier est introuvable. Il a peut-être été renommé. Vous pouvez enregistrer la copie d’avant la dernière harmonisation.',
+  gone: 'Le fichier est introuvable. Il a peut-être été renommé. Vous pouvez enregistrer la copie d’avant la dernière modification.',
   exportCopy: 'Enregistrer la copie sous…',
   exportFailed:
     'Impossible d’enregistrer à cet endroit. Choisissez un autre nom, et pas celui d’un fichier ouvert.',

@@ -4,6 +4,7 @@ import { getMarkRange } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import { ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
 import type { ChartDisplay, NewChart } from '@genoffice/docx-engine'
+import { isBookmarkName } from '../editor/bookmark-name'
 import { hfHasPageField, hfPageNumberOnly, hfWithoutPageMarks } from '../editor/hf-dom'
 import { EquationGallery, EquationModal } from './EquationModal'
 import {
@@ -151,7 +152,7 @@ export function BookmarkModal({ editor, onClose }: { editor: Editor; onClose: ()
 
   const addBookmark = () => {
     const trimmed = name.trim()
-    if (!/^[A-Za-z一-鿿_][\w一-鿿]*$/.test(trimmed)) {
+    if (!isBookmarkName(trimmed)) {
       setError(t('ribbonBookmarkNameInvalid'))
       return
     }

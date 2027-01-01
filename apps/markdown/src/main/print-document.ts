@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import type { PrintLayoutWindow } from '@genoffice/electron-utils/print-arranged'
+import { isNativeWayland } from '@genoffice/electron-utils/print-window'
 import {
   MARKDOWN_PRINT_OPTIONS,
   type MarkdownPageRange,
@@ -33,6 +34,7 @@ export function plainPrintWindow(): PrintLayoutWindow {
     },
     show: () => win.show(),
     focus: () => win.focus(),
+    once: (event, listener) => win.once(event, listener),
     isDestroyed: () => win.isDestroyed(),
     destroy: () => win.destroy(),
   }
@@ -59,13 +61,17 @@ export async function printMarkdownDocument(
     await writeFile(htmlPath, html, 'utf8')
     await win.loadFile(htmlPath)
     const margin = options.marginIn
-    // Windows attaches the native dialog to the printed window, so it must be visible.
-    if (process.platform === 'win32') {
+    // Windows attaches the native dialog to the printed window, so it must be visible;
+    // on Wayland the dialog of a hidden one ends the app (printHtmlDocument).
+    const wayland = isNativeWayland()
+    if (process.platform === 'win32' || wayland) {
       win.show()
       win.focus()
     }
     const target = win
     return await new Promise<MarkdownPrintDocumentResult>((resolve) => {
+      // print() never answers for a window closed under its dialog
+      if (wayland) target.once('closed', () => resolve({ ok: true, canceled: true }))
       target.webContents.print(
         {
           silent: false,
@@ -93,7 +99,7 @@ export async function printMarkdownDocument(
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   } finally {
-    win?.destroy()
+    if (win && !win.isDestroyed()) win.destroy()
     await rm(workDir, { recursive: true, force: true })
   }
 }

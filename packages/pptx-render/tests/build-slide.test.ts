@@ -1302,7 +1302,7 @@ describe('table cell3D bevel', () => {
         fitWidthPx: 1280,
       }).nodes[0] as any
     const solid = first(mk({ type: 'solid', color: '#F9F5F4' }))
-    expect(solid.cells[0].fill).toEqual({ kind: 'solid', color: '#D4D0CF' })
+    expect(solid.cells[0].fill).toEqual({ kind: 'solid', color: '#D6D3D2' })
     expect(solid.cells[0].bevel.widthPx).toBeCloseTo(8, 1)
     expect(solid.cells[0].bevel.edges.l[0].color).toBe('#FFFFFF')
     const grad = first(

@@ -2,7 +2,8 @@
 import React from 'react'
 import { Rect } from 'react-konva'
 import type { RenderSlide } from '@genoffice/pptx-render'
-import { fillToKonva } from './konva-adapter'
+import { fillToKonva, isPattern } from './konva-adapter'
+import { useShownScale } from './shown-scale'
 
 export function SlideBackground({
   slide,
@@ -12,7 +13,14 @@ export function SlideBackground({
   images: Map<string, HTMLImageElement>
 }) {
   const page = { x: 0, y: 0, width: slide.widthPx, height: slide.heightPx }
-  const fill = fillToKonva(slide.background, page.width, page.height, images)
+  const fill = fillToKonva(
+    slide.background,
+    page.width,
+    page.height,
+    images,
+    undefined,
+    useShownScale(isPattern(slide.background)),
+  )
   return (
     <>
       <Rect {...page} fill="#ffffff" />

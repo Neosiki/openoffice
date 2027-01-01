@@ -46,16 +46,21 @@ function tracksChanges(file: OfficeFile): boolean {
   return tracks
 }
 
-function readDocument(file: OfficeFile): FileText {
+/** The parts with paragraphs in them, in the order they are read */
+export function storiesOf(file: OfficeFile): [part: string, area: PlaceArea][] {
   const [main] = file.partsOf(MAIN)
   if (!main) throw new FileRefusal('damaged', 'no Word document in it')
-  const list = new UnitList()
-  const stories: [string, PlaceArea][] = [
+  return [
     [main, 'body'],
     ...STORIES.flatMap(([type, area]) =>
       file.partsOf(type).map((part): [string, PlaceArea] => [part, area]),
     ),
   ]
+}
+
+function readDocument(file: OfficeFile): FileText {
+  const stories = storiesOf(file)
+  const list = new UnitList()
   const read: Story[] = []
   for (const [part, area] of stories) {
     read.push(readStory(part, file.xml(part), { area }, list, { keepsName: area !== 'body' }))
@@ -70,7 +75,7 @@ function readDocument(file: OfficeFile): FileText {
   return { sources: list.done(), tracked: tracksChanges(file) || read.some((s) => s.tracked) }
 }
 
-const WORD: TextFormat<OfficeFile> = {
+export const WORD: TextFormat<OfficeFile> = {
   open: (bytes) => new OfficeFile(bytes),
   read: readDocument,
 }

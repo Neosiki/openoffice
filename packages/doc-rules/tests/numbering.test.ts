@@ -34,4 +34,20 @@ describe('numberingOf', () => {
   it('accepts a bare number line', () => {
     expect(numberingOf('1.')).toEqual({ kind: 'arabic', rank: 1 })
   })
+
+  it('reads only the fourteen hangul counting syllables', () => {
+    expect(numberingOf('가. 세부')).toEqual({ kind: 'hangul', rank: 2 })
+    expect(numberingOf('하. 마지막')).toEqual({ kind: 'hangul', rank: 2 })
+    expect(numberingOf('나) 다음')).toEqual({ kind: 'hangul-paren', rank: 4 })
+    expect(numberingOf('(다) 다음')).toEqual({ kind: 'hangul-round', rank: 6 })
+  })
+
+  it('does not treat an ordinary hangul word as a numbering rung', () => {
+    // Official letters close with "끝." — a single syllable plus a stop, not 가. 나. 다.
+    expect(numberingOf('끝.')).toBeNull()
+    expect(numberingOf('끝. ')).toBeNull()
+    expect(numberingOf('것. 다음')).toBeNull()
+    expect(numberingOf('끝)')).toBeNull()
+    expect(numberingOf('(끝)')).toBeNull()
+  })
 })

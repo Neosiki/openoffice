@@ -27,11 +27,14 @@ export function WorkLine({ projectId, line, work, onShow }: WorkLineProps): Reac
   const { note } = line
   const text = lineText(lang, line)
 
-  const open = async (id: string, written: string): Promise<void> => {
-    setProblem(null)
-    // it may have another name since, which the app knows as long as nobody opened it
+  /** It may have another name since, which the app knows as long as nobody opened it */
+  const pathNow = (id: string, written: string): string => {
     const state = work?.documents.find((each) => each.id === id)?.state
-    const path = state?.kind === 'done' ? state.path : written
+    return state?.kind === 'done' ? state.path : written
+  }
+
+  const open = async (path: string): Promise<void> => {
+    setProblem(null)
     let status: string | undefined
     try {
       status = (await window.projectBundleApi?.openDocument({ projectId, path }))?.status
@@ -43,14 +46,23 @@ export function WorkLine({ projectId, line, work, onShow }: WorkLineProps): Reac
     setProblem(status === 'missing' ? tx('lineGone', { name }) : documents('openFailed', { name }))
   }
 
-  const act =
-    note?.note === 'made'
-      ? () => void open(note.id, note.path)
-      : note?.note === 'asking'
-        ? () => onShow({ kind: 'question', id: note.id })
-        : note?.note === 'stopped'
-          ? () => onShow({ kind: 'documents' })
+  const act = ((): (() => void) | null => {
+    switch (note?.note) {
+      case 'made':
+        return () => void open(pathNow(note.id, note.path))
+      case 'changed':
+        return note.made + note.left > 0
+          ? () => onShow({ kind: 'changes', path: pathNow(note.id, note.path) })
           : null
+      case 'asking':
+        return () => onShow({ kind: 'question', id: note.id })
+      case 'stopped':
+      case 'waits':
+        return () => onShow({ kind: 'documents' })
+      default:
+        return null
+    }
+  })()
   return (
     <div className="work-line">
       {act ? (

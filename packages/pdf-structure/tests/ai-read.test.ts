@@ -232,6 +232,19 @@ describe('response parsing', () => {
     expect(t!.table.cells[4]!.paragraphs[0]).toEqual([{ kind: 'math', latex: 'x' }])
   })
 
+  it('reads the signs HTML has names for in a cell', () => {
+    const cells = ['3 &times; 4', '25&deg;C', 'A&middot;B', '5 m&sup2;', '&le; 10', '&unknown; x']
+    const r = read(`<table><tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr></table>`)
+    expect(only(r, 'table')[0]!.table.cells.map((cell) => textOf(cell.paragraphs[0]!))).toEqual([
+      '3 × 4',
+      '25°C',
+      'A·B',
+      '5 m²',
+      '≤ 10',
+      '&unknown; x',
+    ])
+  })
+
   it('a huge colspan is capped', () => {
     const r = read('<table><tr><td colspan="99999999">a</td></tr></table>')
     expect(only(r, 'table')[0]!.table.colCount).toBe(AI_READ_MAX_SPAN)

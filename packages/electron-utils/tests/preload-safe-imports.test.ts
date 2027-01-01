@@ -23,6 +23,8 @@ const PRELOAD_MODULES = [
   'print-layout-channels.ts',
   'app-choice-bridge.ts',
   'app-choice.ts',
+  'dictation-bridge.ts',
+  'dictation.ts',
 ]
 const NODE_FREE = new Set([
   './user-skills-channels',
@@ -31,6 +33,7 @@ const NODE_FREE = new Set([
   './mcp-tools-channels',
   './print-layout-channels',
   './app-choice',
+  './dictation',
   // types and constants only (none imports anything at runtime)
   '@genoffice/project-store/folder-api',
   '@genoffice/project-store/bundle-api',

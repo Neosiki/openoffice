@@ -47,19 +47,24 @@ export function editorBlockTexts(doc: PmNode, originalBlocks: Block[]): string[]
 export function compareParagraphs(left: string[], right: string[]): CompareEntry[] {
   const n = left.length
   const m = right.length
+  // one Unicode form for both: text from a Mac may hold Hangul in pieces
+  const leftKeys = left.map((text) => text.normalize('NFC'))
+  const rightKeys = right.map((text) => text.normalize('NFC'))
   // lcs[i][j] = LCS length of left[i:], right[j:]
   const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
       lcs[i][j] =
-        left[i] === right[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+        leftKeys[i] === rightKeys[j]
+          ? lcs[i + 1][j + 1] + 1
+          : Math.max(lcs[i + 1][j], lcs[i][j + 1])
     }
   }
   const raw: CompareEntry[] = []
   let i = 0
   let j = 0
   while (i < n && j < m) {
-    if (left[i] === right[j]) {
+    if (leftKeys[i] === rightKeys[j]) {
       raw.push({ kind: 'same', left: left[i], right: right[j] })
       i++
       j++

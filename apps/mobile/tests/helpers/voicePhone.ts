@@ -13,6 +13,7 @@ import {
 import type {
   HearEndedWhy,
   HearingState,
+  HearModels,
   HearNote,
   ImportState,
   RecorderNews,
@@ -89,6 +90,18 @@ function waveOf(lengthMs: number): ArrayBuffer {
 
 const MODEL = { file: 'm.gguf', sha256: 'aa' }
 
+/** The model for the voices and that for Korean: all of them, or nothing. */
+export function modelsHere(yes: boolean): HearModels {
+  const model = (bytes: number) => ({ bytes, have: yes ? bytes : 0 })
+  const words = [{ languages: ['ko'], ...model(40_000_000) }]
+  const english = { languages: ['en', 'es', 'it', 'pt'], ...model(30_000_000) }
+  return { voices: model(110_000_000), words: [...words, english], kept: yes ? 180_000_000 : 0 }
+}
+const isReady = ({ voices, words }: HearModels, note: HearNote | null): boolean => {
+  const own = words.find(({ languages }) => languages.includes(note?.language ?? 'ko'))!
+  return voices.have === voices.bytes && own.have === own.bytes
+}
+
 export class VoicePhone {
   platform: 'android' | 'ios' = 'android'
   /** Every file of the app, by its place in the app's data. */
@@ -133,7 +146,7 @@ export class VoicePhone {
 
   // the engine
   hears = true
-  models = { ready: true, bytes: 495_000_000, have: 495_000_000 }
+  models = modelsHere(true)
   fetch: HearingState['fetch'] = null
   hearing: HearNote | null = null
   resting = false
@@ -372,7 +385,7 @@ export class VoicePhone {
       case 'mobile_voice_hear_state': {
         const { ended, hearing, resting, models, fetch, hears, step, atMs } = this
         this.ended = []
-        const waits = hearing !== null && !models.ready
+        const waits = hearing !== null && !isReady(models, hearing)
         const of = (note: HearNote) => ({ session: note.session, redo: note.redo })
         return {
           available: hears,
@@ -391,10 +404,11 @@ export class VoicePhone {
         const note = args.note as HearNote | null
         const fetch = args.fetch as { wifiOnly: boolean } | null
         this.asked.push({ note, fetch })
-        if (!this.models.ready && !fetch) throw 'no-model'
+        const ready = isReady(this.models, note)
+        if (!ready && !fetch) throw 'no-model'
         // It reads them itself, so a place that only the app knows is of no use to it.
         if (note?.sounds.some(({ file }) => !this.files.has(file))) throw 'sound'
-        if (!this.models.ready) this.fetch = { bytes: 0, have: 0, waiting: null }
+        if (!ready) this.fetch = { bytes: 0, have: 0, waiting: null }
         this.hearing = note
         this.step = 'voices'
         this.atMs = 0
@@ -407,7 +421,7 @@ export class VoicePhone {
         }
         return null
       case 'mobile_voice_models_remove':
-        this.models = { ...this.models, ready: false, have: 0 }
+        this.models = modelsHere(false)
         return null
       case 'mobile_voice_heard': {
         const { session, redo, from } = args as { session: string; redo: boolean; from: number }

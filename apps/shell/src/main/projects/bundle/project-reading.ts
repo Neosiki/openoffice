@@ -49,6 +49,8 @@ export interface Found {
   heldBack: ReadonlyMap<string, string>
   /** Changed places nobody confirmed, by path, also of documents that are gone */
   unconfirmed: Record<string, number>
+  /** Of those, what AIs did */
+  byAi: Awaited<ReturnType<Aligner['byAi']>>
   values: Map<string, DocumentValues>
   suggestions: Suggestion[]
 }
@@ -59,7 +61,7 @@ export interface ReadingDeps {
   state: BundleState
   cloud: CloudVerdicts
   guide: Pick<BundleGuide, 'updateBundle'>
-  aligner: Pick<Aligner, 'whyNot' | 'unconfirmed' | 'copied' | 'forgetProtected'>
+  aligner: Pick<Aligner, 'whyNot' | 'unconfirmed' | 'byAi' | 'copied' | 'forgetProtected'>
   /** The folder and its made documents as they are now; null when the project is gone */
   documentsOf(projectId: ProjectId): Promise<{ folder: ProjectFolder; located: Located } | null>
   /** A document is another file now: everything that names it follows */
@@ -177,6 +179,7 @@ export class ProjectReading {
       links: before?.links ?? new Map(),
       heldBack: before?.heldBack ?? new Map(),
       unconfirmed: await aligner.unconfirmed(id),
+      byAi: await aligner.byAi(id),
       values: kept(before?.values),
       suggestions: before?.suggestions ?? [],
     }
@@ -218,6 +221,7 @@ export class ProjectReading {
     await this.lookAtCopied(located, folder.root)
     // a document that has a password now has no copies any more
     found.unconfirmed = await aligner.unconfirmed(id)
+    found.byAi = await aligner.byAi(id)
     this.remember(found)
   }
 

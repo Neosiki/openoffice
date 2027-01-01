@@ -44,9 +44,17 @@ const JOINING_PARTICLES = new Set([
 
 const HANGUL = /[\uac00-\ud7a3]/
 
-/** first whitespace-delimited token of a line (quoted or punctuated tokens never match) */
+/**
+ * first whitespace-delimited token of a line. Trailing punctuation is dropped
+ * so "의," still reads as the particle 의; a token that continues with more
+ * Hangul ("의견을") stays whole and does not match.
+ */
 function firstWord(text: string): string {
-  return text.trim().split(/\s+/, 1)[0] ?? ''
+  const token = text.trim().split(/\s+/, 1)[0] ?? ''
+  const hangul = /^[\uac00-\ud7a3]+/.exec(token)?.[0]
+  if (hangul === undefined) return token
+  const rest = token.slice(hangul.length)
+  return rest !== '' && HANGUL.test(rest) ? token : hangul
 }
 
 /**

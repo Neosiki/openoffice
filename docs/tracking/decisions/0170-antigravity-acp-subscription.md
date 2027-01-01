@@ -24,7 +24,7 @@
 4. **자격 증명 비접근과 격리.**
    - `~/.gemini`나 OS 키링의 로그인 정보를 앱이 읽거나 복사·저장하지 않는다.
    - 세션마다 독립된 `--gemini-dir`과 `antigravity-cli/settings.json`(`toolPermission: 'request-review'`, `allowNonWorkspaceAccess: false`, `enableTerminalSandbox: true`)을 써서 사용자 훅·플러그인·설정·MCP를 배제하면서도 OS 키링 로그인은 그대로 유지한다.
-   - 상태·모델 목록 조회는 모델 호출이 없는 `initialize` + `session/new`로 `_meta.antigravity.tier`와 `configOptions`/`models.availableModels`만 읽고 바로 `session/close`한다. 소비자 요금제(`g1-*`)만 `subscription`(`ready`)으로 인정하고 그 밖의 티어나 누락은 `unknown`(`metered`)으로 판정한다.
+   - 상태·모델 목록 조회는 모델 호출이 없는 `initialize` + `session/new`로 `_meta.antigravity.tier`와 `configOptions`/`models.availableModels`만 읽고 바로 `session/close`한다. 소비자 요금제(`g1-*`)만 `subscription`(`ready`)으로 인정하고 그 밖의 티어나 누락은 `unknown`(`metered`)으로 판정한다. (2026-12-30 보완: 티어와 모델 목록이 둘 다 없으면 Google에 닿지 못한 것이라 판정하지 않고 다시 확인한다. `docs/security.md`.)
    - 과금 경로를 바꿀 수 있는 Google/Gemini/Vertex 환경 변수 8종(`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_GEMINI_BASE_URL`, `AGY_ADC_AUTH`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_QUOTA_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_GENAI_USE_VERTEXAI`)을 자식 환경에서 제거한다.
    - 에이전트 보호 경로에 `~/.gemini`를 추가하고, 모든 `session/request_permission`을 에이전트 모드에서는 `agentPolicyVerdict`로, 기본 AI 창에서는 `matchPanelMcpTool` 허용 목록으로 판정한다. `--dangerously-skip-permissions`는 어떤 경로에도 넘기지 않는다.
    - 에이전트 모드의 열린 문서 도구(`ieumoffice-editor`)·사용자 MCP 중계와 기본 AI 창의 편집기 도구 브리지(`ieumoffice_panel`)는 루프백 주소와 세션 Bearer 토큰으로 전달한다(처음에는 ACP HTTP `mcpServers`, 결정 0192부터 격리 폴더의 `config/mcp_config.json`).

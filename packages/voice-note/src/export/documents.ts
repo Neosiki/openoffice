@@ -37,8 +37,10 @@ export function noteToMarkdown(
     gap: (text) => `*${escaped(text)}*`,
     items: (heading, items) => {
       // A line that is indented and follows two spaces goes on in the same point of the list.
+      // Each line after the first starts a line of its own, where it could begin a list,
+      // a heading or a quote, so it is written as the start of a line.
       const point = ({ time, lines }: Noted) =>
-        `- ${[time, lines.map(escaped).join('  \n  ')].join(' ')}`
+        `- ${[time, lines.map((line, i) => (i === 0 ? escaped : escapedLine)(line)).join('  \n  ')].join(' ')}`
       return `## ${escapedHeading(heading)}\n\n${items.map(point).join('\n')}`
     },
   })

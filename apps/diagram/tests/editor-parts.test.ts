@@ -48,6 +48,18 @@ describe('scanDiagramNotices', () => {
     expect(hasNotices(notices)).toBe(false)
     expect(hasNotices({ ...notices, visioPictures: 2 })).toBe(true)
   })
+
+  it('keeps counting when an attribute holds an invalid XML character reference', () => {
+    const notices = scanDiagramNotices([
+      '<mxGraphModel><root><mxCell id="a" style="shape=image;image=https://x.example/a.png&#1114112;;" vertex="1" parent="1"/></root></mxGraphModel>',
+    ])
+    expect(notices.remotePictures).toBe(1)
+    expect(
+      scanDiagramNotices([
+        '<mxGraphModel><root><mxCell id="b" style="shape=image;image=https://x.example/b.png&#x110000;;" vertex="1"/></root></mxGraphModel>',
+      ]).remotePictures,
+    ).toBe(1)
+  })
 })
 
 describe('print sheets', () => {

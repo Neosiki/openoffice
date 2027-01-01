@@ -1,5 +1,5 @@
 import type { QuestionCardAnswer, QuestionSurfaceView } from '@genoffice/agent-core'
-import type { WorkFormat, WorkStop } from '@genoffice/project-store/work-api'
+import type { ChangedCount, WorkFormat, WorkStop } from '@genoffice/project-store/work-api'
 import type { StoredJob, StoredState } from './records'
 
 /** What can happen to one document that is asked for */
@@ -13,7 +13,12 @@ export type JobEvent =
   | { type: 'again'; turn: number }
   | { type: 'stop'; stop: WorkStop; at: number }
   | { type: 'resume' }
-  | { type: 'made'; path: string; format: WorkFormat; at: number }
+  /** The run of an `edit` is over: what is left is to put its changes into the document */
+  | { type: 'ready'; said: string }
+  /** The document is not free: its changes wait */
+  | { type: 'hold' }
+  /** `changed`: of a document that existed */
+  | { type: 'made'; path: string; format: WorkFormat; at: number; changed?: ChangedCount }
 
 const FROM: Record<JobEvent['type'], readonly StoredState['kind'][]> = {
   begin: ['waiting'],
@@ -22,6 +27,8 @@ const FROM: Record<JobEvent['type'], readonly StoredState['kind'][]> = {
   again: ['writing'],
   stop: ['waiting', 'writing', 'asking'],
   resume: ['stopped'],
+  ready: ['writing'],
+  hold: ['writing'],
   // stopped: its file turned out to be in the project already
   made: ['writing', 'stopped'],
 }
@@ -50,15 +57,20 @@ export function advance(job: StoredJob, event: JobEvent): StoredJob | null {
     case 'resume':
       // an open question still needs its answer: no model is called without one
       return { ...job, state: { kind: job.question ? 'asking' : 'waiting' } }
+    case 'ready':
+      return job.how === 'edit' ? { ...job, ready: { said: event.said } } : null
+    case 'hold':
+      return job.ready ? { ...job, state: { kind: 'waiting' } } : null
     case 'made': {
-      const { draft: _draft, landing: _landing, question: _question, ...rest } = job
+      const { draft: _draft, landing: _landing, question: _question, ready: _ready, ...rest } = job
+      const { changed } = event
       return {
         ...rest,
         name: event.path.split('/').at(-1) || job.name,
         format: event.format,
         answered: [],
         madeAt: event.at,
-        state: { kind: 'done', path: event.path, seen: false },
+        state: { kind: 'done', path: event.path, seen: false, ...(changed && { changed }) },
       }
     }
   }

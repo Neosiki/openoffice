@@ -644,65 +644,6 @@
 
 /* ── Integrations pane ── */
 
-.set-intg-hero {
-  margin: 8px 0 4px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--surface-subtle);
-}
-
-.set-intg-hero-title {
-  margin-bottom: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.set-intg-hero-steps {
-  display: flex;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: intg-step;
-}
-
-.set-intg-hero-steps li {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--text-primary);
-  counter-increment: intg-step;
-}
-
-.set-intg-hero-steps li::before,
-.set-intg-step-no {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--color-btn-primary);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-btn-primary-text);
-}
-
-.set-intg-hero-steps li::before {
-  content: counter(intg-step);
-}
-
-.set-intg-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .set-intg-version {
   margin-left: auto;
   font-size: 12px;
@@ -769,11 +710,7 @@
   color: var(--text);
 }
 
-.set-intg-cli {
-  margin-top: 24px;
-}
-
-/* the two routes (CLI, MCP) as numbered parts with a rule between them */
+/* the parts (Drive, connected services, other AI apps) with a rule between them */
 .set-intg-part {
   margin-top: 8px;
 }
@@ -794,8 +731,78 @@
   color: var(--text);
 }
 
-.set-intg-mcp-http {
-  margin-top: 8px;
+/* the AI apps found here: one bordered list, a hairline between rows (DESIGN.md "목록") */
+.set-intg-programs {
+  margin: 8px 0 16px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.set-intg-program {
+  padding: 8px 12px;
+}
+
+.set-intg-program + .set-intg-program {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.set-intg-program-line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+}
+
+.set-intg-program-line .set-field-stack {
+  flex: 1;
+  min-width: 0;
+}
+
+.set-intg-program[data-state='connected'] .set-intg-state {
+  color: var(--success);
+}
+
+.set-intg-program .set-intg-confirm,
+.set-intg-program .set-intg-code {
+  margin: 8px 0 0;
+}
+
+.set-intg-program .set-intg-notice {
+  padding: 8px 0 0;
+}
+
+.set-intg-empty {
+  margin: 8px 0 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.set-intg-check {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.set-intg-check .set-field-stack {
+  flex: 1;
+  min-width: 0;
+}
+
+/* .set-link sets font: inherit; the pairing keeps this at body size */
+.set-link.set-intg-guide-link {
+  align-self: flex-start;
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.set-intg-manual {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .set-mcp-advanced {

@@ -40,9 +40,22 @@ const workspaceAlias = {
     here,
     '../../packages/pptx-engine/src/preset-shape.ts',
   ),
+  '@genoffice/pptx-engine/text-warp': resolve(here, '../../packages/pptx-engine/src/text-warp.ts'),
+  '@genoffice/pptx-engine/glb-bounds': resolve(
+    here,
+    '../../packages/pptx-engine/src/glb-bounds.ts',
+  ),
+  '@genoffice/pptx-engine/model3d-view': resolve(
+    here,
+    '../../packages/pptx-engine/src/model3d-view.ts',
+  ),
   '@genoffice/pptx-engine/anim-presets': resolve(
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',
+  ),
+  '@genoffice/pptx-engine/pattern-presets': resolve(
+    here,
+    '../../packages/pptx-engine/src/pattern-presets.ts',
   ),
   '@genoffice/pptx-engine/anim-behaviors': resolve(
     here,
@@ -82,6 +95,10 @@ const workspaceAlias = {
     '../../packages/pipelines/src/slides/writer-prompt.ts',
   ),
   '@genoffice/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
+  '@genoffice/pipelines/infographics': resolve(
+    here,
+    '../../packages/pipelines/src/infographics/index.ts',
+  ),
   // Metafile (EMF/WMF) rasterizer shared with the docs engine (renderer-only: needs canvas)
   '@genoffice/docx-engine/metafile': resolve(here, '../../packages/docx-engine/src/metafile.ts'),
   '@genoffice/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),

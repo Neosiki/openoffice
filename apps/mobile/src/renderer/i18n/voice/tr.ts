@@ -20,9 +20,6 @@ export const tr = {
   voiceMicrophoneDenied: 'GenOffice mikrofonu kullanamıyor. Telefonun ayarlarından izin verin.',
   voiceOpenSettings: 'Ayarları aç',
   voiceLanguage: 'Konuşulan dil',
-  voiceLanguageAuto: 'Otomatik algıla',
-  voiceLanguageUnknown:
-    'Uygulamanın dili olan {name} dilindeki konuşma yazıya dökülemiyor. Yine de kaydedebilirsiniz; diğer diller yazıya dökülür.',
   voiceNoEngine:
     'Bu telefon konuşmayı yazıya dökemiyor. Orada yazıya dökülmesi için notu bir bilgisayara gönderin.',
   voiceStartRecording: 'Ses kaydını başlat',

@@ -369,7 +369,7 @@ describe('2.3 text layout', () => {
     expect(layout.lines.length).toBe(1)
   })
 
-  it('warped text keeps one line per paragraph in a wrapping box, and still reports the wrap', () => {
+  it('text along a path keeps one line per paragraph in a wrapping box, and still reports the wrap', () => {
     const long = 'word '.repeat(40).trim()
     const layout = layoutText({
       body: body({
@@ -1496,7 +1496,7 @@ describe('WordArt effect passthrough', () => {
       angle: 5400000,
     },
     glow: { color: '#ED7D31', radius: 53100 },
-    reflection: true,
+    reflection: { blurRad: 12700, startA: 0.5, endPos: 0.9, dist: 0 },
   }
 
   it('gradient/glow/reflection reach the glyph runs (angle in degrees, glow in px)', () => {
@@ -1512,7 +1512,7 @@ describe('WordArt effect passthrough', () => {
     expect(g.gradient?.stops).toHaveLength(2)
     expect(g.glow?.color).toBe('#ED7D31')
     expect(g.glow?.blurPx).toBeGreaterThan(0)
-    expect(g.reflection).toBe(true)
+    expect(g.reflection).toMatchObject({ startAlpha: 0.5, endPos: 0.9 })
   })
 
   it('bodyPr extrusion projects to a screen offset (lat 30° → downward)', () => {

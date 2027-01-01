@@ -18,6 +18,10 @@ export interface PlacesDeps {
   memory(): { freeMB: number; totalMB: number }
   settings(projectId: ProjectId): WorkSettings
   now(): number
+  /** The document it is for is not free: it stands in nobody's way */
+  isKept(id: string): boolean
+  /** Asked last, before a new run. false: nobody knows yet whether its document is free */
+  mayBegin(entry: WorkEntry): boolean
 }
 
 /** Says which document of all projects goes next, and what keeps one from starting */
@@ -43,6 +47,8 @@ export class WorkPlaces {
         ? this.reasonToHold(live, connection, isShort)
         : 'connection'
       if (connection && !reason) {
+        // others would take the place it is about to get; it is known in a moment
+        if (!live && !this.deps.mayBegin(next)) return held
         this.since.delete(projectId)
         begin(next, connection)
         continue
@@ -62,7 +68,9 @@ export class WorkPlaces {
     const taken = runs.placesTaken()
     let first: { projectId: ProjectId; id: string; rank: number } | null = null
     for (const projectId of board.ids()) {
-      const line = inLine(board.record(projectId).orders).filter(({ id }) => !runs.isEnding(id))
+      const line = inLine(board.record(projectId).orders).filter(
+        ({ id }) => !runs.isEnding(id) && !this.deps.isKept(id),
+      )
       const { mode, cap } = settings(projectId)
       const places = mode === 'turn' ? 1 : cap === 'auto' ? Infinity : cap
       if (

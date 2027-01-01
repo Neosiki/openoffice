@@ -8,7 +8,7 @@ import type { RowItem } from './work/made-items'
 
 export interface DocumentSectionProps extends Pick<
   DocumentRowsProps,
-  'actions' | 'work' | 'sharedNames' | 'trace' | 'onDrag'
+  'actions' | 'work' | 'aiOn' | 'sharedNames' | 'trace' | 'onDrag'
 > {
   rows: readonly DocumentRow[]
   /** the same documents with those the AI is asked for, as the list shows them */

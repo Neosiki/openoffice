@@ -310,7 +310,7 @@ fn hear(shared: &Shared, job: &Job, voice: &std::path::Path, engine: &mut dyn En
             Ok(Err(Trouble::Model)) => "model",
             Ok(Err(Trouble::Sound)) => "sound",
             Ok(Err(Trouble::Disk)) => "disk",
-            Ok(Err(Trouble::Engine | Trouble::Cut(_))) | Err(_) => "engine",
+            Ok(Err(Trouble::Engine)) | Err(_) => "engine",
         };
         return why.to_owned();
     }

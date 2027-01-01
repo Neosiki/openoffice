@@ -16,6 +16,7 @@ import {
   throwIfToolJsonOverBudget,
   usageCount,
   type StreamCallbacks,
+  requestJson,
 } from './shared'
 
 export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
@@ -228,7 +229,7 @@ async function anthropicTurn(
         'anthropic-dangerous-direct-browser-access': 'true',
         ...opencodeSessionHeaders(baseUrl, cb.sessionId),
       },
-      body: JSON.stringify({
+      body: requestJson({
         model: config.model,
         max_tokens: maxTokens,
         // the system block's marker also covers the tool definitions ahead of it in the cache prefix
@@ -401,7 +402,7 @@ export async function chatAnthropic(
       'anthropic-dangerous-direct-browser-access': 'true',
       ...opencodeSessionHeaders(baseUrl),
     },
-    body: JSON.stringify({
+    body: requestJson({
       model: config.model,
       max_tokens: 8192,
       system,

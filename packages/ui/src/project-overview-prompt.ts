@@ -3,8 +3,9 @@ import type {
   ProjectDocumentNow,
   ProjectOverview,
 } from '@genoffice/project-store'
-import type { WorkState, WorkStop } from '@genoffice/project-store/work-api'
+import type { ChangedCount, WorkState, WorkStop } from '@genoffice/project-store/work-api'
 import { fenced, fileLine } from './project-prompt-text'
+import { whyCannot } from './project-work-tools'
 
 /**
  * What the project's own tab and runs without a window tell a model about the files: the
@@ -15,22 +16,34 @@ import { fenced, fileLine } from './project-prompt-text'
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** Without the model's or a program's own text: it may hold anything */
-const STOPPED: Record<WorkStop['why'], string> = {
+const STOPPED: Record<Exclude<WorkStop['why'], 'cannot'>, string> = {
   person: 'the person stopped it',
   limit: 'the limit of the AI connection is used up',
   connection: 'the AI connection cannot be used now',
   'app-closed': 'the app was closed',
   'ai-off': 'the person turned AI off',
   folder: 'the project folder cannot be used',
+  gone: 'the document to change is not there any more',
   drive: 'it holds Google Drive content that this AI connection does not get',
   failed: 'it could not be made',
 }
+
+const stoppedWords = (stop: WorkStop): string =>
+  stop.why === 'cannot'
+    ? `the app cannot change the document: ${whyCannot(stop.cannot)}`
+    : STOPPED[stop.why]
 
 const WAITS = {
   turn: 'its turn comes after another document',
   after: 'it needs another document first',
   memory: 'this PC is short of memory',
   connection: 'this AI connection writes one document at a time',
+  unsaved: 'the person has not saved their changes to it',
+  held: 'another program has it open',
+  detached: 'it is open in a window of its own',
+  'ai-busy': 'an AI answers in its tab',
+  recovery: 'the person has to decide about a recovery copy of it',
+  'same-document': 'other work changes the same document',
 } as const
 
 const STEPS: Record<Extract<WorkState, { kind: 'writing' }>['step'], string> = {
@@ -43,17 +56,35 @@ const STEPS: Record<Extract<WorkState, { kind: 'writing' }>['step'], string> = {
 /** The state and one short fact about it */
 function stateWords(work: WorkState): string[] {
   switch (work.kind) {
-    case 'waiting':
-      return ['not begun yet', work.for ? WAITS[work.for.how] : 'begins at any moment']
+    case 'waiting': {
+      const isReady = work.for !== undefined && 'ready' in work.for && work.for.ready
+      return [
+        isReady ? 'its changes are ready and not in the document yet' : 'not begun yet',
+        work.for ? WAITS[work.for.how] : 'begins at any moment',
+      ]
+    }
     case 'writing':
       return ['the app is writing it', STEPS[work.step]]
     case 'asking':
       return ['waits for the person', `questions to answer: ${work.count}`]
     case 'stopped':
-      return ['stopped', STOPPED[work.stop.why]]
+      return ['stopped', stoppedWords(work.stop)]
     case 'done':
-      return ['newly made', work.seen ? 'the person opened it' : 'not opened by the person yet']
+      return work.changed
+        ? changedWords(work.changed)
+        : ['newly made', work.seen ? 'the person opened it' : 'not opened by the person yet']
   }
+}
+
+/** Of a document that existed */
+function changedWords({ made, left }: ChangedCount): string[] {
+  if (made === 0 && left === 0) return ['the app looked through it', 'nothing had to be changed']
+  return [
+    `the app changed it in ${made === 1 ? '1 place' : `${made} places`}`,
+    ...(left > 0
+      ? [`left as the person had changed them meanwhile: ${left}`]
+      : ['all changes are in it']),
+  ]
 }
 
 function documentsSection(

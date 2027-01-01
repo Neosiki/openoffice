@@ -3,7 +3,7 @@ import type { en } from './en'
 export const tr = {
   title: '{name} içinde değişen yerler',
   titleCount: '{name} içinde değişen yerler: {count}',
-  lead: 'Uygulama her güncellemeden önceki hâlin bir kopyasını sakladı, bu yüzden belgeyi kapattıktan sonra bile geri alabilirsiniz. “Kontrol bitti” kopyaları siler. 30 gün sonra zaten silinirler.',
+  lead: 'Uygulama her değişiklikten önceki hâlin bir kopyasını sakladı, bu yüzden belgeyi kapattıktan sonra bile geri alabilirsiniz. “Kontrol bitti” kopyaları siler. 30 gün sonra zaten silinirler.',
   reading: 'Değişen yerler okunuyor…',
   none: 'Kontrol edilecek değişen yer yok.',
   changedTo: 'yeni hâli',
@@ -15,13 +15,13 @@ export const tr = {
   revert: 'Eski hâline döndür',
   ask: 'Sonradan düzenlenenler de kaybolur.',
   askNo: 'İptal',
-  reverted: 'Belge güncellemeden önceki hâline döndü.',
+  reverted: 'Belge değişiklikten önceki hâline döndü.',
   revertedAt: 'Eski hâline döndürüldü: {when}.',
-  undo: 'Yeniden güncelle',
-  undone: 'Güncelleme yeniden belgede.',
+  undo: 'Değişikliği geri getir',
+  undone: 'Değişiklikler yeniden belgede.',
   stuck: 'Dosya değişti, ancak açık sekme hâlâ eski metni gösteriyor. Kapatıp yeniden açın.',
 
-  gone: 'Dosya bulunamadı. Adı değiştirilmiş olabilir. Son güncellemeden önceki kopyayı kaydedebilirsiniz.',
+  gone: 'Dosya bulunamadı. Adı değiştirilmiş olabilir. Son değişiklikten önceki kopyayı kaydedebilirsiniz.',
   exportCopy: 'Kopyayı farklı kaydet…',
   exportFailed: 'Oraya kaydedilemedi. Başka bir ad seçin, açık olan bir dosya olmasın.',
 

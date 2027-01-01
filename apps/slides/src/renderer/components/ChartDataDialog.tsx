@@ -1,7 +1,7 @@
 /**
  * Chart data edit dialog: editable grid of categories × series (modeled on PowerPoint Edit Data).
  * Values are stashed as strings (tolerating in-progress input) and parsed with Number() on OK;
- * invalid/empty values count as 0.
+ * an empty cell stays empty (the chart leaves the point out), invalid input counts as 0.
  */
 import { useState } from 'react'
 import { useI18n } from '../i18n/locale'
@@ -9,14 +9,17 @@ import { useModalDialog } from './modal-dialog'
 
 export interface ChartDataInit {
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  series: Array<{ name: string; values: Array<number | null> }>
 }
 
 interface Props {
   init: ChartDataInit
   /** The chart reads its columns by position (bubble, stock): none can be added or removed */
   fixedSeries?: boolean
-  onConfirm: (categories: string[], series: Array<{ name: string; values: number[] }>) => void
+  onConfirm: (
+    categories: string[],
+    series: Array<{ name: string; values: Array<number | null> }>,
+  ) => void
   onClose: () => void
 }
 
@@ -65,7 +68,9 @@ export function ChartDataDialog({ init, fixedSeries, onConfirm, onClose }: Props
     const series = names.map((name, si) => ({
       name: name.trim(),
       values: categories.map((_, ci) => {
-        const n = Number(vals[si]?.[ci] ?? '')
+        const typed = (vals[si]?.[ci] ?? '').trim()
+        if (!typed) return null
+        const n = Number(typed)
         return Number.isFinite(n) ? n : 0
       }),
     }))

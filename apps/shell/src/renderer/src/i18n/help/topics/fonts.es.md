@@ -8,6 +8,8 @@ El selector de fuentes de cada editor combina: fuentes instaladas en el equipo +
 
 Todas las fuentes de la lista están instaladas en este PC o vienen con la aplicación. No se descarga nada.
 
+En Docs, Sheets y Slides, una fuente con varios grosores tiene una flecha a la derecha de su nombre. Haga clic en ella para ver debajo los grosores, como Light, Medium o Black, y elija uno para el texto. También puede escribir el nombre en el cuadro de fuente, por ejemplo, «Noto Sans KR Light». Word, Excel y PowerPoint llaman a los grosores con los mismos nombres, así que el archivo se abre con el mismo grosor en un PC que tenga la fuente. Es posible que el Bold normal no esté en la lista: use el botón **Negrita**.
+
 ## Instalar un archivo de fuente (Slides)
 
 - Al final de la lista de fuentes de Slides, **Instalar archivo de fuente…** añade archivos de fuente que ya tiene: .ttf, .otf, .ttc u .otc.

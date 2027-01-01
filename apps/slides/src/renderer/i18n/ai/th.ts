@@ -72,6 +72,11 @@ export const th = {
   aiQueueHint: 'ทำเครื่องหมายจุดที่ต้องแก้ในทุกหน้า แล้วส่งทีเดียว',
   aiQueueSend: 'ส่ง {count} รายการ',
   aiQueueDiscard: 'ทิ้ง',
+  aiSampleTitle: 'ใช้ตัวเลขตัวอย่างในแผนภูมิไหม',
+  aiSampleBody:
+    'AI ต้องการใส่แผนภูมิหรือแผนภาพ {n} รายการลงในสไลด์ด้วยตัวเลขตัวอย่างที่แต่งขึ้นแทนข้อมูลจริง ทุกรายการจะระบุว่าเป็นข้อมูลตัวอย่าง',
+  aiSampleAllow: 'ใช้ตัวอย่าง',
+  aiSampleDecline: 'ไม่เพิ่ม',
   aiQueueDiscardConfirm: 'ทิ้งการแก้ไขทั้ง {count} รายการหรือไม่?',
   aiQueueRowEdit: 'แก้ไข',
   aiQueuePending: 'ยังมีการแก้ไข {count} รายการที่ยังไม่ได้ส่ง',
@@ -246,6 +251,10 @@ export const th = {
   aiTplSavedOn: 'บันทึกเมื่อ {date}',
   aiTplPreviewAlt: 'ตัวอย่างหน้าปกของ {name}',
   aiTplAppliesToNew: 'สไลด์ที่มีอยู่จะไม่เปลี่ยนแปลง เทมเพลตนี้จะใช้กับสไลด์ที่ AI สร้างนับจากนี้',
+  aiTplAppliesOnGenerate: 'เลือกเทมเพลตแล้ว ป้อนหัวข้อด้านล่าง แล้ว AI จะสร้างสไลด์ในสไตล์นี้',
+  aiTplApplyToExisting: 'ใช้กับสไลด์ปัจจุบัน',
+  aiTplApplyExistingPrompt:
+    'ใช้เทมเพลตที่เลือกกับสไลด์ที่มีอยู่ทั้งหมด โดยคงข้อความและข้อมูลเดิมไว้ทั้งหมด',
   aiTplFontsNotice:
     'ฟอนต์ของเทมเพลตมีอยู่ในแอปนี้แล้ว หากเปิดในโปรแกรมอื่น เช่น PowerPoint อาจแสดงเป็นฟอนต์อื่น',
   aiTplOpenFonts: 'เปิดโฟลเดอร์ฟอนต์',

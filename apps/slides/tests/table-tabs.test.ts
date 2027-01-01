@@ -82,6 +82,9 @@ function tools(over: Partial<TableRibbon> = {}): TableRibbon {
     setPen: command(),
     setStyle: command(),
     shadeCells: command(),
+    pattern: null,
+    patternCells: command(),
+    addEffect: command(),
     drawBorders: command(),
     select: command(),
     insert: command(),
@@ -169,6 +172,43 @@ describe('Table Design', () => {
     click(button(container, t('ribbonTsClear')))
     expect(ctx.table.setStyle).toHaveBeenCalledWith({ styleId: NO_TABLE_STYLE })
     expect(ctx.setInsertDrop).toHaveBeenCalledWith(null)
+  })
+
+  it('fills the cells with a pattern, and gives the one there is another color', async () => {
+    const { ctx, container } = await show({ insertDrop: 'tablePattern' })
+    const tiles = container.querySelectorAll('.fp-pattern')
+    expect(tiles).toHaveLength(48)
+    click(tiles[0]!)
+    expect(ctx.table.patternCells).toHaveBeenLastCalledWith({ pattern: 'pct5' })
+    // no pattern yet, so no colors of one
+    expect(container.querySelector('.rb-patterns .fp-color-well')).toBeNull()
+
+    const pattern = { kind: 'pattern', preset: 'wave', fg: '#112233', bg: '#FFFFFF', cellPx: 8 }
+    const had = await show({
+      insertDrop: 'tablePattern',
+      table: tools({ pattern: pattern as never }),
+    })
+    expect(had.container.querySelectorAll('.rb-patterns .fp-color-well')).toHaveLength(2)
+    const own = had.container.querySelector('.fp-pattern[aria-pressed="true"]')!
+    expect(own.getAttribute('aria-label')).toBe(t('panePatWave'))
+  })
+
+  it('bevels the cells, and gives the table a shadow or a reflection', async () => {
+    const { ctx, container } = await show({ insertDrop: 'tableEffects' })
+    const open = async (label: string) => {
+      click(button(container, label))
+      return [...container.querySelectorAll<HTMLElement>('.rb-fx-items button')]
+    }
+    const bevels = await open(t('ribbonCellBevel'))
+    expect(bevels).toHaveLength(13)
+    click(bevels[1]!)
+    expect(ctx.table.addEffect).toHaveBeenLastCalledWith({ cellBevel: 'circle' })
+    expect(ctx.setInsertDrop).toHaveBeenCalledWith(null)
+    const shadows = (await open(t('paneEffShadow'))).filter((b) => !bevels.includes(b))
+    // no shadow and 23 of them; there is no pane of options for a table
+    expect(shadows).toHaveLength(24)
+    click(shadows[0]!)
+    expect(ctx.table.addEffect).toHaveBeenLastCalledWith({ shadow: null })
   })
 
   it('shades and draws borders by the last choice, or by one of the list', async () => {

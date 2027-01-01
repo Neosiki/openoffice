@@ -35,7 +35,9 @@ export function HomeRenameSheet({
 }: HomeRenameSheetProps) {
   const { t } = useMobileLocale()
   const { base, ext } = folder ? { base: name, ext: '' } : splitFileName(name)
-  const [value, setValue] = useState(base)
+  // null until something is typed, so that the field already holds the name when it is selected
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? base
   const [errorKey, setErrorKey] = useState<MobileStringKey | null>(null)
   const [pending, setPending] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -43,10 +45,10 @@ export function HomeRenameSheet({
   const hintId = useId()
 
   useEffect(() => {
-    if (!open) return
-    setValue(base)
+    setDraft(null)
     setErrorKey(null)
     setPending(false)
+    if (!open) return
     inputRef.current?.focus()
     inputRef.current?.select()
   }, [open, base])
@@ -94,7 +96,7 @@ export function HomeRenameSheet({
             aria-describedby={errorKey ? errorId : hint ? hintId : undefined}
             value={value}
             onChange={(event) => {
-              setValue(event.target.value)
+              setDraft(event.target.value)
               setErrorKey(null)
             }}
             autoComplete="off"

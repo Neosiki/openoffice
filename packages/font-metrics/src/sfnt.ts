@@ -408,6 +408,9 @@ function parseNames(buf: Buffer): FaceNames {
     if (off + len > buf.length) continue
     let s: string
     if (isUtf16NameRecord(platform, encoding)) {
+      // UTF-16 records are pairs of bytes; swap16 throws on an odd length, and
+      // one crafted record must not hide the rest of the face.
+      if (len % 2 !== 0) continue
       s = Buffer.from(buf.subarray(off, off + len))
         .swap16()
         .toString('utf16le')

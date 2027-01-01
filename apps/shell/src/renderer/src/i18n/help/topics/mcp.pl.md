@@ -4,11 +4,11 @@ GenOffice mówi językiem Model Context Protocol, więc agent programistyczny mo
 
 ## Rejestrowanie w aplikacji
 
-Robisz to w **Ustawienia ▸ Integracje**. Panel ma dwie połowy i możesz skorzystać z jednej albo z obu.
+Robisz to w **Ustawienia ▸ Integracje**, w sekcji **Używaj GenOffice w innych programach AI**.
 
-**Skill.** Po jednym wierszu na każdego znalezionego na tym komputerze agenta programistycznego — Claude Code, wspólny folder `~/.agents` (czytają go Codex, Cursor, Gemini CLI, Copilot CLI i OpenCode), Windsurf —, każdy z przyciskami **Zainstaluj**, **Aktualizuj** i **Odinstaluj**, a także **Zainstaluj w innym folderze…**, **Pobierz skill (zip)** i **Kopiuj ścieżkę**. Jeśli twojego asystenta nie ma na liście, wskaż GenOffice folder, z którego czyta `SKILL.md`, albo zapisz zip i pozwól asystentowi go zainstalować. Skill i MCP mogą działać obok siebie: asystent wybiera jedno z nich, a robią dokładnie te same rzeczy. Kopia zainstalowana wcześniej we własnym folderze jednego z tych pięciu narzędzi nadal widnieje pod wierszem wspólnego folderu i jest aktualizowana; gdy wspólny folder ma już skill, możesz usunąć tę kopię.
+**Jedno kliknięcie na program.** Każdy program AI znaleziony na tym komputerze ma swój wiersz: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Połącz** najpierw pokazuje plik, który zostanie zapisany, a potem dodaje GenOffice do ustawień MCP tego programu. Jeśli program czyta skille, instaluje też skill. **Rozłącz** usuwa wpis MCP i zostawia skill. Jeśli inny program już używa nazwy `ieumoffice`, wiersz proponuje **Zastąp**. Jeśli plik ustawień ma komentarze, których aplikacja nie potrafi zachować, wiersz pokazuje wpis do wklejenia. **Sprawdź połączenie** raz uruchamia serwer, tak jak zrobiłby to program AI, i podaje, ile ma narzędzi. Claude Desktop pokazuje narzędzia GenOffice po całkowitym zamknięciu i ponownym otwarciu, pozostałe programy — w nowej rozmowie lub nowym oknie.
 
-**MCP.** Dostępne są dwie drogi: **Uruchamiany przez asystenta (zalecane)** — tam dodajesz pokazaną konfigurację do swojego klienta, a asystent sam uruchamia serwer — oraz **Lokalny serwer HTTP**, który aplikacja prowadzi za ciebie. Tak czy inaczej asystent ostatecznie rozmawia z GenOffice, a ty nie wpisujesz żadnej komendy.
+**Ręcznie.** W **Skonfiguruj ręcznie** jest reszta: sam skill (dla danego agenta, do innego folderu, jako zip lub przez `npx`), polecenie dla Claude Code i JSON do wklejenia, **Lokalny serwer HTTP**, który aplikacja może prowadzić za ciebie, oraz wiersz poleceń `ieumoffice`. **Zobacz instrukcje dla każdego programu** otwiera instrukcję krok po kroku na stronie.
 
 ## Rejestrowanie z wiersza poleceń
 

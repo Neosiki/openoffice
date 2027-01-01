@@ -36,6 +36,8 @@ describe('what may happen to a document', () => {
     stop: { type: 'stop', stop: { why: 'person' }, at: 2 },
     resume: { type: 'resume' },
     made: { type: 'made', path: 'a.docx', format: 'docx', at: 1 },
+    ready: { type: 'ready', said: 'done' },
+    hold: { type: 'hold' },
   }
   const TABLE: Record<StoredState['kind'], Partial<Record<JobEvent['type'], string>>> = {
     waiting: { begin: 'writing', stop: 'stopped' },
@@ -57,6 +59,22 @@ describe('what may happen to a document', () => {
     const before = structuredClone(job)
     expect(advance(job, EVENTS[type])?.state.kind).toBe(TABLE[kind][type])
     expect(job).toEqual(before)
+  })
+
+  it('only a document that exists has changes to put in, and only those can wait for it', () => {
+    const edit = { ...jobIn('writing'), how: 'edit' as const, base: 'a.docx', draft: ['x'] }
+    expect(advance(edit, EVENTS.hold)).toBeNull()
+    const ready = advance(edit, EVENTS.ready)!
+    expect(ready).toMatchObject({ state: { kind: 'writing' }, ready: { said: 'done' } })
+    const waits = advance(ready, EVENTS.hold)!
+    expect(waits).toMatchObject({ state: { kind: 'waiting' }, draft: ['x'] })
+    const stopped = advance(waits, EVENTS.stop)!
+    const again = advance(advance(stopped, EVENTS.resume)!, EVENTS.begin)!
+    const changed = { made: 3, left: 1 }
+    const done = advance(again, { ...EVENTS.made, changed } as JobEvent)!
+    expect(done.state).toEqual({ kind: 'done', path: 'a.docx', seen: false, changed })
+    expect(done).not.toHaveProperty('ready')
+    expect(done).not.toHaveProperty('draft')
   })
 
   it('a question stays open over a stop, and going on comes back to it', () => {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setOpenFilesSource } from '@genoffice/electron-utils'
-import { forgetAiRun, noteAiRun } from '@genoffice/electron-utils/ai-activity'
+import { forgetAiRun, noteAiRun, registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { noteDocumentWritten } from '@genoffice/electron-utils/document-saved'
 import type { AlignerDeps } from '../src/main/projects/bundle/aligner'
 import type { BundleServiceDeps } from '../src/main/projects/bundle/service'
@@ -19,6 +19,7 @@ const shell = vi.hoisted(() => ({
   userData: '',
   given: null as unknown,
   calls: [] as unknown[][],
+  freed: [] as unknown[],
   detached: new Map<string, { kind: string; id: number }>(),
   memos: new Set<number>(),
   copies: [] as { filePath: string | null }[],
@@ -66,6 +67,10 @@ vi.mock('../src/main/projects/bundle/service', () => ({
         void shell.calls.push([name, ...args])
     return {
       onMarksChanged: () => {},
+      freed: {
+        shown: (documents: unknown) => void shell.freed.push(documents),
+        aiAtWorkIn: (paths: unknown) => void shell.freed.push(paths),
+      },
       documentSaved: noted('saved'),
       documentMade: noted('made'),
       moved: noted('moved'),
@@ -109,6 +114,7 @@ beforeEach(() => {
   shell.copies = []
   shell.links = []
   shell.calls = []
+  shell.freed = []
   tabs = { shown: new Map(), unloaded: [], held: new Set(), projects: [] }
   const manager = {
     openFilePaths: () => [...tabs.shown.keys(), ...tabs.unloaded],
@@ -132,6 +138,7 @@ beforeEach(() => {
     index: () => null,
     refreshIndex: () => {},
     letGoOfFile: (each: string) => void shell.calls.push(['letGo', each]),
+    aiNotices: () => ({ notices: () => [], answer: async () => false }),
   } as never)
   void bundles.service
 })
@@ -286,6 +293,16 @@ describe('what the app tells the service', () => {
         ],
       ],
     ])
+    // a tab at rest holds nothing of its document
+    const isOpen = ({ isLoaded }: { isLoaded: boolean }) => isLoaded
+    const [shown] = shell.calls.slice(-1) as [[string, { isLoaded: boolean }[]]]
+    expect(shell.freed).toEqual([shown[1].filter(isOpen), []])
+    // an AI may work in a window without any job of its own, and says when it is done
+    noteAiRun(9, true)
+    bundles.aiChanged()
+    forgetAiRun(9)
+    registerAiJob({ kind: 'chat', stop: () => {}, owner: 7 })()
+    expect(shell.freed.slice(2)).toEqual([[apart], [loaded], []])
     shell.calls = []
     noteDocumentWritten({ path: loaded!, webContentsId: 7, auto: false })
     given().fileWritten(loaded!)

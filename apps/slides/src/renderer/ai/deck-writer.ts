@@ -8,6 +8,7 @@
  * no such requests.
  */
 import type { AgentToolDef } from '../../shared/ipc'
+import { INFOGRAPHIC_ELEMENT_TYPE } from './infographic-guide'
 
 /**
  * Pages of one write_slides call. A longer argument risks arriving cut, and
@@ -65,8 +66,7 @@ export const DECK_WRITER_TOOLS: AgentToolDef[] = [
               title: { type: 'string', description: 'Page title' },
               spec: {
                 type: 'object',
-                description:
-                  'The page spec in the format of the design sheet: {background, elements}',
+                description: `The page spec in the format of the design sheet: {background, elements}. A chart or diagram of data is one {"type":"${INFOGRAPHIC_ELEMENT_TYPE}",x,y,w,h,request} element (see the sheet)`,
               },
             },
             required: ['title', 'spec'],
@@ -96,7 +96,8 @@ export const DECK_WRITER_NOTE =
   '- More pages for an existing deck: look at the existing pages, design_deck, then write_slides with insert_mode:"append".\n' +
   '- Redoing a page: read_slide, design_deck unless you already have the sheet, then write_slides with replace_slide_index.\n' +
   '- Photos: call image_search first and put the returned URLs into image elements; nothing is searched for you.\n' +
-  '- Style templates work the same: style_template goes to design_deck.\n'
+  '- Style templates work the same: style_template goes to design_deck.\n' +
+  `- Charts and diagrams of data go into a page spec as {"type":"${INFOGRAPHIC_ELEMENT_TYPE}",x,y,w,h,request} elements, as the design sheet describes; their evidence is quoted from the material of this conversation (see Infographics). On an existing page, insert_infographic adds or converts one without redoing the page.\n`
 
 /** Every string a page shows, for the figure check (coordinates and sizes are no figures) */
 export function specText(spec: unknown): string {

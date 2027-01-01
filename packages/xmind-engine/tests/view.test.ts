@@ -469,5 +469,6 @@ describe('notes', () => {
       'x <b> &amp; "q" AB\n',
     )
     expect(htmlToPlainText('line<br>break &unknown; & alone')).toBe('line\nbreak &unknown; & alone')
+    expect(htmlToPlainText('<div>A &copy; B &mdash; C &rsquo; D</div>')).toBe('A © B — C ’ D\n')
   })
 })

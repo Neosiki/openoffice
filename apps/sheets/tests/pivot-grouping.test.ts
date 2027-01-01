@@ -25,6 +25,16 @@ describe('groupValue', () => {
     expect(groupValue({ kind: 'date', dateUnit: 'month' }, '2025-07-20').label).toBe('Jul')
   })
 
+  it('takes no text for a date that only ends in a number', () => {
+    for (const text of ['Item 5', 'Room 12', 'Order 1234', 'A-1', '(주)한국 3', '3.5'])
+      expect(groupValue({ kind: 'date', dateUnit: 'year' }, text)).toEqual({
+        label: text,
+        sort: null,
+      })
+    for (const text of ['Mar 2, 2026', '2 March 2026', '2026. 3. 2.', '3/2/2026', '2-Mar-26'])
+      expect(groupValue({ kind: 'date', dateUnit: 'month' }, text).label, text).toBe('Mar')
+  })
+
   it('groups Excel serial dates', () => {
     // 46204 = 2026-07-01 (epoch 1899-12-30).
     expect(groupValue({ kind: 'date', dateUnit: 'year' }, 46204).label).toBe('2026')

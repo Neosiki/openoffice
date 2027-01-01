@@ -513,14 +513,16 @@ export async function imageSearch(
  * (genoffice#1819). Entries without dimension metadata are kept (no evidence, no verdict). */
 export const MIN_USABLE_IMAGE_PX = 200
 
+function isUsableImage(im: ImageSearchResult): boolean {
+  if (typeof im.width !== 'number' && typeof im.height !== 'number') return true
+  return (
+    (im.width ?? Number.POSITIVE_INFINITY) >= MIN_USABLE_IMAGE_PX &&
+    (im.height ?? Number.POSITIVE_INFINITY) >= MIN_USABLE_IMAGE_PX
+  )
+}
+
 export function filterUsableImages(images: ImageSearchResult[]): ImageSearchResult[] {
-  return images.filter((im) => {
-    if (typeof im.width !== 'number' && typeof im.height !== 'number') return true
-    return (
-      (im.width ?? Number.POSITIVE_INFINITY) >= MIN_USABLE_IMAGE_PX &&
-      (im.height ?? Number.POSITIVE_INFINITY) >= MIN_USABLE_IMAGE_PX
-    )
-  })
+  return images.filter(isUsableImage)
 }
 
 async function serperImageSearch(
@@ -555,6 +557,7 @@ async function serperImageSearch(
       }
       if (typeof img.imageWidth === 'number') entry.width = img.imageWidth
       if (typeof img.imageHeight === 'number') entry.height = img.imageHeight
+      if (!isUsableImage(entry)) continue
       images.push(entry)
       if (images.length >= max) break
     }
@@ -598,6 +601,7 @@ async function serplyImageSearch(
       const height = Number(original.height)
       if (Number.isFinite(width) && width > 0) entry.width = width
       if (Number.isFinite(height) && height > 0) entry.height = height
+      if (!isUsableImage(entry)) continue
       images.push(entry)
       if (images.length >= max) break
     }
@@ -682,6 +686,7 @@ async function duckImageSearch(query: string, maxResults: number): Promise<Image
     }
     if (typeof img.width === 'number') entry.width = img.width
     if (typeof img.height === 'number') entry.height = img.height
+    if (!isUsableImage(entry)) continue
     out.push(entry)
     if (out.length >= maxResults) break
   }

@@ -146,7 +146,8 @@ export class WorkerPool implements WorkRunner {
     slot.running = job
     job.tries++
     const limits = this.options.timeLimits ?? TIME_LIMITS
-    this.setTimer(slot, job.work.kind === 'rewrite' ? limits.rewrite : limits.read, () =>
+    const isWriting = job.work.kind === 'rewrite' || job.work.kind === 'revise'
+    this.setTimer(slot, isWriting ? limits.rewrite : limits.read, () =>
       this.lose(slot, new WorkFailed('late')),
     )
     try {

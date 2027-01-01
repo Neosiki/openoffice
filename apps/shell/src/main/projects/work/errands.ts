@@ -99,7 +99,7 @@ export class WorkErrands {
       question: null,
       hasAsked: false,
       isLanding: false,
-      wasHalted: false,
+      halted: null,
     }
     this.deps.runs.occupy(live)
     void ended.then(() => this.deps.look())

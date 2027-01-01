@@ -31,6 +31,7 @@ import { basename, dirname, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { eotToSfnt, partBytes, type EmbeddedFontFace, type Part } from '@genoffice/pptx-engine'
+import { weightFaces, type WeightFace } from '@genoffice/font-metrics'
 import { TEMPLATE_FONTS } from '@genoffice/ui/template-fonts'
 import {
   OpentypeMetrics,
@@ -48,6 +49,7 @@ import {
   type BoldStep,
   type FontMetricsProvider,
   type GlyphOutline,
+  type TextOutline,
   type OpentypeFontLike,
   type RunStyle,
 } from '@genoffice/pptx-render'
@@ -145,6 +147,14 @@ interface PrivateFace {
   path: string
   offset: number
   strikes?: true
+  axis?: WeightOnAxis
+}
+
+/** Where a weight of a variable font ("Noto Sans KR DemiLight") stands on the font's axes */
+interface WeightOnAxis {
+  weight: number
+  /** width in percent, when it is not the normal one */
+  stretch?: number
 }
 
 /** The faces one deck brought along. */
@@ -781,6 +791,7 @@ function readFaceFamilyNames(
   subfamilies: string[]
   typographic: string[]
   instances: string[]
+  weights: WeightFace[]
 } | null {
   const head = readAt(fd, offset, 12)
   if (!head) return null
@@ -809,6 +820,7 @@ function readFaceFamilyNames(
     subfamilies: [...(ids.get(2) ?? []), ...(ids.get(17) ?? [])],
     typographic: ids.get(16) ?? [],
     instances: fvar ? fvarInstanceNames(fvar, (id) => ids.get(id)?.[0]) : [],
+    weights: fvar ? weightFaces(nameTable, null, fvar) : [],
   }
 }
 
@@ -1077,6 +1089,7 @@ interface FaceHit {
   family: string
   path: string
   offset: number
+  axis?: WeightOnAxis
 }
 
 class FontRegistry {
@@ -1107,6 +1120,8 @@ class FontRegistry {
   private familyExactPaths = new Map<string, string[]>()
   /** Normalized OS-style spelling (declared name minus dropped style words) -> font file paths */
   private familyOsPaths = new Map<string, string[]>()
+  /** Normalized name of a variable font's weight -> its file and place on the axes */
+  private variableWeights = new Map<string, WeightOnAxis & { path: string; offset: number }>()
   private familyPathsBuilt = false
 
   private indexed = false
@@ -1153,6 +1168,7 @@ class FontRegistry {
               subfamilies: string[]
               typographic: string[]
               instances: string[]
+              weights: WeightFace[]
             } | null = null
             try {
               names = readFaceFamilyNames(fd, offset)
@@ -1167,6 +1183,16 @@ class FontRegistry {
               for (const key of osFamilyKeys(spelling)) {
                 if (key !== exactKey) add(this.familyOsPaths, key, path)
               }
+            }
+            for (const { name, weight, stretch } of names.weights) {
+              const key = norm(name)
+              if (!this.variableWeights.has(key))
+                this.variableWeights.set(key, {
+                  path,
+                  offset,
+                  weight,
+                  ...(stretch === undefined ? {} : { stretch }),
+                })
             }
             // A variable font's named instances are listed by the OS as their own families
             // ("Sitka Banner", "Segoe UI Variable Display"), named after the typographic
@@ -1194,6 +1220,16 @@ class FontRegistry {
       this.familyOsPaths.get(key) ||
       []
     )
+  }
+
+  /** The file of a name that is a weight of a variable font, which no name table has. */
+  private variableWeight(name: string): FaceHit | undefined {
+    this.filesForFamily(name)
+    const found = this.variableWeights.get(norm(name))
+    const font = found && this.parseFace(found.path, found.offset)
+    if (!font) return undefined
+    const { path, offset, ...axis } = found
+    return { font, family: name.trim(), path, offset, axis }
   }
 
   private buildIndex(): void {
@@ -1275,7 +1311,7 @@ class FontRegistry {
     return this.facesOf(path).some((f) => f.offset === offset && f.strikes)
   }
 
-  private parseFace(path: string, offset: number): Face | null {
+  parseFace(path: string, offset: number): Face | null {
     const key = `${path}#${offset}`
     const cached = this.parsed.get(key)
     if (cached !== undefined) return cached
@@ -1462,7 +1498,7 @@ class FontRegistry {
     // (measured ~15% off on Salesforce)
     const suffixes =
       style.bold && style.italic
-        ? ['bolditalic', 'bi', 'bold italic', 'w7', 'w6']
+        ? ['bolditalic', 'bi', 'bold italic', 'w7', 'w6', 'bold', 'bd', 'b']
         : style.bold
           ? ['bold', 'bd', 'b', 'w7', 'w6']
           : style.italic
@@ -1519,22 +1555,24 @@ class FontRegistry {
       // declare — as written and in the OS's style-word-stripped form (osFamilyKeys). The
       // requested spelling is kept as the drawing family: it is the name the OS enumerates
       // (CSS resolves it) and the one the model holds. A face whose own weight/slant matches
-      // the request wins across the family's files (comic.ttf vs comicbd.ttf); without one,
-      // the first loadable face stands in for synthesized bold/italic.
+      // the request wins across the family's files (comic.ttf vs comicbd.ttf); without one, the
+      // first loadable face stands in for synthesized bold/italic. Bold italic text of a family
+      // that has a bold face and no italic one is that bold face, made to lean (PowerPoint).
       const familyPaths = this.filesForFamily(base)
       if (familyPaths.length) {
         let fallback: FaceHit | undefined
+        const boldAs = (hit: FaceHit) => faceStyleOf(hit.font).bold === style.bold
         for (const path of familyPaths) {
           const hit = this.loadBest(path, base, style, origKey, reqWeight)
           if (!hit) continue
           if (faceMatches(hit.font)) return { ...hit, family }
-          fallback ??= hit
+          if (!fallback || (style.italic && !boldAs(fallback) && boldAs(hit))) fallback = hit
         }
         if (fallback) return { ...fallback, family }
       }
       return undefined
     }
-    const exact = tryFamily(candidates[0]!)
+    const exact = tryFamily(candidates[0]!) ?? this.variableWeight(style.fontFamily)
     if (exact) return exact
     // Document-embedded face: beats aliases and substitutes (PowerPoint uses the embedded
     // font whenever the family is not installed), loses only to a real system hit above
@@ -1626,13 +1664,14 @@ const isVariableFont = (face: Face): boolean => !!weightAxisOf(face)
  * digits). For fonts with a wght axis, apply HVAR deltas per glyph and recompute advances at
  * bold?700:400 (no kern; negligible for CJK/digit scenarios).
  */
-function atWeight(face: Face, bold: boolean): OpentypeFontLike | undefined {
+function atWeight(face: Face, bold: boolean, at?: WeightOnAxis): OpentypeFontLike | undefined {
   const axis = weightAxisOf(face)
   if (!axis || !face.variation) return undefined
   const { getTransform } = face.variation
-  const target = Math.min(Math.max(bold ? 700 : 400, axis.minValue), axis.maxValue)
-  if (target === axis.defaultValue) return undefined
-  const coords = { wght: target }
+  // a weight picked by name stays where it is, and the page makes its bold out of it
+  const target = Math.min(Math.max(at?.weight ?? (bold ? 700 : 400), axis.minValue), axis.maxValue)
+  if (target === axis.defaultValue && at?.stretch === undefined) return undefined
+  const coords = { wght: target, ...(at?.stretch === undefined ? {} : { wdth: at.stretch }) }
   /** glyph index -> advance (font units, already instantiated) */
   const advances = new Map<number, number>()
   return {
@@ -1663,6 +1702,8 @@ export interface PrivateFontFaceInfo {
   italic: boolean
   /** CSS font-weight descriptor overriding the bold flag's 700/400 (a variable face's range) */
   weight?: string
+  /** CSS font-stretch descriptor, for a narrow or wide weight of a variable font */
+  stretch?: string
   /** Which file face the id serves now: an id keeps its name when the family moves to another
    *  file (deck subset -> installed full font), and the renderer must swap its FontFace then */
   src: string
@@ -1697,6 +1738,9 @@ export function listPrivateFontFaces(deck?: DeckFonts): PrivateFontFaceInfo[] {
     bold: f.bold,
     italic: f.italic,
     ...templateWeightRange(f.path),
+    // without it the page draws a variable font at its plain weight
+    ...(f.axis ? { weight: String(f.axis.weight) } : {}),
+    ...(f.axis?.stretch === undefined ? {} : { stretch: `${f.axis.stretch}%` }),
     src: faceToken(f.path, f.offset),
     ...(own.has(id) ? {} : { installed: true as const }),
     ...(f.strikes ? { strikes: true as const } : {}),
@@ -1815,6 +1859,7 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
   initShapedMetrics()
   const registry = getRegistry()
   const outlines = new Map<string, GlyphOutline | null>()
+  const textOutlines = new Map<string, TextOutline | null>()
   const cache = new Map<string, FaceEntry | undefined>()
   /** The same by the style itself: the words of a run share one */
   const known = new WeakMap<RunStyle, { entry: FaceEntry | undefined }>()
@@ -1859,7 +1904,7 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
       ? undefined
       : (weightTargetOf(style.fontFamily) ??
         (BOLD_NAME_RE.test(style.fontFamily) ? 700 : undefined))
-    if (raw && !raw.substituted && (weightTarget != null || raw.byFullName)) {
+    if (raw && !raw.axis && !raw.substituted && (weightTarget != null || raw.byFullName)) {
       const os2W = raw.font.tables.os2?.usWeightClass
       // Renaming a plain-named face needs weight evidence; a face already carrying the
       // requested name registers unconditionally. Book/Roman requests (target 400) accept
@@ -1897,6 +1942,7 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
       }
     }
     if (raw) {
+      const { axis } = raw
       // The page has the faces that come with the app from its own style sheet
       const put = registry.isPrivate(raw.path)
         ? serve
@@ -1919,12 +1965,15 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
           ? registry.resolve({ ...style, bold: false, italic: false }, deck)
           : undefined
       if (!base || base.path !== raw.path || base.offset !== raw.offset) {
-        put(`${raw.family}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`, {
+        // a bold face that is to lean is declared upright: Chromium slants no other
+        const italic = style.italic && !(style.bold && own.bold && !own.italic)
+        put(`${raw.family}|${style.bold ? 1 : 0}${italic ? 1 : 0}`, {
           family: raw.family,
           bold: style.bold,
-          italic: style.italic,
+          italic,
           path: raw.path,
           offset: raw.offset,
+          ...(axis ? { axis } : {}),
         })
       } else {
         // Same file+face as regular: register the regular face (even if no regular run
@@ -1938,11 +1987,12 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
           italic: false,
           path: raw.path,
           offset: raw.offset,
+          ...(axis ? { axis } : {}),
         })
       }
     }
     if (raw) {
-      let font = atWeight(raw.font, style.bold) ?? measured(raw.font)
+      let font = atWeight(raw.font, style.bold, raw.axis) ?? measured(raw.font)
       const extent = faceExtent(raw.font)
       const step = registry.boldStepOf(raw.font, style.bold)
       const space = registry.hangulSpaceOf(raw.font)
@@ -2085,6 +2135,33 @@ export function createSystemFontMetrics(deck?: DeckFonts): FontMetricsProvider {
         hit = null
         for (const face of faces) if ((hit = registry.outlineOf(face, char))) break
         outlines.set(key, hit)
+      }
+      return hit
+    },
+    textOutline: (char, style) => {
+      const key = `${char}|${style.fontFamily}|${style.standIn ?? ''}|${style.bold ? 1 : 0}${style.italic ? 1 : 0}`
+      let hit = textOutlines.get(key)
+      if (hit === undefined) {
+        const own = glyphStyle(style)
+        const script = isWideChar(char.codePointAt(0) ?? 0) ? CJK_FAMILIES : MATH_FAMILIES
+        hit = null
+        for (const fontFamily of [own.fontFamily, style.fontFamily, ...script]) {
+          const wanted = { ...own, fontFamily }
+          const e = resolveEntry(wanted)
+          const face = e && registry.parseFace(e.path, e.offset)
+          const outline = face && registry.outlineOf({ ...e, font: face }, char)
+          if (!outline) continue
+          const has = faceStyleOf(face)
+          hit = {
+            ...outline,
+            ...(style.italic && !has.italic ? { slant: true as const } : {}),
+            ...(registry.boldStepOf(face, style.bold) || (style.bold && isVariableFont(face))
+              ? { thicken: true as const }
+              : {}),
+          }
+          break
+        }
+        textOutlines.set(key, hit)
       }
       return hit
     },

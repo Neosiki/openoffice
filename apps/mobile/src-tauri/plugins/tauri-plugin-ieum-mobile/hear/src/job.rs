@@ -20,7 +20,7 @@ use crate::engine::{Engine, Voices};
 use crate::heard::{self, HeardFile, Stretch};
 use crate::level::Leveller;
 use crate::models::{self, Models};
-use crate::pieces::{Note, next_piece};
+use crate::pieces::{Note, next_piece, turns_of};
 use crate::sound::{PER_MS, Sound, Sounds};
 
 /// Each feed gives back every turn so far, so a long sound is fed in large parts.
@@ -52,7 +52,7 @@ pub struct Job {
     /// The times at which the recording was interrupted.
     #[serde(default)]
     pub gaps: Vec<u64>,
-    /// `auto`, or a code. One the model does not know is `auto`.
+    /// One that [`models::language`] knows.
     pub language: String,
     /// Where the words begin. Not looked at when there is a file to go on with.
     #[serde(default)]
@@ -116,8 +116,10 @@ pub fn run(
             .or_else(|| heard::kept_voices(&session));
         return find_alike(&mut file, stretches, &mut sounds, engine, control);
     }
+    let language = models::language(&job.language).ok_or(Trouble::Model)?;
+    let transcribe = models::transcribe(language).ok_or(Trouble::Model)?;
     if !file.progress.begun {
-        file.start(&job.run, job.from_ms, &Models::new(voice).names())?;
+        file.start(&job.run, job.from_ms, &Models::names(transcribe))?;
     }
     if !file.progress.voices {
         control.reached(Step::Voices, 0);
@@ -135,19 +137,19 @@ pub fn run(
         file.voices(&stretches)?;
     }
     if job.alike == Some(Alike::First) {
-        let stretches = file.stretches.take();
+        let stretches = file.stretches.clone();
         find_alike(&mut file, stretches, &mut sounds, engine, control)?;
     }
     if file.progress.next_ms >= job.duration_ms {
         return Ok(());
     }
     control.reached(Step::Words, file.progress.next_ms);
-    let language = models::language(&job.language);
+    let turns = turns_of(file.stretches.as_deref().ok_or(Trouble::Engine)?);
     let mut ear = engine.words(language)?;
     let note = Note {
         duration_ms: job.duration_ms,
         gaps: &job.gaps,
-        skip_silence: language.is_some(),
+        turns: &turns,
     };
     while file.progress.next_ms < job.duration_ms {
         let at = file.progress.next_ms;

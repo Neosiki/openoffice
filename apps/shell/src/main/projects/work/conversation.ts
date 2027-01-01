@@ -89,9 +89,9 @@ export class WorkConversation {
     this.timer.unref?.()
   }
 
-  /** The conversation of a document that was made: what the person asked for, then the AI's words */
+  /** The conversation of a document that is done: what the person asked for, then the AI's words */
   async ofDocument(
-    { projectId, id, path }: { projectId: string; id: string; path: string },
+    { projectId, note }: { projectId: string; note: WorkNote & { path: string } },
     {
       format,
       docPath,
@@ -104,9 +104,9 @@ export class WorkConversation {
       said: string
     },
   ): Promise<ProjectChatRef> {
-    const title = path.split('/').at(-1) ?? path
+    const title = note.path.split('/').at(-1) ?? note.path
     // an editor shows no line of the app: without words the message would stand there unanswered
-    const report = said || workNoteText(this.deps.language(), { note: 'made', id, path })
+    const report = said || workNoteText(this.deps.language(), note)
     const messages: Message[] = [
       ...(asked ? [{ role: 'user' as const, text: asked }] : []),
       { role: 'assistant', text: report },
@@ -134,6 +134,8 @@ export class WorkConversation {
   }
 
   private async add(ref: ProjectChatRef, message: Message): Promise<void> {
+    // work that was asked for in no conversation
+    if (!ref.chatId) return
     const key = keyOf(ref)
     const held = this.held.get(key)
     if (held) return void held.messages.push(message)

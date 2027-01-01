@@ -5,7 +5,12 @@ import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_WORK_SETTINGS } from '@genoffice/project-store/work-api'
-import type { WorkAi, WorkSettings, WorkStop } from '@genoffice/project-store/work-api'
+import type {
+  WaitsForDocument,
+  WorkAi,
+  WorkSettings,
+  WorkStop,
+} from '@genoffice/project-store/work-api'
 import { WorkBoard } from '../src/main/projects/work/board'
 import type { WorkEvent } from '../src/main/projects/work/events'
 import { WorkQueue, type QueueDeps } from '../src/main/projects/work/queue'
@@ -37,6 +42,20 @@ export const asked = (names: string[], more: Partial<AskedWork> = {}): AskedWork
   ...more,
 })
 
+/** Changes of documents that exist; `x=sub/a.docx` changes that one, `x<y=a.docx` after y */
+export const edits = (texts: string[], more: Partial<AskedWork> = {}): AskedWork => {
+  const parts = texts.map((text) => text.split('=') as [string, string])
+  const work = asked(
+    parts.map(([name]) => name),
+    more,
+  )
+  const documents = work.documents.map((one, n) => {
+    const base = parts[n]![1]
+    return { ...one, how: 'edit' as const, base, name: base.split('/').at(-1)!, summary: 'other' }
+  })
+  return { ...work, documents }
+}
+
 export interface FakeRun {
   job: DocumentJob
   report: RunReport
@@ -46,6 +65,8 @@ export interface FakeRun {
 
 export const made = (text = 'x', format = 'docx'): RunOutcome =>
   ({ kind: 'made', file: { bytes: Buffer.from(text), format }, said: 'done' }) as RunOutcome
+
+export const changed: RunOutcome = { kind: 'changed', said: 'changed it' }
 
 /** Lets everything go on that waits for nothing but its turn */
 export async function pause(): Promise<void> {
@@ -95,6 +116,18 @@ export class World {
   }
   landed: QueueDeps['landed'] = async (_job, { hash }) =>
     [...this.files].find(([, own]) => own === hash)?.[0] ?? null
+  /** What keeps the documents that exist, by path, and how often that was asked */
+  heldBy = new Map<string, WaitsForDocument>()
+  asks: string[] = []
+  isHeld: QueueDeps['heldBy'] = async (_project, path) => this.heldBy.get(path) ?? null
+  /** The changes that were put in, by document */
+  applied: DocumentJob[] = []
+  apply: QueueDeps['apply'] = async (job) => {
+    const reason = this.heldBy.get(job.base!)
+    return reason
+      ? { status: 'wait', for: reason }
+      : { status: 'done', path: job.base!, made: 2, left: 1 }
+  }
   /** Not the app's own: flushing each write to the disk makes the tests slow */
   writeFile: (path: string, data: Uint8Array) => Promise<void> = writeFile
   timers: { at: number; call: () => void }[] = []
@@ -141,6 +174,14 @@ export class World {
         }),
       land: (job, file) => this.land(job, file),
       landed: (job, file) => this.landed(job, file),
+      heldBy: (project, path) => {
+        this.asks.push(path)
+        return this.isHeld(project, path)
+      },
+      apply: (job) => {
+        this.applied.push(job)
+        return this.apply(job)
+      },
       connectionOf: (ai: WorkAi | null) => this.connections[ai?.provider ?? 'app'] ?? null,
       lostTo: (ai) => this.lost[ai?.provider ?? 'app'] ?? null,
       memory: () => this.memory,
@@ -170,6 +211,19 @@ export class World {
       values: ['Date: 1 May'],
       ai: ai === null ? null : { provider: ai },
     })
+    await settle()
+  }
+
+  /** Work that changes documents that exist */
+  async change(texts: string[], project = 'p', more: Partial<AskedWork> = {}): Promise<void> {
+    await this.queue.start(project, edits(texts, more), { values: [], ai: null })
+    await settle()
+  }
+
+  /** The app hears that a document may be free */
+  async freed(path?: string): Promise<void> {
+    if (path !== undefined) this.heldBy.delete(path)
+    this.queue.documentFreed()
     await settle()
   }
 

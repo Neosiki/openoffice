@@ -1,5 +1,6 @@
 /** Rust evaluates AutoFilter over the streamed file plus journal edits. */
 import {
+  CellValueType,
   extractPureTextFromCell,
   type ICellData,
   type IRange,
@@ -431,13 +432,20 @@ export function buildFilterValueTree(input: FilterValueTreeInput): FilterValueTr
         cell.value?.v !== undefined && cell.value?.v !== null && !cell.value.p
           ? input.styles.get(cell.value.s as string | IStyleData | undefined)?.n?.pattern
           : undefined
-      if (pattern && isDayPattern(pattern)) {
-        const origin = input.source.getCellRaw(row, input.iterateRange.startColumn)?.v
-        if (!origin) {
-          rowIndex += 1
-          continue
-        }
-        const [year, month, day] = dayOf(Number(origin))
+      const raw =
+        pattern && isDayPattern(pattern)
+          ? input.source.getCellRaw(row, input.iterateRange.startColumn)
+          : undefined
+      const serial =
+        raw?.t === CellValueType.NUMBER && typeof raw.v === 'string' && raw.v.trim() !== ''
+          ? Number(raw.v)
+          : raw?.v
+      if (
+        typeof serial === 'number' &&
+        Number.isFinite(serial) &&
+        raw?.t !== CellValueType.BOOLEAN
+      ) {
+        const [year, month, day] = dayOf(serial)
         const yearKey = `${year}`
         let yearItem = items.get(yearKey)
         if (!yearItem) {

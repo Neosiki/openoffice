@@ -25,7 +25,7 @@ interface HandleDef {
   at: [string, string]
 }
 
-interface PresetShape {
+export interface PresetShape {
   adjust: Guide[]
   guides: Guide[]
   paths: string
@@ -50,20 +50,31 @@ function handle(s: string): HandleDef {
   return { polar: kind === 'P', refs: refs.filter((r) => r.name !== '-'), at: [x!, y!] }
 }
 
+export function shapeFrom(
+  adjust: string,
+  guides: string,
+  paths: string,
+  rect = '',
+  sites = '',
+  handles = '',
+): PresetShape {
+  return {
+    adjust: list(adjust).map(guide),
+    guides: list(guides).map(guide),
+    paths,
+    rect: rect ? rect.split(' ') : [],
+    sites: list(sites).map(pair),
+    handles: list(handles).map(handle),
+  }
+}
+
 let byName: Map<string, PresetShape> | undefined
 
 function presetShape(preset: string | undefined): PresetShape | undefined {
   if (!byName) {
     byName = new Map()
     for (const [names, adjust, guides, paths, rect, sites, handles] of PRESET_SHAPES) {
-      const shape: PresetShape = {
-        adjust: list(adjust).map(guide),
-        guides: list(guides).map(guide),
-        paths,
-        rect: rect ? rect.split(' ') : [],
-        sites: list(sites).map(pair),
-        handles: list(handles).map(handle),
-      }
+      const shape = shapeFrom(adjust, guides, paths, rect, sites, handles)
       for (const name of names.split(' ')) byName.set(name, shape)
     }
   }
@@ -71,13 +82,13 @@ function presetShape(preset: string | undefined): PresetShape | undefined {
 }
 
 /** The guides with the shape's own avLst values, as they stand in the file, in place of the defaults. */
-function guidesOf(shape: PresetShape, adjust?: Record<string, number>): Guide[] {
+export function guidesOf(shape: PresetShape, adjust?: Record<string, number>): Guide[] {
   const own = (g: Guide) =>
     Number.isFinite(adjust?.[g.name]) ? { name: g.name, fmla: `val ${adjust![g.name]}` } : g
   return [...shape.adjust.map(own), ...shape.guides]
 }
 
-function valueIn(env: Record<string, number>) {
+export function valueIn(env: Record<string, number>) {
   return (tok: string): number => {
     const n = Number(tok)
     return Number.isFinite(n) ? n : (env[tok] ?? 0)
@@ -93,7 +104,7 @@ const FILLS: Record<string, string> = {
 }
 const POINTS = { M: 1, L: 1, Q: 2, C: 3 } as const
 
-function readPath(s: string): RawPath {
+export function readPath(s: string): RawPath {
   const [, fill, bare, w, h, cmds] = /^([ndelm]?)(-?)(?:(\d+),(\d+))?:(.*)$/.exec(s)!
   const out: RawPath = {
     ...(w ? { w: Number(w), h: Number(h) } : {}),
@@ -202,10 +213,18 @@ export function adjustHandles(
   h: number,
   adjust?: Record<string, number>,
 ): AdjustHandle[] {
-  const shape = w > 0 && h > 0 ? presetShape(preset) : undefined
+  return handlesOf(w > 0 && h > 0 ? presetShape(preset) : undefined, w, h, adjust)
+}
+
+export function handlesOf(
+  shape: PresetShape | undefined,
+  w: number,
+  h: number,
+  adjust?: Record<string, number>,
+): AdjustHandle[] {
   if (!shape) return []
   const now = Object.fromEntries(
-    shape.adjust.map((g) => [g.name, adjust?.[g.name] ?? Number(g.fmla.slice(4))]),
+    shape.adjust.map((g) => [g.name, adjust?.[g.name] ?? valueIn(evalGuides([g], w, h))(g.name)]),
   )
   return shape.handles.map(({ polar, refs, at }) => {
     const where = (values: Record<string, number>): [number, number] => {

@@ -120,7 +120,7 @@ PC와 **같은 프로젝트**에 클라이언트를 더 만든다. 범위(`drive
 1. **API 및 서비스 → 라이브러리**에서 **Google Picker API**를 켠다. 휴대폰용 안내에는 켜라고 적혀 있다.
 2. **Android 클라이언트**를 만든다. 패키지 이름은 `com.ieumoffice.mobile`이고 SHA-1은 Play Console의 "앱 서명 키 인증서" 값이다. 내려받는 앱은 Play가 이 키로 서명한다. 이 앱은 키를 바꾼 적이 있어 현재 키, 이전 키, 양자 내성 키의 셋이 있고, 기기에 따라 어느 것이든 쓰일 수 있어 셋을 따로 등록했다. 직접 만든 APK로 시험하려면 그 서명 키의 SHA-1(디버그는 `~/.android/debug.keystore`)과 그 앱의 패키지 이름으로 하나를 더 만든다. 시험판의 패키지 이름은 `com.ieumoffice.mobile.v2test`다.
 3. **iOS 클라이언트**를 만든다. 번들 ID는 `com.ieumoffice.mobile`이다. 비밀값은 없다.
-4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다.
+4. 앱을 빌드할 때 환경변수를 준다. Android는 `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID=1`(값은 앱에 들어가지 않는다. 등록이 끝났다는 표시다), iOS는 `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>`다. GitHub의 빌드는 저장소 변수(Variables) `IEUM_MOBILE_GOOGLE_DRIVE_ANDROID`와 비밀(Secrets) `IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID`를, Codemagic은 `ios_signing` 묶음의 같은 이름을 읽는다. 없으면 경고만 남기고 드라이브 없이 만든다. **iPhone은 환경변수만 주면 앱에 들어가지 않는다.** Tauri CLI가 `xcodebuild`에 이 변수를 넘기지 않는다. `tauri ios build` 앞에 `apps/mobile`에서 `node scripts/ios-google-client.mjs write`를 돌리면 cargo 설정(`apps/.cargo/config.toml`, git이 무시함)으로 넘긴다. 빌드가 끝나면 `remove`로 지운다. 두 iPhone 빌드가 이렇게 하고, IPA를 살피는 단계가 `check`로 값이 프로그램 안에 있는지 본다. 값이 있는데 빠졌거나 꼴이 틀리면 빌드가 실패한다.
 
 실제 기기에서 확인할 것: 연결, 선택 창에서 여러 개 고르기, 고른 파일 열기와 저장, 다른 곳에서 고친 뒤 저장할 때의 질문, Google 문서의 첫 저장, 비행기 모드에서 저장한 뒤 다시 연결했을 때 올라가는지, 한 시간 뒤에도 묻지 않고 되는지, PC에서 고른 파일이 휴대폰 목록에 보이는지, 휴대폰에서 끊은 뒤 PC의 연결이 그대로인지. iPhone에서는 선택 창이 뜨는지부터 본다.
 
@@ -201,6 +201,7 @@ GitHub Actions에서 만든다.
 2. 끝나면 실행 결과의 Artifacts에서 `ieumoffice-linux-x64`를 내려받는다. 안에 `IeumOffice-<버전>.AppImage`, `ieumoffice_<버전>_amd64.deb`, `ieumoffice-<버전>.x86_64.rpm`, `latest-linux.yml`(베타 버전 번호면 `beta-linux.yml`)이 있다.
 
 - 빌드는 앱 실행 파일, 엑셀 처리 프로그램, 터미널 명령어가 실행 가능하게 들어갔는지 검사하고, deb의 의존성이 Ubuntu 24.04(64비트 time_t 전환으로 `t64` 이름이 쓰이는 곳)에서도 풀리는지 확인한 뒤, 만든 앱을 Xvfb 아래에서 창 없이 띄워 Markdown·CSV 파일을 PDF로 내보내 본다. 하나라도 실패하면 결과를 올리지 않는다.
+- 위 확인은 `--no-sandbox`로 띄운다. 그러면 렌더러가 `/proc` 같은 곳을 다시 읽을 수 있어, 샌드박스에서만 멈추는 preload를 놓친다(이슈 #1473). 그래서 "Every editor that exports opens in the sandbox" 단계가 같은 앱을 샌드박스를 켠 채 다시 띄워, 창 없는 내보내기가 되는 열 가지 파일을 하나씩 PDF로 내보낸다. 샌드박스가 정말 켜졌는지는 렌더러마다 두 가지로 본다. 샌드박스 없이 뜬 렌더러의 명령줄에는 처음부터 `--no-sandbox`가 있고, 샌드박스 안의 렌더러는 seccomp 필터를 더 가진다. 하나도 못 봤거나 필터를 못 본 렌더러가 있으면 세 번까지 다시 하고, `--no-sandbox`로 뜬 것이 하나라도 있으면 바로 실패한다. 실패하면 렌더러마다 본 것과 앱의 기록(preload 오류 포함)을 찍는다. 이 단계가 preload를 실제로 돌리는 편집기는 아홉이다. 전자책은 스크립트 없는 별도 창에서 내보내서 편집기의 preload를 타지 않고, 이미지·PDF·영상·녹음 노트 화면은 창 없는 내보내기가 없다. 새 편집기에 창 없는 내보내기를 넣으면 이 단계의 목록에도 파일을 더한다.
 - 엑셀 처리 프로그램과 문서 추출 사이드카(`ieum-parse-sidecar`)는 빌드 기계의 glibc가 아니라 glibc 2.28 기준으로 링크한다(`cargo zigbuild`, 기준 값은 워크플로의 `LINUX_GLIBC_FLOOR`). 빌드는 묶음 안의 실행 파일과 라이브러리가 모두 이 기준 안의 glibc만 요구하는지 보고, Ubuntu 20.04 컨테이너에 deb를 깔아 CSV를 내보내 본다.
 - 비밀 값을 쓰지 않는다. **release_tag**를 적고 `main`에서 실행하면, 빌드가 통과한 뒤 그 태그의 이미 공개된 릴리스에 AppImage, deb, rpm, `latest-linux.yml`을 붙인다(빌드한 버전과 태그가 같을 때만). 비워 두면 결과물만 남는다. 순서는 `docs/releasing.ko.md`의 "Linux 설치 파일"이다.
 - Linux(x64)에서 직접 만들 때(`rpm` 패키지가 설치되어 있어야 한다): `npm ci`, `npm run build:all`, `npm run dist:linux -w @genoffice/shell -- --publish never`.
@@ -211,7 +212,7 @@ GitHub Actions에서 만든다.
 
 - **준비.** 패키징(`electron-builder`의 `beforePack`)이 대상마다 `node tools/prepare-bundled-python.mjs --platform <운영체제> --arch <CPU>`를 돌린다. 결과는 `apps/shell/python-runtime/<운영체제>-<CPU>`(git에 넣지 않음)이고, 설치본의 `resources/python`으로 복사된다. 손으로 미리 돌려 둘 수도 있다.
 - **처음 한 번은 인터넷이 필요하다.** 런타임 묶음과 꾸러미를 받는다. 받은 것은 `apps/shell/python-runtime/.cache`에 두고, 같은 고정 파일로 다시 돌리면 아무것도 받지 않는다. 다른 운영체제·CPU 판을 만들 때는 이 PC용 런타임을 먼저 받아 pip를 돌린다.
-- **실패하면.** Windows는 패키징이 멈춘다(`IEUM_ALLOW_NO_PYTHON=1`이면 Python 없이 만든다). macOS·Linux는 경고를 내고 Python 없이 만든다. 그 판은 대체 스킬로 돈다. 빌드 기록에서 `WARNING: the bundled Python runtime`을 찾아본다.
+- **실패하면.** 연결이 끊긴 것이면 다섯 번까지 시도한다(`tools/retry-on-network-error.mjs`). 그래도 안 되면 Windows와 macOS는 패키징이 멈춘다(`IEUM_ALLOW_NO_PYTHON=1`이면 다시 시도하지 않고 Python 없이 만든다). Linux는 경고를 내고 Python 없이 만든다. 그 판은 대체 스킬로 돈다. Linux 빌드 기록에서 `WARNING: the bundled Python runtime`을 찾아본다.
 - **macOS 서명.** 서명 뒤 검사가 Python의 모든 Mach-O 파일을 `codesign --verify --strict`로 본다. 배포판(`GENOFFICE_MAC_SIGN=1`)은 Developer ID와 강화 런타임까지 본다. Mac 빌드 워크플로는 Python의 CPU 종류도 확인한다.
 - **판 올리기.**
   1. `bundled-python.lock.json`의 `python`·`release`와 런타임 주소·SHA-256, 꾸러미의 `version`을 고친다. 꾸러미를 더하면 그것이 기대는 꾸러미도 함께 적는다.
@@ -363,8 +364,8 @@ npm run test -w @genoffice/ink-engine             # freshness(소스·WASM SHA-2
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
-npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release)
-node vendor/speech-kit/prepare.mjs                  # 받아쓰기 엔진을 받아 packages/speech/out/kit에 놓는다
+npm run native:build -w @genoffice/voice-recorder   # 녹음기와 소리 도구(native/target/release). 받아쓰기 엔진이 소리 도구에 들어 있다
+node vendor/speech-kit/prepare.mjs                  # 화자 나누는 엔진을 받아 packages/speech/out/kit에 놓는다
 npm run test -w @genoffice/voice-recorder           # 6~10분. 소리 파일을 마이크처럼 튼다
 node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소리 파일 풀기. Linux는 xvfb-run으로
 ```

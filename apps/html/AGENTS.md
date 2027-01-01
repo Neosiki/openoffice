@@ -8,7 +8,7 @@ HTML 에디터다. HTML 원문이 기준이고, 옆에서 실시간 미리 보�
 - 메인 프로세스(`src/main/html-main.ts`와 주변): 열기·저장, 미리 보기 스킴(`preview-protocol.ts`, `preview-document.ts`), 문서가 소유한 자산 폴더(`asset-lifecycle.ts`, `asset-mime.ts`), 단일 파일 내보내기(`single-file-html.ts`), PDF 인쇄와 Word 내보내기의 숨은 창, ODT 내보내기(`odt-export.ts`).
 - IPC 계약 `src/shared/ipc.ts`(`HTML_CHANNELS`).
 - HTML의 AI(`src/renderer/ai/`): 패널, skill과 도구(`html-skill.ts`, `tools.ts`), 쪽 전체 생성(`page-writer.ts`, `brief-writer.ts`), 빈 문서의 의도(`intent.ts`), 가림(`redact.ts`, `redact-guard.ts`, `document/redact-edit.ts`), 막힌 실행 판정(`connection.ts`), 연결 상태(`subscription-client.ts`), AI 턴 직후 정적 품질 점검(`html-qc.ts`).
-- AI 도해(인포그래픽 12종): 정적 SVG `<figure>`를 그리는 `ai/infographics/`, 모델에게 주는 고르기 지침과 표식 형식 `ai/infographic-guide.ts`, 쓰기 직전에 표식을 검사해 도해로 바꾸는 `ai/infographic-markers.ts`. 종류 목록·요청 검사·근거 대조는 `@genoffice/pipelines/infographics`의 것이다.
+- AI 도해(인포그래픽 12종): 정적 SVG `<figure>`를 그리는 `ai/infographics/`, 모델에게 주는 고르기 지침과 표식 형식 `ai/infographic-guide.ts`, 쓰기 직전에 표식을 검사해 도해로 바꾸는 `ai/infographic-markers.ts`. 종류 목록·요청 검사·근거 대조는 `@genoffice/pipelines/infographics`의 것이다. 그림 안 문구 22개 언어 표(`INFOGRAPHIC_PHRASES`), 예시 표시 찾기(`hasInfographicSampleNotice`), 문서 정렬(`alignSequences`·`alignEvidencePieces`)도 그쪽으로 옮겼고, `ai/infographics/phrases.ts`는 문서 언어 태그를 그 표에 잇는 얇은 층이다.
 - 오프라인 1페이지 실무 템플릿 5종(`src/renderer/templates/practical-templates.ts`, 외부 CDN 0건·`@page` 대응), 영구 버전 타임라인 어댑터(`src/renderer/timeline/html-timeline-adapter.ts`, 단일 `Patch` 복원), AI 없이 동작하는 실시간 스타일 미세 조정 패널(`src/renderer/tweaks/html-tweaks.ts`·`HtmlTweaksPanel.tsx`, `<style id="ieum-tweaks">` 단일 `Patch` 적용, AI 끄기 상태에서도 사용 가능).
 
 ## 맡지 않는 것 (경계)

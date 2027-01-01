@@ -65,11 +65,11 @@ Ayarlar, GenOffice’i `.docx` / `.xlsx` / `.pptx` / `.pdf` ve benzerleri için 
 
 ## MCP entegrasyonu (ileri düzey kullanıcılar / AI istemcileri için)
 
-**Entegrasyonlar**, GenOffice’i bir kodlama ajanına bağlayan bölmedir ve kendi makalesi vardır: Bir kodlama ajanı bağlama. Kısa hali — bir yol seçin (komut satırı ya da MCP), o bölümü izleyin, sonra yeni bir sohbet başlatıp sorun.
+**Entegrasyonlar**, başka AI programlarının GenOffice’e bağlandığı yerdir ve kendi makalesi vardır: Bir kodlama ajanı bağlama. Kısa hali — programın satırında **Bağlan**’a basın, Claude Desktop’ı kapatıp yeniden açın (diğer programlarda yeni bir sohbet açın), sonra sorun.
 
-**Yerel HTTP sunucusu** altında uygulama sunucuyu kendisi çalıştırabilir — bir açma anahtarı, bir bağlantı noktası — ve **Gelişmiş** durum denetimi URL’sini ve günlük dosyasını ekler. Yalnızca localhost üzerinde dinler.
+**Elle ayarla ▸ Yerel HTTP sunucusu** altında uygulama sunucuyu kendisi çalıştırabilir — bir açma anahtarı, bir bağlantı noktası — ve **Gelişmiş** durum denetimi URL’sini ve günlük dosyasını ekler. Yalnızca localhost üzerinde dinler.
 
-**Ayarlar ▸ Entegrasyonlar** üst kısmındaki **Bağlı hizmetler** bölümü; Google Drive, Notion, Canva, Obsidian Kasası, Korean Law MCP, kordoc MCP ve özel MCP sunucularını kodlama ajanı bölümünün üzerinde bir araya getirir.
+**Ayarlar ▸ Entegrasyonlar** üst kısmındaki **Bağlı hizmetler** bölümü; Google Drive, Notion, Canva, Obsidian Kasası, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP ve kendi eklediğiniz MCP sunucularını bir araya getirir. Orada GenOffice’in AI’ı dış araçları kullanır; **GenOffice’i başka AI programlarından kullanın** bölümünde ise tersi olur.
 
 ## Komut satırı kısa başvurusu
 

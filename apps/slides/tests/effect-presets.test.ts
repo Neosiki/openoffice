@@ -1,3 +1,4 @@
+import { TEXT_WARP_NAMES } from '@genoffice/pptx-engine/text-warp'
 import { describe, expect, it } from 'vitest'
 import {
   accentColors,
@@ -6,6 +7,8 @@ import {
   pictureEffectSections,
   ROTATIONS,
   shapeEffectSections,
+  textEffectSections,
+  WARP_GROUPS,
   type EffectSection,
 } from '../src/renderer/effect-presets'
 import { strings } from '../src/renderer/i18n/strings'
@@ -121,7 +124,7 @@ describe('Shape Effects', () => {
   })
 
   it('every pick that removes an effect says so with null, and every category has one', () => {
-    for (const s of fx) {
+    for (const s of [...fx, ...textEffectSections(accents)]) {
       const none = s.groups[0]!.items[0]!
       expect(Object.values(none.effects).every((v) => v === null)).toBe(true)
     }
@@ -137,7 +140,7 @@ describe('Shape Effects', () => {
   })
 })
 
-describe('Picture Effects', () => {
+describe('Picture Effects and Text Effects', () => {
   it('a picture gets the seven categories of a shape', () => {
     expect(pictureEffectSections(accents).map((s) => s.id)).toEqual([
       'preset',
@@ -147,6 +150,69 @@ describe('Picture Effects', () => {
       'softEdges',
       'bevel',
       'rotation',
+    ])
+  })
+
+  it("Text Effects has PowerPoint's six categories", () => {
+    expect(textEffectSections(accents).map((s) => t(s.title))).toEqual([
+      'Shadow',
+      'Reflection',
+      'Glow',
+      'Bevel',
+      t('ribbonFx3dRotation'),
+      'Transform',
+    ])
+    const warps = WARP_GROUPS.flatMap((g) => g.warps.map(([prst]) => prst))
+    expect([...warps].sort()).toEqual([...TEXT_WARP_NAMES].sort())
+    expect(new Set(warps).size).toBe(warps.length)
+    // under Warp the four path names stand for the filled kinds
+    expect(WARP_GROUPS[1]!.warps.slice(8, 12).map(([prst]) => prst)).toEqual([
+      'textArchUpPour',
+      'textArchDownPour',
+      'textCirclePour',
+      'textButtonPour',
+    ])
+    expect(WARP_GROUPS.map((g) => [t(g.title), ...g.warps.map(([, label]) => t(label))])).toEqual([
+      ['Follow Path', 'Arch Up', 'Arch Down', 'Circle', 'Button'],
+      [
+        'Warp',
+        'Square',
+        'Stop',
+        'Triangle Up',
+        'Triangle Down',
+        'Chevron Up',
+        'Chevron Down',
+        'Ring Inside',
+        'Ring Outside',
+        'Arch Up',
+        'Arch Down',
+        'Circle',
+        'Button',
+        'Curve Up',
+        'Curve Down',
+        'Can Up',
+        'Can Down',
+        'Wave 1',
+        'Wave 2',
+        'Double Wave 1',
+        'Double Wave 2',
+        'Inflate',
+        'Deflate',
+        'Inflate Bottom',
+        'Deflate Bottom',
+        'Inflate Top',
+        'Deflate Top',
+        'Deflate Inflate',
+        'Deflate Inflate Deflate',
+        'Fade Right',
+        'Fade Left',
+        'Fade Up',
+        'Fade Down',
+        'Slant Up',
+        'Slant Down',
+        'Cascade Up',
+        'Cascade Down',
+      ],
     ])
   })
 })

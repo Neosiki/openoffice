@@ -147,6 +147,26 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew109PdfRead:
+    'Membaca PDF: lihat dua halaman berdampingan, ubah kertas menjadi krem atau gelap, atau tampilkan teksnya saja. Aplikasi juga bisa membacakan dengan suara di perangkat Anda.',
+  homeHelpNew109PdfStudy:
+    'Menulis dan belajar di PDF: ada pena kuas, pena garis putus, lebih banyak kertas catatan, dan gambar. Ubah tulisan tangan menjadi teks dan tutupi hal yang ingin dihafal dengan selotip. Jika Anda merekam sambil menulis, ketuk tulisan saat mendengarkan untuk mendengar suara dari saat itu.',
+  homeHelpNew109Drive:
+    'Google Drive: hubungkan di Pengaturan untuk membuka dan mengedit file yang Anda pilih di Drive. Saat disimpan, file diunggah kembali ke Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: di buku kerja dengan sangat banyak nilai, mengurungkan perubahan lalu menyimpan dapat menghapus nilai sebagian sel. Ini sudah diperbaiki. Periksa apakah ada nilai yang hilang di file yang pernah disimpan seperti itu.',
+  homeHelpNew109SheetTouch:
+    'Excel: mengetuk sel dua kali sering tidak membukanya, dan Tempel di menu sel tidak berfungsi. Keduanya sudah diperbaiki.',
+  homeHelpNew109Voice:
+    'Catatan suara: memo yang ditulis saat merekam tampil di antara teks, dan transkrip bisa dijadikan file teks, Excel, atau CSV. Jika tidak ada suara yang masuk, Anda bisa beralih ke mikrofon lain.',
+  homeHelpNew109Scan:
+    'Pindaian: teks dalam PDF hasil pindai bisa dikenali di perangkat sehingga dapat dicari dan disalin. Aplikasi juga bisa tertutup saat memindai banyak halaman. Ini sudah diperbaiki.',
+  homeHelpNew109PdfLarge:
+    'PDF: layar tidak lagi macet beberapa detik saat Anda menulis di dokumen besar atau menyimpannya. Begitu mulai mengedit, pena yang terakhir dipakai langsung bisa menulis.',
+  homeHelpNew109Hwp:
+    'HWP: pilih perataan langsung dari bilah alat. Teks yang dihapus saat perubahan dilacak dulu tampil dan tersimpan sebagai teks biasa. Ini sudah diperbaiki.',
+  homeHelpNew109IosHangul:
+    'iPhone dan iPad: huruf Korea yang diketik di sel Excel menjadi kacau. Ini sudah diperbaiki. Jika masih terjadi, beri tahu kami lewat pengiriman masukan.',
   homeHelpNew108Voice:
     'Baru: catatan suara. Rekam rapat atau percakapan, lalu baca siapa mengatakan apa. Pengubahan ke teks dilakukan di perangkat; model ucapan (sekitar 640 MB) hanya diunduh sekali.',
   homeHelpNew108PdfInk:

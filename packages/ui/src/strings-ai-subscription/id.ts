@@ -62,6 +62,9 @@ export const id = {
     'Program {provider} dimulai dengan alat bawaannya masih aktif, sehingga proses dihentikan demi keamanan.',
   errMeteredNotAccepted:
     'Koneksi {provider} ditagih sesuai pemakaian dan belum Anda izinkan. Pilih "Tetap gunakan" di pengaturan koneksi untuk memakainya.',
+  errSafetyNotConfirmed:
+    'Pengaturan keamanan {provider} tidak dapat dipastikan, jadi tidak dijalankan.',
+  errReasonLabel: 'Alasan:',
   errNeedsUpdate: 'Program {provider} terlalu lama untuk fitur ini. Perbarui lalu coba lagi.',
   errHeadlessLimit: 'Batas per jam untuk permintaan otomatis sudah tercapai.',
   errHeadlessLimitReset:
@@ -221,7 +224,8 @@ export const id = {
   errSolarMonth: 'Jatah Solar Free bulan ini sudah habis. Anda bisa memakainya lagi bulan depan.',
   errSolarShared:
     'Penggunaan gratis dibatasi di jaringan ini karena hari ini dipakai dari beberapa jaringan. Di jaringan yang sudah Anda pakai hari ini, layanan tetap bisa dipakai.',
-  errSolarTooNew: 'Penggunaan gratis dibatasi untuk sementara. Coba lagi beberapa jam lagi.',
+  errSolarTooNew:
+    'Penggunaan gratis dibatasi untuk sementara. Pembatasan ini bisa berlangsung hingga satu hari setelah pertama kali dimulai. Jika aplikasi dihapus lalu dipasang lagi, waktu tunggu dimulai dari awal.',
   errSolarRevoked: 'Izin penggunaan gratis dicabut. Nyalakan lagi Solar Free di Pengaturan → AI.',
   errSolarRegion: 'Solar Free tidak bisa mulai dipakai dari luar Korea saat ini. Coba lagi nanti.',
   errSolarNetwork: 'Solar Free tidak bisa dipakai di jaringan ini (cloud atau hosting).',

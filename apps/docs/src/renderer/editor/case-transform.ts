@@ -94,6 +94,15 @@ export function nextCaseMode(text: string): CaseMode {
   return 'lower'
 }
 
+/**
+ * The new text of a run that follows `before` in its paragraph: a word or a sentence
+ * goes on where only the formatting changes.
+ */
+function transformRun(before: string, run: string, mode: CaseMode): string {
+  if (!before || (mode !== 'title' && mode !== 'sentence')) return transformCase(run, mode)
+  return transformCase(before + run, mode).slice(transformCase(before, mode).length)
+}
+
 /** rewrite every text run in the selection, keeping its marks */
 export function applyCase(editor: Editor, mode: CaseMode): boolean {
   const { from, to } = editor.state.selection
@@ -102,12 +111,18 @@ export function applyCase(editor: Editor, mode: CaseMode): boolean {
     .chain()
     .focus()
     .command(({ state, tr }) => {
+      let before = ''
       state.doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isText || !node.text) return
+        if (!node.isText || !node.text) {
+          // a new paragraph, a line break or an object in the line
+          before = ''
+          return
+        }
         const start = Math.max(from, pos)
         const end = Math.min(to, pos + node.nodeSize)
         const slice = node.text.slice(start - pos, end - pos)
-        const next = transformCase(slice, mode)
+        const next = transformRun(before, slice, mode)
+        before += slice
         if (next !== slice) {
           tr.replaceWith(
             tr.mapping.map(start),

@@ -87,6 +87,7 @@ import {
   type SlideTransitionVariant,
   type TextElement,
   resolveSchemePick,
+  type PatternFillPatch,
   type SchemeFillPatch,
 } from '@genoffice/pptx-engine'
 import {
@@ -96,6 +97,7 @@ import {
   register,
   requireFinite,
   requireHexColor,
+  requirePattern,
   requireSchemeColor,
   resolveAnimTarget,
   resolveSlide,
@@ -428,6 +430,8 @@ register({
       requireHexColor(op.from, 'setBackground', 'from')
       requireHexColor(op.to, 'setBackground', 'to')
       if (op.angleDeg !== undefined) requireFinite(op.angleDeg, 'setBackground', 'angleDeg')
+    } else if (kind === 'pattern') {
+      requirePattern(op, 'setBackground', 'kind:"pattern"')
     } else if (kind === 'image') {
       const source = op.source as
         { bytes?: unknown; ext?: unknown; mediaPath?: unknown } | undefined
@@ -447,7 +451,9 @@ register({
         }
       }
     } else if (kind !== 'reset' && kind !== 'graphics') {
-      throw new GuidedError('op "setBackground" needs "kind": solid/gradient/image/reset/graphics.')
+      throw new GuidedError(
+        'op "setBackground" needs "kind": solid/gradient/pattern/image/reset/graphics.',
+      )
     }
   },
   apply(op, ctx): OpRecord {
@@ -475,6 +481,13 @@ register({
         ...(op.radial ? { path: 'circle' as const } : { angle }),
       })
       return { op, after: { kind: 'gradient' } }
+    }
+    if (op.kind === 'pattern') {
+      const { pattern, fg, bg } = op as unknown as PatternFillPatch
+      setSlideBackground(ctx.opened, slide, { pattern, fg, bg })
+      // the pattern starts at the corner of the page, so it is the page that shows it
+      repaintFullBleedBackdrops(ctx, slide, { type: 'none' })
+      return { op, after: { kind: 'pattern' } }
     }
     if (op.kind === 'image') {
       const used = setSlideBackgroundImage(

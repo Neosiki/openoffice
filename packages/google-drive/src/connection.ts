@@ -200,7 +200,7 @@ export class DriveConnection {
     this.emit()
   }
 
-  private async accessTokenFor(signal?: AbortSignal): Promise<string | null> {
+  private async accessTokenFor(_signal?: AbortSignal): Promise<string | null> {
     const client = this.options.client
     if (!client || !this.refreshToken) return null
     if (this.accessToken && this.now() < this.expiresAt) return this.accessToken
@@ -208,11 +208,13 @@ export class DriveConnection {
     this.refreshing ??= (async () => {
       const refreshToken = this.refreshToken
       if (!refreshToken) return null
+      // Concurrent callers share this refresh. Binding it to the first caller's
+      // AbortSignal would cancel the token fetch for everyone still waiting.
       const result = await refreshGoogleToken(
         client,
         refreshToken,
         this.options.fetch,
-        signal,
+        undefined,
         this.options.now,
       )
       // a disconnect or a new sign-in while this ran wins

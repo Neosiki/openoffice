@@ -3,7 +3,7 @@ import type { en } from './en'
 export const id = {
   pickTitle: 'Pilih dokumen yang harus selaras',
   pickLead:
-    'Konten bersama seperti tanggal, tempat, dan jumlah uang diselaraskan di antara dokumen yang Anda pilih. File lain tetap menjadi dokumen referensi dan tidak pernah diubah.',
+    'Konten bersama seperti tanggal, tempat, dan jumlah uang diselaraskan di antara dokumen yang Anda pilih. File lain tetap menjadi dokumen referensi dan tidak diselaraskan.',
   pickLater: 'Anda dapat mengubahnya nanti untuk setiap dokumen.',
   pickSkip: 'Lewati',
   pickCancel: 'Batal',

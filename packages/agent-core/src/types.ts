@@ -87,6 +87,8 @@ export interface ToolExecution {
   isError?: boolean
   /** true when the tool changed the underlying artifact (document / sheet / deck) */
   mutated?: boolean
+  /** the output holds what another AI made (`isAiBackedTool` covers the tools that always do) */
+  otherAi?: boolean
   /**
    * Whether this execution made substantive content progress (new data, text,
    * slides, or blocks). Defaults to `mutated === true` when omitted; formatting-only
@@ -142,6 +144,11 @@ export interface AgentStreamRequest {
    * agent in front of the person (Antigravity, decision 0192) refuses it.
    */
   interactive?: true | undefined
+  /**
+   * Every AI answer in `messages` is known to be Upstage Solar's (see
+   * answer-source.ts). Absent: another AI's, or not known.
+   */
+  solarOnly?: true | undefined
 }
 
 export interface AgentStreamCallbacks {
@@ -162,7 +169,8 @@ export interface AgentStreamCallbacks {
   onStopReason?(reason: string): void
   /** tokens the provider billed for this turn; transports whose provider does not report usage omit this */
   onUsage?(usage: AgentTokenUsage): void
-  onDone(meta?: { acpNative?: boolean }): void
+  /** `solar`: this turn was answered by Upstage Solar; absent means another AI, or not known */
+  onDone(meta?: { acpNative?: boolean; solar?: boolean }): void
   onError(error: string): void
 }
 

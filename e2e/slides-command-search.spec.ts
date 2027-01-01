@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   addChart,
   addElement,
+  addModel3d,
   addPicture,
   addTable,
   createBlankPptx,
@@ -32,6 +33,7 @@ const OBJECTS: ReadonlyArray<[at: [number, number], tabs: RibbonTab[]]> = [
   ],
   [[9, 1.3], ['chartDesign']],
   [[2, 5], ['pictureFormat']],
+  [[8.4, 5.4], ['model3dFormat']],
 ]
 
 async function deck(): Promise<string> {
@@ -55,6 +57,12 @@ async function deck(): Promise<string> {
     categories: ['a', 'b'],
     series: [{ name: 's', values: [1, 2] }],
     offset: at(8, 1, 4, 3),
+  })
+  addModel3d(opened, 0, {
+    // a .glb with nothing in it: the tab is there for any model
+    bytes: Buffer.from('Z2xURgIAAAAYAAAABAAAAEpTT057fSAg', 'base64'),
+    ext: 'glb',
+    offset: at(8, 5, 2, 2),
   })
   const file = join(await mkdtemp(join(tmpdir(), 'genoffice-commands-')), 'commands.pptx')
   await writeFile(file, await savePptx(opened))

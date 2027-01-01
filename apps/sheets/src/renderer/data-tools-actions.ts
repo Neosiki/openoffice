@@ -277,13 +277,30 @@ export function handleApplyFormula(ctx: DataToolsContext, formula: string): stri
   if (!workbook || !worksheet || !range) return t('appSelectCellFirst')
   const trimmed = formula.trim()
   if (!trimmed.startsWith('=')) return t('appFormulaStartsEquals')
-  // Count the parens outside literals only: a paren inside "..." or a quoted
-  // sheet name is text, so counting it rejected valid formulas such as
-  // =LEN("a)b"). Same blanking pass cf-formula-fold.ts uses before scanning.
-  const bare = trimmed.replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'!?/g, '')
-  const opens = (bare.match(/\(/g) ?? []).length
-  const closes = (bare.match(/\)/g) ?? []).length
-  if (opens !== closes) return t('appUnbalancedParens')
+  // Parentheses in strings, quoted sheet names and table headers are literal.
+  let depth = 0
+  let brackets = 0
+  let quote = ''
+  for (let i = 1; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (quote) {
+      if (ch === quote) {
+        if (trimmed[i + 1] === quote) i += 1
+        else quote = ''
+      }
+    } else if (brackets > 0) {
+      if (ch === "'" && "[]'#@".includes(trimmed[i + 1] ?? '')) i += 1
+      else if (ch === '[') brackets += 1
+      else if (ch === ']') brackets -= 1
+    } else if (ch === '[') brackets = 1
+    else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(') depth += 1
+    else if (ch === ')') {
+      if (depth === 0) return t('appUnbalancedParens')
+      depth -= 1
+    }
+  }
+  if (depth !== 0) return t('appUnbalancedParens')
   try {
     worksheet.getRange(range.getRow(), range.getColumn(), 1, 1).setValue({ f: trimmed })
   } catch (error: unknown) {

@@ -16,7 +16,7 @@ export interface Command {
   /** A file of this conversion's own folder */
   path(name: string): string
   /** Rejects with `CommandFailed` */
-  run(args: string[]): Promise<CliJsonOk>
+  run(args: string[], timeoutMs?: number): Promise<CliJsonOk>
 }
 
 /**
@@ -49,10 +49,10 @@ export function withCommand<T>(
     deps.withTempDir((dir) =>
       make({
         path: (name) => `${dir}/${name}`,
-        async run(args) {
+        async run(args, timeoutMs = COMMAND_TIMEOUT_MS) {
           signal?.throwIfAborted()
           const outcome = await deps.cli.run(args, {
-            timeoutMs: COMMAND_TIMEOUT_MS,
+            timeoutMs,
             ...(signal ? { signal } : {}),
           })
           signal?.throwIfAborted()
@@ -98,6 +98,19 @@ export function answers(call: AgentToolCall) {
     say: (output: string) => of(output, { mutated: false }),
     refuse: (output: string) => of(output, { isError: true, mutated: false }),
   }
+}
+
+const SHOWN_PROBLEMS = 20
+
+/** The first ones, one line each */
+export function listed(problems: readonly string[]): string {
+  const more = problems.length - SHOWN_PROBLEMS
+  return (
+    problems
+      .slice(0, SHOWN_PROBLEMS)
+      .map((problem) => `- ${problem}`)
+      .join('\n') + (more > 0 ? `\n- and ${more} more` : '')
+  )
 }
 
 /** A list some models pass as JSON text */

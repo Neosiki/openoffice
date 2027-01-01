@@ -8,6 +8,7 @@ import type {
   RenderNode,
   RenderStroke,
   ShapeRenderNode,
+  TableRenderNode,
 } from '@genoffice/pptx-render'
 import { STRANDS } from '@genoffice/pptx-render'
 import { imageHasAlpha, normalizeColor, tracePictureClip, type cropToKonva } from './konva-adapter'
@@ -247,6 +248,14 @@ export function pictureLayers(
   return layers
 }
 
+/** What the reflection of a node shows: of a table the fills and the lines alone. */
+export function reflected(node: RenderNode): RenderNode {
+  const plain = { ...node, reflection: undefined } as RenderNode
+  if (plain.type !== 'table') return plain
+  const cells = (plain as TableRenderNode).cells.map(({ text: _text, ...cell }) => cell)
+  return { ...plain, shadow: undefined, cells } as RenderNode
+}
+
 /**
  * From where to where a node is drawn (local y), and how far it goes past its box: a
  * reflection starts under the line, not under the edge of the box.
@@ -263,6 +272,8 @@ export function reflectedSpan(node: RenderNode): { top: number; bottom: number; 
     const line = (pic.stroke?.widthPx ?? 0) / (pic.body ? 2 : 1)
     return { top: 0 - line, bottom: h + line, reach: line }
   }
-  const half = ((node as ShapeRenderNode).stroke?.widthPx ?? 0) / 2
+  const { stroke, base } = node as ShapeRenderNode
+  const half = (stroke?.widthPx ?? 0) / 2
+  if (base) return { top: base.y, bottom: base.stand, reach: half }
   return { top: 0 - half, bottom: h + half, reach: half }
 }

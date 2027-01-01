@@ -145,11 +145,11 @@ export function wildcardPattern(text: string, anywhere = false): RegExp {
     const character = text[at]!
     const next = text[at + 1]
     if (character === '~' && next !== undefined && '*?~'.includes(next)) {
-      source += `\\${next}`
+      source += next === '~' ? '~' : `\\${next}`
       at += 1
     } else if (character === '*') source += '.*'
     else if (character === '?') source += '.'
-    else source += character.replace(/[\\^$.|+()[\]{}/-]/, '\\$&')
+    else source += character.replace(/[\\^$.|+()[\]{}/]/, '\\$&')
   }
   return new RegExp(anywhere ? source : `^${source}$`, 'isu')
 }

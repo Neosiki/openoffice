@@ -70,6 +70,11 @@ export const zh = {
   aiQueueHint: '在各页标注要改的地方,然后一次性发出。',
   aiQueueSend: '发送 {count} 处编辑',
   aiQueueDiscard: '放弃',
+  aiSampleTitle: '用示例数字做图表吗？',
+  aiSampleBody:
+    'AI 想用编造的示例数字（不是真实数据）在幻灯片上做 {n} 个图表或图解。每个都会注明是示例数据。',
+  aiSampleAllow: '用示例数据',
+  aiSampleDecline: '不添加',
   aiQueueDiscardConfirm: '放弃全部 {count} 处编辑?',
   aiQueueRowEdit: '编辑',
   aiQueuePending: '还有 {count} 处编辑未发送',
@@ -240,6 +245,9 @@ export const zh = {
   aiTplSavedOn: '保存于 {date}',
   aiTplPreviewAlt: '{name} 封面预览',
   aiTplAppliesToNew: '现有的幻灯片保持不变。此模板会应用到 AI 之后制作的幻灯片。',
+  aiTplAppliesOnGenerate: '已选择此模板。在下方输入主题，AI 将按此样式制作幻灯片。',
+  aiTplApplyToExisting: '应用到当前幻灯片',
+  aiTplApplyExistingPrompt: '请将所选模板应用到当前所有幻灯片，并保留原有文字和数据。',
   aiTplFontsNotice:
     '模板字体已包含在此应用中。在 PowerPoint 等其他程序中打开时，可能会显示为其他字体。',
   aiTplOpenFonts: '打开字体文件夹',

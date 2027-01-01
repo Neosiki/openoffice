@@ -60,8 +60,11 @@ function decodeNamed(entity: string): string {
   if (text === undefined) {
     text = entity
     if (typeof DOMParser !== 'undefined') {
-      const body = new DOMParser().parseFromString(entity, 'text/html').body
-      text = body?.textContent ?? entity
+      // In attribute values HTML refuses a partial legacy name followed by
+      // another letter or digit. ENTITY_RE admits only alphanumeric names.
+      const html = `<span data-entity="${entity}"></span>`
+      const body = new DOMParser().parseFromString(html, 'text/html').body
+      text = body?.firstElementChild?.getAttribute('data-entity') ?? entity
     }
     namedCache.set(entity, text)
   }

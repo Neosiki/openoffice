@@ -1,7 +1,9 @@
 import type { WorkDocument, WorkSnapshot } from '@genoffice/project-store/work-api'
 import type { Lang } from '@genoffice/i18n'
+import type { ProjectTabKeys } from '../../i18n/project-tab/types'
+import { heldFor, isChanging } from './state-text'
 import { blockedText, isBlocked } from './stop-text'
-import type { WorkText } from './work-text'
+import { editText, type WorkText } from './work-text'
 
 type Stopped = Extract<WorkDocument['state'], { kind: 'stopped' }>
 
@@ -12,6 +14,10 @@ export interface WorkSummary {
   /** the connection is why, so another AI is a way on */
   blocked: boolean
 }
+
+type Going = 'one' | 'turn' | 'together'
+const WRITES = { one: 'runsOne', turn: 'runsTurn', together: 'runsTogether' } as const
+const DOES_BOTH = { one: 'runsOne', turn: 'runsTurnBoth', together: 'runsTogetherBoth' } as const
 
 /** How far the work is that is not over. Only counts, so it does not change with every step */
 export function summaryOf(
@@ -33,9 +39,25 @@ export function summaryOf(
       }))
   const waiting = open.filter(({ state }) => state.kind === 'waiting')
   const heldUp = waiting.filter((each) => comesTo(each, 'stopped')).length
-  const going =
-    progress.writing +
-    waiting.filter((each) => !comesTo(each, 'stopped') && !comesTo(each, 'asking')).length
+  // they go on when somebody lets go of the document
+  const held = waiting.filter((each) => heldFor(each)).length
+  const ahead = open.filter(
+    (each) =>
+      each.state.kind === 'writing' ||
+      (each.state.kind === 'waiting' &&
+        !heldFor(each) &&
+        !comesTo(each, 'stopped') &&
+        !comesTo(each, 'asking')),
+  )
+  const going = ahead.length
+
+  const edit = (key: ProjectTabKeys['workEdit'], params?: Parameters<WorkText>[1]): string =>
+    editText(lang, key, params)
+  const runs = (how: Going): string => {
+    const changing = ahead.filter(isChanging).length
+    if (changing === 0) return tx(WRITES[how])
+    return edit(changing === going ? WRITES[how] : DOES_BOTH[how])
+  }
 
   const sentences: string[] = []
   const say = (count: number, ...said: Parameters<WorkText>): void => {
@@ -55,12 +77,13 @@ export function summaryOf(
     say(stopped, 'allStopped')
     say(asking, 'waitForAnswer')
     say(heldUp, 'waitForStopped')
-    if (cause) say(done, 'madeStay')
+    if (held > 0) sentences.push(edit('held', { count: held }))
+    if (cause && done > 0) sentences.push(open.some(isChanging) ? edit('doneStay') : tx('madeStay'))
     return { sentences, state: 'stopped', blocked: !!cause }
   }
   if (done > 0) sentences.push(tx('progress', { done, total }))
   else say(total, 'handedOver')
-  if (going === 1) sentences.push(tx('runsOne'))
+  if (going === 1) sentences.push(runs('one'))
   else if (going > 1) {
     // the connection may allow no more than one, whatever was picked
     const oneByOne =
@@ -70,8 +93,9 @@ export function summaryOf(
           state.kind === 'waiting' &&
           (state.for?.how === 'turn' || state.for?.how === 'connection'),
       )
-    sentences.push(tx(oneByOne ? 'runsTurn' : 'runsTogether'))
+    sentences.push(runs(oneByOne ? 'turn' : 'together'))
   }
+  if (held > 0) sentences.push(edit('held', { count: held }))
   say(asking, 'waitForAnswer')
   say(stopped, 'someStopped')
   say(heldUp, 'waitForStopped')

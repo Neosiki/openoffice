@@ -56,6 +56,15 @@ describe('opening an OLE2 container', () => {
     expect(opened.container.stream('Nothing')).toBeUndefined()
   })
 
+  it('looks up stream names without regard to case, as OLE2 does', () => {
+    const bytes = buildCompound([['worddocument', new Uint8Array([1, 2, 3])]])
+    const opened = openOle2Container(bytes, LIMITS)
+    if (!opened.ok) throw new Error('expected the opener to succeed')
+    expect(opened.container.streams()).toEqual(['worddocument'])
+    expect([...(opened.container.stream('WordDocument') ?? [])]).toEqual([1, 2, 3])
+    expect([...(opened.container.stream('WORDDOCUMENT') ?? [])]).toEqual([1, 2, 3])
+  })
+
   it('leaves cfb’s producer marker out of the stream list', () => {
     const opened = openOle2Container(buildCompound([['WordDocument', new Uint8Array([1])]]), LIMITS)
     if (!opened.ok) throw new Error('expected the opener to succeed')

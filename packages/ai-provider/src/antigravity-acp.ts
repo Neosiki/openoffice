@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import { aiEffortOf, aiEffortsOf, type AiEffort } from './effort'
+import { AiRunError } from './run-error'
 import type { AiSubscriptionModel } from './types'
 import { subscriptionModelsOf } from './subscription/contract'
 import {
@@ -42,6 +43,7 @@ const MAX_ACP_LINE_BYTES = 16 * 1024 * 1024
 const MODEL_CACHE_TTL_MS = 30_000
 const EXIT_GRACE_MS = 600
 const ACP_AUTH_REQUIRED_CODE = -32000
+const PLAN_REREAD_DELAY_MS = 1_000
 
 export interface AcpRpcMessage {
   jsonrpc?: unknown
@@ -215,6 +217,60 @@ export function parseAntigravityModels(sessionNew: unknown): AiSubscriptionModel
     )
   }
   return undefined
+}
+
+/**
+ * Whether `session/new` came back without anything the program reads from Google.
+ * When its first request there fails, the program (seen on 1.6.5) reports no error:
+ * the session opens with neither a plan nor a model list. That says nothing about
+ * the login, so it must not read as a pay-as-you-go one. An answer that lists
+ * models and names no known plan still does (`parseAntigravityTier`).
+ */
+export function antigravityPlanUnread(sessionNew: unknown): boolean {
+  const result = asRecord(sessionNew)
+  if (asRecord(asRecord(result?._meta)?.antigravity)?.tier) return false
+  return !parseAntigravityModels(result)?.length
+}
+
+/**
+ * `session/new`, asked a second time when the plan could not be read. Only a
+ * program started with `--process-per-session` reads it again; without that
+ * flag the failed reading stays for as long as the program runs.
+ */
+export async function openAntigravitySession(
+  client: AcpClient,
+  params: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<unknown> {
+  const first = await client.request('session/new', params, timeoutMs)
+  if (!antigravityPlanUnread(first)) return first
+  const sessionId = asRecord(first)?.sessionId
+  if (typeof sessionId === 'string' && sessionId) {
+    void client.request('session/close', { sessionId }, 2_000).catch(() => undefined)
+  }
+  await new Promise((resolve) => setTimeout(resolve, PLAN_REREAD_DELAY_MS))
+  return client.request('session/new', params, timeoutMs)
+}
+
+/**
+ * Why a session must not be given a prompt, or undefined when it may: its login is
+ * a plan, or a login billed by use that the person accepted.
+ */
+export function antigravityLoginRefusal(
+  sessionNew: unknown,
+  meteredAccepted: boolean,
+): AiRunError | undefined {
+  const login = parseAntigravityTier(asRecord(sessionNew)?._meta)
+  if (!login.signedIn || login.loginMethod === 'subscription' || meteredAccepted) return undefined
+  return antigravityPlanUnread(sessionNew)
+    ? new AiRunError('network-unreachable', 'Antigravity could not read the plan from Google', {
+        provider: 'antigravity',
+      })
+    : new AiRunError(
+        'metered-not-accepted',
+        'Antigravity login is not a verified subscription plan and metered usage was not accepted',
+        { provider: 'antigravity' },
+      )
 }
 
 // ── Bounded JSON-RPC stdio client ──
@@ -645,6 +701,8 @@ export async function probeAntigravityAcp(
       await client.request('session/close', { sessionId }, 500).catch(() => undefined)
     }
 
+    // no answer about the login: the status service asks again with a new program
+    if (antigravityPlanUnread(sessionRes)) return null
     const login = parseAntigravityTier(sessionObj?._meta)
     const models = parseAntigravityModels(sessionRes)
     if (models?.length) {

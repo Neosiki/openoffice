@@ -65,11 +65,11 @@ Nastavení může zaregistrovat GenOffice jako aplikaci pro soubory .docx / .xls
 
 ## Integrace MCP (pro pokročilé uživatele a klienty AI)
 
-**Integrace** je panel, který propojí GenOffice s programovým agentem, a má o tom vlastní kapitolu: Připojení programového agenta. Zkrátka — vyberte cestu (příkazová řádka, nebo MCP), řiďte se danou částí a pak začněte nový chat a zeptejte se.
+**Integrace** je místo, kde se jiné programy AI připojují ke GenOffice, a má o tom vlastní kapitolu: Připojení programového agenta. Zkrátka — stiskněte **Připojit** na řádku programu, ukončete a znovu otevřete Claude Desktop (v ostatních programech otevřete nový chat) a pak se zeptejte.
 
-Pod **Místní HTTP server** umí aplikace server spustit sama — přepínač zapnutí a port — a část **Pokročilé** přidá adresu pro kontrolu stavu a soubor protokolu, místo aby ho nechala na pomocníkovi. Naslouchá pouze na localhostu.
+Pod **Nastavit ručně ▸ Místní HTTP server** umí aplikace server spustit sama — přepínač zapnutí a port — a část **Pokročilé** přidá adresu pro kontrolu stavu a soubor protokolu. Naslouchá pouze na localhostu.
 
-V horní části **Nastavení ▸ Integrace** sdružuje sekce **Připojené služby** Disk Google, Notion, Canva, Trezor Obsidian, Korean Law MCP, kordoc MCP a vlastní servery MCP nad částí pro kódovací agenty.
+V horní části **Nastavení ▸ Integrace** sdružuje sekce **Připojené služby** Disk Google, Notion, Canva, Trezor Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP a servery MCP, které jste přidali sami. Tam AI v GenOffice používá vnější nástroje; v části **Používat GenOffice z jiných programů AI** je to naopak.
 
 ## Přehled příkazů
 

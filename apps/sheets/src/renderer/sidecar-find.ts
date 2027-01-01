@@ -57,8 +57,8 @@ const INDEXING_RETRY_MS = 50
 /**
  * Pages the sidecar over one (screen) sheet's file cells. Resolves when the
  * sheet is exhausted, the caller stopped it, or the cap was hit; rejects only
- * when the very first page fails, so callers can fall back to another scan
- * before anything was emitted.
+ * before any hits have been emitted, so callers can fall back to another scan.
+ * Empty indexing polls do not commit the caller to this scan.
  */
 export async function findSheetCellsInFile(
   state: LazyWorkbookState,
@@ -77,7 +77,7 @@ export async function findSheetCellsInFile(
   const fileSheetId = lazyFileSheetId(state, sheetId)
   let resumeAt: WorkbookFindCellsRequest['resumeAt']
   let matches = 0
-  let pages = 0
+  let emitted = false
   const started = Date.now()
   for (;;) {
     if (!alive()) return { complete: false, capped: false, matches }
@@ -91,10 +91,9 @@ export async function findSheetCellsInFile(
         limit: Math.max(1, Math.min(MAX_FIND_CELLS_PAGE, maxMatches - matches)),
       })
     } catch (error) {
-      if (pages === 0) throw error
+      if (!emitted) throw error
       return { complete: false, capped: false, matches }
     }
-    pages += 1
     if (!alive()) return { complete: false, capped: false, matches }
     const hits: SidecarFindHit[] = []
     for (const match of page.matches) {
@@ -109,7 +108,10 @@ export async function findSheetCellsInFile(
         formula: match.formulaText,
       })
     }
-    if (hits.length > 0) matches += options.onPage(hits)
+    if (hits.length > 0) {
+      emitted = true
+      matches += options.onPage(hits)
+    }
     if (page.complete) return { complete: true, capped: false, matches }
     if (matches >= maxMatches) return { complete: false, capped: true, matches }
     if (!page.indexingComplete) {

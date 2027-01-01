@@ -355,8 +355,8 @@ export interface TextRun {
   }
   /** Run-level glow (<a:rPr><a:effectLst><a:glow>) */
   glow?: GlowEffect
-  /** Run-level reflection (<a:rPr><a:effectLst><a:reflection>), rendered as a faded mirror */
-  reflection?: boolean
+  /** Run-level reflection (<a:rPr><a:effectLst><a:reflection>) */
+  reflection?: ReflectionEffect
   /** effects set or removed by an edit, applied to the run's <a:effectLst> on write-back */
   effectsPatch?: import('./effects-xml').EffectLstPatch
 }
@@ -517,6 +517,8 @@ export interface TextBody {
   extrusion3d?: { color: ResolvedColor; depthEmu: number; latDeg: number; lonDeg: number }
   /** <a:bodyPr><a:prstTxWarp>: WordArt envelope warp */
   txWarp?: { prst: string; adj?: Record<string, number> }
+  /** <a:bodyPr><a:flatTx>: the text does not turn with its shape */
+  flatText?: true
   /** <a:bodyPr><a:scene3d>/<a:sp3d>: 3-D rotation and bevel of the text */
   scene3d?: Scene3D
 }
@@ -909,6 +911,9 @@ export interface TableElement extends ElementBase {
   rtl?: boolean
   /** Table-style <a:tblBg>: drawn under the cells (alpha band fills composite over it) */
   bgFill?: Fill
+  /** The effects of the table as a whole: tblPr's own list, or the shadow of its style */
+  shadow?: ShadowEffect
+  reflection?: ReflectionEffect
 }
 
 // ── Chart (p:graphicFrame → c:chart reference) ───────────────────────

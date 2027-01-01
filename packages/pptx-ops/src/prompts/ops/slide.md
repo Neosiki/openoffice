@@ -101,7 +101,7 @@ positions.
 
 ### setBackground
 
-`{kind:"solid"|"gradient"|"reset"|"graphics"|"image",color?,from?,to?,angleDeg?,radial?,hidden?} — image kind needs a bytes source (use set_slide_background)`
+`{kind:"solid"|"gradient"|"pattern"|"reset"|"graphics"|"image",color?,from?,to?,angleDeg?,radial?,hidden?} — image kind needs a bytes source (use set_slide_background)`
 
 Page background. Full-bleed decorative rectangles that act as a backdrop are
 recolored along with it. One slide per op; for "all pages" send one op per
@@ -111,6 +111,7 @@ slide in the same transaction.
 | ------------ | ------------------------------------ | ------------------------------------------------------------------------------------- |
 | `"solid"`    | `color` or `scheme`                  | `"#RRGGBB"`, or `{scheme, lumMod?, lumOff?}` to follow the theme                      |
 | `"gradient"` | `from`, `to`, `angleDeg?`, `radial?` | Two-stop gradient; `angleDeg` in degrees (default 0); `radial:true` ignores the angle |
+| `"pattern"`  | `pattern`, `fg?`, `bg?`              | As in `setFill`                                                                       |
 | `"reset"`    | none                                 | Remove the page override and inherit the layout/master background                     |
 | `"graphics"` | `hidden`                             | `true` hides the master's background graphics on this page                            |
 | `"image"`    | `source`                             | Bytes or media-part payload; not usable from `apply_ops`                              |

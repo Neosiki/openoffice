@@ -19,7 +19,7 @@ export const ms = {
   deleteOne: 'Padam {name}',
   models: 'Model transkripsi',
   modelsDesc:
-    'Model yang menukar rakaman kepada teks menggunakan {size} pada komputer ini. Jika dipadamkan, model dimuat turun semula apabila diperlukan.',
+    'Model yang menukar rakaman dan imlak kepada teks menggunakan {size} pada komputer ini. Jika dipadamkan, model dimuat turun semula apabila diperlukan.',
   modelsDelete: 'Padam model',
   modelsConfirm:
     'Padam model transkripsi? Transkripsi yang sedang berjalan akan berhenti. Rakaman dan teks kekal.',

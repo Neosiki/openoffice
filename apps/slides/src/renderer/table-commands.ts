@@ -3,7 +3,7 @@
  * one undo step, and leaves picked what PowerPoint leaves picked (measured there).
  */
 import type { TableRenderNode } from '@genoffice/pptx-render'
-import type { TableOp, TablePenPatch, TableStylePatch } from '../shared/ipc'
+import type { SetEffectsPatch, TableOp, TablePenPatch, TableStylePatch } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { caretOffset, editCommitted, flushActiveEdit, restoreCaret } from './active-edit'
 import { restoreEditSelection } from './TextEditOverlay'
@@ -247,6 +247,12 @@ export const setTableStyle = (getCtx: GetCtx, patch: TableStylePatch): Promise<v
 /** Shading and borders: for the cells picked */
 export const formatCells = (getCtx: GetCtx, patch: TableStylePatch): Promise<void> =>
   run(getCtx, ({ cells }) => [{ op: 'setTableStyle', ...patch, ...(cells ? { cells } : {}) }])
+
+/** A shadow or a reflection of the table picked; null takes it away. */
+export const setTableEffects = (
+  getCtx: GetCtx,
+  effects: Pick<SetEffectsPatch, 'shadow' | 'reflection'>,
+): Promise<void> => run(getCtx, () => [{ op: 'setEffects', effects }])
 
 /**
  * A drag of the table pen or the eraser, from one point of the slide to another (px). The table it was

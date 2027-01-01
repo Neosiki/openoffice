@@ -186,6 +186,25 @@ describe('partitionDropPayload', () => {
     expect(result.unsupportedExts).toEqual([])
   })
 
+  it('routes dropped text, JSON and ThinkWise maps as openable', () => {
+    const result = partitionDropPayload([
+      '/notes.txt',
+      '/data.JSON',
+      '/maps/plan.twd',
+      '/maps/PLAN.TWD',
+    ])
+    expect(result.supported).toEqual([
+      '/notes.txt',
+      '/data.JSON',
+      '/maps/plan.twd',
+      '/maps/PLAN.TWD',
+    ])
+    expect(result.unsupportedExts).toEqual([])
+    expect(OPENABLE_DOC_RE.test('a.txt')).toBe(true)
+    expect(OPENABLE_DOC_RE.test('a.json')).toBe(true)
+    expect(OPENABLE_DOC_RE.test('a.twd')).toBe(true)
+  })
+
   it('routes dropped diagrams, draw.io pictures and Visio drawings as openable', () => {
     const paths = [
       '/maps/flow.drawio',

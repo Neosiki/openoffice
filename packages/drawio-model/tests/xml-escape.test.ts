@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escapeXmlAttr, escapeXmlText } from '../src/xml-tree'
+import { decodeXmlText, escapeXmlAttr, escapeXmlText } from '../src/xml-tree'
 
 describe('escapeXmlText / escapeXmlAttr', () => {
   it('strips XML 1.0 illegal C0 controls before escaping', () => {
@@ -21,5 +21,9 @@ describe('escapeXmlText / escapeXmlAttr', () => {
     expect(escapeXmlText('p\uDFFFq')).toBe('pq')
     expect(escapeXmlText('ok 😀 end')).toBe('ok 😀 end')
     expect(escapeXmlAttr('a￾b')).toBe('ab')
+  })
+
+  it('leaves an out-of-range numeric character reference unchanged', () => {
+    expect(decodeXmlText('A&#x110000;B')).toBe('A&#x110000;B')
   })
 })

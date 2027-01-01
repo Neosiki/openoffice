@@ -3,7 +3,7 @@ import type { en } from './en'
 export const vi = {
   title: 'Các chỗ đã đổi trong {name}',
   titleCount: 'Các chỗ đã đổi trong {name}: {count}',
-  lead: 'Ứng dụng giữ một bản sao trước mỗi lần thống nhất, nên bạn có thể quay lại cả sau khi đóng tài liệu. Nút “Đã kiểm tra xong” sẽ xóa các bản sao. Sau 30 ngày, chúng cũng sẽ bị xóa.',
+  lead: 'Ứng dụng giữ một bản sao trước mỗi lần sửa, nên bạn có thể quay lại cả sau khi đóng tài liệu. Nút “Đã kiểm tra xong” sẽ xóa các bản sao. Sau 30 ngày, chúng cũng sẽ bị xóa.',
   reading: 'Đang đọc các chỗ đã đổi…',
   none: 'Không có chỗ đã đổi nào cần kiểm tra.',
   changedTo: 'đã đổi thành',
@@ -15,13 +15,13 @@ export const vi = {
   revert: 'Quay lại như trước',
   ask: 'Những gì sửa sau đó cũng sẽ mất.',
   askNo: 'Hủy',
-  reverted: 'Tài liệu đã trở lại như trước khi thống nhất.',
+  reverted: 'Tài liệu đã trở lại như trước khi sửa.',
   revertedAt: 'Đã quay lại: {when}.',
-  undo: 'Thống nhất lại',
-  undone: 'Tài liệu đã được thống nhất trở lại.',
+  undo: 'Hủy việc quay lại',
+  undone: 'Các thay đổi đã có lại trong tài liệu.',
   stuck: 'Tệp đã đổi, nhưng thẻ đang mở vẫn hiện văn bản cũ. Hãy đóng rồi mở lại.',
 
-  gone: 'Không tìm thấy tệp. Có thể tệp đã được đổi tên. Bạn có thể lưu bản sao trước lần thống nhất cuối.',
+  gone: 'Không tìm thấy tệp. Có thể tệp đã được đổi tên. Bạn có thể lưu bản sao trước lần sửa cuối.',
   exportCopy: 'Lưu bản sao dưới dạng…',
   exportFailed: 'Không lưu được vào đó. Hãy chọn tên khác, không trùng với tệp đang mở.',
 

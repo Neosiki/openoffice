@@ -30,6 +30,8 @@
 - **슬라이드 발표자 노트 분리나 덱 구조를 손본 뒤 `page-system-prompt.test.ts`가 실패한다.** `apps/slides/tests/fixtures/page-system-prompt.baseline.json`은 옵션 미선택(발표자 노트 분리 꺼짐, 덱 구조 미지정) 시 바이트 동일성을 강제한다. 기본값일 때는 프롬프트 문자열에 한 글자도 덧붙이지 않는다.
 - **preload에서 `@genoffice/electron-utils` 루트를 가져오면 실행 직후 죽는다.** 루트 진입점은 Electron에 묶여 있다. 문서 고르기 다리(`doc-attach-bridge`)와 채널(`doc-attach-channels`)처럼 preload가 쓰는 모듈은 `package.json`의 `exports`에 하위 경로로 내보낸 것으로만 가져온다.
 - **화면(renderer)에서 `@genoffice/file-parse`를 값으로 가져올 수 없다.** Node에 묶여 있다. 첨부할 수 있는 형식 목록을 화면에도 보여야 하면, 그림 확장자 목록처럼 각 앱의 몫으로 둔다. 값은 편집기마다 같게 맞춘다(결정 0035).
+- **창을 모두 닫았는데 앱이 끝나지 않고, 탐색기에서 스페이스바를 누를 때마다 미리보기가 뜬다(0.14.4까지).** 숨겨 둔 `BrowserWindow`도 창이라, 하나라도 남으면 `window-all-closed`가 오지 않는다. 미리보기 창은 다음 것을 빨리 띄우려고 닫을 때 숨기기만 했다. → 다른 창이 모두 사라지면 숨은 창도 없앤다(`dropPreviewLeftAlone`). 부모 없이 숨겨 두는 창을 새로 만들면 같은 처리를 한다.
+- **pdf.js를 쓰는 화면은 `GlobalWorkerOptions.workerSrc`를 스스로 정해야 하고, 아무 PDF나 받는다면 `cmaps`·`standard_fonts`·`wasm`도 함께 실어야 한다.** 첫째가 없으면 모든 PDF가 실패하고(화이트보드, 0.13.1부터 0.14.4까지), 둘째가 없으면 오류 없이 글꼴이 안 든 한글과 JPEG 2000 그림만 빠진다. → `apps/pdf`·`apps/whiteboard`의 `electron.vite.config.ts`.
 
 ## 테스트
 
@@ -46,6 +48,8 @@
 - **실제 화면 확인은 스크립트로 한다.** `e2e/helpers.ts`의 `launchShell`이 빌드된 껍데기 앱을 임시 데이터 폴더로 띄운다. 구독에 로그인된 PC에서는 첫 연결 안내가 설정과 질문 창을 덮으므로, 기본으로 "안내를 봤다"는 설정을 심는다(`subscriptionNoticeSeen: false`로 끌 수 있다). 편집기 화면은 `waitForPageWithUrl(app, '://docs/')`로 잡는다.
 - **한 시험 파일이 통째로 시간 초과로 죽어도 다시 돌려 보라.** vite의 변환 캐시가 찬 상태에서 `apps/sheets/tests/table-design.test.ts` 같은 단위 시험이 기본 5초를 넘겨 `Test timed out`으로 떨어진다(문서화된 부하성 실패). 단독 재실행이나 캐시가 데워진 뒤에는 통과한다.
 - **이 PC에서 화면 시험이 `launchShell`에서 멈춘다.** 창 녹화(Playwright의 Electron 화면 캡처)가 페이지 연결을 붙잡아, 앱이 뜬 뒤 아무 응답이 없다. → `E2E_NO_VIDEO=1`을 붙여 녹화를 끄고 돌린다. 시험 전의 `npm run build:all`은 엑셀 처리 프로그램을 빌드하므로 `cargo`가 PATH에 있어야 한다("빌드와 실행"의 `cargo` 항목).
+- **화면 시험에서 넣은 글이 사라지고 단추가 30초 동안 꺼져 있다(CI에서만 가끔).** Playwright의 `fill`은 칸에 초점을 준 뒤, 글은 "지금 초점이 있는 곳"에 넣는다. 그 사이에 앱이 초점을 옮기면 글이 문서나 셀로 들어간다. Tiptap의 `focus()`는 한 프레임 뒤에, Univer는 문서를 연 조금 뒤에 초점을 옮긴다. → 앱이 초점을 돌려줄 자리에 `toBeFocused()`로 닿은 것을 본 다음 넣고, 넣은 뒤 `toHaveValue()`로 확인한다. 사람도 겪을 틈이면 시험이 아니라 앱을 고친다(`apps/sheets/src/renderer/focus-hold.ts`).
+- **앞 화면에도 있는 글을 기다리면 기다린 것이 아니다.** 저장하고 넘어가는 화면에서는 다음 화면에만 있는 것이 보이거나 앞 화면의 단추가 사라지기를 기다린다.
 - **화면 시험(e2e) 전체는 Windows에서 초록이 아니다.** 경로 구분자를 `/`로 가정하는 시험(`text-source` 등)과 화면 캡처·타이밍에 민감한 시험, 이 PC의 실제 설정을 읽는 시험(CLI 계열)이 **손대지 않은 검사본에서도 똑같이** 실패한다. 판정은 항상 "손대지 않은 사본에서도 실패하는가"로 한다. 같은 시험 파일 묶음을 원본 검사본에서 한 번 돌려 실패 목록을 견주면 된다.
 
 ## 설정 파일
@@ -104,6 +108,7 @@
 - **껍데기 파일(`.cmd`)은 셸 없이 실행되지 않는다.** npm으로 설치한 프로그램은 `%APPDATA%\npm`의 `.cmd`다. 셸을 켜면 사용자 글이 명령으로 해석될 수 있다. → 껍데기 뒤의 실제 파일을 찾아 직접 실행한다. `%APPDATA%\npm`은 앱이 물려받은 PATH에 없을 수 있으므로 따로 찾아본다.
 - **npm으로 깐 Codex를 쓰면 PDF를 열 때마다 콘솔 창이 여러 개 열렸다 닫혔다(0.12.10, 의견 시트 250행).** npm 패키지가 실제 프로그램을 두는 곳은 판마다 다르다. 0.132까지는 `vendor/<triple>/codex/codex.exe`, 0.138부터는 `vendor/<triple>/bin/codex.exe`이고 그 사이 판의 실행기(`bin/codex.js`)는 둘 다 찾는다. 앱이 `bin/`만 보았기 때문에 예전 배치에서는 `codex.js`를 Electron(Node로)으로 띄웠고, `codex.js`가 창을 숨기지 않고 `codex.exe`를 띄워 상태 확인 한 번(`--version`, `login status`, `app-server` 둘)마다 콘솔 창이 떴다. → Windows에서는 `locate.ts`가 두 배치를 모두 찾아 실제 프로그램을 직접 띄운다. Mac·Linux에서는 예전 배치를 지금처럼 `codex.js`로 띄운다. 그 판의 실행기는 함께 든 `vendor/<triple>/path`(rg)를 PATH에 붙이는데 직접 띄우면 빠지고, 콘솔 창 문제는 Windows에만 있다(`docs/tracking/findings.md`). 새 배치가 생기면 공개된 `codex.js`의 찾는 경로와 맞춘다.
 - **ACP로 도는 연결(Antigravity, Copilot)에서는 도구가 읽은 글이 보내기 전 검사를 거치지 않는다.** 다른 연결은 도구 결과를 새 요청에 실어 보내므로 `aiRunRefusal`이 다시 묻지만, ACP는 도는 차례 안에서 결과를 바로 받는다. → 결과를 돌려주기 전에 다시 묻는다. 엑셀 `sheets-main.ts`와 슬라이드 `ai-ipc.ts`는 `checkedToolResult`로 결과를 거절 글로 바꾸고, 워드와 껍데기가 쓰는 `ai-turn.ts`는 `refusalNow`로 묻고 그 차례를 끝낸다.
+- **요금제로 로그인했는데 Antigravity가 "쓴 만큼 요금이 나가는 로그인"이라고 뜨고, 다시 하면 된다(0.14.4, 2026-12-30 신고).** `agy`(1.6.5)는 Google에 보내는 첫 요청이 하나만 실패해도 오류를 내지 않는다. `session/new`가 요금제(`_meta.antigravity.tier`)와 모델 목록(`models`)을 뺀 채 성공으로 온다. 느리기만 하면 기다렸다가 다 준다. → 둘 다 없으면 종량이 아니라 "읽지 못함"이다(`antigravityPlanUnread`). `--process-per-session`으로 띄웠으면 `session/new`를 한 번 더 부르면 다시 읽는다. 그 표시가 없으면 프로그램이 사는 동안 실패가 남으니 새로 띄운다. 다시 보려면 `HTTPS_PROXY`를 첫 연결만 거절하는 로컬 중계로 준다.
 - **표준 입력을 열어 둔 채 기다리게 하면 안 된다.** Claude는 3초를 버리고 Codex는 끝없이 기다린다.
 - **구독으로 받는 답은 몇 초 늦게 시작한다.** 프로그램이 먼저 켜져야 한다. 이 PC에서 Claude(가장 작은 모델)의 첫 글자까지 3.5초에서 4.5초 사이였다.
 - **앱의 프록시 설정은 구독 프로그램에 전달되지 않는다.** 프로그램은 물려받은 환경의 프록시 변수만 본다. Windows 설정에만 둔 프록시는 닿지 않는다.
@@ -141,7 +146,8 @@
 - **고급 인쇄 배치 Rust WASM(`packages/print-layout/wasm`)에서 `fdeflate`를 비필터 회색조 비트맵에 바로 쓰면 PDF가 수십 배 커진다.** `fdeflate`는 PNG 행 필터(Up)가 만든 `0x00` 연속에 특화돼 있어, 필터 없는 흰 바탕(`0xFF` 연속)의 PDF `DeviceGray` 이미지 스트림이나 ASCII 내용 스트림을 거의 압축하지 못한다(50면 기준 1.5 MB → 51 MB). → PNG `IDAT`(Up 필터 적용)에만 `fdeflate`를 쓰고, PDF `FlateDecode` 스트림(`GrayPdfBuilder`, `arrange_pdf`의 다중 내용 스트림)은 `flate2`의 `zlib-rs` fast 레벨을 쓴다(결정 0158).
 - **`lopdf`로 `/Rotate`만 고쳐 저장하면 `/MediaBox`의 배정밀도 소수가 반올림된다.** `lopdf::Object::Real`이 `f32`라 `595.2755905511812`가 `595.2756`으로 줄어든다. → `rotateLandscapeFaces`는 원본 PDF의 수정 대상 페이지 사전 바이트에서 `/Rotate`만 패치해 증분 갱신(classic `xref` 또는 `/XRef` 스트림)으로 붙여 써서 나머지 객체와 `/MediaBox` 정밀도를 그대로 보존한다(결정 0158).
 - **부하가 큰 PC에서 vitest가 "Timeout waiting for worker to respond"를 낸다.** 그 파일은 시작하지 못한 것이라 통과도 실패도 아니다. → `--pool=threads --maxWorkers=1`(또는 `--pool=forks`)로 그 파일만 다시 돌린다. 2026-11-13~14에 여러 편집기 시험을 동시에 돌리다 수십 개 파일이 이렇게 빠졌다.
-- **한글 문서의 표 테두리가 종이에서 흐리거나 안 보인다(0.14.4, Intel Mac·캐논 레이저 신고).** 엔진은 테두리를 SVG `<line>`으로 그려 PDF에서 선 긋기가 된다. 0.12mm 선은 0.36pt뿐이라 그림으로 바뀔 때 가장자리가 회색으로 번지고, 흑백 레이저는 회색을 점으로 찍는다. PDFium으로 재면 200dpi에서 가장 진한 곳이 77(0이 검정)이었고, 같은 자리의 채운 사각형은 0이었다. 그래서 프린터로 보낼 때만 곧은 실선을 `<rect>`로 바꾼다(`apps/hwp/src/main/print-document.ts`의 `solidLinesAsBars`). 저장하는 PDF와 미리 보기는 바꾸지 않는다. 공용 인쇄 모듈에는 편집기가 프린터용 PDF를 따로 줄 수 있는 `buildPrinterPdf`가 있다.
+- **한글 문서의 표 테두리가 종이에서 흐리거나 안 보인다(0.14.4, Intel Mac·캐논 레이저 신고).** 엔진은 테두리를 SVG `<line>`으로 그려 PDF에서 선 긋기가 된다. 0.12mm 선은 0.36pt뿐이라 그림으로 바뀔 때 가장자리가 회색으로 번지고, 흑백 레이저는 회색을 점으로 찍는다. PDFium으로 재면 200dpi에서 가장 진한 곳이 77(0이 검정)이었고, 같은 자리의 채운 사각형은 0이었다. 그래서 프린터로 보낼 때만 곧은 실선을 `<rect>`로 바꾼다(`apps/hwp/src/main/print-document.ts`의 `solidLinesAsBars`). 저장하는 PDF와 미리 보기는 바꾸지 않는다. 공용 인쇄 모듈에는 편집기가 프린터용 PDF를 따로 줄 수 있는 `buildPrinterPdf`가 있다. 0.14.5에서는 이것이 가는 선에 걸리지 않았다. 인쇄할 쪽은 `renderPageSvgWithProfile(쪽, 'print')`로 그리는데, 이 그리기는 가는 선에 `shape-rendering="crispEdges"`를 더 붙인다. 바꾸는 식은 그 속성이 없는 선만 찾았고, 시험도 화면용 그리기(`renderPageSvg`)로만 봤다. 인쇄에 손대는 시험은 `print` 그리기로 쓴다.
+- **iPhone에서 인쇄하거나 PDF로 내보낸 한글 문서의 표 선이 군데군데 빠진다(모바일 1.0.9, iOS 신고).** 휴대폰은 쪽을 158dpi쯤의 그림으로 바꾸는데, 0.12mm 선은 그 크기에서 한 픽셀보다 가늘다. WebKit은 `crispEdges` 선이 픽셀 사이에 놓이면 아예 그리지 않는다(가로선 41개 중 8~9개가 빠졌고, Chromium은 0개). `crispEdges`를 단 사각형으로 바꿔도 빠진다. 그래서 그림으로 바꾸기 전에 가는 선을 그 그림의 온 픽셀에 맞춘 채운 사각형으로 바꾼다(`apps/mobile/src/renderer/editors/shared/thinLines.ts`).
 
 ## ODT
 
@@ -226,11 +232,13 @@
 - **편집기 화면과 인쇄 쪽을 앱 없이 견준다.** 편집기는 정적 파일이라, 로컬 서버로 `public/studio`와 `@rhwp/editor`를 내주고 헤드리스 Chromium(Playwright)에서 `createEditor` → `loadFile` → `plugins.invoke('ieum-agent', 'printPages', [0])`로 화면 캔버스와 인쇄 쪽을 함께 얻는다. PC 글꼴 목록은 `context.grantPermissions(['local-fonts'], { origin })`으로 열린다. 글꼴 감지가 끝나기 전(문서를 연 뒤 5~10초)에 찍은 화면은 감지 전 글꼴이다: 콘솔의 `[LocalFonts] N개 로컬 글꼴 감지됨`을 기다린다.
 - **macOS에서 `.hwp`/`.hwpx`를 열거나 `ieumoffice render`를 돌리면 렌더러가 `EXC_BREAKPOINT`/`SIGTRAP`으로 꺼진다(0.12.10~0.13.0, 이슈 #591).** 0.12.10부터 한글 편집기가 뜰 때 `refreshPcFonts()`가 설치된 모든 글꼴의 `name`·`OS/2`·`head`를 읽으려고 렌더러에서 `FontData.blob()`을 4개씩 병렬로 불렀다. macOS에는 `PingFang.ttc`(~180MB × 수십 face)·`Apple Color Emoji` 등 초대형 컬렉션이 많고, 감지가 끝나기 전에 렌더러가 죽어 캐시가 남지 않으므로 열 때마다 반복된다. `--headless-export`의 숨은 창(`show: false`, `backgroundThrottling: false`)도 Electron이 `document.visibilityState`를 `'visible'`로 두어 같은 길을 탔다. → 앱 안에서는 `studio-font-file-reads`가 `readHostFontNames`로 메인 프로세스(`hwp:font-names`, `@genoffice/font-metrics`의 `localFontNamesFor`)에서 파일당 테이블 몇 KB만 읽어 오고 `FontData.blob()`으로 내려가지 않는다. 숨은 창은 `studioUrl`에 `headless=1`을 붙여 시작 감지를 건너뛴다.
 - **한글 고수 도형 묶음이 한컴에서만 커지고 오른쪽으로 밀린다(결정 0236).** 한컴은 묶음 개체(`hp:container`) 안 자식들이 차지한 범위를 묶음 크기로 늘려 그린다. 자식이 가장자리에서 떨어져 있으면(원 둘레에 놓은 칸, 가운데로 모인 글 상자) 그 비율만큼 그림 전체가 커지고 밀린다. 이음오피스 엔진(rhwp)은 자식 위치를 그대로 그려 둘이 달라진다. 가운데·왼쪽 정렬과 상관없다. → 도형 부품은 자식이 묶음의 0~~W, 0~~H 가장자리에 닿게 놓고, 글 상자는 묶음 밖으로 나가지 않게 자른다(`lint_hwpx.py`의 '묶음 밖으로 나간 글').
+- **앱이 studio의 명령을 불렀는데 아무 일도 없다.** 창을 여는 명령(`opensDialog`)은 `allowDialog: true` 없이 부르면 거절되고, 그 답은 오류가 아니라 `{ ok: false, reason: 'needs-dialog' }`로 온다. 휴대폰의 [표 넣기]가 이것을 성공으로 여겨, 창은 뜨지 않고 문서만 "저장 안 됨"이 됐다(1.0.9까지). `commands.execute`의 답은 `ok`까지 본다. 지금 [표 넣기]는 이 명령을 쓰지 않고 앱의 시트를 연다.
 
 ## 문서 묶음 (결정 0287)
 
 - **맞춘 문서의 탭을 새로 고치면(`reload`) 옛 글이 보이거나 빈 화면이 된다.** 파일을 새로 읽는 것은 한글·마크다운·HTML·마인드맵뿐이다. 워드와 엑셀은 파일을 한 번만 받아 빈 화면이 되고, 파워포인트는 뒷단 메모리의 옛 덱을 되살려 다음 저장이 맞춘 것을 지운다. → 파일을 바꾼 뒤에는 `TabManager.reopenFile`로 편집기를 닫고 새로 만든다. 옛 창이 사라지기를 5초까지 기다린다(파워포인트는 같은 덱을 쥔 창이 남아 있으면 새 창에 그 덱을 준다). 저장하지 않은 변경, 닫기 물음, 쓰는 중인 한글 메모가 있으면 닫지 않고 `stuck`으로 답한다.
-- **편집기가 저장을 시작한 사이에 앱이 같은 파일을 맞추면 한쪽이 사라진다.** 저장 전의 충돌 확인은 잠금 밖에서 일어나고, 사람이 물음에 답하는 데 몇 분이 걸릴 수 있다. → 파일에 쓰는 모든 길은 `withDocumentWriteLock`을 잡는다. 워드·마크다운·HTML·마인드맵은 `overwriteDocument`를 써서 잠금 안에서 파일을 다시 보고, 그사이 바뀌었으면 다시 묻는다(자동 저장은 미룬다). 한글·엑셀·파워포인트는 잠금만 잡고, 안에서 다시 보는 것은 암호가 걸린 때뿐이다. 그래서 맞추기 쪽이 탭을 다시 연 뒤 해시를 한 번 더 견준다(`showAnew`). 새 저장 길을 만들면 잠금을 잡고, `overwriteDocument`에 넘기는 `write` 안에서는 잠금을 다시 잡지 않는다(끝나지 않는다).
+- **편집기가 저장을 시작한 사이에 앱이 같은 파일을 맞추면 한쪽이 사라진다.** 저장 전의 충돌 확인은 잠금 밖에서 일어나고, 사람이 물음에 답하는 데 몇 분이 걸릴 수 있다. → 파일에 쓰는 모든 길은 `withDocumentWriteLock`을 잡는다. 워드·마크다운·HTML·마인드맵은 `overwriteDocument`를 써서 잠금 안에서 파일을 다시 보고, 그사이 바뀌었으면 다시 묻는다(자동 저장은 미룬다). 한글·엑셀·파워포인트는 잠금만 잡고, 안에서 다시 보는 것은 암호가 걸린 때뿐이다. 그래서 맞추기 쪽이 탭을 다시 연 뒤 저장하지 않은 글이 생겼는지 묻고, 맨 나중에 해시를 한 번 더 견준다(`settle`). 새 저장 길을 만들면 잠금을 잡고, `overwriteDocument`에 넘기는 `write` 안에서는 잠금을 다시 잡지 않는다(끝나지 않는다).
+- **앱이 한 문서를 거의 동시에 두 번 고치면 같은 문단이 두 번 들어가거나, 고친 글은 파일에 있는데 기록과 사본이 없다.** 쓰고 나서 잠금을 놓은 뒤에 해시를 견주므로(`settle`), 그사이 기다리던 앱의 다른 고침이 쓰면 편집기의 옛 글 저장과 구별되지 않는다. 폴더가 겹치는 두 프로젝트, 맞추기와 일 맡기기가 겹칠 때 생긴다. → 앱이 문서를 고치는 길은 쓰기부터 기록 마침까지를 `DocumentWriter.inTurn` 안에서 한다. 차례 안에서 쓰기 잠금을 잡고, 거꾸로 잡지 않는다.
 - **같은 파일을 다른 표기로 열면 잠금이 둘이 된다.** 잠금의 열쇠는 `resolve`한 경로(Windows는 소문자)이고 링크를 풀지 않는다. → `DocumentWriter.locked`가 열린 탭의 표기를 모두 모아 정해진 순서로 잡는다.
 - **읽은 바이트의 일부가 다른 파일의 것으로 바뀌거나, 바꾼 사본을 고쳤는데 원본도 달라진다.** `Buffer.slice`는 사본이 아니라 같은 메모리를 보이는 창이고, 작은 `Buffer`들은 메모리 하나를 나눠 쓴다. 스레드로 넘기면(transfer) 남의 바이트까지 함께 간다. → 문서 바이트는 `Uint8Array`로 읽고(`document-file.ts`), 넘기기 전에 자기 메모리만 갖게 한다(`rewrite.ts`의 `owned`).
 - **`워커를 찾을 수 없다`며 문서를 하나도 읽지 못한다.** 워커는 앱 묶음 안의 따로 떨어진 조각이다. → `import path from './projects/bundle/worker?modulePath'`로 가져온 경로를 넘긴다. 경로를 글자로 적지 않는다. 단위 시험은 esbuild로 그 자리에서 묶어 쓴다(`tests/bundle-service-threads.test.ts`).
@@ -264,8 +272,9 @@
 
 - **앱을 끝내면 녹음기도 같이 죽는다.** Node가 띄운 프로그램은 앱과 한 묶음으로 끝난다. `detached`로 띄워도 앱을 하위 프로세스까지 끝내면 죽는다. → `detached`로 띄우고, 녹음기가 자기를 한 번 더 띄운다. 둘 다 있어야 한다. 그래서 앱이 받은 pid는 녹음기의 것이 아니고, 진짜 pid는 `recorder.json`에 있다.
 - **받아쓰기 프로세스가 오류 없이 꺼진다(Windows).** Visual C++ 런타임이 14.40보다 낮으면 엔진이 말없이 끝난다. → 설치본은 엔진 옆에 런타임 DLL 셋을 함께 싣는다(`apps/shell/voice-packaging.cjs`). 개발 PC에서는 재배포 패키지를 올린다.
-- **조용한 곳에 하지 않은 말이 적힌다.** 말하는 언어를 정해서 넘기고 8초 넘는 완전한 무음을 들려주면 엔진이 말을 지어낸다. → 언어를 정했으면 말소리가 없는 구간을 먼저 뺀다.
-- **글로 옮기다가 같은 말이 끝없이 되풀이된다.** 엔진이 `OutputTruncated`로 멈춘다. → 멀쩡한 부분은 두고 그 구간만 짧게 나눠 다시 듣는다. 노트 전체를 실패로 보지 않는다.
+- **작게 말한 사람의 말이 글에 없다.** 엔진은 한 사람이 말한다고 보고 듣는다. 두 사람이 번갈아 말하는 소리를 통째로 주면 마이크에서 먼 사람의 말을 거의 빼먹는다. 오류도 없고 글만 짧다. → 화자를 먼저 나누고, 화자별로 잘라 소리 크기를 맞춘 뒤 들려준다(`packages/speech/host/pieces.mjs`, 휴대폰은 `hear/src/pieces.rs`).
+- **여럿이 말한 녹음에서 몇 사람의 말이 통째로 빠진다.** 화자 모델은 8명까지만 나누고, 그 밖의 사람이 말하는 곳은 아무도 말하지 않는다고 한다. 여섯 명이어도 몇 초씩 놓친다. 찾은 화자별로만 들으면 그 말은 글에 없고 오류도 없다(2026-12-31~2027-01-01의 개발 판). → 아무 화자에게도 주지 않은 소리도 1초 이상이고 다른 말의 3분의 1보다 크면 듣는다. 모두 들으면 작은 잡음에서 "네" 같은 없는 말이 나온다.
+- **같은 낱말이 두 번씩 적힌다.** 한 사람이 말하는 동안 화자 모델이 다른 화자를 0.01~0.08초씩 깜빡 잡는다. 1.5초 안쪽 쉼을 이으면 그 점들이 긴 발언이 되어 같은 소리를 두 번 듣는다. → 다른 사람의 말 안에 든 0.1초 미만은 잇기 전에 버린다.
 - **짧은 AAC는 풀리는데 긴 파일에서 멈춘다.** 창에 붙지 않은 화면은 Chromium이 0.5초쯤 뒤에 재운다. → 보이지 않는 `BaseWindow`에 붙인다. 짧은 파일로만 시험하면 드러나지 않는다.
 - **재생이 파일 가운데에서 끝난다.** 앱 전용 주소로 소리를 줄 때 206 답을 물어본 끝보다 짧게 주면 Chromium은 파일이 거기서 끝난 것으로 안다. → 물어본 끝까지 준다.
 - **조용할 때마다 "소리가 들어오지 않습니다"가 뜬다.** 조용하면 정확한 0을 주는 마이크가 많다. → 이 녹음에서 진짜 소리를 준 적이 있는 마이크는 10초가 아니라 60초 뒤에 알린다.
@@ -332,7 +341,10 @@
 - **Ubuntu 24.04에서 deb 설치가 의존성 오류로 멈춘다.** 24.04와 Debian 13은 64비트 time_t 전환으로 여러 라이브러리를 `*t64` 이름으로 다시 지었다(24.04만 봐도 `libgtk-3-0`·`libatspi2.0-0`의 옛 이름은 없다). electron-builder의 기본 `depends`는 옛 이름만 적고, `deb.depends`를 설정하면 기본 목록이 통째로 바뀐다. → `electron-builder.cjs`의 `depends`가 기본 목록을 그대로 적고, 이름이 바뀐 것에는 `libgtk-3-0 | libgtk-3-0t64`처럼 대안을 붙인다. `tests/linux-deb-dependencies.test.ts`와 `linux-build.yml`의 검사가 지킨다.
 - **Ubuntu 20.04에서 앱은 뜨는데 엑셀·CSV 파일이 열리지 않는다(0.12.11까지).** 빌드 기계(Ubuntu 22.04, glibc 2.35)에서 그냥 `cargo build`한 엑셀 처리 프로그램이 그 기계의 glibc에 맞춰 `GLIBC_2.34`를 요구했다. 20.04의 glibc는 2.31이라 프로그램이 뜨지 못하고 모든 열기가 실패한다. Electron 본체는 2.25만 요구해 앱 창은 뜬다. → `linux-build.yml`이 `cargo zigbuild`로 프로그램을 glibc 2.28(`LINUX_GLIBC_FLOOR`) 기준으로 다시 링크해 `target/release`에 덮는다. 같은 워크플로가 묶음 안의 모든 ELF 파일이 기준을 넘지 않는지 보고, Ubuntu 20.04 컨테이너에 deb를 깔아 CSV를 내보내 본다. Linux에서 직접 `npm run build:all`로 만든 프로그램은 그 PC의 glibc를 따른다.
 - **"apt가 libnotify4를 못 찾는다"는 보고는 빈 24.04에서 재현되지 않는다.** 24.04의 t64 패키지가 옛 이름을 `Provides:`로 제공하고 `libnotify4`·`libxtst6`·`libsecret-1-0`은 24.04에 옛 이름 그대로 남아 있어, 지난 배포본도 `sudo apt install ./ieumoffice_버전_amd64.deb`로는 풀린다(`dpkg -i`는 의존성을 스스로 풀지 않으니 실패한다). → 그래도 대안 표기를 유지한다. 24.10 이후 배포판과 32비트 아키텍처에서는 옛 이름이 아예 없을 수 있다.
+- **Linux Wayland에서 인쇄하면 앱이 통째로 꺼진다(0.14.5까지, 이슈 #668).** 로그에 `zxdg_exporter_v2 … exported surface had an invalid role`이 남는다. GTK 인쇄 대화상자는 인쇄하는 창의 표면을 컴포지터에 내보내 달라고 하는데, 한 번도 보이지 않은 창(`show: false`)의 표면은 아직 창이 아니라서 컴포지터가 연결을 끊는다. → 숨긴 창에서 시스템 인쇄 대화상자를 여는 모든 자리는 `isNativeWayland()`(`electron-utils/print-window`)일 때 `print()` 전에 창을 보인다. `show()`가 돌아올 때는 이미 창이라 따로 기다리지 않는다. X11에는 이 단계가 없고, 프린터를 정해 바로 보내는 인쇄(`silent`)는 대화상자가 없어 숨긴 채 둔다. 새 인쇄 자리를 만들 때도 같다. 지금 있는 자리는 `printHtmlDocument`, `print-arranged.ts`, 엑셀 `pdf-export.ts`, 마크다운·한글 `print-document.ts`, 다이어그램·화이트보드 `export-main.ts`다.
+- **인쇄 대화상자가 떠 있을 때 인쇄 창이 닫히면 인쇄가 끝나지 않는다.** Electron 43의 `webContents.print()`는 그때 콜백을 부르지 않는다. Linux에서는 `closable: false`가 듣지 않아 보인 창을 사용자가 닫을 수 있다. → 창을 보였으면 `closed`를 취소로 받고, 마무리에서 `isDestroyed()`를 본 뒤 `destroy()`한다. 창을 감싼 객체를 넘길 때는 `once`도 넘긴다.
 - **글꼴이 수천 개 깔린 Linux에서 한글 편집기가 글꼴을 바꾸다 멈춘다(0.12.12까지, 이슈 #488).** CPU는 0이고 오류도 없다. 데스크톱 세션은 프로그램을 열린 파일 soft 한도 1024로 시작한다. Chromium은 앱 코드가 돌기 전에 zygote를 fork하고, 렌더러는 그 한도를 물려받는다. 브라우저 프로세스는 스스로 한도를 올리지만 그때는 zygote가 이미 떠 있어서, 메인 프로세스의 코드로는 렌더러의 한도를 올릴 수 없다. 신고된 PC(글꼴 약 3,300개)에서는 멈춘 렌더러가 연 파일 1,024개 가운데 976개가 글꼴 파일이었고, 그다음 `FontData.blob()`의 동기 호출이 답을 받지 못해 메인 스레드가 끝없이 기다렸다. → deb·rpm은 실행 스크립트(`build/linux-launch.sh`, 설치하면 `resources/ieumoffice-launch`)로 시작한다. 이 스크립트가 soft 한도를 hard 한도로 올린 뒤 실행 파일을 띄운다. electron-builder는 자기가 쓰는 `.desktop`의 `Exec`를 설정으로 바꾸지 못하게 막으므로, 설치 뒤 스크립트(`linux-after-install.sh`)가 `ieumoffice.desktop`의 `Exec` 줄을 이 스크립트로 바꾼다. 실행 파일의 이름을 바꿔 그 자리에 스크립트를 두는 방법은 쓰지 않는다. 창 묶음(WM_CLASS)과 AppArmor 프로필이 실행 파일 이름에 묶여 있다. `tests/linux-open-file-limit.test.ts`와 `linux-build.yml`의 "Renderers start with the raised open-file limit"가 지킨다. AppImage와 실행 파일을 직접 띄우는 경로는 한도가 1024 그대로다. 그래서 편집기의 글꼴 찾기도 Linux에서는 렌더러 한도의 절반(한도 1024면 512개)까지만 글꼴 파일을 읽는다(`apps/hwp/studio-plugin/pc-fonts.mjs`의 `fontFilesToRead`, 편집기 빌드 패치 `studio-font-file-reads`, 한도 읽기는 `apps/hwp/src/main/font-file-reads.ts`). 글꼴 7,118개인 PC에서 한도 1024로 띄우면 고치기 전에는 문서를 연 지 약 8초 만에 렌더러가 1,024개에 닿아 멈췄고, 고친 뒤에는 가장 많을 때 555개다. 앱을 다시 묶어 배포하는 쪽은 실행 파일 대신 이 스크립트를 부르면 된다.
+- **Linux에서 엑셀 편집기만 빈 화면으로 뜬다(이슈 #1473).** `sandbox: true`인 화면은 Linux에서 `/proc/meminfo`를 읽지 못해 `process.getSystemMemoryInfo()`가 예외를 던진다. preload를 읽는 도중 예외가 하나라도 나면 그 preload 전체가 멈추고 `window.desktopApi`가 없어 화면이 뜨지 못한다. Windows와 Mac에서는 같은 호출이 된다. CI의 Linux 시험은 앱을 `--no-sandbox`로 띄워서 이 차이를 보지 못한다. → PC의 메모리처럼 운영체제에서 읽는 값은 뒷단이 읽어 `webPreferences.additionalArguments`로 넘기고, preload는 `process.argv`에서 꺼낸다(`apps/sheets/src/shared/system-memory.ts`). preload를 읽는 순간에 운영체제를 부르지 않는다. 시험에서 없는 함수를 가짜로 채워 넣으면 이 결함이 가려진다. `apps/sheets/tests/preload-system-memory.test.ts`가 예외를 던지는 쪽으로 지킨다.
 
 ## 작업 사본을 여럿 둘 때
 
@@ -414,6 +426,11 @@
 - **자리가 다 찼다.** Rust 라이브러리를 하나 더 붙일 때는 `apple_prelink::prelink`를 쓴다. 네 번째 언어나 `__gcc_personality_v0`(C의 `cleanup` 속성)를 쓰는 부품을 들이면 다시 넘친다. 그때는 그 부품을 앱 안의 동적 프레임워크로 뺀다(표가 따로 생긴다).
 - 검사는 둘이다. `mobile-ios-link.yml`은 서명 없이 링크만 하고, 휴대폰의 네이티브 코드를 고친 풀 리퀘스트마다 돈다. `src-tauri/ios-unwind-check/check.sh`는 앱처럼 붙인 프로그램에서 라이브러리마다 일부러 패닉과 예외를 내 본다(`voice-ios.yml`의 `unwind`).
 
+## 모바일 iOS 빌드: 우리 환경변수는 Rust까지 가지 않는다
+
+- **빌드 단계에 준 값이 iPhone 앱에만 들어가지 않고, 경고도 실패도 없다(2026-12-30, 1.0.9의 Google 드라이브).** `option_env!`로 읽는 값이 Android에는 들어갔다. Tauri CLI(2.13.1)는 `xcodebuild`를 새 환경으로 띄우며 정해 둔 이름만 넘긴다(`TAURI`·`WRY`·`CARGO_`·`RUST_`로 시작하는 것과 `PATH`, `TMPDIR`, `HOME` 등. 소스 `mobile/mod.rs`의 `env_vars`). `IEUM_…`은 버려지고 `option_env!`는 `None`이 된다. → cargo 설정의 `[env]`에 적는다. cargo는 누가 띄웠든 그 값을 rustc와 빌드 스크립트에 주고, 위 폴더들의 설정을 합쳐 읽는다. `apps/mobile/scripts/ios-google-client.mjs`가 빌드 동안만 적는다.
+- **빌드 로그로는 알 수 없다.** 비밀값이 단계에 `***`로 보여도 앱에 들어갔다는 뜻이 아니다. 만들어진 프로그램 안에서 값을 찾는다. 새 값을 `option_env!`로 읽게 할 때는 IPA를 살피는 단계에 같은 검사를 더한다.
+
 ## 모바일 편집기의 글 잃음 (2판 바탕, 결정 0193의 8~12번)
 
 규칙은 `apps/mobile/AGENTS.md`의 "글을 잃지 않는 규칙"에 있다. 아래는 증상과 까닭이다.
@@ -445,6 +462,10 @@
 - **다른 앱의 화면(스캐너, 고르기 창)을 띄운 동안 앱이 내려가면 결과를 잃는다.** `ActivityResultRegistry`는 같은 열쇠로 다시 등록한 쪽에 결과를 준다. 열쇠에 실행 중에 세는 수를 넣으면 다시 시작한 앱이 받지 못하고, 수가 처음부터 다시 세어져 다음 실행이 옛 결과를 받기도 한다. → 결과를 꼭 받아야 하면 고정된 열쇠, 받을 필요가 없으면 겹치지 않는 열쇠를 쓴다.
 - **스캐너에서 [다음]을 누르면 앱이 꺼지고 찍은 쪽이 모두 사라진다(Android, 앱이 스캐너 뒤에서 내려간 경우).** `MlKitContext has not been initialized`. 스캐너 결과는 우리 앱 안의 ML Kit 창(`GmsDocumentScanningDelegateActivity`)을 거쳐 온다. 앱이 내려갔으면 시스템이 새 프로세스를 띄워 `MainActivity`보다 그 창을 먼저 만드는데, 그 생성자가 초기화되지 않은 ML Kit을 부른다. 우리는 `MlKitInitProvider`를 빼 두었으므로 아무도 초기화하지 않는다. → `ScannerReturn.kt`가 그 창을 만들기 바로 전에만 초기화한다. 늦게 초기화하는 라이브러리가 자기 Activity나 Service를 매니페스트에 더하면, 그것이 새 프로세스에서 맨 먼저 만들어질 때도 되는지 본다(`adb shell am kill <앱>`으로 재현).
 - **모바일에서 그림을 만드는 일마다 4초씩 멈춘 듯 기다린다(Android: 스캔본 글자 인식, 한글·워드 PDF 내보내기).** 화면에 움직이는 것이 없으면 `canvas.toBlob`이 그림 크기와 상관없이 4.0초 걸린다(Galaxy S21, 웹뷰 159). 화면 쪽 `OffscreenCanvas.convertToBlob`도 같다. 인코딩이 한가할 때 하는 일로 잡히는데 그릴 것이 없으면 그때가 오지 않아, 시간 초과로만 시작하는 것으로 보인다. PC Chromium에서는 나타나지 않는다. → 끝날 때까지 `requestAnimationFrame`을 이어 거는 `canvasToBlob`(`apps/mobile/src/renderer/tools/engine/canvasBlob.ts`)을 쓴다. 같은 기기에서 0.08초였다. 워커의 `convertToBlob`(0.16초)은 괜찮다. 앱이 뒤로 가 있으면 프레임이 오지 않아 전처럼 4초 뒤에 끝난다. `toBlob`이 PC 코드 안에 있으면 그 호출을 `withFrames`로 감싼다(마인드맵의 저장과 내보내기). 아직 감싸지 않은 곳은 `docs/tracking/findings.md`에 있다.
+
+## 웹 페이지의 문서 링크 (결정 0310)
+
+- **앱 주소(`ieumoffice://…`)로 켜진 실행에 링크가 적지 않은 옵션이 붙어 온다.** Windows는 등록된 명령의 `%1`에 주소를 글자 그대로 끼워 넣는다. 브라우저는 따옴표를 `%22`로 바꾸지만 그러지 않는 프로그램도 있어, 링크가 인자를 끝내고 옵션을 덧붙일 수 있다. → `takeLaunchLink`가 `index.ts` 맨 앞에서 링크만 남긴다. 새 실행 옵션을 읽는 코드는 그 아래에 둔다(`tests/web-open.test.ts`가 순서를 본다). 앱 주소를 등록하는 명령에는 `"--"`를 넣는다.
 
 ## 업데이트
 

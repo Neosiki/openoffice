@@ -60,5 +60,6 @@ export const nl = {
     'Rijen boven of in de selectie zijn hoger dan opgeslagen. Selecteer de hele tabel.',
   errNoRoom: 'De tekst past niet in een gelijke rijhoogte.',
   errNestedRefused: 'Deze actie is niet beschikbaar in een geneste tabel.',
+  errNoTablePlace: 'Hier kan geen tabel worden ingevoegd. Tik in de tekst en probeer het opnieuw.',
   errGeneric: 'Kan de tabelstructuur niet bijwerken.',
 } as const satisfies Record<keyof typeof zh, string>

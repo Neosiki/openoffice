@@ -233,6 +233,7 @@ async function open(
   const noop = () => {}
   let dirty = false
   const saves: boolean[] = []
+  const toasts: unknown[] = []
   const calls: string[] = []
   const state = () =>
     ({
@@ -251,7 +252,7 @@ async function open(
       dirty = meta.dirty
     },
     setNotice: noop,
-    showToast: noop,
+    showToast: (toast) => void toasts.push(toast),
     contentChanged: noop,
     refreshHome: async () => {},
     openSession: async () => {},
@@ -331,6 +332,7 @@ async function open(
     failRecovery: () =>
       vi.mocked(client.recoveryWrite).mockRejectedValueOnce(new Error('disk full')),
     saves,
+    toasts,
     calls,
     doc,
     state,
@@ -525,6 +527,29 @@ describe('an HWP save that fails', () => {
       expect(app.isDirty()).toBe(false)
     },
   )
+
+  it.each([
+    ['in place', false],
+    ['Save As', true],
+  ])('says so when the file cannot be written (%s)', async (_how, as) => {
+    const app = await open()
+    type('ONE')
+    app.refuseWriting(true)
+    await app.save(as)
+    expect(app.saves).toEqual([false])
+    expect(app.toasts).toEqual([{ message: 'saveStateFailed', tone: 'error' }])
+    expect(app.isDirty()).toBe(true)
+  })
+
+  it('says nothing of its own when the save dialog was closed', async () => {
+    const app = await open()
+    type('ONE')
+    app.refuseWriting(new MobileCommandError({ code: 'USER_CANCELLED', messageKey: 'test' }))
+    await app.save(true)
+    expect(app.saves).toEqual([false])
+    expect(app.toasts).toEqual([])
+    expect(app.isDirty()).toBe(true)
+  })
 
   it('leaves them unsaved also when the bytes cannot be made', async () => {
     const app = await open()

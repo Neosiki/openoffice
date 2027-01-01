@@ -100,6 +100,7 @@ function baseStatus(): IntegrationsStatus {
         },
       },
     ],
+    programs: [],
   }
 }
 
@@ -153,13 +154,14 @@ describe('Settings → Integrations', () => {
     // CLI block: launcher path, PATH state in plain words, the manual command as copyable code
     expect(host.textContent).toContain('/Applications/IeumOffice.app/Contents/Resources/cli')
     expect(host.textContent).toContain("not on your terminal's PATH")
-    expect(host.querySelector('.set-intg-cli code')?.textContent).toContain('sudo ln -sf')
+    expect(host.querySelector('.set-intg-cli-fix code')?.textContent).toContain('sudo ln -sf')
     expect(host.textContent).toContain('skill 2.1.0')
-    // guidance: hero steps, one-of-three note, example prompts, npx command shown inline
-    expect(host.querySelectorAll('.set-intg-hero-steps li')).toHaveLength(3)
+    // guidance: one-of-three note, example prompts once, npx command shown inline
     expect(host.textContent).toContain('Pick one of these three ways')
-    // the same three prompts appear under both the CLI and the MCP part
-    expect(host.querySelectorAll('.set-intg-example')).toHaveLength(6)
+    expect(host.querySelectorAll('.set-intg-example')).toHaveLength(3)
+    // everything typed or pasted by hand sits in one fold
+    expect(host.querySelector('[data-testid="intg-manual"] .set-intg-row')).toBeTruthy()
+    expect(host.querySelector('[data-testid="intg-manual"] .set-intg-mcp')).toBeTruthy()
     expect(host.textContent).toContain('npx skills add pblsketch/ieumoffice')
     // MCP block: the launcher itself while genoffice is not on the PATH, as a command and as JSON
     const mcp = [...host.querySelectorAll('.set-intg-mcp code')].map((c) => c.textContent)
@@ -174,7 +176,6 @@ describe('Settings → Integrations', () => {
         },
       },
     })
-    expect(host.textContent).toContain('assistant picks one')
   })
 
   it('names the bare command once genoffice is on the PATH and runs the app as Node on Windows', () => {
@@ -304,5 +305,137 @@ describe('Settings → Integrations', () => {
     )
     expect(buttonWithText('Integrations')!.querySelector('.set-nav-dot')).toBeNull()
     expect(onDue).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('Settings → Integrations: other AI apps', () => {
+  const programs = (): IntegrationsStatus['programs'] => [
+    {
+      id: 'claude-desktop',
+      label: 'Claude Desktop',
+      state: 'notConnected',
+      config: '/Users/u/Library/Application Support/Claude/claude_desktop_config.json',
+    },
+    {
+      id: 'claude-code',
+      label: 'Claude Code',
+      state: 'connected',
+      config: '/Users/u/.claude.json',
+      skillsDir: '/Users/u/.claude/skills',
+    },
+    {
+      id: 'cursor',
+      label: 'Cursor',
+      state: 'occupied',
+      config: '/Users/u/.cursor/mcp.json',
+      skillsDir: '/Users/u/.agents/skills',
+      occupiedBy: 'npx',
+    },
+    {
+      id: 'vscode',
+      label: 'VS Code',
+      state: 'manual',
+      config: '/Users/u/Library/Application Support/Code/User/mcp.json',
+      snippet: '{\n  "servers": {}\n}',
+    },
+  ]
+
+  const withPrograms = (): IntegrationsStatus => ({ ...baseStatus(), programs: programs() })
+
+  it('lists each AI app with one action that fits its state', async () => {
+    await openIntegrations({ status: async () => withPrograms(), copyText: async () => {} })
+    const rows = [...host.querySelectorAll('.set-intg-program')]
+    expect(rows.map((r) => r.getAttribute('data-program'))).toEqual([
+      'claude-desktop',
+      'claude-code',
+      'cursor',
+      'vscode',
+    ])
+    expect(rows[0]!.textContent).toContain('Not connected')
+    expect(buttonWithText('Connect', rows[0]!)).toBeTruthy()
+    expect(rows[1]!.textContent).toContain('Connected')
+    expect(buttonWithText('Disconnect', rows[1]!)).toBeTruthy()
+    expect(buttonWithText('Replace', rows[2]!)).toBeTruthy()
+    expect(buttonWithText('Copy the entry', rows[3]!)).toBeTruthy()
+    expect(rows[3]!.querySelector('code')!.textContent).toContain('"servers"')
+    // the copy-paste routes live in the fold, not beside the list
+    expect(host.querySelector('[data-testid="intg-manual"]')!.hasAttribute('open')).toBe(false)
+  })
+
+  it('connects only after the files were shown, then says how to see the tools and checks', async () => {
+    const connect = vi.fn(async () => ({ ...programs()[0]!, state: 'connected' as const }))
+    const check = vi.fn(async () => ({ ok: true as const, tools: 62 }))
+    let status = withPrograms()
+    await openIntegrations({
+      status: async () => status,
+      connectProgram: connect,
+      checkMcp: check,
+      copyText: async () => {},
+    })
+    const row = () => host.querySelector('[data-program="claude-desktop"]')!
+    await click(buttonWithText('Connect', row()))
+    expect(connect).not.toHaveBeenCalled()
+    expect(row().querySelector('.set-intg-confirm')!.textContent).toContain(
+      'Adds IeumOffice to /Users/u/Library/Application Support/Claude/claude_desktop_config.json.',
+    )
+    status = {
+      ...withPrograms(),
+      programs: programs().map((p) =>
+        p.id === 'claude-desktop' ? { ...p, state: 'connected' } : p,
+      ),
+    }
+    await click(buttonWithText('Confirm', row()))
+    await flush()
+    expect(connect).toHaveBeenCalledWith('claude-desktop', { replace: false })
+    expect(row().textContent).toContain('Quit Claude Desktop completely and open it again')
+    expect(check).toHaveBeenCalled()
+    expect(host.querySelector('[data-testid="intg-check-result"]')!.textContent).toContain(
+      'answers · 62 tools',
+    )
+  })
+
+  it('names the skill folder too, and what an occupied name starts before replacing it', async () => {
+    const connect = vi.fn(async () => ({ ...programs()[2]!, state: 'connected' as const }))
+    await openIntegrations({
+      status: async () => withPrograms(),
+      connectProgram: connect,
+      checkMcp: async () => ({ ok: true as const, tools: 1 }),
+    })
+    const row = host.querySelector('[data-program="cursor"]')!
+    await click(buttonWithText('Replace', row))
+    const text = row.querySelector('.set-intg-confirm')!.textContent ?? ''
+    expect(text).toContain('installs the skill in /Users/u/.agents/skills')
+    expect(text).toContain('This name now starts npx.')
+    await click(buttonWithText('Confirm', row))
+    expect(connect).toHaveBeenCalledWith('cursor', { replace: true })
+  })
+
+  it('disconnects after confirming, keeping the skill', async () => {
+    const disconnect = vi.fn(async () => ({ ...programs()[1]!, state: 'notConnected' as const }))
+    await openIntegrations({ status: async () => withPrograms(), disconnectProgram: disconnect })
+    const row = host.querySelector('[data-program="claude-code"]')!
+    await click(buttonWithText('Disconnect', row))
+    expect(row.querySelector('.set-intg-confirm')!.textContent).toContain(
+      'Removes IeumOffice from /Users/u/.claude.json. The skill stays.',
+    )
+    await click(buttonWithText('Confirm', row))
+    expect(disconnect).toHaveBeenCalledWith('claude-code')
+    expect(host.querySelector('[data-program="claude-code"]')!.textContent).toContain(
+      'was removed from Claude Code',
+    )
+  })
+
+  it('says so when no AI app is found, and offers no connect button from a disk image', async () => {
+    await openIntegrations({ status: async () => baseStatus() })
+    expect(host.querySelector('[data-testid="intg-programs-empty"]')).toBeTruthy()
+    act(() => root.unmount())
+    root = createRoot(host)
+    const s = withPrograms()
+    s.cli.ephemeral = true
+    await openIntegrations({ status: async () => s })
+    expect(host.querySelectorAll('.set-intg-program')).toHaveLength(4)
+    expect(buttonWithText('Connect', host.querySelector('[data-program="claude-desktop"]')!)).toBe(
+      undefined,
+    )
   })
 })

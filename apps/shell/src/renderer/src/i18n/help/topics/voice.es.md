@@ -26,8 +26,8 @@ Una nota de voz graba una reunión, una entrevista o una clase y la convierte en
 
 ## Convertirla en texto
 
-- La primera vez se te pregunta si quieres descargar los modelos de voz, unos 500 MB. Después funciona sin internet.
-- Entiende 14 idiomas, entre ellos inglés, coreano, japonés y chino, y distingue hasta 8 personas.
+- La primera vez se te pregunta si quieres descargar los modelos de voz, unos 150 MB. Después funciona sin internet. Un idioma nuevo necesita su propio modelo, de unos 40 MB, una sola vez.
+- Entiende los 22 idiomas en que se puede mostrar la aplicación y distingue hasta 8 personas. Elige el idioma hablado en la pantalla de inicio; al principio es el de la aplicación.
 - El tiempo que tarda depende de tu equipo. Puedes seguir trabajando y corregir el texto que ya haya salido.
 - Un equipo enchufado y con memoria de sobra (16 GB o más en total) empieza mientras todavía grabas. Así, incluso una grabación larga tiene su texto poco después de terminar.
 - El texto no es perfecto. Los nombres, los números y los momentos en que hablan varias personas a la vez suelen fallar. Pulsa la hora que hay junto a un párrafo para escuchar desde ahí.

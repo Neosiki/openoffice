@@ -65,11 +65,11 @@ Le impostazioni possono registrare GenOffice come gestore dei file .docx / .xlsx
 
 ## Integrazione MCP (per utenti avanzati / client IA)
 
-**Integrazioni** è il riquadro che collega GenOffice a un agente di programmazione, e ha un articolo tutto suo: Collegare un agente di programmazione. In breve — scegli una strada (la riga di comando, oppure MCP), segui quella sezione, poi apri una nuova conversazione e fai la domanda.
+**Integrazioni** è il punto in cui altri programmi di IA si collegano a GenOffice, e ha un articolo tutto suo: Collegare un agente di programmazione. In breve — premi **Collega** nella riga del programma, chiudi e riapri Claude Desktop (o apri una nuova conversazione negli altri programmi), poi fai la domanda.
 
-Sotto **Server HTTP locale** l'app può anche eseguire il server per conto proprio — un interruttore di attivazione e una porta — e **Avanzato** aggiunge l'URL di controllo integrità e il file di registro, invece di lasciarlo all'assistente. Ascolta solo su localhost.
+Sotto **Configura a mano ▸ Server HTTP locale** l'app può anche eseguire il server per conto proprio — un interruttore di attivazione e una porta — e **Avanzato** aggiunge l'URL di controllo integrità e il file di registro. Ascolta solo su localhost.
 
-In cima a **Impostazioni ▸ Integrazioni**, **Servizi connessi** raggruppa Google Drive, Notion, Canva, Vault Obsidian, Korean Law MCP, kordoc MCP e i server MCP personalizzati sopra la sezione degli agenti di codice.
+In cima a **Impostazioni ▸ Integrazioni**, **Servizi connessi** raggruppa Google Drive, Notion, Canva, Vault Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP e i server MCP personalizzati che aggiungi. Lì l'IA di GenOffice usa strumenti esterni; in **Usare GenOffice da altri programmi di IA** è il contrario.
 
 ## Riepilogo rapido dei comandi
 

@@ -1371,7 +1371,7 @@ function alphaXml(color: string): string {
   return `<a:alpha val="${Math.round((a / 255) * 100000)}"/>`
 }
 
-function srgbClrXml(color: string): string {
+export function srgbClrXml(color: string): string {
   const alpha = alphaXml(color)
   return alpha
     ? `<a:srgbClr val="${hex6(color)}">${alpha}</a:srgbClr>`
@@ -1902,7 +1902,11 @@ export interface BackgroundImagePatch {
 }
 
 export type BackgroundFillPatch =
-  string | GradientFillPatch | BackgroundImagePatch | { schemeClrXml: string }
+  | string
+  | GradientFillPatch
+  | BackgroundImagePatch
+  | { schemeClrXml: string }
+  | { rawFillXml: string }
 
 /**
  * In-place patch of a slide's bodyPrefix: replace/inject the <p:bg> under <p:cSld>
@@ -1931,6 +1935,15 @@ export function patchSlideBackgroundXml(bodyPrefix: string, fill: BackgroundFill
   if (!cSld) return bodyPrefix
   const at = cSld.index + cSld[0].length
   return bodyPrefix.slice(0, at) + bgXml + bodyPrefix.slice(at)
+}
+
+/** The fill of the slide's own <p:bg>, as the file has it. */
+export function slideBackgroundFillXml(bodyPrefix: string): string | undefined {
+  const open = /<p:bgPr(?:\s[^>]*)?>/.exec(bodyPrefix)
+  const end = open ? bodyPrefix.indexOf('</p:bgPr>', open.index) : -1
+  if (!open || end < 0) return undefined
+  const fill = topLevelChildren(bodyPrefix, open.index + open[0].length, end)[0]
+  return fill && bodyPrefix.slice(fill.start, fill.end)
 }
 
 /** Remove the slide's own <p:bg> override (background falls back to layout/master). */

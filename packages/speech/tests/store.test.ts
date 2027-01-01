@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SpeechModel } from '../src/models'
+import { FORMER_FILES, type SpeechModel } from '../src/models'
 import { ModelStore, type Fetch } from '../src/store'
 
 const model = (file: string, bytes: Buffer, mirror = ''): SpeechModel => ({
@@ -281,6 +281,19 @@ describe('a file the person has', () => {
     }
     expect(existsSync(join(dir, 'words.gguf'))).toBe(false)
   })
+})
+
+it('deletes what only earlier versions used, also where the video editor kept it', async () => {
+  const models = store()
+  await models.removeFormer() // there is no folder yet
+  await models.get([WORDS], { signal })
+  const [former] = FORMER_FILES
+  await writeFile(join(dir, former!), 'old')
+  await writeFile(join(older, former!), 'old')
+  await writeFile(join(older, `${former!}.part`), 'half')
+  await models.removeFormer()
+  expect(await readdir(dir)).toEqual(['words.gguf'])
+  expect(await readdir(older)).toEqual([])
 })
 
 describe('deleting', () => {

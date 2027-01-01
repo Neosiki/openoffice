@@ -2,6 +2,7 @@ import type { AiPanelPrefs } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { AiToolCapabilities } from '@genoffice/ai-search'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
 import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { ExportImageMime } from './export-image-mime'
 import type { SubscriptionApi } from './subscription-api'
@@ -52,6 +53,8 @@ export const MARKDOWN_CHANNELS = {
   saveImage: 'markdown:save-image',
   readImage: 'markdown:read-image',
   saveImageAs: 'markdown:save-image-as',
+  /** invoke(tree) → boolean: open the AI mind map card's tree as a new map tab */
+  openMindMapInEditor: 'markdown:open-mind-map-in-editor',
   getImageHost: 'markdown:get-image-host',
   setImageHost: 'markdown:set-image-host',
   getMarkdownTheme: 'markdown:get-theme',
@@ -601,6 +604,12 @@ export interface MarkdownApi {
   readImage(src: string): Promise<ImageData | null>
   /** Save a displayed image (md-asset://, data: or remote URL) through a Save dialog */
   saveImageAs(src: string): Promise<{ ok: boolean; path?: string; error?: string }>
+  /**
+   * The AI mind map card's "make a GenOffice mind map": the shell opens a new,
+   * unsaved map tab built from the tree. False when nothing opened (the
+   * standalone app, a tree that does not read, the editor left off).
+   */
+  openMindMapInEditor(tree: MindMapTreeNode): Promise<boolean>
   /** Native context menu "View Image" → renderer opens the viewer */
   onViewImage(handler: (src: string) => void): () => void
   /** Shell menu export → renderer serializes and calls exportDocx/exportPdf */

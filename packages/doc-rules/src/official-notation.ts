@@ -25,6 +25,25 @@ function clock(hour: number, minute: number): string | null {
 }
 
 /**
+ * The hour on the 24-hour clock of an hour up to 12 with its part of the day. 12 is noon with
+ * 오후 and 낮 and midnight with the others; 낮 runs from the late morning into the afternoon and
+ * 밤 from the evening past midnight.
+ */
+function hourOfDay(part: string, hour: number): number {
+  switch (part) {
+    case '오후':
+      return hour === 12 ? 12 : hour + 12
+    case '낮':
+      return hour >= 10 ? hour : hour + 12
+    case '저녁':
+    case '밤':
+      return hour === 12 ? 0 : hour >= 6 || part === '저녁' ? hour + 12 : hour
+    default:
+      return hour === 12 ? 0 : hour
+  }
+}
+
+/**
  * Times written in words (`오후 2시`, `14시 30분`) where the official rule wants the 24-hour
  * clock with a colon (`14:00`, `14:30`), and clock times whose hour under ten lacks its zero
  * (`9:30` → `09:30`). Durations (`2시간`, `30분간`) are not times.
@@ -40,9 +59,7 @@ export function readWordTimes(text: string): TimeHit[] {
     let hour = Number(m[2])
     const minute = m[4] ? 30 : m[3] ? Number(m[3]) : 0
     if (hour > 12) continue
-    const pm = m[1] === '오후' || m[1] === '저녁' || (m[1] === '밤' && hour >= 6)
-    if (pm && hour < 12) hour += 12
-    if (m[1] === '오전' && hour === 12) hour = 0
+    hour = hourOfDay(m[1]!, hour)
     const suggested = clock(hour, minute)
     if (!suggested) continue
     taken.push([start, start + m[0].length])
@@ -181,16 +198,19 @@ export type DateHit = {
 
 const DATE_WITH_DAY_RE =
   /(?:((?:19|20)\d{2})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*[(（]\s*([월화수목금토일])\s*(?:요일)?\s*[)）]/g
-const FULL_DATE_RE = /((?:19|20)\d{2})\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}/
+const FULL_DATE_RE = /((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*\d{1,2}/
 
 /**
  * Dates written with a day (`2026. 11. 16.(월)`) whose day is wrong, or which do not exist
  * (`2. 30.`). A date without its year counts only after a full date in the same paragraph
- * (`2026. 3. 2.(월)~3. 6.(금)`), whose year it takes; with no year before it, it is skipped.
+ * (`2026. 3. 2.(월)~3. 6.(금)`), whose year it takes; with no year before it, it is skipped. One that comes earlier in the year
+ * than the date before it may be in the next year (`2026. 12. 30.(수)~1. 2.(토)`): its day of the
+ * week tells.
  */
 export function readWrongWeekdays(text: string): DateHit[] {
   const out: DateHit[] = []
   let year: number | null = null
+  let lastMonth = 0
   const firstYear = FULL_DATE_RE.exec(text)
   for (const m of text.matchAll(DATE_WITH_DAY_RE)) {
     if (m[1]) year = Number(m[1])
@@ -198,10 +218,16 @@ export function readWrongWeekdays(text: string): DateHit[] {
       // a year-less date before any full one: use that one's year only when it comes first
       if (!firstYear || (firstYear.index ?? 0) > (m.index ?? 0)) continue
       year = Number(firstYear[1])
+      lastMonth = Number(firstYear[2])
     }
     const month = Number(m[2])
     const day = Number(m[3])
     if (month < 1 || month > 12 || day < 1) continue
+    if (!m[1] && month < lastMonth) {
+      const next = new Date(Date.UTC(year + 1, month - 1, day))
+      if (next.getUTCMonth() === month - 1 && WEEKDAYS[next.getUTCDay()] === m[4]) year += 1
+    }
+    lastMonth = month
     const date = new Date(Date.UTC(year, month - 1, day))
     const exists = date.getUTCMonth() === month - 1 && date.getUTCDate() === day
     if (!exists) {
@@ -360,10 +386,14 @@ function sameSum(amount: number, expected: number): boolean {
 
 export type BudgetProblem = { row: number; label: string }
 
+/** Whether an amount cell says there is no amount: empty or a dash. */
+const isNoAmount = (text: string | undefined): boolean => /^[\s\-–—ㅡ]*$/.test(text ?? '')
+
 /**
  * Rows of a budget table whose amount is not quantity × unit price, and subtotal and total
  * rows that are not the sum of the rows they close. A table qualifies only when one header
- * row names a unit price and an amount column; anything not a plain number is skipped.
+ * row names a unit price and an amount column; anything not a plain number is skipped, and with
+ * it the sums it belongs to (`△5,000`, `협의`): they cannot be checked without it.
  */
 export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   const at = new Map<string, TableCell>()
@@ -388,6 +418,9 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   let sinceSubtotal = 0
   let items = 0
   let itemCount = 0
+  // an amount that is no plain number, in the rows since the last subtotal and in all of them
+  let unreadSinceSubtotal = false
+  let unread = false
   // a planned budget puts its 합계 first, under the head; it is checked once the items are read
   let leadingTotal: { row: number; amount: number } | null = null
   for (let row = headRow + 1; row < rows; row++) {
@@ -398,6 +431,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
       if (
         amount !== null &&
         itemCount > 0 &&
+        !unreadSinceSubtotal &&
         !sameSum(amount, sinceSubtotal) &&
         !sameSum(sinceSubtotal, amount)
       ) {
@@ -407,6 +441,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
         })
       }
       sinceSubtotal = 0
+      unreadSinceSubtotal = false
       continue
     }
     if (TOTAL_RE.test(label)) {
@@ -414,7 +449,13 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
         leadingTotal = { row, amount }
         continue
       }
-      if (amount !== null && itemCount > 0 && !sameSum(amount, items) && !sameSum(items, amount)) {
+      if (
+        amount !== null &&
+        itemCount > 0 &&
+        !unread &&
+        !sameSum(amount, items) &&
+        !sameSum(items, amount)
+      ) {
         out.push({
           row,
           label: `${row + 1}행 합계 ${withCommas(String(amount))} ≠ ${withCommas(String(items))}`,
@@ -422,7 +463,10 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
       }
       continue
     }
-    if (amount === null) continue
+    if (amount === null) {
+      if (!isNoAmount(at.get(`${row}/${amountCol}`)?.text)) unread = unreadSinceSubtotal = true
+      continue
+    }
     sinceSubtotal += amount
     items += amount
     itemCount += 1
@@ -441,6 +485,7 @@ export function budgetProblems(cells: readonly TableCell[]): BudgetProblem[] {
   if (
     leadingTotal &&
     itemCount > 0 &&
+    !unread &&
     !sameSum(leadingTotal.amount, items) &&
     !sameSum(items, leadingTotal.amount)
   ) {

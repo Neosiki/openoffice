@@ -1,4 +1,4 @@
-/** What is written down of a recording while it still goes on. */
+/** What is heard of a recording while it still goes on. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SpeechError } from '@genoffice/speech'
@@ -101,7 +101,7 @@ afterEach(async () => {
 })
 
 describe('a recording that goes on', () => {
-  it('is written down every few minutes, and only the rest of it when it is over', async () => {
+  it('is heard every few minutes, and written down when it is over', async () => {
     const { asked } = place.speech
     for (const minutes of [1, 2, 2.9, 3]) at(minutes)
     await calm()
@@ -123,18 +123,17 @@ describe('a recording that goes on', () => {
     expect(asked).toHaveLength(1)
     at(8, { gaps: [{ atMs: 7 * MINUTE }] })
     await calm()
-    expect(asked[1]).toMatchObject({ known: 'start', fromMs: 238_500, gaps: [7 * MINUTE] })
+    expect(asked[1]).toMatchObject({ known: 'start', fromMs: 0, gaps: [7 * MINUTE] })
 
     const doc = await finished(485, [{ atMs: 7 * MINUTE }])
     expect(asked).toHaveLength(3)
     // By its name the engine finds what it remembers of the voices.
-    expect(asked[2]).toMatchObject({ recording: session, known: 'start', fromMs: 478_500 })
+    expect(asked[2]).toMatchObject({ recording: session, known: 'start', fromMs: 0 })
     expect(asked[2]).toMatchObject({ durationMs: 485_000 })
     expect(asked[2]!.grows).toBeUndefined()
     const { transcript } = doc.saved
     expect(transcript).toMatchObject({ state: 'done', nextMs: 485_000 })
-    expect(textOf(doc.saved).split(' ')).toHaveLength(486)
-    expect(textOf(doc.saved).startsWith(words(0, 200))).toBe(true)
+    expect(textOf(doc.saved)).toBe(words(0, 485))
   })
 
   it('that has gone on for long is caught up with bit by bit', async () => {
@@ -182,7 +181,7 @@ describe('a recording that goes on', () => {
     place.speech.begin()
     place.speech.allow(3)
     at(10)
-    await until('three pieces', () => heardOf()?.pieces.length === 3)
+    await until('three seconds', () => place.speech.waits)
     expect(place.speech.running).toBe(1)
     at(10.1, { status: { power: { awake: true, battery: true, screenKeptOn: false } } })
     await calm()
@@ -191,7 +190,7 @@ describe('a recording that goes on', () => {
     await calm()
     expect(place.speech.asked.map(({ known, fromMs }) => [known, fromMs])).toEqual([
       ['nothing', 0],
-      ['start', 3_000],
+      ['start', 0],
     ])
     expect(place.speech.asked).toHaveLength(2)
   })
@@ -200,11 +199,12 @@ describe('a recording that goes on', () => {
     place.speech.begin()
     place.speech.allow(3)
     at(10)
-    await until('three pieces', () => heardOf()?.pieces.length === 3)
+    await until('three seconds', () => place.speech.waits)
     over()
     place.speech.allow(PLENTY)
     await calm()
-    expect(heardOf()!.pieces).toHaveLength(3)
+    expect(place.speech.running).toBe(0)
+    expect(heardOf()).toMatchObject({ stretches: null, pieces: [], nextMs: 0 })
   })
 
   it('is not heard again and again by an engine that fails, but the next one is', async () => {
@@ -231,7 +231,7 @@ describe('a recording that goes on', () => {
     at(12)
     await calm()
     expect(speech.asked).toHaveLength(3)
-    expect(heardOf()!.nextMs).toBe(10 * MINUTE)
+    expect(speech.asked.at(-1)).toMatchObject({ durationMs: 10 * MINUTE })
   })
 })
 
@@ -241,7 +241,8 @@ describe('what was heard while it went on', () => {
     at(4)
     await calm()
     const short = await finished(100)
-    expect(asked.at(-1)).toMatchObject({ known: 'nothing', fromMs: 0 })
+    // The engine, which heard more than that, begins again by itself (`Speech.findVoices`).
+    expect(asked.at(-1)).toMatchObject({ known: 'start', fromMs: 0, durationMs: 100_000 })
     expect(textOf(short.saved)).toBe(words(0, 100))
 
     await begin()
@@ -273,7 +274,7 @@ describe('a recording that is added to a note', () => {
       ...{ fromMs: 3_000, durationMs: 6 * MINUTE + 1_500, gaps: [63_000], known: 'nothing' },
     })
     const doc = await finished(365)
-    expect(place.speech.asked.at(-1)).toMatchObject({ known: 'start', fromMs: 361_500 })
+    expect(place.speech.asked.at(-1)).toMatchObject({ known: 'start', fromMs: 3_000 })
     expect(doc.saved.manifest.durationMs).toBe(368_000)
     expect(textOf(doc.saved).startsWith(words(0, 200))).toBe(true)
     expect(doc.saved.transcript.nextMs).toBe(368_000)

@@ -6,5 +6,5 @@ export const tr = {
   homeAsking: '{count} soru',
   homeStopped: '{count} belge durdu',
   homeMade: '{count} yeni belge',
-  homeWriting: '{count} belge yazılıyor',
+  homeWriting: '{count} belge üzerinde çalışılıyor',
 } satisfies Record<keyof typeof en, string>

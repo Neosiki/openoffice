@@ -30,6 +30,22 @@ export interface SaveNotice {
   link?: { file: string; label: string }
 }
 
+/** The line above a document an AI changes for its project, and after that */
+export interface AiNotice {
+  /** Never given twice, also not when `ai` is another one: the page says each number once */
+  number: number
+  /**
+   * `changing`: it works on the document; `ready`: the changes are made and wait until the
+   * document is saved; `changed`: they are in it, and the tab opened it again
+   */
+  ai: 'changing' | 'ready' | 'changed'
+  /** Only with `changed`: places it changed, and those left as the person wrote them meanwhile */
+  made?: number
+  kept?: number
+  /** Only with `changed`: the tab could not open it again and shows the text of before */
+  reopen?: 'stuck'
+}
+
 /** Where a line stands in the window, in its CSS px */
 export interface LineRect {
   left: number
@@ -39,10 +55,13 @@ export interface LineRect {
   maxHeight: number
 }
 
-export type SaveNoticeLine = SaveNotice & LineRect
+export type SaveNoticeLine = (SaveNotice | AiNotice) & LineRect
 
-/** `align` is not offered with a `link`, and `open` only then */
-export const SAVE_NOTICE_ANSWERS = ['align', 'keep', 'open', 'close'] as const
+/**
+ * `align` is not offered with a `link`, and `open` only then. An `AiNotice` has `stop` until the
+ * document is `changed`, then `check`, which shows the changed places in the project's tab
+ */
+export const SAVE_NOTICE_ANSWERS = ['align', 'keep', 'open', 'close', 'stop', 'check'] as const
 export type SaveNoticeAnswer = (typeof SAVE_NOTICE_ANSWERS)[number]
 
 export interface SaveNoticeApi {

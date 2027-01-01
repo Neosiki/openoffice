@@ -30,6 +30,7 @@ import {
 } from '@genoffice/pptx-render'
 import {
   fillToKonva,
+  isPattern,
   hasBlipEffects,
   processedImage,
   processedImageKey,
@@ -57,7 +58,7 @@ import {
 } from './konva-adapter'
 import { ChartBody } from './ChartBody'
 import { needsTextFrameHitArea } from './text-hit-area'
-import { warpGlyphs, measureGlyph } from './text-warp'
+import { measureGlyph, textTilt, tiltGlyphs, warpGlyphs } from './text-warp'
 import { CANVAS_COLORS } from './canvas-colors'
 import { gradientOutline } from './gradient-outline'
 import { cellFace, solidCells } from './table-fills'
@@ -66,10 +67,12 @@ import {
   outsideOf,
   pictureLayers,
   pictureLine,
+  reflected,
   reflectedSpan,
   type PictureLine,
 } from './picture-draw'
 import { usePicturePreview } from './picture-preview'
+import { useShownScale } from './shown-scale'
 import { castGlow, castShadow, laidOver, sheet, softenEdges, type Laid } from './silhouette'
 
 export interface NodeBodyProps {
@@ -101,20 +104,21 @@ export const NodeBody = React.memo(function NodeBody({
   // repaints stale positions).
   useSyncExternalStore(subscribeFontsEpoch, getFontsEpoch)
   const preview = usePicturePreview(node.sourceId)
+  const shown = useShownScale(hasPattern(node))
   const { box } = node
 
   // Reflection: a flipped fading copy of the node drawn below it, then the node itself
   // (the copy renders through NodeBody recursively with the reflection stripped)
   const nodeRefl =
-    node.type === 'shape' || node.type === 'text' || node.type === 'picture'
-      ? (node as ShapeRenderNode | PictureRenderNode).reflection
-      : undefined
+    node.type === 'group' || node.type === 'chart' || node.type === 'placeholder-chip'
+      ? undefined
+      : (node as ShapeRenderNode | PictureRenderNode | TableRenderNode).reflection
   if (nodeRefl) {
     const clone = { ...node, reflection: undefined } as RenderNode
     return (
       <>
         <ReflectionCopy
-          node={clone}
+          node={reflected(node)}
           images={images}
           refl={nodeRefl}
           w={box.w}
@@ -188,7 +192,7 @@ export const NodeBody = React.memo(function NodeBody({
       <Rect
         width={box.w}
         height={box.h}
-        {...fillToKonva(pic.fill, box.w, box.h, images, { x: box.x, y: box.y })}
+        {...fillToKonva(pic.fill, box.w, box.h, images, undefined, shown)}
       />
     )
     if (!img)
@@ -261,7 +265,7 @@ export const NodeBody = React.memo(function NodeBody({
     const table = node as TableRenderNode
     const tblW = table.gridX[table.gridX.length - 1] ?? node.box.w
     const tblH = table.gridY[table.gridY.length - 1] ?? node.box.h
-    return (
+    const faces = (
       <>
         {table.bgFill && (
           <Rect
@@ -269,7 +273,7 @@ export const NodeBody = React.memo(function NodeBody({
             y={0}
             width={tblW}
             height={tblH}
-            {...fillToKonva(table.bgFill, tblW, tblH, images, { x: box.x, y: box.y })}
+            {...fillToKonva(table.bgFill, tblW, tblH, images, undefined, shown)}
           />
         )}
         {[...solidCells(table)].map(([color, data]) => (
@@ -280,10 +284,7 @@ export const NodeBody = React.memo(function NodeBody({
             {cell.fill.kind !== 'solid' && (
               <Rect
                 {...cellFace(cell)}
-                {...fillToKonva(cell.fill, cell.w, cell.h, images, {
-                  x: box.x + cell.x,
-                  y: box.y + cell.y,
-                })}
+                {...fillToKonva(cell.fill, cell.w, cell.h, images, undefined, shown)}
               />
             )}
             {cell.bevel && <CellBevelBands cell={cell} bevel={cell.bevel} />}
@@ -297,11 +298,23 @@ export const NodeBody = React.memo(function NodeBody({
             {...strokeToKonva(line.stroke)}
           />
         ))}
+      </>
+    )
+    return (
+      <>
+        {table.shadow ? (
+          <TableShadow table={table} w={tblW} h={tblH}>
+            {faces}
+          </TableShadow>
+        ) : (
+          faces
+        )}
         {table.cells.map((cell, i) => {
           const cellGlyphs =
             hideCellText && cell.row === hideCellText.row && cell.col === hideCellText.col
               ? []
               : layoutGlyphs(cell.text)
+          const letters = cellGlyphs.length ? cell.text?.art : undefined
           return (
             <React.Fragment key={i}>
               {/* Highlight backgrounds first, so a run's highlight never covers a neighbor's glyphs */}
@@ -319,7 +332,12 @@ export const NodeBody = React.memo(function NodeBody({
                     />
                   ),
               )}
-              {cellGlyphs.map((g, j) => (
+              {letters?.map((n) => (
+                <Group key={n.id} x={cell.x + cell.text!.insets.l} y={cell.y + cell.text!.insets.t}>
+                  <StaticNode node={n} images={images} />
+                </Group>
+              ))}
+              {(letters ? [] : cellGlyphs).map((g, j) => (
                 <Text
                   key={j}
                   x={cell.x + (cell.text?.insets.l ?? 0) + g.x}
@@ -385,27 +403,30 @@ export const NodeBody = React.memo(function NodeBody({
 
   // shape / text
   const shape = node as ShapeRenderNode
-  const at = { x: box.x, y: box.y }
-  const fillProps = fillToKonva(shape.fill, box.w, box.h, images, at, gradientOutline(shape))
+  const fillProps = fillToKonva(shape.fill, box.w, box.h, images, gradientOutline(shape), shown)
   const strokeProps = strokeToKonva(outlineStroke(shape), { w: box.w, h: box.h })
   // soft edges take the shadow and the glow with them: SoftEdges casts all three
   const soft = shape.softEdgePx ?? 0
   const glowOv = soft ? null : shapeGlow(shape)
   const shadowProps = soft ? {} : shadowToKonva(shape.shadow, glowOv ? undefined : shape.glow)
-  let glyphs = hideText ? [] : shapeGlyphs(shape)
+  const letters = hideText ? undefined : shape.text?.art
+  let glyphs = hideText || (letters && shape.text?.txWarp) ? [] : shapeGlyphs(shape)
   // WordArt envelope warp: per-character transforms replace the straight runs
   const txWarp = shape.text?.txWarp
   const warped =
-    txWarp && glyphs.length
+    txWarp && !letters && glyphs.length
       ? warpGlyphs(
           glyphs,
           Math.max(box.w - (shape.text?.insets.l ?? 0) - (shape.text?.insets.r ?? 0), 1),
           Math.max(box.h - (shape.text?.insets.t ?? 0) - (shape.text?.insets.b ?? 0), 1),
           txWarp,
           measureGlyph,
+          shape.text?.lines[0]?.align,
         )
       : null
   if (warped) glyphs = warped
+  const tilt = letters || !glyphs.length ? null : textTilt(shape)
+  if (tilt) glyphs = tiltGlyphs(glyphs, box.w, box.h, tilt, measureGlyph)
 
   const line = shape.drawnLine && (
     <Path
@@ -465,10 +486,10 @@ export const NodeBody = React.memo(function NodeBody({
           <Path
             key={i}
             data={layer.path}
-            fillRule="evenodd"
+            fillRule={shape.fillRule ?? 'evenodd'}
             {...(layer.fill === shape.fill
               ? fillProps
-              : fillToKonva(layer.fill, box.w, box.h, images, at, gradientOutline(shape)))}
+              : fillToKonva(layer.fill, box.w, box.h, images, gradientOutline(shape), shown))}
             {...(together ? strokeProps : {})}
             {...(layer.shadow ? shadowProps : {})}
           />
@@ -525,7 +546,7 @@ export const NodeBody = React.memo(function NodeBody({
   // Extrusion replaces the flat geometry, so a flat-geometry overlay would paint over the
   // 3D faces — the base fill already went through scene3d shading, skip the overlay.
   if (shape.fillOverlay && !shape.extrusion) {
-    const oProps = fillToKonva(shape.fillOverlay, box.w, box.h, images, { x: box.x, y: box.y })
+    const oProps = fillToKonva(shape.fillOverlay, box.w, box.h, images, undefined, shown)
     const sameGeom = (props: Record<string, unknown>): React.ReactNode => {
       const common = { listening: false, ...props }
       if (shape.fillPathData || shape.pathData)
@@ -576,6 +597,7 @@ export const NodeBody = React.memo(function NodeBody({
       box.w,
       box.h,
       caster.outlinePx,
+      shape.base,
     )
     if (ov) {
       const img = (
@@ -626,9 +648,15 @@ export const NodeBody = React.memo(function NodeBody({
               />
             ),
         )}
+        {letters?.map((node) => (
+          <Group key={node.id} x={shape.text!.insets.l} y={shape.text!.insets.t}>
+            <StaticNode node={node} images={images} />
+          </Group>
+        ))}
         {/* WordArt text extrusion: dark offset layers behind every glyph; PowerPoint's 3D
           material also tints the face glyphs with the extrusion color (front stays lighter) */}
         {shape.text?.extrusion &&
+          !letters &&
           glyphs.flatMap((g, i) =>
             [1, 0.5].map((k) => (
               <Text
@@ -652,6 +680,7 @@ export const NodeBody = React.memo(function NodeBody({
             )),
           )}
         {glyphs.map((g, i) => {
+          if (letters) return null
           if (g.image) {
             const img = images.get(g.image)
             if (!img) return null
@@ -682,6 +711,7 @@ export const NodeBody = React.memo(function NodeBody({
               scaleY={g.scaleY ?? 1}
               offsetX={g.offsetX ?? 0}
               offsetY={g.offsetY ?? 0}
+              skewX={g.skewX ?? 0}
               letterSpacing={g.letterSpacing ?? 0}
               unkerned={g.unkerned}
               fill={
@@ -715,7 +745,8 @@ export const NodeBody = React.memo(function NodeBody({
         {/* Reflections: faded mirror below each run (PowerPoint fades it out; approximated flat) */}
         {glyphs.map(
           (g, i) =>
-            g.reflection && (
+            g.reflection &&
+            !letters && (
               <Text
                 key={`rf${i}`}
                 x={(shape.text?.insets.l ?? 0) + g.x}
@@ -893,6 +924,38 @@ function SoftEdges({
       {/* what one clicks on is the shape, not what is left of it */}
       <Rect width={w} height={h} fill="rgba(0,0,0,0)" />
       {laid.map(laidImage)}
+    </>
+  )
+}
+
+/** The fills and the lines of a table over the shadow they cast together, or under an inner one */
+function TableShadow({
+  table,
+  w,
+  h,
+  children,
+}: {
+  table: TableRenderNode
+  w: number
+  h: number
+  children: React.ReactNode
+}) {
+  const srcRef = useRef<Konva.Group>(null)
+  const [cast, setCast] = useState<Laid | null>(null)
+  useLayoutEffect(() => {
+    // half of an outer line is outside the box
+    const pad = Math.ceil(Math.max(0, ...table.lines.map((l) => l.stroke.widthPx)) / 2) + 1
+    const drawn = groupBitmap(srcRef.current, w, h, pad, 2)
+    setCast(drawn && table.shadow ? castShadow(drawn, table.shadow, w, h) : null)
+  }, [table, w, h])
+  return (
+    <>
+      <Group ref={srcRef} visible={false} listening={false}>
+        {children}
+      </Group>
+      {cast && !table.shadow?.inner && laidImage(cast, 0)}
+      {children}
+      {cast && table.shadow?.inner && laidImage(cast, 0)}
     </>
   )
 }
@@ -1078,6 +1141,16 @@ export const StaticNode = React.memo(function StaticNode({
     </Group>
   )
 })
+
+/** Whether a node has a pattern fill of its own (a group's are its members') */
+function hasPattern(node: RenderNode): boolean {
+  if (node.type === 'table') {
+    const table = node as TableRenderNode
+    return isPattern(table.bgFill) || table.cells.some((cell) => isPattern(cell.fill))
+  }
+  const { fill, fillOverlay } = node as ShapeRenderNode
+  return isPattern(fill) || isPattern(fillOverlay)
+}
 
 /** Four mitred bevel bands of a cell3D table cell, each a linear gradient from the outer edge
     inward. They stay listening: the face rect is inset under them, so the ring is the cell's

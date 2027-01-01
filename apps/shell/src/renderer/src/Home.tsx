@@ -29,6 +29,7 @@ import iconWhiteboard from './assets/file-whiteboard.svg'
 import iconVoice from './assets/file-voice.svg'
 import iconImage from './assets/file-image.svg'
 import { placeFolderMenu } from './folder-menu-position'
+import { sortByModified, type ModifiedSortOrder } from './file-sort'
 import {
   canQuickRemoveRecentRow,
   isRecentRowRemoveKey,
@@ -89,6 +90,8 @@ import type { QuickLookPayload } from '../../shared/quick-look-api'
 import { agentText } from './i18n/strings-agent'
 import { DriveNavIcon, useDriveState } from './drive-state'
 import { driveUiText } from './i18n/strings-drive'
+import { WebDavNavIcon, useWebDavServers } from './webdav-state'
+import { webdavUiText } from './i18n/strings-webdav'
 import { projectsText } from './i18n/strings-projects'
 import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import { imageEditorOffered } from '../../shared/image-editor-query'
@@ -101,6 +104,7 @@ const SettingsModal = lazy(() =>
 )
 const KbAskPanel = lazy(() => import('./KbAskPanel').then((m) => ({ default: m.KbAskPanel })))
 const DrivePanel = lazy(() => import('./DrivePanel').then((m) => ({ default: m.DrivePanel })))
+const WebDavPanel = lazy(() => import('./WebDavPanel').then((m) => ({ default: m.WebDavPanel })))
 const ProjectsPanel = lazy(() =>
   import('./ProjectsPanel').then((m) => ({ default: m.ProjectsPanel })),
 )
@@ -281,6 +285,7 @@ function MoreDots() {
 
 const timeFormatters = new Map<string, Intl.DateTimeFormat>()
 const dateFormatters = new Map<string, Intl.DateTimeFormat>()
+const yearDateFormatters = new Map<string, Intl.DateTimeFormat>()
 
 function cachedTimeFormat(locale: string): Intl.DateTimeFormat {
   let fmt = timeFormatters.get(locale)
@@ -300,16 +305,31 @@ function cachedDateFormat(locale: string): Intl.DateTimeFormat {
   return fmt
 }
 
-function formatModified(mtimeMs: number, i18n: I18n): string {
+/** the same date with its year, for the ones outside this year */
+function cachedYearDateFormat(locale: string): Intl.DateTimeFormat {
+  let fmt = yearDateFormatters.get(locale)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' })
+    yearDateFormatters.set(locale, fmt)
+  }
+  return fmt
+}
+
+export function formatModified(
+  mtimeMs: number,
+  i18n: Pick<I18n, 't' | 'dateLocale'>,
+  now = new Date(),
+): string {
   const date = new Date(mtimeMs)
-  const now = new Date()
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((startOfDay(now) - startOfDay(date)) / 86400000)
-  if (days <= 0) {
+  if (days === 0) {
     return `${i18n.t('today')} · ${cachedTimeFormat(i18n.dateLocale).format(date)}`
   }
   if (days === 1) return i18n.t('yesterday')
-  return cachedDateFormat(i18n.dateLocale).format(date)
+  // a date ahead of the clock (another PC's, a wrong clock) is shown as the date it is
+  const format = date.getFullYear() === now.getFullYear() ? cachedDateFormat : cachedYearDateFormat
+  return format(i18n.dateLocale).format(date)
 }
 
 function formatSize(bytes: number): string {
@@ -1285,6 +1305,16 @@ export function Home({
   const [driveMode, setDriveMode] = useState(false)
   const driveState = useDriveState()
   const driveOffered = driveState !== null && driveState.state !== 'unavailable'
+  // WebDAV servers take over the content area the same way
+  const [webdavMode, setWebdavMode] = useState(false)
+  // offered only once a server is added: without one, the home list is unchanged
+  const webdavServers = useWebDavServers()
+  const webdavOffered =
+    (webdavServers?.length ?? 0) > 0 && typeof window.aiOfficeWebDav?.servers === 'function'
+  // the last server was removed while its screen was open: back to the normal home
+  useEffect(() => {
+    if (webdavServers !== null && !webdavOffered) setWebdavMode(false)
+  }, [webdavServers, webdavOffered])
   // the list of projects (decision 0088) takes over the content area the same way
   const [projectsMode, setProjectsMode] = useState(false)
   const projectsOffered = typeof window.projectFolderApi?.listProjects === 'function'
@@ -1328,8 +1358,9 @@ export function Home({
   const composingRef = useRef(false)
   const searchSeq = useRef(0)
   const searchActive = searchQuery.trim().length > 0
-  // modified-column sort (WPS-style header popover), shared by the global and folder tables
-  const [fileSort, setFileSort] = useState<'recent' | 'oldest'>('recent')
+  // modified-column sort (WPS-style header popover), shared by the global and folder tables;
+  // null until one is picked: the lists keep the order they come in (Recents: last opened first)
+  const [fileSort, setFileSort] = useState<ModifiedSortOrder | null>(null)
   const [fileSortMenuOpen, setFileSortMenuOpen] = useState(false)
   const fileSortRef = useRef<HTMLDivElement>(null)
   const [rowMenu, setRowMenu] = useState<string | null>(null)
@@ -1611,11 +1642,14 @@ export function Home({
   const loadMoreRef = useRef(loadMore)
   loadMoreRef.current = loadMore
 
-  // oldest-first over a partially loaded list would miss the tail pages —
-  // keep pulling until the list is complete (backend caps recents at 100)
+  // a picked sort orders the whole list by time, so a partially loaded list would
+  // miss rows from the tail pages — keep pulling until the list is complete (backend
+  // caps recents at 100). Starred pages already come newest first. loadingMore: a page
+  // dropped as stale leaves the count unchanged and has to be asked for again
   useEffect(() => {
-    if (fileSort === 'oldest' && hasMore) loadMoreRef.current()
-  }, [fileSort, hasMore, entries.length])
+    if (!hasMore || loadingMore || fileSort === null) return
+    if (view === 'recent' || fileSort === 'oldest') loadMoreRef.current()
+  }, [view, fileSort, hasMore, loadingMore, entries.length])
 
   // Load the next page once the bottom sentinel enters the viewport (240px early);
   // depending on entries.length rebuilds the observer after each page — observe fires an immediate
@@ -1677,6 +1711,20 @@ export function Home({
     },
   )
 
+  // the order a list has before a sort is picked; Starred already comes newest first,
+  // so it has no order of its own to offer
+  const ownOrder: StringKey | null = selectedFolder
+    ? 'cloudSortDefault'
+    : view === 'recent'
+      ? 'cloudSortOpened'
+      : null
+  const shownSort = fileSort ?? (ownOrder ? null : 'recent')
+  const sortOptions: { key: ModifiedSortOrder | null; label: StringKey }[] = [
+    ...(ownOrder ? [{ key: null, label: ownOrder }] : []),
+    { key: 'recent', label: 'cloudSortRecent' },
+    { key: 'oldest', label: 'cloudSortOldest' },
+  ]
+
   // WPS-style sortable "modified" column header, shared by both file tables
   const renderModifiedHeader = () => (
     <div className="cloud-col-sort" ref={fileSortRef}>
@@ -1693,7 +1741,14 @@ export function Home({
           viewBox="0 0 16 16"
           fill="none"
           aria-hidden="true"
-          style={fileSort === 'oldest' ? { transform: 'rotate(180deg)' } : undefined}
+          // no direction to show in the list's own order; the room stays so the header does not shift
+          style={
+            shownSort === null
+              ? { visibility: 'hidden' }
+              : shownSort === 'oldest'
+                ? { transform: 'rotate(180deg)' }
+                : undefined
+          }
         >
           <path
             d="M8 3v10M4.5 9.5L8 13l3.5-3.5"
@@ -1706,19 +1761,19 @@ export function Home({
       </button>
       {fileSortMenuOpen && (
         <div className="cloud-sort-menu" role="menu">
-          {(['recent', 'oldest'] as const).map((key) => (
+          {sortOptions.map(({ key, label }) => (
             <button
-              key={key}
-              className={fileSort === key ? 'active' : ''}
+              key={label}
+              className={shownSort === key ? 'active' : ''}
               role="menuitemradio"
-              aria-checked={fileSort === key}
+              aria-checked={shownSort === key}
               onClick={() => {
-                setFileSort(key)
+                if (key !== shownSort) setFileSort(key)
                 setFileSortMenuOpen(false)
               }}
             >
-              <SortCheck visible={fileSort === key} />
-              {t(key === 'recent' ? 'cloudSortRecent' : 'cloudSortOldest')}
+              <SortCheck visible={shownSort === key} />
+              {t(label)}
             </button>
           ))}
         </div>
@@ -1779,6 +1834,7 @@ export function Home({
     setSelectedFolder(null)
     setAskMode(false)
     setDriveMode(false)
+    setWebdavMode(false)
     setProjectsMode(false)
     setSelected(new Set())
     setRowMenu(null)
@@ -1801,6 +1857,7 @@ export function Home({
     setSelectedFolder(dir)
     setAskMode(false)
     setDriveMode(false)
+    setWebdavMode(false)
     setProjectsMode(false)
     setSelected(new Set())
     setRowMenu(null)
@@ -3069,11 +3126,13 @@ export function Home({
       return orderedSearchHits(searchPage.hits).map((h) => h.path)
     }
     if (selectedFolder && rootOf(selectedFolder, roots)?.readable) {
-      const sorted = fileSort === 'oldest' ? [...folderFiles].reverse() : folderFiles
-      return sorted.filter((e) => !e.missing).map((e) => e.path)
+      return sortByModified(folderFiles, fileSort)
+        .filter((e) => !e.missing)
+        .map((e) => e.path)
     }
-    const sorted = fileSort === 'oldest' ? [...entries].reverse() : entries
-    return sorted.filter((e) => !e.missing).map((e) => e.path)
+    return sortByModified(entries, fileSort)
+      .filter((e) => !e.missing)
+      .map((e) => e.path)
   })()
 
   useEffect(() => {
@@ -3204,7 +3263,7 @@ export function Home({
           }
           return
         }
-      } else if (event.key === ' ' && !askMode && !driveMode && !projectsMode) {
+      } else if (event.key === ' ' && !askMode && !driveMode && !webdavMode && !projectsMode) {
         const checkedPath = selectedFolder ? folderSelectedPaths[0] : selectedPaths[0]
         const candidate = hoveredFilePathRef.current ?? checkedPath ?? null
         if (candidate) {
@@ -3237,7 +3296,8 @@ export function Home({
   function renderFolderContent() {
     if (roots.length === 0) return null
     const total = folderSubfolders.length + folderFiles.length
-    const sortedFiles = fileSort === 'oldest' ? [...folderFiles].reverse() : folderFiles
+    const sortedSubfolders = sortByModified(folderSubfolders, fileSort)
+    const sortedFiles = sortByModified(folderFiles, fileSort)
     return (
       <main className="content">
         <section className="quick-start" aria-label={t('secQuickStart')}>
@@ -3332,7 +3392,7 @@ export function Home({
                 <span />
               </div>
               <ul className="recent-list">
-                {folderSubfolders.map((entry) => renderSubfolderRow(entry))}
+                {sortedSubfolders.map((entry) => renderSubfolderRow(entry))}
                 {sortedFiles.map((entry) => renderFileRow(entry, 'folder'))}
               </ul>
             </div>
@@ -3498,9 +3558,7 @@ export function Home({
                 <span />
               </div>
               <ul className="recent-list">
-                {(fileSort === 'oldest' ? [...entries].reverse() : entries).map((entry) =>
-                  renderFileRow(entry, 'global'),
-                )}
+                {sortByModified(entries, fileSort).map((entry) => renderFileRow(entry, 'global'))}
               </ul>
               {hasMore && (
                 <div ref={sentinelRef} className="load-more" aria-hidden="true">
@@ -3523,7 +3581,13 @@ export function Home({
     })
 
   const activeNav =
-    !selectedFolder && !driveMode ? (projectsMode ? 'projects' : askMode ? 'ask' : view) : null
+    !selectedFolder && !driveMode && !webdavMode
+      ? projectsMode
+        ? 'projects'
+        : askMode
+          ? 'ask'
+          : view
+      : null
 
   const onSidebarResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     const startX = e.clientX
@@ -3610,6 +3674,7 @@ export function Home({
               onClick={() => {
                 setAskMode(true)
                 setDriveMode(false)
+                setWebdavMode(false)
                 setProjectsMode(false)
                 setSelectedFolder(null)
                 setSelected(new Set())
@@ -3642,6 +3707,7 @@ export function Home({
                 setProjectsMode(true)
                 setAskMode(false)
                 setDriveMode(false)
+                setWebdavMode(false)
                 setSelectedFolder(null)
                 setSelected(new Set())
                 setRowMenu(null)
@@ -3703,6 +3769,7 @@ export function Home({
               data-testid="home-drive-nav"
               onClick={() => {
                 setDriveMode(true)
+                setWebdavMode(false)
                 setAskMode(false)
                 setProjectsMode(false)
                 setSelectedFolder(null)
@@ -3712,6 +3779,24 @@ export function Home({
             >
               <DriveNavIcon />
               <span className="nav-label">{driveUiText(lang, 'driveNav')}</span>
+            </button>
+          )}
+          {webdavOffered && (
+            <button
+              className={`nav-item${webdavMode && !selectedFolder ? ' active' : ''}`}
+              data-testid="home-webdav-nav"
+              onClick={() => {
+                setWebdavMode(true)
+                setDriveMode(false)
+                setAskMode(false)
+                setProjectsMode(false)
+                setSelectedFolder(null)
+                setSelected(new Set())
+                setRowMenu(null)
+              }}
+            >
+              <WebDavNavIcon />
+              <span className="nav-label">{webdavUiText(lang, 'webdavNav')}</span>
             </button>
           )}
         </nav>
@@ -3730,6 +3815,14 @@ export function Home({
       <div className="sidebar-resizer" onPointerDown={onSidebarResizeStart} />
       {selectedFolder && rootOf(selectedFolder, roots)?.readable ? (
         renderFolderContent()
+      ) : webdavMode && webdavOffered ? (
+        <Suspense fallback={null}>
+          <WebDavPanel
+            lang={lang}
+            dateLocale={i18n.dateLocale}
+            onOpenSettings={() => setSettingsRequest({ section: 'integrations' })}
+          />
+        </Suspense>
       ) : driveMode && driveOffered ? (
         <Suspense fallback={null}>
           <DrivePanel

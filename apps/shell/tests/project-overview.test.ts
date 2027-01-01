@@ -145,6 +145,19 @@ describe('the documents now', () => {
     ])
   })
 
+  it('has a document that is changed once, where it is', () => {
+    const of = { how: 'edit', base: 'Sub/plan.docx', name: 'plan.docx' } as const
+    const seen = { kind: 'done', path: 'sub/plan.docx', seen: false } as const
+    const handed = [
+      { name: 'plan.docx', state: seen },
+      { ...of, state: waiting },
+    ]
+    expect(documentsNow(['sub/plan.docx'], handed, () => true, keyOf)).toEqual([
+      { path: 'sub/plan.docx', work: waiting },
+    ])
+    expect(documentsNow([], [{ ...of, state: waiting }], (path) => path === 'x', keyOf)).toEqual([])
+  })
+
   it('leave out what the project keeps from the AI', () => {
     const handed = [
       { name: 'secret.docx', state: waiting },

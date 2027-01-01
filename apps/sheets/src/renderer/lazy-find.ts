@@ -1028,7 +1028,8 @@ export function coerceReplaceValue(
   replaced: string,
 ): string | number | boolean {
   if (typeof raw === 'number') {
-    if (replaced.trim() === '') return replaced
+    // Number() also accepts JavaScript radix prefixes, which are text in a sheet.
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(replaced.trim())) return replaced
     const n = Number(replaced)
     return Number.isFinite(n) ? n : replaced
   }

@@ -65,11 +65,11 @@ Die Einstellungen können GenOffice als Programm für .docx / .xlsx / .pptx / .p
 
 ## MCP-Integration (für erfahrene Anwender / KI-Clients)
 
-**Integrationen** ist der Bereich, der GenOffice mit einem Coding-Agenten verbindet, und er hat einen eigenen Artikel: Einen Coding-Agenten anbinden. Die Kurzfassung — wählen Sie einen Weg (die Kommandozeile oder MCP), folgen Sie dem jeweiligen Abschnitt und starten Sie dann einen neuen Chat.
+Unter **Integrationen** verbinden sich andere KI-Programme mit GenOffice, und dazu gibt es einen eigenen Artikel: Einen Coding-Agenten anbinden. Die Kurzfassung — drücken Sie in der Zeile des Programms auf **Verbinden**, beenden Sie Claude Desktop und öffnen Sie es wieder (in den anderen Programmen öffnen Sie einen neuen Chat), dann fragen Sie.
 
-Unter **Lokaler HTTP-Server** kann die App den Server auch selbst betreiben — ein Schalter zum Aktivieren und ein Port —, während **Erweitert** die Zustandsprüfung-URL und die Protokolldatei hinzufügt, statt ihn dem Assistenten zu überlassen. Er lauscht nur auf localhost.
+Unter **Von Hand einrichten ▸ Lokaler HTTP-Server** kann die App den Server auch selbst betreiben — ein Schalter zum Aktivieren und ein Port —, und **Erweitert** fügt die Zustandsprüfung-URL und die Protokolldatei hinzu. Er lauscht nur auf localhost.
 
-Oben unter **Einstellungen ▸ Integrationen** fasst **Verbundene Dienste** Google Drive, Notion, Canva, Obsidian-Vault, Korean Law MCP, kordoc MCP und eigene MCP-Server oberhalb der Coding-Agent-Verbindung zusammen.
+Oben unter **Einstellungen ▸ Integrationen** fasst **Verbundene Dienste** Google Drive, Notion, Canva, Obsidian-Vault, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP und selbst hinzugefügte MCP-Server zusammen. Dort nutzt die KI von GenOffice fremde Werkzeuge; unter **GenOffice in anderen KI-Programmen nutzen** ist es umgekehrt.
 
 ## Spickzettel für die Kommandozeile
 

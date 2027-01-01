@@ -171,6 +171,18 @@ describe('slides save serialization', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps the deck unsaved when the save says an edit came too late for it', async () => {
+    const setDirty = vi.fn()
+    const context = { ...ctx(), setDirty } as unknown as ActionCtx
+    vi.stubGlobal('window', { slidesApi: { save: async () => ({ ok: true, dirty: true }) } })
+    expect(await save(() => context)).toBe(true)
+    vi.stubGlobal('window', { slidesApi: { save: async () => ({ ok: true, dirty: false }) } })
+    await save(() => context)
+    expect(setDirty.mock.calls).toEqual([[true], [false]])
+
+    vi.unstubAllGlobals()
+  })
+
   it('stays quiet when the guard kept the disk copy (external-modified)', async () => {
     const mockSave = vi.fn(async () => ({ ok: false, reason: 'external-modified' }))
     vi.stubGlobal('window', { slidesApi: { save: mockSave } })

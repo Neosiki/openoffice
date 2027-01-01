@@ -45,9 +45,13 @@ export interface VaultSummaryItem {
 const PSEUDONYM_MARKER_RE =
   /\{\{((?:주민번호|전화번호|이메일|카드번호|계좌번호|사업자번호|성명|주소|식별번호|보호항목)\d+(?:\|[^{}]+)?)\}\}/g
 
-function canonicalKey(kind: PiiKind, value: string): string {
+/** One key for one person's number, however it is written: `+82 10-…` and `010…` are the same. */
+export function canonicalKey(kind: PiiKind, value: string): string {
+  if (kind === 'phone') {
+    return `phone:${value.replace(/[^0-9]/g, '').replace(/^(?:00)?820?(?=[1-7])/, '0')}`
+  }
   const v =
-    kind === 'rrn' || kind === 'phone' || kind === 'card' || kind === 'bizno' || kind === 'account'
+    kind === 'rrn' || kind === 'card' || kind === 'bizno' || kind === 'account'
       ? value.replace(/[^0-9]/g, '')
       : value.trim()
   return `${kind}:${v}`
@@ -66,6 +70,8 @@ export class PseudonymVault {
   private level: PrivacyLevel
   private readonly customTerms = new Set<string>()
   private readonly byKey = new Map<string, VaultEntry>()
+  /** other spellings of a value in `byKey`, by kind and exact text */
+  private readonly bySpelling = new Map<string, VaultEntry>()
   private readonly byMarker = new Map<string, VaultEntry>()
   private readonly byBaseId = new Map<string, VaultEntry>()
   private readonly counters = new Map<PiiKind, number>()
@@ -89,6 +95,7 @@ export class PseudonymVault {
 
   clear(): void {
     this.byKey.clear()
+    this.bySpelling.clear()
     this.byMarker.clear()
     this.byBaseId.clear()
     this.counters.clear()
@@ -137,6 +144,25 @@ export class PseudonymVault {
   }
 
   /**
+   * The marker that restores `value` exactly as it is written here. A number first seen as
+   * `010-1234-5678` keeps `{{전화번호1}}`; the same one as `010 1234 5678` gets
+   * `{{전화번호1|표기2}}`, or an edit would rewrite it, and a search for it would find nothing.
+   */
+  private registerSpelling(kind: PiiKind, value: string, hint?: string): VaultEntry {
+    const first = this.register(kind, value, hint)
+    if (first.value === value || first.value.trim() === value.trim()) return first
+    const known = this.bySpelling.get(`${kind}:${value}`)
+    if (known) return known
+    let nth = 2
+    while (this.byMarker.has(`{{${first.tag}|표기${nth}}}`)) nth++
+    const tag = `${first.tag}|표기${nth}`
+    const entry: VaultEntry = { ...first, tag, marker: `{{${tag}}}`, value }
+    this.bySpelling.set(`${kind}:${value}`, entry)
+    this.byMarker.set(entry.marker, entry)
+    return entry
+  }
+
+  /**
    * Mask PII in `text` before sending to a model.
    * Also replaces any already-known values even when they reappear without a label.
    */
@@ -152,7 +178,7 @@ export class PseudonymVault {
     let cursor = 0
     for (const span of spans) {
       out += text.slice(cursor, span.start)
-      const entry = this.register(span.kind, span.value, span.hint)
+      const entry = this.registerSpelling(span.kind, span.value, span.hint)
       out += entry.marker
       cursor = span.end
     }
@@ -160,7 +186,9 @@ export class PseudonymVault {
 
     // Pass 2: mask re-occurrences of already-known values (longest first) outside existing markers
     if (this.byKey.size > 0) {
-      const known = [...this.byKey.values()].sort((a, b) => b.value.length - a.value.length)
+      const known = [...this.byKey.values(), ...this.bySpelling.values()].sort(
+        (a, b) => b.value.length - a.value.length,
+      )
       for (const entry of known) {
         if (entry.value.length < 2) continue
         if (!out.includes(entry.value)) continue
@@ -212,16 +240,12 @@ export class PseudonymVault {
         const tail = text.slice(end)
         const adjusted = adjustFollowingParticle(entry.value, tail)
         if (adjusted !== tail) {
-          const pm = tail.match(
-            /^(으로부터|으로서|으로써|으로|로부터|로서|로써|로|이나|이랑|이며|이든|은|는|이|가|을|를|과|와|아|야|나|랑|며|든)/,
-          )
-          const origParticle = pm?.[1]
-          if (origParticle) {
-            const newParticle = adjustFollowingParticle(entry.value, origParticle)
-            result += newParticle
-            cursor = end + origParticle.length
-            continue
-          }
+          // only the head changed; what both end with is text still to be read
+          let same = 0
+          while (same < tail.length && adjusted.at(-1 - same) === tail.at(-1 - same)) same++
+          result += adjusted.slice(0, adjusted.length - same)
+          cursor = end + tail.length - same
+          continue
         }
       }
       cursor = end

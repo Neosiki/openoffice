@@ -4,12 +4,13 @@ Serwer MCP to usługa, która daje AI narzędzia spoza aplikacji, na przykład w
 
 ## Polecane połączone usługi
 
-Na górze **Ustawienia ▸ Integracje** GenOffice grupuje Dysk Google oraz pięć gotowych usług nad własnymi serwerami MCP:
+Na górze **Ustawienia ▸ Integracje** GenOffice grupuje Dysk Google oraz sześć gotowych usług nad własnymi serwerami MCP:
 
 - **Notion** i **Canva**: łączenie w jednym kroku przez logowanie w przeglądarce. Z menu **+** w edytorach można też bezpośrednio dołączyć do 20 stron Notion (kopie tymczasowe są usuwane po 7 dniach).
 - **Skarbiec Obsidian**: wbudowany w GenOffice bez dodatkowej aplikacji. Dodaj lokalne foldery, aby wyszukiwać, czytać i edytować notatki `.md` (usuwanie trafia wyłącznie do kosza, w skarbcu nie powstają żadne pliki pomocnicze, działa także bez narzędzi internetowych) i dołączać je z menu **+**.
 - **Korean Law MCP**: wyszukuje koreańskie przepisy po podaniu `LAW_OC` i zezwoleniu na uruchomienie polecenia.
 - **kordoc MCP**: odczytuje i konwertuje lokalne pliki HWP/HWPX po zezwoleniu na polecenie. Maskowanie w edytorze nie obejmuje plików czytanych bezpośrednio przez kordoc.
+- **Korean Report HWPX MCP**: tworzy projekty do zatwierdzenia, raporty, plany, protokoły i komunikaty prasowe ministerstw w koreańskich formatach urzędowych (HWPX). Po zezwoleniu na polecenie uruchamia na tym komputerze pakiet open source opublikowany przez Upstage. Pliki są zapisywane w `korean-report-hwpx` w folderze użytkownika. Maskowanie w edytorze nie obejmuje plików, które czyta bezpośrednio.
 - **Przycisk Połączone usługi**: zawsze widoczny przy polu AI; pozwala przełączać Dysk Google (w edytorach), poszczególne skarbce Obsidian i serwery MCP dla bieżącej rozmowy lub przejść do **Ustawienia ▸ Integracje**.
 
 ## Dodawanie serwera

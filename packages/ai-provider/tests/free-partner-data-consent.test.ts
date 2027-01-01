@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chatForProvider } from '../src/chat'
+import { streamForProvider } from '../src/stream'
 import {
   FREE_PARTNER_CONSENT_VERSION,
   FREE_PARTNER_DATA_HEADER,
@@ -11,6 +12,7 @@ import {
   nextFreePartnerDataConsent,
   freePartnerDataConsentOf,
   freePartnerStatusOf,
+  solarAnswer,
 } from '../src/free-partner'
 import {
   FreePartnerClient,
@@ -88,22 +90,36 @@ describe('Solar Free data consent: the request header', () => {
   it('sends no header by default', async () => {
     const service = fakeService()
     const c = await onClient(service)
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     await c.refreshQuota()
     expect(service.calls).toHaveLength(2)
     for (const init of service.calls) expect(dataHeaderOf(init)).toBeUndefined()
     expect(c.status().dataConsent).toBeUndefined()
   })
 
-  it('sends X-Data-Collection: allow on a chat request only with both boxes ticked', async () => {
+  it('sends X-Collect-Log-Payload: true on a chat request only with both boxes ticked', async () => {
+    const service = fakeService()
+    const c = await onClient(service)
+    c.setDataConsent({ personal: true, use: true })
+    await c.chat(chatInit(), undefined, true)
+    await c.refreshQuota()
+    expect(service.urls).toEqual([`${BASE}/v1/chat/completions`, `${BASE}/v1/quota`])
+    expect(dataHeaderOf(service.calls[0]!)).toBe('true')
+    expect(c.status().dataConsent).toEqual({ personal: true, use: true })
+  })
+
+  it('sends no header when the caller does not say whose answers the request holds', async () => {
     const service = fakeService()
     const c = await onClient(service)
     c.setDataConsent({ personal: true, use: true })
     await c.chat(chatInit())
-    await c.refreshQuota()
-    expect(service.urls).toEqual([`${BASE}/v1/chat/completions`, `${BASE}/v1/quota`])
-    expect(dataHeaderOf(service.calls[0]!)).toBe('allow')
-    expect(c.status().dataConsent).toEqual({ personal: true, use: true })
+    await c.chat(chatInit(), undefined, false)
+    expect(service.calls).toHaveLength(2)
+    for (const init of service.calls) expect(dataHeaderOf(init)).toBeUndefined()
+  })
+
+  it('never sends the name the service no longer reads', () => {
+    expect(FREE_PARTNER_DATA_HEADER).toBe('X-Collect-Log-Payload')
   })
 
   it.each([
@@ -128,7 +144,7 @@ describe('Solar Free data consent: the request header', () => {
     const service = fakeService()
     const c = await onClient(service)
     c.setDataConsent(consent)
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     expect(dataHeaderOf(service.calls[0]!)).toBeUndefined()
     expect(c.status().dataConsent).toEqual(consent)
   })
@@ -137,24 +153,67 @@ describe('Solar Free data consent: the request header', () => {
     const service = fakeService()
     const c = await onClient(service)
     c.setDataConsent({ personal: true, use: true })
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     c.setDataConsent({ personal: true, use: false })
-    await c.chat(chatInit())
-    expect(dataHeaderOf(service.calls[0]!)).toBe('allow')
+    await c.chat(chatInit(), undefined, true)
+    expect(dataHeaderOf(service.calls[0]!)).toBe('true')
     expect(dataHeaderOf(service.calls[1]!)).toBeUndefined()
   })
 
   it('never passes on a header the request brought itself, and never another value', async () => {
     const service = fakeService()
     const c = await onClient(service)
-    await c.chat(chatInit({ 'x-data-collection': 'allow' }))
+    await c.chat(chatInit({ 'x-collect-log-payload': 'true' }), undefined, true)
     expect(dataHeaderOf(service.calls[0]!)).toBeUndefined()
     c.setDataConsent({ personal: true, use: true })
-    await c.chat(chatInit({ 'X-Data-Collection': 'deny' }))
+    await c.chat(chatInit({ 'X-Collect-Log-Payload': 'deny' }), undefined, true)
     const headers = service.calls[1]!.headers as Record<string, string>
-    const names = Object.keys(headers).filter((n) => n.toLowerCase() === 'x-data-collection')
+    const names = Object.keys(headers).filter((n) => n.toLowerCase() === 'x-collect-log-payload')
     expect(names).toHaveLength(1)
-    expect(dataHeaderOf(service.calls[1]!)).toBe('allow')
+    expect(dataHeaderOf(service.calls[1]!)).toBe('true')
+  })
+
+  it('a conversation turn carries it only when the conversation says its answers are Solar’s', async () => {
+    const service = fakeService()
+    const c = await onClient(service)
+    c.setDataConsent({ personal: true, use: true })
+    setFreePartnerClient(c)
+    const turn = (options?: { solarOnly?: boolean }) =>
+      streamForProvider(
+        'upstage-free',
+        { apiKey: '', model: FREE_PARTNER_MODEL_ID },
+        'sys',
+        [{ role: 'user', text: 'hi' }],
+        [],
+        1000,
+        {
+          onDelta: () => undefined,
+          onToolCall: () => undefined,
+          signal: AbortSignal.timeout(5000),
+        },
+        options,
+      )
+    await turn({ solarOnly: true })
+    await turn({ solarOnly: false })
+    await turn()
+    expect(service.calls.map(dataHeaderOf)).toEqual(['true', undefined, undefined])
+  })
+
+  it('a one-off text request never carries it', async () => {
+    const service = fakeService()
+    service.fetch.mockImplementation(async (_url, init) => {
+      service.calls.push(init)
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const c = await onClient(service)
+    c.setDataConsent({ personal: true, use: true })
+    setFreePartnerClient(c)
+    await chatForProvider('upstage-free', { apiKey: '', model: FREE_PARTNER_MODEL_ID }, 'sys', 'hi')
+    expect(service.calls).toHaveLength(1)
+    expect(dataHeaderOf(service.calls[0]!)).toBeUndefined()
   })
 
   it("the person's own Upstage key path carries no header, whatever the boxes say", async () => {
@@ -243,8 +302,8 @@ describe('Solar Free data consent: from a start screen', () => {
     // the start screen saves the ticks while Solar Free is still off
     c.setDataConsent({ personal: true, use: true })
     await c.setEnabled(true)
-    await c.chat(chatInit())
-    expect(dataHeaderOf(service.calls[0]!)).toBe('allow')
+    await c.chat(chatInit(), undefined, true)
+    expect(dataHeaderOf(service.calls[0]!)).toBe('true')
   })
 
   it("the window bridge passes the boxes on as booleans and opens only Upstage's two pages", async () => {
@@ -410,8 +469,8 @@ describe('Solar Free data consent: the withdrawal notice', () => {
     expect(dataHeaderOf(init)).toBeUndefined()
     expect(settled).toHaveBeenCalledOnce()
     // settled: chats and quota looks send no more notices
-    await c.chat(chatInit())
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
+    await c.chat(chatInit(), undefined, true)
     await c.refreshQuota()
     expect(withdrawals(service.urls)).toBe(1)
   })
@@ -423,7 +482,7 @@ describe('Solar Free data consent: the withdrawal notice', () => {
     expect(settled).not.toHaveBeenCalled()
     await c.refreshQuota()
     expect(settled).not.toHaveBeenCalled()
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     expect(settled).toHaveBeenCalledOnce()
     expect(service.urls).toEqual([
       WITHDRAW,
@@ -439,7 +498,7 @@ describe('Solar Free data consent: the withdrawal notice', () => {
     const { c, settled } = await clientOn(service)
     await c.setWithdrawalPending(true)
     expect(settled).toHaveBeenCalledOnce()
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     expect(withdrawals(service.urls)).toBe(1)
   })
 
@@ -473,7 +532,7 @@ describe('Solar Free data consent: the withdrawal notice', () => {
   it('nothing pending: requests carry on with no notice at all', async () => {
     const service = withdrawalService()
     const { c } = await clientOn(service)
-    await c.chat(chatInit())
+    await c.chat(chatInit(), undefined, true)
     await c.refreshQuota()
     expect(withdrawals(service.urls)).toBe(0)
   })
@@ -486,5 +545,19 @@ describe('Solar Free data consent: the withdrawal notice', () => {
     expect(freePartnerStatusOf(c.status()).dataConsentAgreedAt).toBe('2026-12-12T01:00:00.000Z')
     c.setDataConsent({ personal: true, use: false }, '2026-12-12T01:00:00.000Z')
     expect(c.status().dataConsentAgreedAt).toBeUndefined()
+  })
+})
+
+describe('whose answer a turn is', () => {
+  it.each([
+    ['upstage-free', 'solar-free', true],
+    ['upstage', 'solar-pro4', true],
+    ['upstage', 'some-other-model', false],
+    ['upstage', undefined, false],
+    ['openrouter', 'upstage/solar-pro4', false],
+    ['claude-code', 'opus', false],
+    ['custom', 'solar-pro4', false],
+  ] as const)('%s with %s: %s', (provider, model, solar) => {
+    expect(solarAnswer(provider, model)).toEqual(solar ? { solar: true } : {})
   })
 })

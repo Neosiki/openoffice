@@ -29,7 +29,11 @@ import {
   type PrintLayoutInvokeEvent,
   type PrintLayoutWindow,
 } from '@genoffice/electron-utils/print-arranged'
-import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
+import {
+  PRINT_CANCELED,
+  PRINT_READY_SCRIPT,
+  isNativeWayland,
+} from '@genoffice/electron-utils/print-window'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
 import { noteDocumentMade } from '@genoffice/electron-utils/document-saved'
 import { BRIDGE_PREFIX, DRAWIO_ORIGIN } from '../shared/bridge-protocol'
@@ -195,6 +199,7 @@ function plainPrintWindow(): PrintLayoutWindow {
     },
     show: () => win.show(),
     focus: () => win.focus(),
+    once: (event, listener) => win.once(event, listener),
     isDestroyed: () => win.isDestroyed(),
     destroy: () => win.destroy(),
   }
@@ -240,12 +245,18 @@ export async function renderPdf(pages: readonly PrintPage[], title = ''): Promis
 async function printPages(pages: readonly PrintPage[], title: string): Promise<PrintResult> {
   const win = await printWindow(pages, title)
   try {
-    // Windows attaches the native dialog to the printed window, which must be visible
-    if (process.platform === 'win32') {
+    // Windows attaches the native dialog to the printed window, which must be visible;
+    // on Wayland the dialog of a hidden one ends the app (printHtmlDocument)
+    const wayland = isNativeWayland()
+    if (process.platform === 'win32' || wayland) {
       win.show()
       win.focus()
     }
     const result = await new Promise<{ success: boolean; failureReason: string }>((resolve) => {
+      // print() never answers for a window closed under its dialog
+      if (wayland) {
+        win.once('closed', () => resolve({ success: false, failureReason: PRINT_CANCELED }))
+      }
       win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) =>
         resolve({ success, failureReason }),
       )

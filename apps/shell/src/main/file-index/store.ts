@@ -25,7 +25,7 @@ const TOKENIZER_VERSION = 2
  * 3: Word marks, workbook hiding names and Hangul hiding memos are honoured too.
  * 4: a UTF-16 page is decoded before its marks are read.
  */
-const EXTRACT_VERSION = 4
+export const EXTRACT_VERSION = 4
 
 /**
  * `cloud`: indexed by name only because the file is not on this PC and lies in

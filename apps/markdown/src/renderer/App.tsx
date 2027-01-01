@@ -384,7 +384,7 @@ export default function App() {
     if (typeof window.markdownApi.takeWikiFragment !== 'function') return
     void window.markdownApi.takeWikiFragment(path).then((fragment) => {
       if (!fragment || filePathRef.current !== path) return
-      const pos = wikiFragmentPosition(current.state.doc, fragment)
+      const pos = wikiFragmentPosition(current.state.doc, fragment, current.markdown)
       if (pos === null) return
       const selection = TextSelection.near(current.state.doc.resolve(pos))
       current.view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())

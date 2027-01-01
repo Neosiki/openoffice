@@ -24,6 +24,14 @@ const SECRET_NAMES = new Set([
   'xgoogsignature',
 ])
 
+/** Names a service gives its own key: `tavilyApiKey`, `exa_api_key`, `x-access-token` */
+const SERVICE_KEY_NAME = /(?:api|access|secret|private|auth)key$|(?:api|access|auth|secret)token$/
+
+const isSecretName = (name: string): boolean => {
+  const plain = name.toLowerCase().replace(/[-_.]/g, '')
+  return SECRET_NAMES.has(plain) || SERVICE_KEY_NAME.test(plain)
+}
+
 const maskFor = (index: number) => '__IEUM_MCP_SECRET_' + index + '__'
 const refFor = (name: string, index: number) => JSON.stringify([name, index])
 
@@ -44,7 +52,7 @@ function mapSecretQuery(
       const equals = part.indexOf('=')
       const key = equals === -1 ? part : part.slice(0, equals)
       const name = new URLSearchParams('&' + key.replace(/[\t\r\n]/g, '') + '=').keys().next().value
-      if (!name || !SECRET_NAMES.has(name.toLowerCase().replace(/[-_]/g, ''))) return [part]
+      if (!name || !isSecretName(name)) return [part]
 
       const index = seen.get(name) ?? 0
       seen.set(name, index + 1)

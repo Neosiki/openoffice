@@ -34,14 +34,19 @@ function valueOf(cell: Nullable<ICellData>): string | number | boolean | null {
 }
 
 /** What the rows have in one column, as numbers to compare. */
-function placesOf(values: readonly ReturnType<typeof valueOf>[]): {
+function placesOf(
+  rows: readonly number[],
+  read: (row: number) => Nullable<ICellData>,
+): {
   kinds: Uint8Array
   places: Float64Array
 } {
-  const kinds = new Uint8Array(values.length)
-  const places = new Float64Array(values.length)
+  const kinds = new Uint8Array(rows.length)
+  const places = new Float64Array(rows.length)
   const texts = new Map<string, number>()
-  values.forEach((value, at) => {
+  const values = rows.map((row, at) => {
+    const cell = read(row)
+    const value = valueOf(cell)
     if (value === null) kinds[at] = BLANK
     else if (typeof value === 'number') {
       kinds[at] = Number.isNaN(value) ? ERROR : NUMBER
@@ -49,11 +54,17 @@ function placesOf(values: readonly ReturnType<typeof valueOf>[]): {
     } else if (typeof value === 'boolean') {
       kinds[at] = BOOLEAN
       places[at] = Number(value)
-    } else if (formulaError(value)) kinds[at] = ERROR
+    } else if (
+      cell?.t !== CellValueType.FORCE_STRING &&
+      cell?.p?.body?.dataStream === undefined &&
+      formulaError(value)
+    )
+      kinds[at] = ERROR
     else {
       kinds[at] = TEXT
       texts.set(value, 0)
     }
+    return value
   })
   const sorted = [...texts.keys()].map(textKey).sort(compareTextKeys)
   let place = 0
@@ -77,7 +88,7 @@ export function sortedRows(
   cellAt: (row: number, column: number) => Nullable<ICellData>,
 ): number[] {
   const keys = rules.map(({ column, descending }) => ({
-    ...placesOf(rows.map((row) => valueOf(cellAt(row, column)))),
+    ...placesOf(rows, (row) => cellAt(row, column)),
     way: descending ? -1 : 1,
   }))
   const order = Array.from(rows, (_row, at) => at)

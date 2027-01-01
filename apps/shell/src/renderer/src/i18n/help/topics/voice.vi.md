@@ -26,8 +26,8 @@ Ghi chú giọng nói ghi lại cuộc họp, buổi phỏng vấn hoặc bài g
 
 ## Chuyển thành văn bản
 
-- Lần đầu, bạn được hỏi có tải các mô hình giọng nói không, khoảng 500 MB. Sau đó tính năng hoạt động không cần internet.
-- Tính năng hiểu 14 ngôn ngữ, trong đó có tiếng Anh, Hàn, Nhật và Trung, và phân biệt tối đa 8 người nói.
+- Lần đầu, bạn được hỏi có tải các mô hình giọng nói không, khoảng 150 MB. Sau đó tính năng hoạt động không cần internet. Mỗi ngôn ngữ mới cần tải mô hình riêng một lần, khoảng 40 MB.
+- Tính năng hiểu cả 22 ngôn ngữ hiển thị của ứng dụng và phân biệt tối đa 8 người nói. Chọn ngôn ngữ nói ở màn hình bắt đầu; ban đầu là ngôn ngữ của ứng dụng.
 - Thời gian cần thiết tùy vào máy tính của bạn. Trong lúc đó bạn vẫn làm việc tiếp và sửa phần văn bản đã có.
 - Máy tính đang cắm điện và còn dư bộ nhớ (tổng cộng từ 16 GB trở lên) sẽ bắt đầu ngay trong lúc ghi âm. Nhờ vậy, bản ghi dài cũng có văn bản ngay sau khi kết thúc.
 - Văn bản không hoàn hảo. Tên riêng, con số và những chỗ nhiều người nói cùng lúc thường bị sai. Nhấn thời điểm bên cạnh đoạn văn để nghe từ đó.

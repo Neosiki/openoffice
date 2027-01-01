@@ -3,6 +3,7 @@
  * Renders selected PDF pages to raster PNG bytes and returns page dimensions so the session
  * can insert locked `background: { kind: 'image' }` custom pages in 1 undo step.
  */
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 
 export const MAX_PDF_IMPORT_PAGES = 50
 const DEFAULT_RENDER_SCALE = 1.5
@@ -18,9 +19,23 @@ export interface RenderedPdfPage {
   pngBytes: Uint8Array
 }
 
+/** pdf.js is loaded on first use, with its own data files (`electron.vite.config.ts`) */
+async function readPdf(bytes: Uint8Array) {
+  const { GlobalWorkerOptions, getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  GlobalWorkerOptions.workerSrc = workerUrl
+  const assets = new URL('pdfjs/', document.baseURI).href
+  return getDocument({
+    data: bytes.slice(),
+    // text in a font the file does not carry (Korean, most often) and JPEG 2000 pictures
+    cMapUrl: `${assets}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${assets}standard_fonts/`,
+    wasmUrl: `${assets}wasm/`,
+  })
+}
+
 export async function inspectPdfBytes(bytes: Uint8Array): Promise<PdfInspection> {
-  const pdfjsLib = await import('pdfjs-dist')
-  const task = pdfjsLib.getDocument({ data: bytes.slice(), useWorkerFetch: false })
+  const task = await readPdf(bytes)
   const pdf = await task.promise
   try {
     return { pageCount: pdf.numPages }
@@ -34,9 +49,8 @@ export async function renderPdfPagesToPng(
   pageNumbers: readonly number[],
   scale = DEFAULT_RENDER_SCALE,
 ): Promise<RenderedPdfPage[]> {
-  const pdfjsLib = await import('pdfjs-dist')
   const clamped = pageNumbers.slice(0, MAX_PDF_IMPORT_PAGES)
-  const task = pdfjsLib.getDocument({ data: bytes.slice(), useWorkerFetch: false })
+  const task = await readPdf(bytes)
   const pdf = await task.promise
   try {
     const out: RenderedPdfPage[] = []

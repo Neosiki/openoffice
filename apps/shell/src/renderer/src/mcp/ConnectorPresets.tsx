@@ -14,11 +14,11 @@ import type { McpText } from './McpServersCard'
 /**
  * Curated connector preset cards shown at the top of Settings → Integrations
  * directly below Google Drive: Notion, Canva, Obsidian Vault, Korean Law MCP,
- * and kordoc MCP. Uses generic monochrome outline icons only (decision 0052).
+ * kordoc MCP and Korean Report HWPX MCP. Uses generic monochrome outline icons only (decision 0052).
  */
 
 interface PresetIconsProps {
-  kind: 'notion' | 'canva' | 'obsidian' | 'korean-law' | 'kordoc'
+  kind: 'notion' | 'canva' | 'obsidian' | 'korean-law' | 'kordoc' | 'korean-report-hwpx'
 }
 
 function PresetOutlineIcon({ kind }: PresetIconsProps) {
@@ -104,6 +104,23 @@ function PresetOutlineIcon({ kind }: PresetIconsProps) {
         >
           <rect x="3" y="2.5" width="10" height="11" rx="1.5" />
           <path d="M5.5 6h5M5.5 8.5h5M5.5 11h3" />
+        </svg>
+      )
+    case 'korean-report-hwpx':
+      return (
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12.5 7V3.5a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2.5M6 5.5h4M6 8h2" />
+          <path d="m9 12 1.5 1.5 3-3.5" />
         </svg>
       )
   }
@@ -205,6 +222,21 @@ export function ConnectorPresets({
         s={s}
         locale={locale}
         server={findPreset('kordoc')}
+        names={names}
+        openIds={openIds}
+        requested={requested}
+        onOpen={onOpen}
+        onChanged={onChanged}
+      />
+      <LocalPresetCard
+        presetId="korean-report-hwpx"
+        displayName={c('koreanReportName')}
+        desc={c('koreanReportDesc')}
+        requireLawOc={false}
+        c={c}
+        s={s}
+        locale={locale}
+        server={findPreset('korean-report-hwpx')}
         names={names}
         openIds={openIds}
         requested={requested}
@@ -777,10 +809,11 @@ function LocalPresetCard({
   onOpen,
   onChanged,
 }: {
-  presetId: 'korean-law' | 'kordoc'
+  presetId: 'korean-law' | 'kordoc' | 'korean-report-hwpx'
   displayName: string
   desc: string
-  notice: string
+  /** Said before the server is registered. Without one, Connect goes straight to the command review. */
+  notice?: string
   requireLawOc: boolean
   c: (key: ConnectorsStringKey, params?: Params) => string
   s: McpText
@@ -838,15 +871,18 @@ function LocalPresetCard({
             <button
               type="button"
               className="set-btn primary"
+              disabled={busy}
               onClick={() => {
                 setError(null)
-                setConfiguring(true)
+                if (notice === undefined) void registerLocalPreset()
+                else setConfiguring(true)
               }}
             >
               {c('connect')}
             </button>
           )}
         </div>
+        {error && !configuring && <div className="set-field-desc mcp-error">{error}</div>}
         {configuring && (
           <div className="mcp-preset-panel" data-testid={`preset-setup-${presetId}`}>
             <div className="set-field-desc">{notice}</div>

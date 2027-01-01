@@ -17,6 +17,7 @@ import { TableInsertDialog } from './InsertDialogs'
 import { ShapePreview, SmartArtPreview } from './gallery-previews'
 import {
   Icon3d,
+  IconScreenshot,
   IconAction,
   IconAudio,
   IconChart,
@@ -77,6 +78,7 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
     onInsertMedia,
     onRecordAudio,
     onInsertModel3d,
+    onScreenshot,
     onInsertSmartArt,
     onInsertTable,
     onInsertWordArt,
@@ -239,6 +241,17 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
             <IconPicture size={BIG} />
           </span>
           <span>{t('ribbonPicture')}</span>
+        </button>
+        <button
+          className="rb-big"
+          disabled={!hasDoc}
+          onClick={onScreenshot}
+          data-tip={t('ribbonScreenshotTip')}
+        >
+          <span className="rb-big-icon">
+            <IconScreenshot size={BIG} />
+          </span>
+          <span>{t('ribbonScreenshot')}</span>
         </button>
         {dropBig(
           'icons',

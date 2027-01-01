@@ -69,6 +69,7 @@ import { imageAspect, layoutText, type TextLayoutInput } from './text-layout'
 import { formatDateField } from './date-field'
 import { HeuristicMetrics, type FontMetricsProvider } from './metrics'
 import { bevelFaceColor, buildCellBevel } from './cell-bevel'
+import { pinPatterns } from './pattern-anchor'
 import { tableLinesPx } from './table-lines'
 import { isConnectorPreset, connectorPath, connectorPoints, scaleUnitPath } from './preset-geometry'
 import { drawLine, drawLines, hasLooseEnds } from './line-ends'
@@ -80,8 +81,10 @@ import {
   buildExtrusion,
   contourUnderlay,
   outlinePath,
-  type ExtrusionRender,
   inPlaneRotationDeg,
+  isTurned,
+  type Scene3DProps,
+  type ExtrusionRender,
   flatCameraMirror,
   flattenSvgPath,
   ellipseRing,
@@ -216,6 +219,7 @@ export function buildRenderSlide(
       }
     }
   }
+  pinPatterns(nodes)
   // Hidden-slide flag (<p:sld show="0">). Same logic as the engine's readSlideHiddenXml,
   // inlined here as a small regex so we only depend on pptx-engine types (safe to bundle in the renderer).
   const sldOpen = /<p:sld\b[^>]*>/.exec(slide.bodyPrefix)?.[0]
@@ -517,16 +521,33 @@ function buildShape(
   if (reflection) node.reflection = reflection
   if (el.scene3d) {
     node.scene3d = el.scene3d
-    applyScene3D(el, node, vp)
+    applyScene3D(el.scene3d, node, vp)
   }
   if (el.text && el.text.paragraphs.length) {
+    // text without a scene of its own lies on the face of the shape and turns with it
+    const own = el.scene3d
+    const carried: Scene3DProps | undefined =
+      own && !el.text.scene3d && !el.text.flatText && isTurned(own)
+        ? {
+            cameraPreset: own.cameraPreset,
+            ...(own.cameraRot ? { cameraRot: own.cameraRot } : {}),
+            ...(own.cameraFov !== undefined ? { cameraFov: own.cameraFov } : {}),
+            ...(own.zEmu ? { zEmu: own.zEmu } : {}),
+          }
+        : undefined
     node.text = layoutText({
       ...boxTextInput(el, el.text, box, mirrored),
+      ...(carried ? { turned: true } : {}),
       metrics,
       vp,
       media,
       defaultEaLang,
     })
+    // the letters are bodies of their own in the scene of the text
+    const scene = el.text.scene3d ?? carried
+    // PowerPoint lights them only when they have a body: a bevel, a depth
+    const unlit = !!scene && !scene.bevelTop && !((scene.extrusionEmu ?? 0) > 0)
+    if (scene) for (const letters of node.text.art ?? []) applyScene3D(scene, letters, vp, unlit)
   }
   return node
 }
@@ -567,9 +588,14 @@ const QUARTER_POINT_EMU = 3175
  * anything with a real 3D rotation or extrusion depth gets meshed, projected and
  * shaded (see scene3d.ts) — depth 0 projects just the tilted front cap.
  */
-function applyScene3D(el: TextElement, node: ShapeRenderNode, vp: Viewport): void {
+function applyScene3D(
+  scene: Scene3DProps,
+  node: ShapeRenderNode,
+  vp: Viewport,
+  /** no light falls on it: its face keeps its colour */
+  unlit = false,
+): void {
   if (node.line) return // connectors keep their polyline rendering
-  const scene = el.scene3d!
   const spin = inPlaneRotationDeg(scene)
   const depthPx = emuToPx(scene.extrusionEmu ?? 0, vp.scale)
   const box = node.box
@@ -700,7 +726,7 @@ function applyScene3D(el: TextElement, node: ShapeRenderNode, vp: Viewport): voi
       ? { contour: { wPx: emuToPx(scene.contour.wEmu, vp.scale), color: scene.contour.color } }
       : {}),
     ...(node.stroke ? { strokeColor: node.stroke.color, strokeWidthPx: node.stroke.widthPx } : {}),
-    ...(fill.kind !== 'solid' ? { frontUsesFill: true } : {}),
+    ...(fill.kind !== 'solid' || unlit ? { frontUsesFill: true } : {}),
     ...(cast ? { shadowOffset: cast } : {}),
     hairlinePx: emuToPx(QUARTER_POINT_EMU, vp.scale),
   })
@@ -1105,6 +1131,8 @@ function buildTable(
     })
   })
 
+  const shadow = resolveShadow(el.shadow, vp)
+  const reflection = resolveReflection(el.reflection, vp)
   return {
     id: `r_${el.id}`,
     type: 'table',
@@ -1118,6 +1146,8 @@ function buildTable(
     ...(el.rtl ? { rtl: true } : {}),
     ...(el.styleFlags ? { styleFlags: el.styleFlags } : {}),
     ...(el.styleId ? { styleId: el.styleId } : {}),
+    ...(shadow ? { shadow } : {}),
+    ...(reflection ? { reflection } : {}),
   }
 }
 

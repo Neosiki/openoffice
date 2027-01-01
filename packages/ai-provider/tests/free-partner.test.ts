@@ -268,6 +268,92 @@ describe('the token', () => {
       })
     },
   )
+
+  it.each([
+    ['install_limit', 429, 'install_limit'],
+    ['installs_paused', 503, 'installs_paused'],
+    ['region_not_allowed', 403, 'region_not_allowed'],
+    ['Not A Code', 500, 'none'],
+  ])('logs a refused token request by status and code only (%s)', async (code, status, logged) => {
+    const secret = `reason with ${TOKEN}`
+    const service = fakeService({
+      '/v1/installs': [() => json(status, { error: { code, message: secret }, token: TOKEN })],
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await client(service, createFreePartnerTokenMemoryStore()).enable()
+    const lines = warn.mock.calls.map((args) => args.join(' '))
+    warn.mockRestore()
+    expect(lines).toEqual([`[free-ai] install refused status=${status} code=${logged}`])
+  })
+
+  it('logs nothing for a token that was had after a proof of work', async () => {
+    const challenge = { challenge: 'test-challenge', difficulty_bits: 8, expires_at: 4e9 }
+    const service = fakeService({
+      '/v1/installs': [
+        () => json(428, { error: { code: 'pow_required' }, challenge }),
+        () => json(200, { token: TOKEN }),
+      ],
+      '/v1/quota': [() => json(200, { limit: 100, remaining: 100, resets_at: 4e9 })],
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await client(service, createFreePartnerTokenMemoryStore()).enable()
+    const logged = warn.mock.calls.length
+    warn.mockRestore()
+    expect(logged).toBe(0)
+  })
+})
+
+describe('a token the service calls too new', () => {
+  const START = 1_000_000
+  const DAY = 24 * 60 * 60 * 1000
+
+  it('shows the reason right after turning on, when the quota check hears it first', async () => {
+    const service = fakeService({
+      '/v1/installs': [() => json(200, { token: TOKEN })],
+      '/v1/quota': [() => err(403, 'token_too_new')],
+    })
+    const told: FreePartnerStatus[] = []
+    const c = client(service, createFreePartnerTokenMemoryStore(), {
+      now: () => START,
+      onChange: (status) => told.push(status),
+    })
+    const result = await c.enable()
+    expect(result.ok).toBe(true)
+    // no time is told: the service may lift it sooner
+    expect(result.status.stopped).toEqual({ code: 'token_too_new' })
+    expect(told.at(-1)?.stopped).toEqual({ code: 'token_too_new' })
+  })
+
+  it('keeps the reason after a refused chat, without holding the next one back', async () => {
+    const service = fakeService({
+      '/v1/chat/completions': [() => err(403, 'token_too_new'), () => json(200, {})],
+    })
+    const c = client(service, undefined, { now: () => START })
+    await c.setEnabled(true)
+    await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: 'token_too_new' })
+    expect(c.status().stopped).toEqual({ code: 'token_too_new' })
+    // another network changes nothing about the token's age
+    c.networkChanged()
+    expect(c.status().stopped).toEqual({ code: 'token_too_new' })
+    expect((await c.chat(chatInit())).status).toBe(200)
+    expect(c.status().stopped).toBeUndefined()
+    expect(service.calls.filter((call) => call.url.endsWith('/v1/installs'))).toHaveLength(0)
+  })
+
+  it('forgets the reason a day after the first refusal', async () => {
+    let now = START
+    const service = fakeService({
+      '/v1/chat/completions': [() => err(403, 'token_too_new'), () => err(403, 'token_too_new')],
+    })
+    const c = client(service, undefined, { now: () => now })
+    await c.setEnabled(true)
+    await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: 'token_too_new' })
+    now += DAY - 1
+    await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: 'token_too_new' })
+    expect(c.status().stopped).toEqual({ code: 'token_too_new' })
+    now += 1
+    expect(c.status().stopped).toBeUndefined()
+  })
 })
 
 describe('a chat request', () => {

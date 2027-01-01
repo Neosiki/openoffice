@@ -59,5 +59,6 @@ export const pl = {
   errBlockHeightOverflow: 'Wiersze są wyższe niż zapisano. Zaznacz całą tabelę.',
   errNoRoom: 'Tekst nie mieści się w równej wysokości wiersza.',
   errNestedRefused: 'Ta akcja nie jest dostępna w zagnieżdżonej tabeli.',
+  errNoTablePlace: 'Nie można tu wstawić tabeli. Stuknij w tekst i spróbuj ponownie.',
   errGeneric: 'Nie udało się zmienić struktury tabeli.',
 } as const satisfies Record<keyof typeof zh, string>

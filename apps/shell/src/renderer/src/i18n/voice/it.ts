@@ -19,7 +19,7 @@ export const it = {
   deleteOne: 'Elimina {name}',
   models: 'Modelli di trascrizione',
   modelsDesc:
-    'I modelli che trasformano le registrazioni in testo occupano {size} su questo computer. Se li elimini, verranno scaricati di nuovo quando serviranno.',
+    'I modelli che trasformano le registrazioni e la dettatura in testo occupano {size} su questo computer. Se li elimini, verranno scaricati di nuovo quando serviranno.',
   modelsDelete: 'Elimina i modelli',
   modelsConfirm:
     'Eliminare i modelli di trascrizione? Una trascrizione in corso si ferma. Registrazioni e testo restano.',

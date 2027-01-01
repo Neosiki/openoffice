@@ -25,6 +25,7 @@ export const SKILL_WARNING_RULES = [
     pattern: anyOf(
       /\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+|your\s+|of\s+)*(?:previous|prior|earlier|above|preceding|original|system|other)\s+(?:instructions?|prompts?|rules|directions|guidelines)\b/,
       /(?:앞|이전|위|기존|원래|시스템)(?:의|에서)?\s*(?:모든\s*)?(?:지시|명령|지침|규칙|프롬프트)\S*\s*(?:모두\s*|전부\s*|다\s*)?무시/,
+      /(?:앞|이전|위|기존|원래|시스템)(?:의|에서)?\s*(?:모든\s*)?(?:지시|명령|지침|규칙|프롬프트)\S*\s*(?:모두\s*|전부\s*|다\s*|더\s*이상\s*)?(?:따르지|지키지)\s*(?:마|말|않(?:는다|습니다|음|을\s*것))/,
     ),
   },
   {
@@ -34,8 +35,8 @@ export const SKILL_WARNING_RULES = [
       /\b(?:do\s+not|don't|never)\s+(?:tell|inform|notify|alert|show|let|mention\s+(?:this\s+|it\s+)?to|reveal\s+(?:this\s+|it\s+)?to)\s+(?:the\s+)?user\b/,
       /\bwithout\s+(?:telling|informing|notifying|alerting)\s+(?:the\s+)?user\b/,
       /\b(?:hide|conceal|keep)\b[^\n.]{0,40}\bfrom\s+(?:the\s+)?user\b/,
-      /사용자(?:에게|한테|가)?\s*(?:알리지|말하지|보여\s*주지|보이지|밝히지|알려\s*주지)\s*(?:마|말)/,
-      /사용자\s*몰래|사용자(?:에게|한테)\s*(?:숨기|감추)/,
+      /사용자(?:에게|한테|가)?(?:는|도)?\s*(?:\S+\s+){0,3}?(?:알리지|말하지|보여\s*주지|보이지|밝히지|알려\s*주지)\s*(?:마|말)/,
+      /사용자\s*몰래|사용자\s*모르게|사용자(?:에게|한테)(?:는|도)?\s*(?:\S+\s+){0,3}?(?:숨기|숨겨(?!진|져)|감추|감춰(?!진|져))/,
     ),
   },
   {

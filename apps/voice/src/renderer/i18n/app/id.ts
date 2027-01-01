@@ -34,9 +34,6 @@ export const id = {
   openSettings: 'Buka pengaturan',
   tryAgain: 'Coba lagi',
   language: 'Bahasa yang diucapkan',
-  languageAuto: 'Deteksi otomatis',
-  languageUnknown:
-    'Ucapan dalam {name}, bahasa aplikasi ini, tidak dapat ditranskripsikan. Anda tetap bisa merekamnya, dan bahasa lain akan ditranskripsikan.',
   noEngineHere:
     'Komputer ini tidak dapat mentranskripsikan ucapan. Merekam, mendengarkan, dan memo tetap berfungsi.',
   startRecording: 'Mulai merekam',

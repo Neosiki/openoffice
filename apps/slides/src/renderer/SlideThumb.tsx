@@ -3,11 +3,12 @@
  * Shares NodeBody/StaticNode static rendering with the main canvas, keeping thumbnails and the full view identical.
  */
 import React, { useEffect, useRef } from 'react'
-import { Stage, Layer } from 'react-konva'
+import { Stage } from 'react-konva'
 import type Konva from 'konva'
 import type { RenderSlide } from '@genoffice/pptx-render'
 import { SlideBackground } from './SlideBackground'
 import { StaticNode } from './NodeBody'
+import { SlideLayer } from './shown-scale'
 
 // Fallback width (px): matches the default 150px sidebar minus padding 20 and .thumb border 4;
 // the sidebar itself is drag-resizable and always passes an explicit width
@@ -50,12 +51,12 @@ export const SlideThumb = React.memo(function SlideThumb({
       listening={false}
       style={{ pointerEvents: 'none' }}
     >
-      <Layer scaleX={scale} scaleY={scale} listening={false}>
+      <SlideLayer scale={scale}>
         <SlideBackground slide={slide} images={images} />
         {slide.nodes.map((n) => (
           <StaticNode key={n.id} node={n} images={images} />
         ))}
-      </Layer>
+      </SlideLayer>
     </Stage>
   )
 })

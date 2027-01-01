@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Lang } from '@genoffice/i18n'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { SaveNoticeLines } from '../src/renderer/src/project/SaveNotice'
-import { noticeText } from '../src/renderer/src/project/SaveNoticeBar'
-import type { SaveNotice, SaveNoticeLine } from '../src/shared/save-notice-api'
+import { aiNoticeText, noticeText } from '../src/renderer/src/project/SaveNoticeBar'
+import type { AiNotice, SaveNotice, SaveNoticeLine } from '../src/shared/save-notice-api'
 
 const NOTICE: SaveNotice = {
   number: 1,
@@ -46,6 +46,28 @@ describe('what the line says', () => {
     const link = { file: '예산안.xlsx', label: '합계' }
     expect(ko({ link })[1]).toBe('예산안.xlsx의 합계와 다릅니다.')
     expect(ko({ link: { ...link, label: '' } })[1]).toBe('예산안.xlsx와 다릅니다.')
+  })
+})
+
+describe('what the line above a document an AI changes says', () => {
+  const ko = (patch: Omit<AiNotice, 'number'>) => aiNoticeText('ko', { number: 1, ...patch })
+
+  it('is what goes on, and afterwards how many places are other ones', () => {
+    expect(ko({ ai: 'changing' })[0]).toContain(
+      'AI가 이 문서를 고치고 있습니다. 계속 쓰셔도 됩니다.',
+    )
+    expect(ko({ ai: 'ready' })[0]).toContain('저장하시면 넣습니다.')
+    expect(ko({ ai: 'changed', made: 4 })).toEqual([
+      'AI가 4곳을 고치고 문서를 다시 열었습니다. 실행 취소 기록은 사라졌지만 여기서 되돌릴 수 있습니다.',
+    ])
+    expect(ko({ ai: 'changed', made: 3, kept: 1 })[1]).toBe('직접 고치신 1곳은 넣지 않았습니다.')
+    // the tab shows the old text: its person has to know
+    expect(ko({ ai: 'changed', made: 4, kept: 1, reopen: 'stuck' })).toEqual([
+      '파일은 바꿨지만 열린 탭에는 옛 글이 보입니다. 문서를 닫았다가 다시 열어 주세요.',
+      '직접 고치신 1곳은 넣지 않았습니다.',
+    ])
+    // the document was not opened again: nothing is said of that
+    expect(ko({ ai: 'changed', made: 0, kept: 2 }).join()).not.toContain('다시 열었습니다')
   })
 })
 
@@ -145,6 +167,22 @@ describe('the line on the page', () => {
     expect(buttons()[0]!.textContent).toBe('예산안.xlsx 열기')
     act(() => buttons()[0]!.click())
     expect(bridge.answer).toHaveBeenLastCalledWith(2, 'open')
+  })
+
+  it('stops the AI, and leads to the changed places after that', async () => {
+    const { left, top, width, maxHeight } = LINE
+    const rect = { left, top, width, maxHeight }
+    await show({ number: 5, ai: 'changing', ...rect })
+    expect(buttons().map((node) => node.textContent || node.title)).toEqual(['멈추기', '닫기'])
+    act(() => buttons()[0]!.click())
+    await show({ number: 6, ai: 'changed', made: 4, ...rect })
+    expect(status().textContent).toContain('AI가 4곳을 고치고')
+    expect(buttons()[0]!.textContent).toBe('고친 곳 확인')
+    act(() => buttons()[0]!.click())
+    expect(bridge.answer.mock.calls).toEqual([
+      [5, 'stop'],
+      [6, 'check'],
+    ])
   })
 
   it('takes the keyboard when main gives it, and Escape gives it back', async () => {

@@ -204,6 +204,8 @@ export function registerProjectBundleIpc(deps: BundleIpcDeps): BundleIpcControll
       service().answerDiffers(projectId, path(raw.path), oneOf('align', 'keep')(raw.answer)),
     changes: (projectId, raw) => service().changes(projectId, path(raw.path)),
     confirmChanges: (projectId, raw) => service().confirmChanges(projectId, path(raw.path)),
+    takeLeft: (projectId, raw) =>
+      service().takeLeft(projectId, path(raw.path), id(raw.run), id(raw.left)),
     revert: (projectId, raw) => service().revert(projectId, path(raw.path), flag(raw.force)),
     undoRevert: (projectId, raw) =>
       service().undoRevert(projectId, path(raw.path), flag(raw.force)),

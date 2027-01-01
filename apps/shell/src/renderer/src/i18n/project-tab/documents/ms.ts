@@ -3,7 +3,7 @@ import type { en } from './en'
 export const ms = {
   pickTitle: 'Pilih dokumen yang perlu selaras',
   pickLead:
-    'Kandungan bersama seperti tarikh, tempat dan jumlah wang diselaraskan antara dokumen yang anda pilih. Fail lain kekal sebagai dokumen rujukan dan tidak akan diubah.',
+    'Kandungan bersama seperti tarikh, tempat dan jumlah wang diselaraskan antara dokumen yang anda pilih. Fail lain kekal sebagai dokumen rujukan dan tidak diselaraskan.',
   pickLater: 'Anda boleh menukarnya kemudian bagi setiap dokumen.',
   pickSkip: 'Langkau',
   pickCancel: 'Batal',

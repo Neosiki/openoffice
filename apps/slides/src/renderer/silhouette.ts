@@ -166,11 +166,31 @@ export function castGlow(l: Laid, glow: RenderGlow): Laid | null {
   return out
 }
 
+/** Where an outer shadow puts each point of what casts it, as the numbers of a canvas transform. */
+export function shadowMatrix(
+  shadow: RenderShadow,
+  boxW: number,
+  boxH: number,
+): [number, number, number, number, number, number] {
+  const a = shadow.scaleX ?? 1
+  const b = Math.tan(((shadow.skewYDeg ?? 0) * Math.PI) / 180)
+  const c = Math.tan(((shadow.skewXDeg ?? 0) * Math.PI) / 180)
+  const d = shadow.scaleY ?? 1
+  const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
+  return [
+    ...[a, b, c, d],
+    ax + shadow.offsetX - a * ax - c * ay,
+    ay + shadow.offsetY - b * ax - d * ay,
+  ] as [number, number, number, number, number, number]
+}
+
 /** The shadow alone. `boxW` and `boxH`: the frame a turned or scaled shadow holds on to. */
 export function castShadow(l: Laid, shadow: RenderShadow, boxW: number, boxH: number): Laid | null {
   const sigma = shadowSigma(shadow.blurPx)
   if (shadow.inner) {
-    const s = inverse(l, 3 * sigma, blurDensity(l, sigma), shadow.offsetX, shadow.offsetY)
+    // along the edge its direction points at (PowerPoint): the hole moves the other way
+    const reach = 3 * sigma + Math.hypot(shadow.offsetX, shadow.offsetY)
+    const s = inverse(l, reach, blurDensity(l, sigma), -shadow.offsetX, -shadow.offsetY)
     const soft = s && blurred(s, sigma)
     const out = soft && sheet(l.x, l.y, l.w, l.h, densityOf(l))
     if (!out) return null
@@ -180,15 +200,8 @@ export function castShadow(l: Laid, shadow: RenderShadow, boxW: number, boxH: nu
     lay(out.ctx, l)
     return out
   }
-  const a = shadow.scaleX ?? 1
-  const b = Math.tan(((shadow.skewYDeg ?? 0) * Math.PI) / 180)
-  const c = Math.tan(((shadow.skewXDeg ?? 0) * Math.PI) / 180)
-  const d = shadow.scaleY ?? 1
-  const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
-  const map = (x: number, y: number): [number, number] => [
-    ax + shadow.offsetX + a * (x - ax) + c * (y - ay),
-    ay + shadow.offsetY + b * (x - ax) + d * (y - ay),
-  ]
+  const [a, b, c, d, e, f] = shadowMatrix(shadow, boxW, boxH)
+  const map = (x: number, y: number): [number, number] => [a * x + c * y + e, b * x + d * y + f]
   const corners = [
     map(l.x, l.y),
     map(l.x + l.w, l.y),
@@ -207,7 +220,6 @@ export function castShadow(l: Laid, shadow: RenderShadow, boxW: number, boxH: nu
     blurDensity(l, sigma),
   )
   if (!s) return null
-  const [e, f] = map(0, 0)
   s.ctx.save()
   s.ctx.transform(a, b, c, d, e, f)
   lay(s.ctx, l)

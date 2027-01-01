@@ -7,7 +7,7 @@ import { useProjectAi } from '../project-ai'
 import { MessageLine, useMessage } from '../view-message'
 import { aiChoices, aiInUse, choiceValue, type AiInUse, type AiState } from './ai-choices'
 import type { Work } from './use-work'
-import { joined, usePanelText, useWorkText } from './work-text'
+import { joined, useEditText, usePanelText, useWorkText } from './work-text'
 import './work.css'
 
 /** The first entry of either AI: it follows a choice made elsewhere */
@@ -16,6 +16,7 @@ const FOLLOWS = 'follows'
 /** How the person hands over work in this project, written with every change */
 export function WorkSettingsSection({ work }: { work: Work }): ReactElement | null {
   const tx = usePanelText()
+  const edit = useEditText()
   const plan = useWorkText()
   const { message, tell, clear } = useMessage()
   const settings = work.snapshot?.settings
@@ -37,13 +38,13 @@ export function WorkSettingsSection({ work }: { work: Work }): ReactElement | nu
           <div className="project-frame">
             <SwitchRow
               name={tx('ask')}
-              hint={tx('askHint')}
+              hint={`${tx('askHint')} ${edit('askAlways')}`}
               checked={settings.ask}
               onChange={(ask) => void change({ ask })}
             />
             <PickRow
-              name={plan('order')}
-              lines={[plan(settings.mode === 'turn' ? 'turnHint' : 'togetherHint')]}
+              name={edit('orderBoth')}
+              lines={[settings.mode === 'turn' ? edit('turnHint') : plan('togetherHint')]}
               value={settings.mode}
               options={[
                 { value: 'turn', label: plan('turn') },

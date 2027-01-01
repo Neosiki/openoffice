@@ -268,3 +268,17 @@ describe('Korean date input in the grid', () => {
     }
   })
 })
+
+describe('Korean dates with a two-digit year', () => {
+  it('are the years Excel takes them for', () => {
+    expect(parseKoreanDateText('26년 10월 29일')).toBe(parseKoreanDateText('2026년 10월 29일'))
+    expect(parseKoreanDateText('26년 10월 29일 (목)')).toBe(parseKoreanDateText('2026년 10월 29일'))
+    expect(parseKoreanDateText('29년 1월 1일')).toBe(parseKoreanDateText('2029년 1월 1일'))
+    expect(parseKoreanDateText('88년 9월 17일')).toBe(parseKoreanDateText('1988년 9월 17일'))
+  })
+
+  it('leaves other lengths of a year as text', () => {
+    expect(parseKoreanDateText('3년 10월 29일')).toBeNull()
+    expect(parseKoreanDateText('126년 10월 29일')).toBeNull()
+  })
+})

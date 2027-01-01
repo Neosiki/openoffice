@@ -56,6 +56,8 @@ export interface TableStyleDef extends Partial<Record<TableRegion, TablePartStyl
   tblBg?: Fill
   /** <a:tblBg><a:fillRef>: theme fillStyleLst template ref (parse.ts instantiates it with phClr) */
   tblBgRef?: { idx: number; phClr?: string }
+  /** <a:tblBg><a:effectRef>: the effect of the theme the whole table has */
+  effectRef?: { idx: number; phClr?: string }
 }
 
 /** Region toggles from a:tblPr. */
@@ -497,6 +499,8 @@ function parseTableStylesXml(
     if (direct) def.tblBg = solid(direct)
     const ref = readRef(bg['a:fillRef'], theme)
     if (ref) def.tblBgRef = ref
+    const effect = readRef(bg['a:effectRef'], theme)
+    if (effect) def.effectRef = effect
   }
   for (const key of REGIONS) {
     const p = readPart(style['a:' + key], theme)

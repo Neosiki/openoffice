@@ -27,15 +27,15 @@ import {
 import {
   ANTIGRAVITY_TEMP_PREFIX,
   antigravityAcpLaunchArgs,
+  antigravityLoginRefusal,
+  openAntigravitySession,
   parseAntigravityModels,
-  parseAntigravityTier,
   writeAntigravityMcpConfig,
   writeAntigravityPanelAgent,
 } from './antigravity-acp'
 import { antigravitySessionSettings } from './agent-session/antigravity'
 import { aiEffortOf } from './effort'
 import type { StreamCallbacks } from './protocols/shared'
-import { AiRunError } from './run-error'
 import { sharedSubscriptionStatuses } from './subscription/ipc'
 import type { AiProviderConfig } from './types'
 
@@ -43,12 +43,6 @@ export { PANEL_MCP_SERVER_NAME, selectOptionId } from './acp-panel'
 export type AntigravityPanelDeps = AcpPanelDeps
 
 const PROVIDER = 'antigravity' as const
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
 
 /**
  * Match an ACP MCP tool name belonging to `ieumoffice_panel` and return the
@@ -99,18 +93,13 @@ const antigravityPanelDriver: AcpPanelDriver = {
       meta: { antigravity: { systemPrompt: { append: system } } },
     }
   },
+  openSession: openAntigravitySession,
   async onSession({ client, sessionId, result, config, meteredAccepted }) {
-    const login = parseAntigravityTier(asRecord(result)?._meta)
     const accepted = meteredAccepted
       ? meteredAccepted()
       : sharedSubscriptionStatuses().antigravity?.meteredAccepted === true
-    if (login.signedIn && login.loginMethod !== 'subscription' && !accepted) {
-      throw new AiRunError(
-        'metered-not-accepted',
-        'Antigravity login is not a verified subscription plan and metered usage was not accepted',
-        { provider: PROVIDER },
-      )
-    }
+    const refusal = antigravityLoginRefusal(result, accepted)
+    if (refusal) throw refusal
 
     // Apply requested model and effort when configured
     const listedModels = parseAntigravityModels(result)

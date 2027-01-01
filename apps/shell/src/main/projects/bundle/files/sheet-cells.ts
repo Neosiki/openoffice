@@ -59,11 +59,25 @@ export class CellTexts {
   }
 }
 
+/** `<f>` as it is written: a cell of a shared formula names the group, and only its first one has the text */
+export interface StoredFormula {
+  text: string
+  type: string
+  /** the cells of a shared formula, an array or a data table */
+  ref?: string
+  group?: string
+}
+
 /** What a cell holds as the file was saved, also when a formula worked it out */
 export interface StoredCell {
   sheet: string
   row: number
   column: number
+  /** as the file names it: `s`, `inlineStr`, `str`, `n`, `b`, `e`, `d` */
+  type: string
+  /** its number in the list of cell formats */
+  style: number
+  formula?: StoredFormula
   /** what it reads as; '' for an empty cell */
   text: string
   /** set for a number, with what its format makes of it */
@@ -111,6 +125,7 @@ export function readCells(
   let value: Piece[] = []
   let inline: Piece[] = []
   let formula: string | null = null
+  let stored: StoredFormula | undefined
   let reading = false
 
   const cell = (runs: Run[], text = detached(textOf(runs))): CellSource => {
@@ -171,7 +186,7 @@ export function readCells(
   }
 
   const storedCell = (): StoredCell => {
-    const at = { sheet, row, column, rowLabel }
+    const at = { sheet, row, column, type, style, rowLabel, ...(stored && { formula: stored }) }
     const written = textOf(value)
     if (type === 's') return { ...at, text: book.strings[Number(written)]?.text ?? '' }
     if (type === 'inlineStr') return { ...at, text: textOf(inline) }
@@ -229,6 +244,10 @@ export function readCells(
       list.addNote(text, { ...inFormula, ...(ruled && { cell: ruled }) }, 'formula')
     }
   })
+  const formulaPieces = characters.element((pieces) => {
+    formula = textOf(pieces)
+    stored!.text = formula
+  })
   const elements: Record<string, ElementHandler> = {
     's:row': {
       open: (tag) => {
@@ -249,10 +268,23 @@ export function readCells(
         value = []
         inline = []
         formula = null
+        stored = undefined
       },
       close: finishCell,
     },
-    's:f': characters.element((pieces) => (formula = textOf(pieces))),
+    's:f': {
+      open: (tag) => {
+        const [ref, group] = [tag.attr('ref'), tag.attr('si')]
+        stored = {
+          text: '',
+          type: tag.attr('t') ?? 'normal',
+          ...(ref !== undefined && { ref }),
+          ...(group !== undefined && { group }),
+        }
+        formulaPieces.open!(tag)
+      },
+      close: formulaPieces.close,
+    },
     's:v': characters.element((pieces) => (value = pieces), true),
     's:rPh': { open: () => (reading = true), close: () => (reading = false) },
     's:t': characters.element((pieces) => {

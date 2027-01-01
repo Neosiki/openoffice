@@ -4,11 +4,11 @@ GenOffice berbicara dalam Model Context Protocol, jadi agen pemrograman dapat me
 
 ## Mendaftarkannya dari aplikasi
 
-Inilah tempatnya: **Pengaturan ▸ Integrasi**. Panel ini punya dua bagian, dan Anda bisa memakai salah satunya atau keduanya.
+Ini dilakukan di **Pengaturan ▸ Integrasi**, pada bagian **Pakai GenOffice dari program AI lain**.
 
-**Skill-nya.** Satu baris per agen pemrograman yang ditemukan di komputer ini — Claude Code, folder bersama `~/.agents` (dibaca oleh Codex, Cursor, Gemini CLI, Copilot CLI, dan OpenCode), Windsurf —, masing-masing dengan **Pasang**, **Perbarui**, dan **Hapus**, ditambah **Pasang ke folder lain…**, **Unduh skill (zip)**, dan **Salin path**. Jika asisten Anda tidak ada di daftar, tunjukkan folder tempat ia membaca `SKILL.md` kepada GenOffice, atau simpan zip-nya dan biarkan asisten yang memasangnya. Skill dan MCP bisa berdampingan: asisten memilih salah satu, dan keduanya melakukan hal yang persis sama. Salinan yang dulu dipasang di folder milik salah satu dari kelima alat itu tetap tercantum di bawah baris folder bersama dan terus diperbarui; setelah folder bersama berisi skill, Anda dapat menghapus salinan itu.
+**Sekali klik per program.** Setiap program AI yang ditemukan di komputer ini mendapat satu baris: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Hubungkan** lebih dulu menunjukkan file yang akan ditulis, lalu menambahkan GenOffice ke pengaturan MCP program itu. Program yang membaca skill juga mendapat skill-nya. **Putuskan** mengeluarkan entri MCP dan membiarkan skill tetap ada. Jika program lain sudah memakai nama `ieumoffice`, baris itu menawarkan **Ganti**. Jika file pengaturan berisi komentar yang tidak bisa dipertahankan aplikasi, baris itu menampilkan entri untuk ditempel. **Periksa koneksi** menjalankan server sekali, seperti yang dilakukan program AI, lalu memberi tahu berapa alat yang tersedia. Claude Desktop menampilkan alat GenOffice setelah Anda menutupnya sepenuhnya lalu membukanya lagi; program lain di obrolan atau jendela baru.
 
-**MCP.** Ada dua jalur yang ditawarkan: **Dijalankan oleh asisten (disarankan)**, tempat Anda menambahkan konfigurasi yang ditampilkan ke klien dan asisten menjalankan servernya sendiri, serta **Server HTTP lokal**, yang dijalankan aplikasi untuk Anda. Cara mana pun, asisten akhirnya berbicara dengan GenOffice dan Anda tidak pernah mengetik satu perintah pun.
+**Secara manual.** **Atur sendiri** berisi sisanya: skill saja (per agen, ke folder lain, sebagai zip, atau dengan `npx`), perintah Claude Code dan JSON untuk ditempel, **Server HTTP lokal** yang bisa dijalankan aplikasi untuk Anda, dan baris perintah `ieumoffice`. **Lihat panduan tiap program** membuka panduan langkah demi langkah di situs web.
 
 ## Mendaftarkannya dari baris perintah
 

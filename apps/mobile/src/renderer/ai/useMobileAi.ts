@@ -15,7 +15,9 @@ import {
   composeSkills,
   SENT_WITH_DOCUMENT_NOTE,
   type AgentImage,
-  type AgentMessage,
+  answerMark,
+  keptAnswer,
+  type KeptAgentMessage,
   type AgentRunStop,
   type AgentSkill,
   type ToolExecution,
@@ -304,7 +306,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const [aiSettings, setAiSettings] = useState<MobileAiSettingsSnapshot>(DEFAULT_AI_SETTINGS)
   const [chatgptStatus, setChatgptStatus] = useState<MobileChatGptStatus>(DEFAULT_CHATGPT_STATUS)
 
-  const [aiMessages, setAiMessages] = useState<readonly AgentMessage[]>([])
+  const [aiMessages, setAiMessages] = useState<readonly KeptAgentMessage[]>([])
   // the run each message of the conversation belongs to (parallel to aiMessages)
   const [messageRuns, setMessageRuns] = useState<readonly number[]>([])
   const messageRunsRef = useRef<number[]>([])
@@ -505,7 +507,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   }, [])
 
   const appendMessage = useCallback(
-    (message: AgentMessage, runId: number) => {
+    (message: KeptAgentMessage, runId: number) => {
       aiMemoryRef.current.append(message)
       messageRunsRef.current = [...messageRunsRef.current, runId]
       syncConversation()
@@ -518,7 +520,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     (runId: number) => {
       const messages = aiMemoryRef.current.getMessages()
       const runs = messageRunsRef.current
-      const keptMessages: AgentMessage[] = []
+      const keptMessages: KeptAgentMessage[] = []
       const keptRuns: number[] = []
       messages.forEach((message, index) => {
         if (runs[index] === runId) return
@@ -578,7 +580,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         runs.push(runSeqRef.current)
       }
       if (chatHoldsDrive(text)) driveRef.current?.markHeld()
-      aiMemoryRef.current.setMessages(kept.map(({ role, text }) => ({ role, text })))
+      aiMemoryRef.current.setMessages(kept.map(keptAnswer))
       messageRunsRef.current = runs
       turnStoreRef.current.restore(turns)
       syncConversation()
@@ -957,6 +959,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       await new Promise<void>((resolve) => {
         resolveRun = resolve
         const agentLoop = new AgentLoop({
+          // made for one request, and given the conversation so far just below
+          tracksAnswers: true,
           transport,
           skill,
           // a run that ends without a word would leave what was asked unanswered
@@ -996,7 +1000,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               partial = ''
               answered = true
               if (text && !blocked && !stale()) {
-                appendMessage({ role: 'assistant', text }, runId)
+                appendMessage({ role: 'assistant', text, ...answerMark(loop) }, runId)
               }
               resolve()
             },

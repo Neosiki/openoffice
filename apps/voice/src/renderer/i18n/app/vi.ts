@@ -35,9 +35,6 @@ export const vi = {
   openSettings: 'Mở cài đặt',
   tryAgain: 'Thử lại',
   language: 'Ngôn ngữ được nói',
-  languageAuto: 'Tự động nhận biết',
-  languageUnknown:
-    'Không thể chép lời nói bằng {name}, ngôn ngữ của ứng dụng. Bạn vẫn có thể ghi âm, còn các ngôn ngữ khác sẽ được chép thành chữ.',
   noEngineHere:
     'Máy tính này không thể chép lời nói thành chữ. Ghi âm, nghe lại và ghi nhớ vẫn dùng được.',
   startRecording: 'Bắt đầu ghi âm',

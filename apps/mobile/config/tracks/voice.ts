@@ -1,4 +1,4 @@
-// Build settings of the voice notes. The phone carries the speech engine, libopus, the crates that
+// Build settings of the voice notes. The phone carries the speech engines, libopus, the crates that
 // read sound files and, once fetched, the models; their licenses ask for these texts to come with
 // them. `scripts/gen-voice-licenses.mjs` writes those of the crates.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,14 +9,16 @@ import type { TrackBuild } from './types'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PROGRAMS = resolve(here, '../../licenses')
-const MODELS = resolve(here, '../../../../vendor/speech-kit/licenses')
+const MODELS = ['tinyasr', 'speech-kit'].map((name) =>
+  resolve(here, '../../../../vendor', name, 'licenses'),
+)
 const SWITCH = resolve(here, '../../voice-release.json')
 
 /** Where the app finds the texts, next to its page. */
 export const VOICE_NOTICES = 'licenses/voice-notes.txt'
 
 export function voiceNotices(): string {
-  const files = [PROGRAMS, MODELS].flatMap((folder) =>
+  const files = [PROGRAMS, ...MODELS].flatMap((folder) =>
     readdirSync(folder)
       .sort()
       .map((name) => resolve(folder, name)),

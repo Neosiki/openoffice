@@ -4,9 +4,11 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TableBorderPreset } from '@genoffice/pptx-engine'
-import type { TableStylePatch } from '../shared/ipc'
+import type { TableRenderNode } from '@genoffice/pptx-render'
+import type { PatternFillSpec, TableStylePatch } from '../shared/ipc'
 import type { ThemeColorPick } from '@genoffice/ui'
 import type { ActionCtx } from './action-context'
+import type { EffectPick } from './effect-presets'
 import { CellMarginsDialog, SplitCellsDialog } from './components/TableDialogs'
 import {
   canMerge,
@@ -20,6 +22,7 @@ import {
   selectLines,
   setCellMargins,
   setLineSize,
+  setTableEffects,
   setTableSize,
   setTableStyle,
   sizesOf,
@@ -64,6 +67,11 @@ export interface TableRibbon {
   borders: TableBorderPreset
   setStyle: (patch: TableStylePatch) => void
   shadeCells: (color: string, theme?: ThemeColorPick) => void
+  /** the pattern of the first cell picked */
+  pattern: Extract<TableRenderNode['cells'][number]['fill'], { kind: 'pattern' }> | null
+  patternCells: (pick: PatternFillSpec) => void
+  /** a bevel for the cells picked, or a shadow or a reflection for the table */
+  addEffect: (pick: EffectPick) => void
   drawBorders: (preset: TableBorderPreset) => void
   /** the pen or the eraser in hand; picked again it is put down */
   tool: TableTool | null
@@ -174,6 +182,12 @@ export function useTableTools({
       if (color !== 'none') setShade({ color, theme })
       void formatCells(getCtx, theme ? { shadingScheme: theme } : { shadingColor: color })
     },
+    pattern: read.cells?.[0]?.fill.kind === 'pattern' ? read.cells[0].fill : null,
+    patternCells: (pick) => void formatCells(getCtx, { shadingPattern: pick }),
+    addEffect: ({ cellBevel, shadow, reflection }) =>
+      void (cellBevel
+        ? formatCells(getCtx, { cellBevel })
+        : setTableEffects(getCtx, { shadow, reflection })),
     drawBorders: (preset) => {
       setBorders(preset)
       void formatCells(getCtx, {

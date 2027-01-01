@@ -4,11 +4,16 @@
 /// live without a full preload.
 
 import {
-  FORMULA_REFERENCE_PATTERN,
+  FORMULA_REFERENCE_PATTERN as referencePattern,
   qualifierMatches,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { swapPosition, toSwapSpans } from './edit-journal'
 import { extractFunctionNames } from './formula-functions'
+
+const FORMULA_REFERENCE_PATTERN = new RegExp(
+  referencePattern.source.replaceAll('[A-Z]', '[A-Za-z]'),
+  referencePattern.flags,
+)
 
 export interface ClosureSheetInput {
   readonly id: string
@@ -104,7 +109,7 @@ export function parseFormulaReferences(formula: string): FormulaReference[] {
   const segments = formula.split('"')
   for (let index = 0; index < segments.length; index += 2) {
     for (const match of (segments[index] ?? '').matchAll(FORMULA_REFERENCE_PATTERN)) {
-      const token = parseReferenceToken(match[3] ?? '')
+      const token = parseReferenceToken((match[3] ?? '').toUpperCase())
       if (token) references.push({ qualifier: match[2], token })
     }
   }
@@ -298,7 +303,7 @@ function namesInSegment(
     if (/[\p{L}\p{N}_.$'!]/u.test(before)) continue
     const rawName = match[0]
     const name = rawName.replace(/^_xlpm\./i, '')
-    if (name === 'TRUE' || name === 'FALSE') continue
+    if (/^(?:TRUE|FALSE)$/i.test(name)) continue
     const rest = withoutRefs.slice(match.index + rawName.length)
     if (/^\s*\(/.test(rest)) continue
     if (isBoundAt(scopes, segmentOffset + match.index, name.toLowerCase())) continue
@@ -387,7 +392,7 @@ function hasRelativeReference(formula: string): boolean {
   const segments = formula.split('"')
   for (let index = 0; index < segments.length; index += 2) {
     for (const match of (segments[index] ?? '').matchAll(FORMULA_REFERENCE_PATTERN)) {
-      const parts = (match[3] ?? '').split(':')
+      const parts = (match[3] ?? '').toUpperCase().split(':')
       if (parts.some((part) => !/^(?:\$[A-Z]{1,3})?(?:\$[0-9]+)?$/.test(part))) return true
     }
   }
@@ -399,14 +404,8 @@ function hasRelativeReference(formula: string): boolean {
 /// is only known at run time, so a name calling INDIRECT keeps the cache it
 /// kept before names were recalculated. ROW(), COLUMN() and SHEET() without
 /// an argument already resolve against the using cell.
-const INDIRECT_CALL = /(?:^|[^\p{L}\p{N}_.])INDIRECT\s*\(/iu
-
 function callsIndirect(formula: string): boolean {
-  const segments = formula.split('"')
-  for (let index = 0; index < segments.length; index += 2) {
-    if (INDIRECT_CALL.test(segments[index] ?? '')) return true
-  }
-  return false
+  return /INDIRECT/i.test(formula) && extractFunctionNames(formula).includes('INDIRECT')
 }
 
 function hasErrorLiteral(formula: string): boolean {

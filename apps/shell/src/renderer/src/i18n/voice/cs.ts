@@ -19,7 +19,7 @@ export const cs = {
   deleteOne: 'Smazat {name}',
   models: 'Modely přepisu',
   modelsDesc:
-    'Modely, které převádějí nahrávky na text, zabírají v tomto počítači {size}. Po smazání se při další potřebě stáhnou znovu.',
+    'Modely, které převádějí nahrávky a diktování na text, zabírají v tomto počítači {size}. Po smazání se při další potřebě stáhnou znovu.',
   modelsDelete: 'Smazat modely',
   modelsConfirm: 'Smazat modely přepisu? Probíhající přepis se zastaví. Nahrávky a text zůstanou.',
   modelsFailed: 'Modely se nepodařilo smazat.',

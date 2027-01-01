@@ -788,7 +788,12 @@ export function freeformPath(shape: EscherShape): CustomPath | null {
       cursor += take
       continue
     }
-    // escape (5) and anything unknown: skip its count
+    if (kind === 5) {
+      // MSOPATHESCAPEINFO: low 8 bits are the vertex count this escape owns
+      cursor += Math.min(word & 0xff, points.length - cursor)
+      continue
+    }
+    // anything unknown: skip its count
   }
   if (commands.length === 0) return null
   return { width: width || 21600, height: height || 21600, commands }

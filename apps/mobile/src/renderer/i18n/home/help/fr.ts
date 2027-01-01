@@ -149,6 +149,26 @@ export const fr = {
     'Un assistant IA, désactivé au départ, qui fonctionne avec une clé API ou une connexion gratuite.',
   homeHelpNew010Mobile:
     'Partage et réception de fichiers, mode lecture pour les HWP, guide de bienvenue, gestion du stockage et écran maintenu allumé pendant la lecture.',
+  homeHelpNew109PdfRead:
+    'Lire des PDF : affichez deux pages côte à côte, passez le papier en crème ou en sombre, ou n’affichez que le texte. L’application peut aussi lire à voix haute avec une voix de l’appareil.',
+  homeHelpNew109PdfStudy:
+    'Écrire et étudier dans les PDF : pinceau, stylo pointillé, nouveaux papiers de notes et images. Transformez l’écriture en texte et cachez sous un ruban ce que vous voulez mémoriser. Si vous enregistrez en écrivant, touchez votre écriture pendant l’écoute pour entendre le son à partir de ce moment.',
+  homeHelpNew109Drive:
+    'Google Drive : connectez-le dans les réglages pour ouvrir et modifier les fichiers choisis dans Drive. L’enregistrement les renvoie dans Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel : dans les classeurs contenant énormément de valeurs, annuler une modification puis enregistrer pouvait effacer les valeurs de certaines cellules. C’est corrigé. Vérifiez qu’il ne manque pas de valeurs dans les fichiers enregistrés ainsi.',
+  homeHelpNew109SheetTouch:
+    'Excel : toucher deux fois une cellule ne l’ouvrait souvent pas, et Coller dans le menu de la cellule ne faisait rien. Les deux problèmes sont corrigés.',
+  homeHelpNew109Voice:
+    'Notes vocales : les mémos écrits pendant l’enregistrement apparaissent dans le texte, et la transcription peut devenir un fichier texte, Excel ou CSV. Si aucun son n’arrive, vous pouvez changer de micro.',
+  homeHelpNew109Scan:
+    'Numérisation : le texte d’un PDF numérisé peut être reconnu sur l’appareil, pour le rechercher et le copier. L’application pouvait aussi se fermer en numérisant beaucoup de pages. C’est corrigé.',
+  homeHelpNew109PdfLarge:
+    'PDF : l’écran ne se fige plus plusieurs secondes quand vous écrivez dans un grand document ou l’enregistrez. Dès que vous commencez à modifier, le dernier stylo utilisé écrit aussitôt.',
+  homeHelpNew109Hwp:
+    'HWP : choisissez l’alignement directement dans la barre d’outils. Le texte supprimé pendant le suivi des modifications s’affichait et s’enregistrait comme du texte ordinaire. C’est corrigé.',
+  homeHelpNew109IosHangul:
+    'iPhone et iPad : le coréen saisi dans une cellule Excel s’affichait mal. C’est corrigé. Si cela arrive encore, dites-le-nous en envoyant un commentaire.',
   homeHelpNew108Voice:
     'Nouveau : les notes vocales. Enregistrez une réunion ou une conversation, puis lisez qui a dit quoi. La transcription se fait sur l’appareil ; les modèles de reconnaissance vocale (environ 640 Mo) ne se téléchargent qu’une fois.',
   homeHelpNew108PdfInk:

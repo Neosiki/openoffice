@@ -3,7 +3,7 @@
  * IPC call parameters.
  *
  * Format scope:
- *  - shape/text: fill (none/solid/gradient; picture and pattern fills stay on the target),
+ *  - shape/text: fill (none/solid/gradient/pattern; a picture fill stays on the target),
  *    line (color, width, dash, cap, join, compound, gradient line; no line clears it),
  *    effects (shadow, glow, reflection, soft edge), the first text run's character format
  *    (font, size, bold, italic, underline, strike, color) and the first paragraph's alignment
@@ -24,15 +24,21 @@ import {
   type RenderGlow,
   type RenderReflection,
 } from '@genoffice/pptx-render'
-import type { EditStrokeOp, GradientFillSpec, SetEffectsPatch } from '../shared/ipc'
+import type {
+  EditStrokeOp,
+  GradientFillSpec,
+  PatternFillSpec,
+  SetEffectsPatch,
+} from '../shared/ipc'
 
 type StrokeSpec = EditStrokeOp['stroke']
+type BrushFill = string | GradientFillSpec | PatternFillSpec
 
 /** Format container captured by the render layer (pure data, serializable) */
 export interface BrushFormat {
   sourceType: 'shape' | 'text' | 'picture' | 'line'
   /** 'none', solid color (#RRGGBB or #RRGGBBAA) or gradient; undefined = no fill info */
-  fill?: string | GradientFillSpec
+  fill?: BrushFill
   /** Line spec; null = no line; undefined = no line info */
   stroke?: StrokeSpec
   /** Every effect key is set: a value applies it, null clears it on the target */
@@ -57,10 +63,11 @@ function pxToEmu(px: number, scale: number): number {
   return Math.round((px / (scale || 1)) * 9525)
 }
 
-/** RenderFill → fill spec; undefined when the fill can't be carried over (picture/pattern) */
-function renderFillToSpec(fill: RenderFill | undefined): string | GradientFillSpec | undefined {
+/** RenderFill → fill spec; undefined when the fill can't be carried over (picture) */
+function renderFillToSpec(fill: RenderFill | undefined): BrushFill | undefined {
   if (!fill || fill.kind === 'none') return 'none'
   if (fill.kind === 'solid') return fill.color
+  if (fill.kind === 'pattern') return { pattern: fill.preset, fg: fill.fg, bg: fill.bg }
   if (fill.kind === 'gradient' && fill.stops.length) {
     const path = fill.path ?? (fill.radial ? 'circle' : undefined)
     return {
@@ -206,7 +213,7 @@ export function extractBrushFormat(node: RenderNode, scale = 1): BrushFormat | n
 /** Format application result (caller invokes IPC as needed) */
 export interface BrushApplyPlan {
   /** editFill parameters */
-  fill?: string | GradientFillSpec
+  fill?: BrushFill
   /** editStroke parameters (null = no line) */
   stroke?: StrokeSpec
   /** setEffects parameters */

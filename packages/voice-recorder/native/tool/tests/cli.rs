@@ -427,3 +427,17 @@ fn leaves_a_folder_alone_that_a_recorder_writes() {
         fails(&["recover", "--dir", &dir], 13, "locked");
     }
 }
+
+#[test]
+fn writes_down_speech_only_with_a_model_it_can_load() {
+    let p = Place::new();
+    let model = p.at("ko.tzf.gz");
+    fs::write(&model, b"not a model").unwrap();
+    let hear = ["hear", "--model", &model, "--language", "ko"];
+    let refused = run(&hear);
+    assert_eq!(refused.status.code(), Some(16));
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains(r#""error":"model""#), "{said}");
+    assert!(!said.contains("ko.tzf"), "{said}");
+    assert_eq!(run(&hear[..3]).status.code(), Some(2));
+}

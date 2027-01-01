@@ -11,6 +11,19 @@ Every editor can summon the AI panel: select something, give an instruction, wat
 - **Stop**: interrupt the current turn at any time.
 - **Queueing**: while a reply is streaming, Enter queues your message instead — a strip above the input counts them; open it to edit, remove, reorder, pause or clear. The next message sends itself when the turn ends; Esc still stops the turn.
 
+## Dictating instead of typing
+
+What you say is written down on this computer. Your voice is not sent anywhere, and it is not kept as a file.
+
+- Press the **microphone** beside the send button and speak. The words appear in the input as you speak; the faint ones may still change.
+- **✓** or Enter writes down the last words and ends dictation. Nothing is sent by itself: read it over, correct it, then send it.
+- **×** removes only what you just said. If you type or click in the input, dictation ends and the words you see stay.
+- The first time, you are asked to download a speech-to-text file (about 40 MB for each language). If you already write down recordings in the same language in voice notes, there is nothing more to download.
+- It listens for the language the app is shown in; right-click the microphone to choose another. It knows all 22 languages the app can be shown in.
+- Dictation ends by itself after 60 seconds without speech, or when the window is hidden. You cannot dictate while something is being recorded.
+- If the microphone cannot be used, allow it in the system settings: on Windows under Privacy & security ▸ Microphone, including desktop apps; on a Mac under Privacy & Security ▸ Microphone.
+- There is no microphone button in agent mode or beside a voice note.
+
 ## Which AI answers
 
 - The model list at the bottom of the panel shows the AI in use and lets you choose another: your subscriptions first, then the key providers you have set up.

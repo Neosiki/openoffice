@@ -11,7 +11,13 @@
  * window from the IPC sender and never trusts a path or an id it did not give out.
  */
 import type { ProjectId, ProjectIdArgs } from './folder-api.js'
-import type { BundleDone, ProposedShared, SharedKind } from './bundle-api.js'
+import type { BundleDone, DocumentRefusal, ProposedShared, SharedKind } from './bundle-api.js'
+
+/**
+ * `edit` changes a document that exists, `copy` changes a copy of one under a new name and
+ * leaves the original as it is
+ */
+export type WorkHow = 'new' | 'edit' | 'copy'
 
 export type WorkFormat = 'hwpx' | 'hwp' | 'docx' | 'xlsx' | 'pptx' | 'md'
 
@@ -27,6 +33,7 @@ export const WORK_LIMITS = {
   nameChars: 120,
   whatChars: 4_000,
   from: 20,
+  summaryChars: 80,
   /** Files read for a draft of the instructions */
   draftFiles: 10,
   draftPicked: 5,
@@ -49,6 +56,10 @@ interface StoppedRun {
 
 export type WorkStop =
   | { why: 'person' | 'app-closed' | 'ai-off' | 'folder' }
+  /** The document to change is not there any more */
+  | { why: 'gone' }
+  /** The document cannot be changed (or copied) as it is now. It stops that document only */
+  | { why: 'cannot'; cannot: CannotChange }
   /** Holds Drive content, which this connection does not get */
   | { why: 'drive' }
   /** The limit of the connection is used up: every document written with it stops */
@@ -58,11 +69,30 @@ export type WorkStop =
   /** This document only */
   | { why: 'failed'; reason: 'no-document' | 'build' | 'model'; detail?: string }
 
+/** What keeps a document that exists from being changed for now; it goes on by itself after */
+export type WaitsForDocument =
+  /** Changes nobody saved yet */
+  | 'unsaved'
+  /** Another program has it open */
+  | 'held'
+  /** Open in a window of its own */
+  | 'detached'
+  /** An AI answers in its tab */
+  | 'ai-busy'
+  /** A recovery copy the person has to decide about */
+  | 'recovery'
+  /** Other work changes the same document */
+  | 'same-document'
+
 export type WorkState =
   | {
       kind: 'waiting'
       /** `turn`: comes after it in the order; `after`: needs it; absent: starts at any moment */
-      for?: { how: 'turn' | 'after'; name: string } | { how: 'memory' | 'connection' }
+      for?:
+        | { how: 'turn' | 'after'; name: string }
+        | { how: 'memory' | 'connection' }
+        /** `ready`: its changes are made and wait for the document to be free */
+        | { how: WaitsForDocument; ready: boolean }
     }
   | {
       kind: 'writing'
@@ -71,13 +101,32 @@ export type WorkState =
       file?: string
     }
   | { kind: 'asking'; count: number }
-  /** `started`: it was being written, else it had not begun */
-  | { kind: 'stopped'; stop: WorkStop; started: boolean }
+  /**
+   * `started`: it was being written, else it had not begun; `ready`: its changes are made and
+   * only have to get into the document, which needs no AI
+   */
+  | { kind: 'stopped'; stop: WorkStop; started: boolean; ready?: true }
   /** `path` is folder-relative; `seen`: the person opened it since */
-  | { kind: 'done'; path: string; seen: boolean }
+  | { kind: 'done'; path: string; seen: boolean; changed?: ChangedCount }
+
+/** For a document that existed. Nothing changed: `made` and `left` are 0 */
+export interface ChangedCount {
+  made: number
+  /** Places the person changed meanwhile, where theirs stayed */
+  left: number
+}
 
 export interface PlannedDocument {
   id: string
+  /** Absent: `new` */
+  how?: WorkHow
+  /**
+   * The document to change or to copy, folder-relative. A `new` one of a plan has it when the
+   * person chose to have it written anew instead of copied, and may choose the copy again
+   */
+  base?: string
+  /** What will be different, in one short line of the AI */
+  summary?: string
   /** File name with its extension */
   name: string
   format: WorkFormat
@@ -113,8 +162,13 @@ export interface WorkValue {
   keptFromAi?: true
 }
 
+/** Why a document that was asked for is not changed (or not copied) */
+export type CannotChange = 'reference' | 'tracked' | 'hides' | DocumentRefusal
+
 export interface WorkPlan {
   id: string
+  /** Asked for, and not possible; `reference` ones can be moved up (`editPlan`) */
+  cannot?: { id: string; path: string; how: 'edit' | 'copy'; why: CannotChange }[]
   /** In the order of writing */
   documents: PlannedDocument[]
   /** Taken off by the person, may come back */
@@ -192,6 +246,8 @@ export interface WorkSnapshot {
   } | null
   /** Documents taken off by [Give up] that [Undo] brings back */
   dropped: number
+  /** Documents whose sources read differently since: folder-relative paths */
+  stale?: { path: string; sources: string[] }[]
   settings: WorkSettings
 }
 
@@ -208,17 +264,27 @@ export type WorkStart =
         | 'ai-off'
         | 'unwritable'
         | 'missing'
-        /** The plan or the document is not there any more */
+        /** The plan or the document is not there any more, or nothing of the plan is left to do */
         | 'gone'
+        /** A document of the plan cannot be changed any more: the plan says which, nothing began */
+        | 'changed'
     }
   /** The value of the plan with this id cannot be read */
   | { status: 'invalid'; value: string }
 
 /** One document as the AI asks for it; main checks everything */
 export interface RequestedDocument {
+  /** `new` when absent */
+  how?: string
+  /** The document to change or to copy: a path of the file list */
+  path?: string
+  /** Not for `edit`: it keeps its name */
   name: string
+  /** Only for `new` */
   format: string
   what: string
+  /** What the person reads in the plan and beside the changes */
+  summary?: string
   from?: string[]
   /** Names of documents of the same request */
   after?: string[]
@@ -226,7 +292,12 @@ export interface RequestedDocument {
 
 /** Goes back to the AI */
 export type RequestResult =
-  | { status: 'planned'; count: number }
+  /** `cannot`: asked for as well, and not among the `count` */
+  | {
+      status: 'planned'
+      count: number
+      cannot?: { path: string; how: 'edit' | 'copy'; why: CannotChange }[]
+    }
   /** `proposalId`: the values wait on a card of the shared content */
   | { status: 'started'; count: number; proposalId?: string }
   | { status: 'invalid'; why: string }
@@ -242,7 +313,7 @@ export interface WorkCounts {
   asking: number
   stopped: number
   writing: number
-  /** Made and not opened yet */
+  /** Made and not opened yet, without documents that existed before */
   made: number
 }
 
@@ -255,12 +326,16 @@ export const WORK_NOTE_TOOL = 'project_work'
 
 /** The panel words it in its own language. It never goes to a model */
 export type WorkNote =
-  | { note: 'started'; count: number }
+  /** `changed`: how many of them exist and are changed; absent for none */
+  | { note: 'started'; count: number; changed?: number }
   /** `asHwpx`: an .hwp was asked for and could not be made */
   | { note: 'made'; id: string; path: string; asHwpx?: true }
   | { note: 'asking'; id: string; name: string; count: number }
   | { note: 'stopped'; count: number; stop: WorkStop }
-  | { note: 'all-made'; count: number }
+  /** `changed`: how many of them existed and were changed; absent when none existed */
+  | { note: 'all-made'; count: number; changed?: number }
+  | { note: 'changed'; id: string; path: string; made: number; left: number }
+  | { note: 'waits'; id: string; name: string; for: WaitsForDocument }
   | { note: 'answer-failed' }
 
 // ────────────────────────────────────────────────────────────
@@ -314,11 +389,30 @@ export interface ProjectWorkApi {
   editPlan(
     args: ProjectIdArgs & {
       planId: string
-      /** `value`: the id of a value of the plan */
-      edit: { remove: string } | { restore: true } | { value: string; raw: string; short?: string }
+      /**
+       * `value`: the id of a value of the plan. `way`: whether a document to copy is copied or
+       * written anew from it. `move`: the path of a reference document the plan cannot change;
+       * it becomes one the person makes and goes up into the plan
+       */
+      edit:
+        | { remove: string }
+        | { restore: true }
+        | { value: string; raw: string; short?: string }
+        | { way: { id: string; how: 'new' | 'copy' } }
+        | { move: string }
     },
-    /** `invalid`: it cannot be read; `gone`: the plan has no such value any more */
-  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true }>
+    /**
+     * `invalid`: it cannot be read; `gone`: the plan has no such value or document any more;
+     * `failed`: the document could not be moved
+     */
+  ): Promise<{ plan: WorkPlan | null; invalid?: true; gone?: true; failed?: true }>
+  /**
+   * Makes a plan to bring what changed in its sources into this `stale` document, without a
+   * model. `ok`: the plan waits for [Start]
+   */
+  reflect(args: ProjectIdArgs & { path: string }): Promise<WorkStart>
+  /** A `stale` document stays as it is: its sources count as they are now */
+  keepAsIs(args: ProjectIdArgs & { path: string }): Promise<BundleDone>
   /** The person pressed [Start] */
   start(args: ProjectIdArgs & { planId: string; mode: WorkMode; ask: boolean }): Promise<WorkStart>
   discardPlan(args: ProjectIdArgs): Promise<void>
@@ -377,6 +471,8 @@ export const PROJECT_WORK_EVENTS = {
 export const PROJECT_WORK_CHANNELS = {
   open: 'projectWork:open',
   editPlan: 'projectWork:editPlan',
+  reflect: 'projectWork:reflect',
+  keepAsIs: 'projectWork:keepAsIs',
   start: 'projectWork:start',
   discardPlan: 'projectWork:discardPlan',
   stop: 'projectWork:stop',

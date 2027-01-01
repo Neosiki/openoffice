@@ -8,7 +8,8 @@ import { Rect, Text, Line, Circle, Arc, Path } from 'react-konva'
 import type { ChartRenderNode } from '@genoffice/pptx-render'
 
 const CHART_FONT = 'Calibri, Carlito, Arial, sans-serif'
-import { displayFontFamily, fillToKonva, smoothTension } from './konva-adapter'
+import { displayFontFamily, fillToKonva, isPattern, smoothTension } from './konva-adapter'
+import { useShownScale } from './shown-scale'
 
 export function ChartBody({
   chart,
@@ -17,6 +18,9 @@ export function ChartBody({
   chart: ChartRenderNode
   images?: Map<string, HTMLImageElement>
 }) {
+  const shown = useShownScale(
+    [chart.bgFill, chart.plotRect?.fill, ...chart.bars.map((b) => b.fill)].some(isPattern),
+  )
   return (
     <>
       {chart.bgFill && (
@@ -25,10 +29,7 @@ export function ChartBody({
           y={0}
           width={chart.box.w}
           height={chart.box.h}
-          {...fillToKonva(chart.bgFill, chart.box.w, chart.box.h, images, {
-            x: chart.box.x,
-            y: chart.box.y,
-          })}
+          {...fillToKonva(chart.bgFill, chart.box.w, chart.box.h, images, undefined, shown)}
         />
       )}
       {chart.plotRect && (
@@ -38,10 +39,14 @@ export function ChartBody({
           width={chart.plotRect.w}
           height={chart.plotRect.h}
           {...(chart.plotRect.fill
-            ? fillToKonva(chart.plotRect.fill, chart.plotRect.w, chart.plotRect.h, images, {
-                x: chart.box.x + chart.plotRect.x,
-                y: chart.box.y + chart.plotRect.y,
-              })
+            ? fillToKonva(
+                chart.plotRect.fill,
+                chart.plotRect.w,
+                chart.plotRect.h,
+                images,
+                undefined,
+                shown,
+              )
             : {})}
           {...(chart.plotRect.borderColor
             ? {
@@ -100,7 +105,7 @@ export function ChartBody({
           width={b.w}
           height={b.h}
           {...(b.fill
-            ? fillToKonva(b.fill, b.w, b.h, images, { x: chart.box.x + b.x, y: chart.box.y + b.y })
+            ? fillToKonva(b.fill, b.w, b.h, images, undefined, shown)
             : { fill: b.color })}
         />
       ))}

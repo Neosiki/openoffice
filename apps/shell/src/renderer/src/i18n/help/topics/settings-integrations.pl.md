@@ -65,11 +65,11 @@ Ustawienia mogą zarejestrować GenOffice jako obsługę plików .docx / .xlsx /
 
 ## Integracja MCP (dla zaawansowanych użytkowników i klientów AI)
 
-Do **Integracji** łączy GenOffice z agentem programistycznym i ma własny artykuł: Podłączenie z agentem programistycznym. Wersja skrócona — wybierz drogę (wiersz poleceń albo MCP), przejdź tę część, a potem rozpocznij nową rozmowę i zapytaj.
+**Integracje** to miejsce, w którym inne programy AI łączą się z GenOffice, i jest o tym osobny artykuł: Podłączenie z agentem programistycznym. Wersja skrócona — naciśnij **Połącz** w wierszu programu, zamknij i otwórz ponownie Claude Desktop (w innych programach otwórz nową rozmowę), a potem zapytaj.
 
-W sekcji **Lokalny serwer HTTP** aplikacja może też sama uruchomić ten serwer — przełącznik włączania i port —, a **Zaawansowane** dodaje adres sprawdzenia stanu i plik dziennika, zamiast zostawiać serwer asystentowi. Nasłuchuje wyłącznie na localhost.
+W sekcji **Skonfiguruj ręcznie ▸ Lokalny serwer HTTP** aplikacja może też sama uruchomić serwer — przełącznik włączania i port —, a **Zaawansowane** dodaje adres sprawdzenia stanu i plik dziennika. Nasłuchuje wyłącznie na localhost.
 
-Na górze **Ustawienia ▸ Integracje** sekcja **Połączone usługi** grupuje Dysk Google, Notion, Canva, Skarbiec Obsidian, Korean Law MCP, kordoc MCP i własne serwery MCP nad sekcją agentów kodowania.
+Na górze **Ustawienia ▸ Integracje** sekcja **Połączone usługi** grupuje Dysk Google, Notion, Canva, Skarbiec Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP i serwery MCP dodane przez ciebie. Tam AI GenOffice korzysta z zewnętrznych narzędzi, a w **Używaj GenOffice w innych programach AI** jest odwrotnie.
 
 ## Ściągawka z poleceń
 

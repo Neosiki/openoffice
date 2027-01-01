@@ -8,5 +8,5 @@ export const ar = {
   homeStopped: 'متوقف: {count}',
   homeMade:
     '{count, plural, zero {# مستند جديد} one {مستند جديد واحد} two {مستندان جديدان} few {# مستندات جديدة} many {# مستندًا جديدًا} other {# مستند جديد}}',
-  homeWriting: 'قيد الكتابة: {count}',
+  homeWriting: 'قيد العمل: {count}',
 } satisfies Record<keyof typeof en, string>

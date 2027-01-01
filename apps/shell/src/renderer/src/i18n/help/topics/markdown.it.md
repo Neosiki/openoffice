@@ -7,7 +7,7 @@ L'editor Markdown apre .md / .markdown — e .txt / .json, dritti nella vista so
 - **Anteprima**: in tempo reale; le risorse relative come le immagini si risolvono accanto al documento.
 - **Salvataggio**: fedele byte per byte — il BOM, i CRLF e la presenza di una riga finale vuota vengono preservati; un salvataggio senza modifiche non riscrive il file.
 - **Trova e sostituisci**: ctrl+F cerca nel sorgente; Sostituisci tutto scrive il risultato.
-- **IA**: i pulsanti predefiniti permettono all'assistente di riscrivere, estendere o tradurre il documento. Una selezione può essere nascosta all'IA (vedi il capitolo del pannello IA).
+- **IA**: i pulsanti predefiniti permettono all'assistente di riscrivere, estendere o tradurre il documento. Una selezione può essere nascosta all'IA (vedi il capitolo del pannello IA). Quando l'assistente disegna una mappa mentale, **Crea una mappa mentale GenOffice** sulla sua scheda la apre come nuova mappa non salvata nell'editor di mappe mentali.
 - **Aprire i link**: durante la modifica, Ctrl+clic su un link (⌘ su Mac) lo apre nel browser; un clic normale posiziona il cursore nel testo del link per modificarlo. In presentazione (F5), un clic normale lo apre.
 
 ## La barra degli strumenti

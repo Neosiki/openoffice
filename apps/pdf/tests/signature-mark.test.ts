@@ -1,7 +1,16 @@
 import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFName } from 'pdf-lib'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasSignatureMark, markSignature } from '../src/main/signature-mark'
+import { installFixedClock } from './helpers/fixed-clock'
 import { countDictEntries, pdfObjectGraph } from './helpers/pdf-object-graph'
+
+// pdf-lib writes the time of a save into the file, to the second: two saves are only alike
+// when no second passes between them
+let restoreClock: () => void
+beforeAll(() => {
+  restoreClock = installFixedClock()
+})
+afterAll(() => restoreClock())
 
 /** A page with one hand-drawn Ink annotation, built like save-pdf's drawing writer */
 async function inkDoc(mark: boolean): Promise<Uint8Array> {

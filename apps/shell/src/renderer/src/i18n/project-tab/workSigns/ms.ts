@@ -6,5 +6,5 @@ export const ms = {
   homeAsking: '{count} soalan',
   homeStopped: '{count} terhenti',
   homeMade: '{count} dokumen baharu',
-  homeWriting: '{count} sedang ditulis',
+  homeWriting: '{count} sedang dikerjakan',
 } satisfies Record<keyof typeof en, string>

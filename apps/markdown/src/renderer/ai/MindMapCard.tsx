@@ -32,9 +32,17 @@ interface MindMapCardProps {
   /** insert button: hands over the palette-baked export SVG and its layout
    *  size; the receiver writes it into the document */
   onInsert?: (svg: string, size: { width: number; height: number }) => void
+  /** "make a GenOffice mind map": the tree opens as a new, editable map tab */
+  onOpenEditor?: () => void
 }
 
-export function MindMapCard({ tree, onAsk, onJumpBlock, onInsert }: MindMapCardProps) {
+export function MindMapCard({
+  tree,
+  onAsk,
+  onJumpBlock,
+  onInsert,
+  onOpenEditor,
+}: MindMapCardProps) {
   const { t } = useI18n()
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const [orientation, setOrientation] = useState<MindMapOrientation>('top-down')
@@ -347,6 +355,31 @@ export function MindMapCard({ tree, onAsk, onJumpBlock, onInsert }: MindMapCardP
                 <path d="M11 3H6.5A1.5 1.5 0 0 0 5 4.5v11A1.5 1.5 0 0 0 6.5 17h7a1.5 1.5 0 0 0 1.5-1.5V7L11 3z" />
                 <path d="M11 3v4h4" />
                 <path d="M10 10v4M8 12h4" />
+              </svg>
+            </button>
+          )}
+          {onOpenEditor && (
+            <button
+              type="button"
+              className="ai-mindmap-btn"
+              onClick={onOpenEditor}
+              data-tip={t('aiMindMapOpenEditor')}
+              aria-label={t('aiMindMapOpenEditor')}
+            >
+              {/* a small map leaving its box: it opens in a tab of its own */}
+              <svg
+                viewBox="0 0 20 20"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V11" />
+                <path d="M12 4h4v4M16 4l-6 6" />
               </svg>
             </button>
           )}

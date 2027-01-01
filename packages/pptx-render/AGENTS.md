@@ -33,7 +33,9 @@
 - 그룹 안에서 90°/270° 돌아간 자식은, 그룹의 가로·세로 배율이 다르면 너비가 세로 배율을, 높이가 가로 배율을 따른다. PowerPoint가 회전된 겉 상자를 기준으로 늘리기 때문이다.
 - 표는 PowerPoint처럼 `a:gridCol`의 폭을 기준으로 삼고 프레임의 `cx`가 낡았으면 무시한다. 행 높이는 최소값이라 줄바꿈된 글자가 더 필요로 하면 늘어난다.
 - 표의 선은 `TableRenderNode.lines`에 그릴 차례대로 있고, 칸의 `borders`는 있는지 없는지를 보는 데만 쓴다(`table-lines.ts`, 결정 0285). 열을 글에 맞추는 폭은 `fittedColumnWidth`가 잰다. 가장 긴 줄, 칸의 좌우 여백, 1mm를 더한 값이고 PowerPoint에서 쟀다.
+- 무늬의 점(`pattern-fills.ts`)과 셀 입체의 결(`cell-bevel.ts`)은 PowerPoint의 그림에서 읽은 표다(결정 0306). 눈으로 맞춰 고치지 않는다. 무늬는 쪽에 붙으므로 `pinPatterns`가 채움마다 쪽까지 가는 변환을 적는다. 채움을 지닌 노드를 새로 만들면 `pattern-anchor.ts`에도 더한다.
 - 글자 그라데이션의 상자는 줄이다. 글머리와 다른 색 글자까지 그 줄의 처음부터 끝까지이고, 높이는 줄 간격과 상관없이 가장 큰 글자의 1.2배다(`spanLine`, PowerPoint에서 쟀다). 세로쓰기에서는 글과 함께 돈다.
+- 효과가 글자의 모양에 달린 글은 `text-art.ts`가 도형 노드(`RenderTextLayout.art`)로 만든다(결정 0308). 글자의 윤곽은 메트릭의 `textOutline`이 준다. 없으면 만들지 않고 그리는 쪽이 글로 그린다. 휘는 규칙은 PowerPoint에서 잰 것이고 `tests/ppt-warps.json`의 점이 지킨다. 반사와 기울인 그림자의 기준은 상자가 아니라 `base`(줄 상자와 바닥글선)다.
 - `passthrough` 요소는 미리보기가 있으면 그것으로(SmartArt는 도형 묶음, OLE는 그림), 없으면 종류를 적은 자리표시 칩(`placeholder-chip`)으로 내보낸다.
 - 마스터·레이아웃에서 온 노드는 `decoration`으로 표시한다. 읽기 전용이고 선택·끌기·붙임 대상이 아니다.
 - 이미지 해상도 태그(PNG pHYs, JPEG 밀도)를 읽는 이유는 PowerPoint가 타일 채움의 한 칸 크기를 이 값으로 정하기 때문이다. 태그가 없으면 144dpi로 본다.

@@ -122,6 +122,9 @@ export function typographyMetrics(fontSize: number): TypographyMetrics {
   return { lineHeight: 1.46, letterSpacing: '-0.012em' }
 }
 
+/** Joined emoji are one sign, however many code points they have. */
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
 /**
  * Estimates natural text box dimensions for mixed CJK and Latin text so Korean and English
  * text boxes grow cleanly without premature wrapping or awkward trailing whitespace.
@@ -137,14 +140,16 @@ export function estimateTextBoxSize(
   let maxUnits = 0
   for (const line of lines) {
     let units = 0
-    for (const ch of line) {
+    for (const { segment: ch } of GRAPHEMES.segment(line.normalize('NFC'))) {
       const code = ch.codePointAt(0) ?? 0
       // Wide CJK, Hangul, Hiragana, Katakana, fullwidth punctuation
       const isWide =
         (code >= 0x1100 && code <= 0x11ff) ||
         (code >= 0x3000 && code <= 0x9fff) ||
         (code >= 0xac00 && code <= 0xd7af) ||
-        (code >= 0xff00 && code <= 0xffef)
+        (code >= 0xff00 && code <= 0xffef) ||
+        // emoji and the ideographs of the supplementary planes
+        (code >= 0x1f000 && code <= 0x3ffff)
       units += isWide ? 1.02 : ch === ' ' ? 0.34 : 0.6
     }
     if (units > maxUnits) maxUnits = units

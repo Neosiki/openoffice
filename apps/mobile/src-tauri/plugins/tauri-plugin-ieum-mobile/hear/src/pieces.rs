@@ -1,55 +1,46 @@
 //! Writing down a sound a piece at a time, by the rules of
-//! `packages/speech/host/pieces.mjs`.
+//! `packages/speech/host/pieces.mjs`, where they are explained: every voice is cut
+//! out and heard by itself, brought to the same loudness, and so is what the
+//! diarizer gave to nobody, when it is as loud as speech.
 //!
-//! Where a piece ends depends only on where it begins and on its sound, and a
-//! piece is heard on its own. So whoever goes on at the end of a finished piece
-//! gets the very pieces an uninterrupted run would have given.
+//! Where a piece ends depends only on where it begins, on the voices and on the
+//! sound, and a piece is heard on its own. So whoever goes on at the end of a
+//! finished piece gets the very pieces an uninterrupted run would have given.
 
 use serde::{Deserialize, Serialize};
 
 use crate::Trouble;
+use crate::heard::Stretch;
 use crate::sound::{PER_MS, RATE};
 
+pub use ieum_voice_words::Token;
+
 /// The most a piece has. On a computer it is 90 seconds; here less is lost when a
-/// phone stops, and the engine asks whether to stop more often.
+/// phone stops.
 pub const PIECE_MS: u64 = 30_000;
+/// A piece may end sooner, between two turns, but not much.
+const LEAST_PIECE_MS: u64 = 10_000;
 /// Seconds at the end of a piece in which a quiet place is looked for.
 const LOOK: f64 = 20.0;
 /// Samples judged together when looking for a quiet place: 0.3 seconds.
 const HUSH: usize = RATE * 3 / 10;
-/// Seconds of the pieces that are heard again when the engine ran in circles.
-const AGAIN: [usize; 2] = [12, 5];
-/// The same words said this many times in a row are the engine's, not a person's.
-const LOOP: usize = 12;
-/// The longest run of characters that counts as "the same words".
-const UNIT: usize = 40;
-/// Shorter than this the engine does not take.
-const LEAST: usize = RATE / 10;
-
-/// Samples from and up to.
-pub type Span = (usize, usize);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Word {
-    pub text: String,
-    pub from: usize,
-    pub to: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Said {
-    pub text: String,
-    pub words: Vec<Word>,
-}
-
-/// What the engine gives: the text in stretches of its own, and words that name
-/// the stretch they are in. Times are milliseconds.
-#[derive(Debug, Clone, Default)]
-pub struct Heard {
-    pub text: String,
-    pub stretches: Vec<(i64, i64, String)>,
-    pub words: Vec<(i64, i64, String, i32)>,
-}
+/// A voice that comes back so soon, with nobody else between, goes on.
+const PAUSE_MS: u64 = 1500;
+/// A voice found for less than this while another speaks is a mistake of the diarizer.
+const FLASH_MS: u64 = 100;
+/// Left around a voice: words begin and end more softly than they are told apart.
+const EDGE_MS: u64 = 150;
+/// There is no word in less.
+const LEAST_MS: u64 = 100;
+/// What nobody was given is heard when it is this long, and so loud against the voices.
+const LEFT_MS: u64 = 1000;
+const LEFT_LOUD: f64 = 0.3;
+/// That many moments of it have to be as loud as is said of it: half a second.
+const LEFT_LOUD_FRAMES: usize = RATE / 2 / FRAME;
+/// Where the loud moments of a voice are brought to, and the highest gain for it.
+const LOUD: f64 = 0.08;
+const MOST_GAIN: f64 = 30.0;
+const FRAME: usize = RATE / 50;
 
 /// A finished piece, as it stands in `heard.json`. Times are note time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,16 +60,20 @@ pub struct PieceWord {
     pub end_ms: u64,
 }
 
-/// The engine for words, and the one that finds where somebody speaks.
+/// The engine for words.
 pub trait Ear {
-    fn transcribe(&mut self, pcm: &[f32]) -> Result<Heard, Trouble>;
-    fn find_speech(&mut self, pcm: &[f32]) -> Result<Vec<Span>, Trouble>;
+    /// What one person says in this sound.
+    fn hear(&mut self, pcm: &[f32]) -> Result<Vec<Token>, Trouble>;
 }
 
-/// Where to end a piece: the middle of the quietest moment of its last seconds.
+/// Where to end a piece that has no better place: in its last seconds.
 fn quiet_end(samples: &[f32], look: f64) -> usize {
     let reach = (look * RATE as f64).min(samples.len() as f64 / 3.0);
-    let mut at = (samples.len() as f64 - reach).ceil() as usize;
+    quietest(samples, (samples.len() as f64 - reach).ceil() as usize)
+}
+
+/// The middle of the quietest moment from `at` on.
+fn quietest(samples: &[f32], mut at: usize) -> usize {
     let (mut best, mut least) = (samples.len(), f64::INFINITY);
     while at + HUSH <= samples.len() {
         let sum = samples[at..at + HUSH]
@@ -93,225 +88,142 @@ fn quiet_end(samples: &[f32], look: f64) -> usize {
     best
 }
 
-/// The same set as `\s` in JavaScript.
-fn is_space(c: char) -> bool {
-    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
-}
-
-/// Finds the first run of the same few words, as the characters from and up to it,
-/// and where its third time ends.
-fn find_run(text: &[char], from: usize) -> Option<(usize, usize, usize)> {
-    for start in from..text.len() {
-        if is_space(text[start]) {
-            continue;
-        }
-        for length in 1..=UNIT.min((text.len() - start) / LOOP) {
-            let unit = &text[start..start + length];
-            let (mut end, mut times, mut third) = (start + length, 1, 0);
-            loop {
-                let spaces = text[end..].iter().take_while(|c| is_space(**c)).count();
-                if !text[end + spaces..].starts_with(unit) {
-                    break;
-                }
-                end += spaces + length;
-                times += 1;
-                if times == 3 {
-                    third = end;
-                }
+/// The voices as they are heard, each going on over its short pauses.
+pub fn turns_of(stretches: &[Stretch]) -> Vec<Stretch> {
+    // Joined over the pauses, a few flashes would be a turn, and what was said in it would be heard
+    // twice.
+    let is_flash = |one: &Stretch| {
+        one.end_ms.saturating_sub(one.start_ms) < FLASH_MS
+            && stretches.iter().any(|s| {
+                s.voice != one.voice && s.start_ms <= one.start_ms && s.end_ms >= one.end_ms
+            })
+    };
+    let mut sorted: Vec<Stretch> = stretches.to_vec();
+    sorted.retain(|one| !is_flash(one));
+    sorted.sort_by_key(|s| s.start_ms);
+    let mut turns: Vec<Stretch> = Vec::new();
+    for one in sorted {
+        match turns.last_mut() {
+            Some(last)
+                if last.voice == one.voice
+                    && one.start_ms < last.end_ms.saturating_add(PAUSE_MS) =>
+            {
+                last.end_ms = last.end_ms.max(one.end_ms);
             }
-            if times >= LOOP {
-                return Some((start, end, third));
-            }
+            _ => turns.push(one),
         }
     }
-    None
+    turns
 }
 
-/// Whether the same few words come again and again.
-fn runs_in_circles(text: &str) -> bool {
-    find_run(&text.chars().collect::<Vec<_>>(), 0).is_some()
-}
-
-/// Each run of the same words cut to three of them.
-fn shortened(text: &str) -> String {
-    let text: Vec<char> = text.chars().collect();
-    let (mut out, mut at) = (String::new(), 0);
-    while let Some((_, end, third)) = find_run(&text, at) {
-        out.extend(&text[at..third]);
-        at = end;
+/// The last time within this one in which nobody speaks, or one has just ended and the other not
+/// begun. `None`: somebody speaks all the time.
+fn between_turns(turns: &[Stretch], from_ms: u64, to_ms: u64) -> Option<(u64, u64)> {
+    let (mut spoken_to, mut found) = (0, None);
+    let end = (u64::MAX, u64::MAX);
+    for (start, stop) in turns.iter().map(|t| (t.start_ms, t.end_ms)).chain([end]) {
+        if start >= spoken_to {
+            let (from, to) = (spoken_to.max(from_ms), start.min(to_ms));
+            if from <= to {
+                found = Some((from, to));
+            }
+        }
+        if start > to_ms {
+            break;
+        }
+        spoken_to = spoken_to.max(stop);
     }
-    out.extend(&text[at..]);
-    out
+    found
 }
 
-/// Characters of languages that put no space between words.
+/// How loud each moment is, the quietest first.
+fn moments_of(pcm: &[f32]) -> Vec<f64> {
+    let mut moments: Vec<f64> = pcm
+        .as_chunks::<FRAME>()
+        .0
+        .iter()
+        .map(|frame| {
+            let sum = frame.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            (sum / FRAME as f64).sqrt()
+        })
+        .collect();
+    moments.sort_by(f64::total_cmp);
+    moments
+}
+
+/// What nine of ten moments of a voice stay below, so that a knock does not count. Too little to
+/// tell is left as it is.
+fn loudness_of(pcm: &[f32]) -> f64 {
+    let moments = moments_of(pcm);
+    let at = (0.9 * moments.len().saturating_sub(1) as f64) as usize;
+    moments.get(at).copied().unwrap_or(LOUD)
+}
+
+/// The same for sound in which somebody may have spoken only for a moment.
+fn loudest_of(pcm: &[f32]) -> f64 {
+    let moments = moments_of(pcm);
+    moments
+        .iter()
+        .rev()
+        .nth(LEFT_LOUD_FRAMES)
+        .copied()
+        .unwrap_or(0.0)
+}
+
+/// A voice of this loudness as loud as the others, however far from the microphone.
+fn evened(pcm: &[f32], loud: f64) -> Vec<f32> {
+    let gain = (LOUD / loud.max(1e-6)).min(MOST_GAIN);
+    if gain <= 1.0 {
+        return pcm.to_vec();
+    }
+    pcm.iter()
+        .map(|x| (f64::from(*x) * gain).clamp(-1.0, 1.0) as f32)
+        .collect()
+}
+
+/// The sound between the parts of a piece that are heard. They are in the order they begin.
+fn left_between(parts: &[(u64, u64)], start_ms: u64, end_ms: u64) -> Vec<(u64, u64)> {
+    let (mut left, mut at) = (Vec::new(), start_ms);
+    for &(from, to) in parts.iter().chain([&(end_ms, end_ms)]) {
+        if from >= at + LEFT_MS {
+            left.push((at, from));
+        }
+        at = at.max(to);
+    }
+    left
+}
+
+/// Letters of languages that put no space between words: Chinese, Japanese, Thai and Lao.
 fn is_unspaced(c: char) -> bool {
     matches!(c,
-        '\u{2e80}'..='\u{2fd5}' | '\u{3000}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}'
-        | '\u{32d0}'..='\u{32fe}' | '\u{3300}'..='\u{3357}' | '\u{3400}'..='\u{4dbf}'
-        | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{fad9}' | '\u{ff00}'..='\u{ffef}')
+        '\u{e01}'..='\u{e3a}' | '\u{e40}'..='\u{e5b}' | '\u{e81}'..='\u{edf}'
+        | '\u{2e80}'..='\u{2fd5}' | '\u{3005}' | '\u{3007}' | '\u{3021}'..='\u{3029}'
+        | '\u{3038}'..='\u{303b}' | '\u{3041}'..='\u{3096}' | '\u{309d}'..='\u{309f}'
+        | '\u{30a1}'..='\u{30fa}' | '\u{30fd}'..='\u{30ff}' | '\u{31f0}'..='\u{31ff}'
+        | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{fad9}'
+        | '\u{ff66}'..='\u{ff6f}' | '\u{ff71}'..='\u{ff9d}' | '\u{20000}'..='\u{323af}')
 }
 
-/// Texts that follow each other, as the engine joins its own.
-fn joined(texts: &[String]) -> String {
-    let mut out = String::new();
-    for text in texts
-        .iter()
-        .map(|t| t.trim_matches(is_space))
-        .filter(|t| !t.is_empty())
-    {
-        let close = out.ends_with(is_unspaced) && text.starts_with(is_unspaced);
-        if !out.is_empty() && !close {
-            out.push(' ');
-        }
-        out.push_str(text);
-    }
-    out
-}
-
-fn readable(text: &str) -> String {
-    text.replace('\u{fffd}', "")
-        .trim_matches(is_space)
-        .to_owned()
-}
-
-fn sample(ms: i64) -> usize {
-    usize::try_from(ms).unwrap_or(0).saturating_mul(PER_MS)
-}
-
-/// Hears a piece. The engine can fall into saying the same thing over and over,
-/// which costs it everything else in that stretch of sound: then what it heard of
-/// the other stretches is kept, and that one is heard again in smaller pieces. A
-/// small piece that still fails gives what there is of it.
-///
-/// Only when not one part of the piece could be heard is it an error: then it is
-/// the engine that does not work, and the note must not end up empty and done.
-pub fn hear_piece(pcm: &[f32], ear: &mut dyn Ear) -> Result<Said, Trouble> {
-    match hear_parts(pcm, ear, &AGAIN)? {
-        (_, Some(failure)) => Err(failure),
-        (said, None) => Ok(said),
-    }
-}
-
-/// The second value is there when nothing of it could be heard. `Err` is only for
-/// what ends the whole piece at once.
-fn hear_parts(
-    pcm: &[f32],
-    ear: &mut dyn Ear,
-    again: &[usize],
-) -> Result<(Said, Option<Trouble>), Trouble> {
-    if pcm.len() < LEAST {
-        return Ok((Said::default(), None));
-    }
-    let (heard, cut, failure) = match ear.transcribe(pcm) {
-        Ok(heard) => (heard, false, None),
-        Err(Trouble::Cut(heard)) => (*heard, true, None),
-        Err(failure @ Trouble::Engine) => (Heard::default(), true, Some(failure)),
-        Err(other) => return Err(other),
-    };
-    let stretches = if heard.stretches.is_empty() {
-        vec![(0, (pcm.len() / PER_MS) as i64, heard.text.clone())]
-    } else {
-        heard.stretches
-    };
-    let mut bad: Vec<bool> = stretches
-        .iter()
-        .map(|(_, _, text)| runs_in_circles(text))
-        .collect();
-    if cut && !bad.contains(&true) {
-        // It ran out of room without a pattern we know: the stretch with the most text is the one.
-        let lengths: Vec<usize> = stretches
-            .iter()
-            .map(|(_, _, text)| text.encode_utf16().count())
-            .collect();
-        let most = lengths.iter().max();
-        if let Some(i) = lengths.iter().position(|n| Some(n) == most) {
-            bad[i] = true;
+/// The engine gives Korean by the syllable. What is written together is one word, except where a
+/// language has no spaces: there every token keeps its time.
+fn words_of(tokens: Vec<Token>) -> Vec<Token> {
+    let mut words: Vec<Token> = Vec::new();
+    for token in tokens {
+        match words.last_mut() {
+            Some(last)
+                if token.joined
+                    && !(last.text.ends_with(is_unspaced) && token.text.contains(is_unspaced)) =>
+            {
+                last.text.push_str(&token.text);
+                last.to_ms = last.to_ms.max(token.to_ms);
+            }
+            last => {
+                let joined = token.joined && last.is_some();
+                words.push(Token { joined, ..token });
+            }
         }
     }
-    let words = heard
-        .words
-        .into_iter()
-        .filter_map(|(from, to, text, stretch)| {
-            let text = readable(&text);
-            (!text.is_empty()).then(|| {
-                (
-                    Word {
-                        text,
-                        from: sample(from),
-                        to: sample(to),
-                    },
-                    stretch,
-                )
-            })
-        });
-    let words: Vec<(Word, i32)> = words.collect();
-    if !bad.contains(&true) {
-        let words = words.into_iter().map(|(word, _)| word).collect();
-        return Ok((
-            Said {
-                text: readable(&heard.text),
-                words,
-            },
-            None,
-        ));
-    }
-
-    let again = &again[again.iter().take_while(|s| **s * RATE >= pcm.len()).count()..];
-    if again.is_empty() && failure.is_some() {
-        return Ok((Said::default(), failure));
-    }
-    let (mut texts, mut out) = (Vec::new(), Vec::new());
-    let mut any = failure.is_none();
-    for (i, (from, to, text)) in stretches.iter().enumerate() {
-        if !bad[i] {
-            texts.push(readable(text));
-            let own = words
-                .iter()
-                .filter(|(_, stretch)| usize::try_from(*stretch) == Ok(i));
-            out.extend(own.map(|(word, _)| word.clone()));
-            continue;
-        }
-        let Some((size, smaller)) = again.split_first() else {
-            // The times of words said in circles mean nothing; the text has what is left of them.
-            texts.push(readable(&shortened(text)));
-            continue;
-        };
-        let start = sample(*from).min(pcm.len());
-        let end = sample(*to).clamp(start, pcm.len());
-        for (at, part) in small_parts(&pcm[start..end], *size) {
-            let (said, failed) = hear_parts(part, ear, smaller)?;
-            any |= failed.is_none();
-            let by = start + at;
-            texts.push(said.text);
-            out.extend(said.words.into_iter().map(|w| Word {
-                text: w.text,
-                from: w.from + by,
-                to: w.to + by,
-            }));
-        }
-    }
-    let said = Said {
-        text: joined(&texts),
-        words: out,
-    };
-    Ok((said, if any { None } else { failure }))
-}
-
-fn small_parts(pcm: &[f32], seconds: usize) -> Vec<(usize, &[f32])> {
-    let (mut out, mut from) = (Vec::new(), 0);
-    while from < pcm.len() {
-        let part = &pcm[from..pcm.len().min(from + seconds * RATE)];
-        let last = from + part.len() >= pcm.len();
-        let end = if last {
-            part.len()
-        } else {
-            quiet_end(part, seconds as f64 / 3.0)
-        };
-        out.push((from, &part[..end]));
-        from += end;
-    }
-    out
+    words
 }
 
 /// The note that is written down.
@@ -319,9 +231,14 @@ pub struct Note<'a> {
     pub duration_ms: u64,
     /// Where the recording was interrupted; no piece goes across.
     pub gaps: &'a [u64],
-    /// Whether only the stretches with speech are heard, or all of a piece that has any. Held to one
-    /// language, the engine makes up words for a long silence. Left to itself it does not.
-    pub skip_silence: bool,
+    /// Who speaks when ([`turns_of`]).
+    pub turns: &'a [Stretch],
+}
+
+/// The turn that began last before this time, or else the first.
+fn nearest_to(turns: &[Stretch], ms: u64) -> Option<&Stretch> {
+    let before = turns.iter().rev().find(|turn| turn.start_ms <= ms);
+    before.or(turns.first())
 }
 
 /// Writes down the piece that begins at `at`, which lies before the end of the note.
@@ -334,56 +251,89 @@ pub fn next_piece(
     let gap = note.gaps.iter().copied().filter(|gap| *gap > at).min();
     let stop = note.duration_ms.min(gap.unwrap_or(u64::MAX));
     let whole = read(at, stop.min(at + PIECE_MS))?;
+    let place = |ms: u64| ((ms - at) as usize * PER_MS).min(whole.len());
+    let sound_of = |(from, to): (u64, u64)| &whole[place(from)..place(to)];
     let end_ms = if at + PIECE_MS < stop {
-        at + (quiet_end(&whole, LOOK) / PER_MS) as u64
+        match between_turns(note.turns, at + LEAST_PIECE_MS, at + PIECE_MS) {
+            None => at + (quiet_end(&whole, LOOK) / PER_MS).max(1) as u64,
+            Some((from, to)) if to - from < LEFT_MS => from.midpoint(to),
+            // Somebody may speak there whom the diarizer missed.
+            Some(nobody) => nobody.0 + (quietest(sound_of(nobody), 0) / PER_MS) as u64,
+        }
     } else {
         stop
     };
-    let pcm = &whole[..((end_ms - at) as usize * PER_MS).min(whole.len())];
-    let mut spans = ear.find_speech(pcm)?;
-    if !note.skip_silence && !spans.is_empty() {
-        spans = vec![(0, pcm.len())];
-    }
-    let said = if spans.is_empty() {
-        Said::default()
-    } else {
-        let heard: Vec<f32> = spans
-            .iter()
-            .flat_map(|(a, b)| &pcm[*a..*b])
-            .copied()
-            .collect();
-        hear_piece(&heard, ear)?
-    };
-    let in_note = |sample: usize| at + ((sample + PER_MS / 2) / PER_MS) as u64;
-    let words = said.words.into_iter().map(|word| {
-        let (from, to) = place_in(&spans, word.from, word.to);
-        PieceWord {
-            text: word.text,
-            start_ms: in_note(from),
-            end_ms: in_note(to),
+    let mut parts = Vec::new();
+    for turn in note.turns {
+        if turn.end_ms <= at || turn.start_ms >= end_ms {
+            continue;
         }
+        let from = at.max(turn.start_ms.saturating_sub(EDGE_MS));
+        let to = end_ms.min(turn.end_ms.saturating_add(EDGE_MS));
+        if to.saturating_sub(from) >= LEAST_MS {
+            parts.push((from, to));
+        }
+    }
+    let mut words = Vec::new();
+    let mut write = |part: (u64, u64), loud: f64| -> Result<(), Trouble> {
+        let (from, to) = part;
+        for word in words_of(ear.hear(&evened(sound_of(part), loud))?) {
+            words.push(Token {
+                from_ms: from + word.from_ms,
+                to_ms: to.min(from + word.to_ms),
+                ..word
+            });
+        }
+        Ok(())
+    };
+    let mut louds = Vec::new();
+    for &part in &parts {
+        let loud = loudness_of(sound_of(part));
+        louds.push(loud);
+        write(part, loud)?;
+    }
+    let mut left = left_between(&parts, at, end_ms);
+    if louds.is_empty() && !left.is_empty() {
+        match nearest_to(note.turns, at) {
+            Some(near) => {
+                let to = near
+                    .end_ms
+                    .min(near.start_ms + PIECE_MS)
+                    .min(note.duration_ms);
+                louds.push(loudness_of(&read(near.start_ms, to)?));
+            }
+            // Nobody speaks in all of the note.
+            None => left.clear(),
+        }
+    }
+    louds.sort_by(f64::total_cmp);
+    let voices = louds.get(louds.len() / 2).copied().unwrap_or(0.0);
+    for part in left {
+        let loud = loudest_of(sound_of(part));
+        if loud >= LEFT_LOUD * voices {
+            write(part, loud)?;
+        }
+    }
+    // Two may speak at once, and what nobody was given was heard last.
+    words.sort_by_key(|word| word.from_ms);
+    let mut text = String::new();
+    for word in &words {
+        if !text.is_empty() && !word.joined {
+            text.push(' ');
+        }
+        text.push_str(&word.text);
+    }
+    let words = words.into_iter().map(|word| PieceWord {
+        text: word.text,
+        start_ms: word.from_ms,
+        end_ms: word.to_ms,
     });
     Ok(Piece {
         start_ms: at,
         end_ms,
-        text: said.text,
+        text,
         words: words.collect(),
     })
-}
-
-/// Finds a word's place before the silence was taken out. A word lies in the span
-/// it begins in; it cannot reach over the silence behind it.
-fn place_in(spans: &[Span], from: usize, to: usize) -> Span {
-    let mut before = 0;
-    for (i, (start, end)) in spans.iter().enumerate() {
-        let size = end - start;
-        if from < before + size || i + 1 == spans.len() {
-            let place = |x: usize| (start + x.saturating_sub(before)).min(*end);
-            return (place(from), place(to).max(place(from)));
-        }
-        before += size;
-    }
-    (from, to)
 }
 
 #[cfg(test)]

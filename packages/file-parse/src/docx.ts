@@ -463,8 +463,12 @@ function decodeEntities(text: string): string {
       const code =
         e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
       // a reference beyond the Unicode range makes fromCodePoint throw, which would
-      // fail the whole extraction — skip it, like every other malformed fragment here
-      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : ''
+      // fail the whole extraction — skip it, like every other malformed fragment here.
+      // Lone surrogates do not throw, but they are not Unicode scalar values and
+      // must not leak into extracted text.
+      return Number.isFinite(code) && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+        ? String.fromCodePoint(code)
+        : ''
     }
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e] ?? ''
   })

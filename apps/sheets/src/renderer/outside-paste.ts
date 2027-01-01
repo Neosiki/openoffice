@@ -54,6 +54,7 @@ import type { CellSpan } from './formula-runs'
 import { growGridTo } from './grid-growth'
 import { getLang } from './i18n/locale'
 import { parseKoreanDateText } from './korean-date-input'
+import { parseKoreanTimeText } from './korean-time'
 import { parseClipboardText } from './paste-special'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 import { fontTextStyleOf, toRichTextDocument } from './univer-sync'
@@ -122,6 +123,8 @@ function readUncommon(text: string, content: string): ReadCell {
   if (isFormulaString(text)) return { value: null, formula: text }
   const date = isKorean(content) ? parseKoreanDateText(content) : null
   if (date !== null) return { value: date, pattern: getSystemShortDate() }
+  const time = isKorean(content) ? parseKoreanTimeText(content) : null
+  if (time) return time
   const [, hours, minutes, seconds = '0'] =
     /^(\d{1,4}):([0-5]\d)(?::([0-5]\d))?$/.exec(content) ?? []
   if (Number(hours) > 23) {
@@ -134,9 +137,9 @@ function readUncommon(text: string, content: string): ReadCell {
   return { value: losesDigits(content) ? text : parsed.v }
 }
 
-/// 2026년 10월 29일, as it is typed (korean-date-input.ts).
+/// 2026년 10월 29일 and 오후 2:30, as they are typed (korean-date-input.ts).
 const isKorean = (content: string): boolean =>
-  /\d\s*월\s*\d+\s*일/.test(content) && getLang() === 'ko'
+  /\d\s*월\s*\d+\s*일|^오[전후]\s*\d|\d\s*시\s*\d+\s*분/.test(content) && getLang() === 'ko'
 
 /// 12.3 times 0.01 is not the number that 12.3% is.
 const amountOf = (content: string): number =>

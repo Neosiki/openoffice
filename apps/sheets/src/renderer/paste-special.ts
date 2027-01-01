@@ -17,6 +17,7 @@
  * their anchor cell. A block past the sheet edge inserts the missing
  * rows/columns first, so that paste undoes in two steps.
  */
+import { sheetQualifier } from './moved-cells'
 import {
   CellValueType,
   Direction,
@@ -259,7 +260,9 @@ export function applyOperation(
 export function linkFormula(sheetName: string | null, row: number, column: number): string {
   const address = formatAddress(row, column)
   if (sheetName === null) return `=${address}`
-  const needsQuotes = !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheetName)
+  // a name that reads as a cell or a value needs them too: Q1, R1C1, TRUE
+  const needsQuotes =
+    !/^[A-Za-z_][A-Za-z0-9_.]*$/.test(sheetName) || sheetQualifier(sheetName) !== sheetName
   const quoted = needsQuotes ? `'${sheetName.replace(/'/g, "''")}'` : sheetName
   return `=${quoted}!${address}`
 }

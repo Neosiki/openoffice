@@ -193,6 +193,12 @@ describe('Codex app-server bridge', () => {
     ).toThrow('no content')
   })
 
+  it('marks an empty Codex turn so the agent loop can replay it', () => {
+    expect(() =>
+      parseCodexAppServerTurn(JSON.stringify({ text: '', toolCalls: [] }), tools),
+    ).toThrow(/\(empty stream\)/)
+  })
+
   it('caps the tool calls of a turn and rejects one over the argument budget', () => {
     const call = (i: number) => ({ id: `c${i}`, name: 'replace_text', inputJson: '{"a":1}' })
     const { toolCalls } = parseCodexAppServerTurn(

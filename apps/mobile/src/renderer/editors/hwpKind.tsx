@@ -30,7 +30,7 @@ import { MemoSheet } from '../components/MemoSheet'
 import { IconFlowView, IconPageView, IconTable } from '../components/MobileIcons'
 import { PageNumberSheet } from '../components/PageNumberSheet'
 import { Sheet } from '../components/Sheet'
-import { Button, Icon, iconPx, PageIndicator } from '../ds'
+import { ActionTiles, Button, Icon, iconPx, PageIndicator } from '../ds'
 import { FontChoices } from '../ds/FontChoices'
 import { translateMobile } from '../i18n'
 import { translateHwpTable } from '../i18n/hwpTable'
@@ -40,6 +40,7 @@ import { rememberedLayout, rememberLayout } from '../shell/layoutMemory'
 import { systemFontScale, useViewportLayout } from '../shell/useViewportLayout'
 import { pickHwpStudioMatch } from './hwpSearchJump'
 import {
+  actionIcon,
   EditorShell,
   type EditorFormatGroup,
   type EditorQuickActionItem,
@@ -59,6 +60,7 @@ import type {
 import type { FlowFormatAction, FlowMemo, HwpFontSelection } from './flowEditing'
 import { createFlowSyncedPort } from './flowSyncedPort'
 import { HwpCellSplitSheet } from './HwpCellSplitSheet'
+import { HwpInsertTableSheet } from './HwpInsertTableSheet'
 import { HwpFlowView, type HwpFlowViewHandle } from './HwpFlowView'
 import { HwpMobileEditor, type HwpMobileEditorHandle, type HwpQuickAction } from './HwpMobileEditor'
 import { HwpTableSheet } from './HwpTableSheet'
@@ -87,6 +89,9 @@ type WholeDocument = PageNumberDocument & {
   exportHwpx(): Uint8Array
   free(): void
 }
+
+/** The choices of the edit bar's alignment button; ids and labels are the same words. */
+const ALIGN_ACTIONS = ['alignLeft', 'alignCenter', 'alignRight', 'alignJustify'] as const
 
 /** Text scale of the HWP flow view (document sizes are in pt). */
 const FLOW_ZOOM_DEFAULT = 1.2
@@ -706,6 +711,8 @@ function startHwpDocument(
     } else if (outcome.reason === 'read-only') {
       setNoticeBanner(tNow('readonlyShareNotice'))
       if (!forceSaveAs) return saveDocumentInternal(doc, true)
+    } else if (outcome.reason === 'write') {
+      showToast({ message: tNow('saveStateFailed'), tone: 'error' })
     }
     return false
   }
@@ -1078,13 +1085,17 @@ function startHwpDocument(
     }
   }
 
-  /** Flow view: pick a picture and put it in line at the caret. */
-  const insertFlowPicture = async () => {
+  /** Pick a picture and put it in line at the caret of the view that is shown. */
+  const insertPickedPicture = async () => {
     const file = await pickImageFile()
     if (!file) return
     try {
       const picture = await readPicture(file)
-      if (!flowRef.current?.insertPicture(picture)) {
+      const inserted =
+        kept.get().hwpLayout === 'flow'
+          ? flowRef.current?.insertPicture(picture)
+          : await hwpEditorRef.current?.insertPicture(picture)
+      if (!inserted) {
         showToast({ message: tNow('insertImageNeedsCaret'), tone: 'error' })
       }
     } catch {
@@ -1195,8 +1206,10 @@ function startHwpDocument(
     const [tableState, setTableState] = useState<MobileTableState | null>(null)
     const [tableSheetOpen, setTableSheetOpen] = useState(false)
     const [cellSplitOpen, setCellSplitOpen] = useState(false)
+    const [insertTableOpen, setInsertTableOpen] = useState(false)
     /** The shell's format sheet ([Aa]); the block menu of the page view opens it too. */
     const [formatSheetOpen, setFormatSheetOpen] = useState(false)
+    const [alignSheetOpen, setAlignSheetOpen] = useState(false)
     const [fontSelection, setFontSelection] = useState<HwpFontSelection | null>(null)
     const [fontPickerOpen, setFontPickerOpen] = useState(false)
     const choosingFont = useRef(false)
@@ -1253,6 +1266,17 @@ function startHwpDocument(
       }
     }, [canEditActive, covered, formatSheetOpen, hwpLayout, lost, mode])
 
+    useEffect(() => {
+      setAlignSheetOpen(false)
+    }, [canEditActive, covered, hwpLayout, lost, mode])
+
+    const chooseAlign = async (id: (typeof ALIGN_ACTIONS)[number]) => {
+      if (hwpLayout === 'flow') flowRef.current?.runFormat(id)
+      // the block on the page is kept only while a sheet is open over the change
+      else await hwpEditorRef.current?.runAction(id)
+      setAlignSheetOpen(false)
+    }
+
     const openFontPicker = useCallback(() => {
       setFormatSheetOpen(false)
       setFontPickerOpen(true)
@@ -1290,6 +1314,7 @@ function startHwpDocument(
     useEffect(() => {
       if (mode !== 'edit' || !canEditActive || hwpLayout !== 'page' || lost) {
         setCellSplitOpen(false)
+        setInsertTableOpen(false)
         setTableSheetOpen(false)
         setTableState(null)
         dismissTableDeleteUndo()
@@ -1305,7 +1330,7 @@ function startHwpDocument(
 
     // The sheet lies over the lower half, where the keyboard would come up again over its
     // buttons; the docked panel stands beside the page and leaves the typing alone.
-    const tableSheetCovers = tableSheetOpen && !isWideTableDock
+    const tableSheetCovers = (tableSheetOpen && !isWideTableDock) || insertTableOpen
     useEffect(() => {
       if (tableSheetCovers) hwpEditorRef.current?.hideKeyboard()
     }, [tableSheetCovers])
@@ -1392,6 +1417,11 @@ function startHwpDocument(
       },
       [handleTableAction],
     )
+
+    const openInsertTable = useCallback(() => {
+      setAlignSheetOpen(false)
+      setInsertTableOpen(true)
+    }, [])
 
     const openPageThumbs = useCallback(async () => {
       await ensureStudioMounted()
@@ -1493,6 +1523,20 @@ function startHwpDocument(
         disabled: !fontSelection,
         onPress: openFontPicker,
       }
+      // first in the bar: a 360px phone shows only two or three tools before it has to be swiped
+      const alignAction: EditorQuickActionItem = {
+        id: 'align',
+        label: tNow('docxUiAlignment'),
+        icon: actionIcon('alignLeft'),
+        expanded: alignSheetOpen,
+        testId: 'hwp-align-btn',
+        onPress: () => {
+          setFormatSheetOpen(false)
+          setFontPickerOpen(false)
+          setTableSheetOpen(false)
+          setAlignSheetOpen((open) => !open)
+        },
+      }
       if (hwpLayout === 'flow') {
         // editing in the flow view: character and paragraph formats; tables and pictures need the page view
         const flow = (
@@ -1513,6 +1557,7 @@ function startHwpDocument(
           quickActions: [
             flow('undo', 'undo'),
             flow('redo', 'redo'),
+            alignAction,
             flow('bold', 'bold'),
             flow('italic', 'italic'),
             flow('underline', 'underline'),
@@ -1539,10 +1584,7 @@ function startHwpDocument(
               id: 'paragraph',
               title: tNow('fmtGroupParagraph'),
               items: [
-                flow('alignLeft', 'alignLeft'),
-                flow('alignCenter', 'alignCenter'),
-                flow('alignRight', 'alignRight'),
-                flow('alignJustify', 'alignJustify'),
+                ...ALIGN_ACTIONS.map((id) => flow(id, id)),
                 flow('lineSpacingWider', 'lineSpacingWider'),
                 flow('lineSpacingNarrower', 'lineSpacingNarrower'),
                 flow('bulletList', 'bulletList'),
@@ -1556,7 +1598,7 @@ function startHwpDocument(
                 {
                   id: 'image',
                   label: tNow('insertImage'),
-                  onPress: () => void insertFlowPicture(),
+                  onPress: () => void insertPickedPicture(),
                 },
                 { id: 'memos', label: tNow('memoAdd'), onPress: openMemos },
                 {
@@ -1578,8 +1620,13 @@ function startHwpDocument(
       const hwp = (id: HwpQuickAction, label: MobileStringKey): EditorQuickActionItem => ({
         id,
         label: tNow(label),
-        onPress: () => hwpEditorRef.current?.runAction(id),
+        onPress: () => void hwpEditorRef.current?.runAction(id),
       })
+      const insertTable: EditorQuickActionItem = {
+        id: 'insertTable',
+        label: tNow('insertTable'),
+        onPress: openInsertTable,
+      }
       const tableAction: EditorQuickActionItem[] =
         mode === 'edit' && canEditActive && tableState !== null
           ? [
@@ -1589,7 +1636,10 @@ function startHwpDocument(
                 icon: <IconTable size={iconPx('m')} />,
                 showLabel: true,
                 expanded: tableSheetOpen,
-                onPress: () => setTableSheetOpen((open) => !open),
+                onPress: () => {
+                  setAlignSheetOpen(false)
+                  setTableSheetOpen((open) => !open)
+                },
               },
             ]
           : []
@@ -1598,6 +1648,7 @@ function startHwpDocument(
           ...tableAction,
           hwp('undo', 'undo'),
           hwp('redo', 'redo'),
+          alignAction,
           hwp('bold', 'bold'),
           hwp('italic', 'italic'),
           hwp('underline', 'underline'),
@@ -1605,7 +1656,7 @@ function startHwpDocument(
           hwp('numberedList', 'numberedList'),
           hwp('fontBigger', 'fontBigger'),
           hwp('fontSmaller', 'fontSmaller'),
-          hwp('insertTable', 'insertTable'),
+          insertTable,
         ],
         formatGroups: [
           {
@@ -1625,10 +1676,7 @@ function startHwpDocument(
             id: 'paragraph',
             title: tNow('fmtGroupParagraph'),
             items: [
-              hwp('alignLeft', 'alignLeft'),
-              hwp('alignCenter', 'alignCenter'),
-              hwp('alignRight', 'alignRight'),
-              hwp('alignJustify', 'alignJustify'),
+              ...ALIGN_ACTIONS.map((id) => hwp(id, id)),
               hwp('lineSpacingWider', 'lineSpacingWider'),
               hwp('lineSpacingNarrower', 'lineSpacingNarrower'),
               hwp('bulletList', 'bulletList'),
@@ -1639,8 +1687,12 @@ function startHwpDocument(
             id: 'insert',
             title: tNow('fmtGroupInsert'),
             items: [
-              hwp('insertTable', 'insertTable'),
-              { ...hwp('insertImage', 'insertImage'), id: 'image' },
+              insertTable,
+              {
+                id: 'image',
+                label: tNow('insertImage'),
+                onPress: () => void insertPickedPicture(),
+              },
               {
                 id: 'pageNumber',
                 label: tNow('pageNumber'),
@@ -1651,6 +1703,7 @@ function startHwpDocument(
         ],
       }
     }, [
+      alignSheetOpen,
       canEditActive,
       fontLabels.font,
       fontSelection,
@@ -1659,6 +1712,7 @@ function startHwpDocument(
       lang,
       mode,
       openFontPicker,
+      openInsertTable,
       openMemos,
       openPageNumbers,
       tNow,
@@ -1796,7 +1850,11 @@ function startHwpDocument(
           quickActions={quickActions}
           formatGroups={formatGroups}
           formatOpen={formatSheetOpen}
-          onFormatOpenChange={setFormatSheetOpen}
+          onFormatOpenChange={(open) => {
+            setFormatSheetOpen(open)
+            if (open) setAlignSheetOpen(false)
+          }}
+          onInsertOpen={() => setAlignSheetOpen(false)}
           moreItems={[
             {
               id: 'pageThumbs',
@@ -1901,7 +1959,7 @@ function startHwpDocument(
                   onOpenTableSheet={() => setTableSheetOpen(true)}
                   onOpenCellSplit={() => setCellSplitOpen(true)}
                   onExitCellSelect={exitTableCellSelection}
-                  formatSheetOpen={formatSheetOpen || fontPickerOpen}
+                  formatSheetOpen={formatSheetOpen || fontPickerOpen || alignSheetOpen}
                   onOpenFormatSheet={() => setFormatSheetOpen(true)}
                 />
               </div>
@@ -1947,6 +2005,27 @@ function startHwpDocument(
               options={documentFontChoices(selectedFont, fontSelection?.families)}
               value={selectedFont}
               onChange={chooseFont}
+            />
+          </div>
+        </Sheet>
+        <Sheet
+          open={alignSheetOpen && mode === 'edit' && canEditActive && !covered}
+          title={tNow('docxUiAlignment')}
+          closeLabel={tNow('cancel')}
+          onClose={() => setAlignSheetOpen(false)}
+          testId="hwp-align-sheet"
+          modal={false}
+          initialDetent="auto"
+        >
+          <div className="mobile-format-panel">
+            <ActionTiles
+              items={ALIGN_ACTIONS.map((id) => ({
+                id,
+                label: tNow(id),
+                icon: actionIcon(id),
+                testId: `hwp-${id}`,
+                onPress: () => void chooseAlign(id),
+              }))}
             />
           </div>
         </Sheet>
@@ -2003,6 +2082,12 @@ function startHwpDocument(
           lang={lang}
           onClose={() => setCellSplitOpen(false)}
           onApply={handleSplitCells}
+        />
+        <HwpInsertTableSheet
+          open={insertTableOpen}
+          lang={lang}
+          onClose={() => setInsertTableOpen(false)}
+          onInsert={(size) => handleTableAction({ action: 'createTable', ...size })}
         />
       </>
     )

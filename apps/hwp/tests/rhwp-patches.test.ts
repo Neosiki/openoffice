@@ -339,6 +339,17 @@ describe('rhwp nested-table patches', () => {
   })
 })
 
+describe('the grid of a new table', () => {
+  it('has larger squares for a finger, and a name the phone closes it by', () => {
+    const patched = applyPatch(
+      'studio-table-grid-finger',
+      "const CELL_SIZE = 16;   // px\n    this.popup = document.createElement('div');\n",
+    )
+    expect(patched).toContain("matchMedia?.('(pointer: coarse)').matches === true ? 28 : 16;")
+    expect(patched).toContain("    this.popup.className = 'ieum-table-grid';")
+  })
+})
+
 describe('rhwp memo menu patches', () => {
   // the studio's text around the command, as the pinned release has it
   const insert = [
@@ -933,6 +944,7 @@ describe('the studio source the build fetched', () => {
     'src/ui/style-dialog.ts',
     'src/ui/para-shape-dialog.ts',
     'src/ui/symbols-dialog.ts',
+    'src/ui/table-create-dialog.ts',
     'src/ui/context-menu.ts',
     'src/style.css',
     'src/ui/toolbar.ts',

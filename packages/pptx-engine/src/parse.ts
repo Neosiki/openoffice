@@ -3549,6 +3549,14 @@ function parseTable(
     bandCol: xsdBool(tblPr['@_bandCol']),
   }
 
+  // the table's own effect list, even an empty one, replaces the effect of its style
+  const effectRef = tblPr['a:effectLst'] === undefined ? styleDef?.effectRef : undefined
+  const effects = effectRef
+    ? ctx.theme?.effectStyles?.[effectRef.idx - 1]?.['a:effectStyle']
+    : tblPr
+  const shadow = parseShadow(effects, effectRef ? { ...ctx, phClr: effectRef.phClr } : ctx)
+  const reflection = parseReflection(effects)
+
   const nRows = trs.length
   const nCols = colWidths.length
   const rowHeights = trs.map((tr) => intOr(tr['@_h'], 0))
@@ -3610,6 +3618,8 @@ function parseTable(
     styleFlags: { ...flags },
     ...(xsdBool(tblPr['@_rtl']) ? { rtl: true } : {}),
     ...(bgFill && bgFill.type !== 'none' ? { bgFill } : {}),
+    ...(shadow ? { shadow } : {}),
+    ...(reflection ? { reflection } : {}),
   }
 }
 
@@ -4070,6 +4080,7 @@ function parseTextBody(
     ...((flow.numCol ?? 1) > 1 ? { numCol: flow.numCol, spcCol: flow.spcCol ?? 0 } : {}),
     ...(extrusion3d ? { extrusion3d } : {}),
     ...(bodyScene3d ? { scene3d: bodyScene3d } : {}),
+    ...(bodyPr['a:flatTx'] !== undefined ? { flatText: true as const } : {}),
     ...(txWarp ? { txWarp } : {}),
   }
 }
@@ -4556,7 +4567,7 @@ function parseRun(r: any, ctx: ParseContext, dflt?: LevelTextStyle): TextRun {
   if (outlineInherited) outline = { ...dflt!.outline! }
   const runShadow = parseShadow(rPr, ctx) ?? dflt?.shadow
   const runGlow = parseGlow(rPr, ctx)
-  const reflection = rPr['a:effectLst']?.['a:reflection'] != null
+  const reflection = parseReflection(rPr)
   const uAttr = rPr['@_u']
   const strikeAttr = rPr['@_strike']
   const hasStrike = strikeAttr !== undefined && strikeAttr !== 'noStrike'
@@ -4665,7 +4676,7 @@ function parseRun(r: any, ctx: ParseContext, dflt?: LevelTextStyle): TextRun {
     ...(runShadow ? { shadow: runShadow } : {}),
     ...(gradient ? { gradient } : {}),
     ...(runGlow ? { glow: runGlow } : {}),
-    ...(reflection ? { reflection: true } : {}),
+    ...(reflection ? { reflection } : {}),
     ...(hlink && (hlink['@_r:id'] != null || hlinkNamedAction)
       ? {
           hyperlinkRId: String(hlink['@_r:id'] ?? ''),

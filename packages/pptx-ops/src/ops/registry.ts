@@ -19,7 +19,13 @@
  * parts back once per transaction (the flush also re-materializes every deck
  * slide, because slides resolve inherited styles against the chrome).
  */
-import { NAMED_ACTIONS, LINKABLE_SCHEME_SLOTS } from '@genoffice/pptx-engine'
+import {
+  NAMED_ACTIONS,
+  isPatternFillPatch,
+  isPatternPreset,
+  LINKABLE_SCHEME_SLOTS,
+  PATTERN_PRESETS,
+} from '@genoffice/pptx-engine'
 import {
   cNvPrIdsInXml,
   elementDurableId,
@@ -83,6 +89,20 @@ export function requireSchemeColor(value: unknown, opName: string, field: string
     if (v !== undefined && (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 100000)) {
       throw new GuidedError(`op "${opName}": "${field}.${mod}" must be a whole number 0..100000.`)
     }
+  }
+}
+
+/** One of the 48 patterns, and for each of its two colors a hex color or a theme pick. */
+export function requirePattern(value: unknown, opName: string, field: string): void {
+  if (!isPatternFillPatch(value) || !isPatternPreset(value.pattern)) {
+    throw new GuidedError(
+      `op "${opName}": "${field}" must be { pattern, fg?, bg? } with a pattern of ${PATTERN_PRESETS.join(', ')}.`,
+    )
+  }
+  for (const key of ['fg', 'bg'] as const) {
+    const color = value[key]
+    if (typeof color === 'string') requireHexColor(color, opName, `${field}.${key}`)
+    else if (color !== undefined) requireSchemeColor(color, opName, `${field}.${key}`)
   }
 }
 

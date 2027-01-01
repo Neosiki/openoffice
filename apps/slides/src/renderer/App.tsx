@@ -262,7 +262,10 @@ import { fontStatusOf, pickedText, textOf, type FontStatus } from './picked-text
 import { useMotion } from './use-motion'
 import { useNewObjectLook } from './use-new-object-look'
 import { usePictureTools } from './use-picture-tools'
+import { useTextEffects } from './use-text-effects'
 import { useMediaTools } from './use-media-tools'
+import { useModel3d, type Model3dNode } from './use-model3d'
+import { ScreenshotDialog } from './components/ScreenshotDialog'
 import type { NarrationTake } from './narration/use-recording'
 import { RecordAudioDialog } from './components/RecordAudioDialog'
 import { ExportVideoDialog } from './components/ExportVideoDialog'
@@ -441,6 +444,7 @@ export function App() {
   const [defaultFont, setDefaultFont] = useState<string | null>(null)
   const [current, setCurrent] = useState(0)
   const [slideSelRaw, setSelectedSlides] = useState<number[]>([0])
+  const [screenshotOpen, setScreenshotOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   /** Group being edited from inside (double-click to enter, click outside/Esc to exit); the selection may contain its children */
   const [enteredGroupId, setEnteredGroupId] = useState<string | null>(null)
@@ -2943,9 +2947,16 @@ export function App() {
     [slides.length, current],
   )
 
+  const redrawModelRef = useRef<(sourceId: string) => void>(() => undefined)
   const onTransform = useCallback(
     async (sourceId: string, box: GestureBox, preview?: boolean, groupId?: string) => {
-      if (ctxRef.current.findNodeCtx(sourceId)?.node.locked) return
+      const node = ctxRef.current.findNodeCtx(sourceId)?.node
+      if (node?.locked) return
+      const reshaped =
+        !preview &&
+        node?.type === 'picture' &&
+        !!(node as PictureRenderNode).model3d &&
+        Math.abs((box.w * node.box.h) / (box.h * node.box.w) - 1) > 0.005
       const updated = await window.slidesApi.editTransform({
         slideIndex: current,
         sourceId,
@@ -2962,6 +2973,7 @@ export function App() {
       if (updated) {
         setSlides((s) => s.map((sl, i) => (i === current ? updated : sl)))
         setDirty(true)
+        if (reshaped) redrawModelRef.current(sourceId)
       }
     },
     [current],
@@ -3007,7 +3019,7 @@ export function App() {
   // the release commit is never dropped (edit-transform gesture undo semantics)
   const adjustLastSent = useRef(0)
   const onAdjust = useCallback(
-    (sourceId: string, adjust: Record<string, number>, preview: boolean) => {
+    (sourceId: string, adjust: Record<string, number>, preview: boolean, warp?: string) => {
       const now = performance.now()
       if (preview && now - adjustLastSent.current < 80) return
       adjustLastSent.current = now
@@ -3016,6 +3028,7 @@ export function App() {
           slideIndex: current,
           sourceId,
           adjust,
+          ...(warp ? { warp } : {}),
           ...(preview ? { preview: true } : {}),
         })
         .then((r) => {
@@ -3337,7 +3350,7 @@ export function App() {
     kind: string
     title: string
     categories: string[]
-    series: Array<{ name: string; values: number[] }>
+    series: Array<{ name: string; values: Array<number | null> }>
   } | null>(null)
 
   const openChartDataDialog = useCallback(
@@ -3501,6 +3514,25 @@ export function App() {
     hasDoc,
     onTransform,
   })
+  const model3d = useModel3d({
+    ctxRef,
+    view: {
+      slide,
+      current,
+      node:
+        selectedNode?.type === 'picture' &&
+        (selectedNode as PictureRenderNode).model3d &&
+        !enteredGroupId &&
+        !masterItems &&
+        inkTool === 'select' &&
+        !drawKind
+          ? (selectedNode as Model3dNode)
+          : null,
+    },
+    onTransform,
+  })
+  redrawModelRef.current = model3d.redraw
+  const textEffects = useTextEffects(ctxRef, { slide, selectedIds, findNodeCtx })
 
   const themeColors = useThemeColors({ ctxRef, slides, current })
   const smartArt = useSmartArtTools({
@@ -3522,6 +3554,7 @@ export function App() {
   const viewTools = useViewTools({
     slide,
     current,
+    selectedIds,
     path,
     deck: aiPanelKey,
     masterOpen: !!masterItems,
@@ -3952,6 +3985,7 @@ export function App() {
         onInsertMedia={(kind) => void insertMediaFile(kind)}
         onRecordAudio={() => setRecordAudioOpen(true)}
         onInsertModel3d={() => void insertModel3dFile()}
+        onScreenshot={() => setScreenshotOpen(true)}
         recording={recording}
         onToggleScreenRecord={() => void toggleScreenRecord()}
         contextElementType={contextElementType}
@@ -4109,7 +4143,9 @@ export function App() {
             : null
         }
         pictures={pictureTools.ribbon}
+        textEffects={textEffects}
         media={mediaTools.ribbon}
+        model3d={model3d.ribbon}
         onPictureCutout={startCutout}
         onPictureReplace={() => void replacePicture()}
         onPictureRotate={(delta) => void rotateSelected(delta)}
@@ -4593,7 +4629,7 @@ export function App() {
                           >
                             <SlideCanvas
                               ref={canvasRef}
-                              slide={slide}
+                              slide={model3d.slide ?? slide}
                               snap={viewTools.snap}
                               selectedIds={selectedIds}
                               aiMarkedIds={markedNodeIds(slide, current, shownMarks)}
@@ -4768,6 +4804,7 @@ export function App() {
                             )}
                             {motion.overlay}
                             {pictureTools.overlay}
+                            {model3d.overlay}
                             {smartArt.inline}
                             {cropTarget && (
                               <CropOverlay
@@ -5176,6 +5213,12 @@ export function App() {
       {tableTools.dialogs}
       {smartArt.pane}
       {pictureTools.dialogs}
+      {screenshotOpen && (
+        <ScreenshotDialog
+          onInsert={(shot) => void insertActions.insertScreenshot(ctxRef.current, shot)}
+          onClose={() => setScreenshotOpen(false)}
+        />
+      )}
       {mediaTools.dialogs}
       {zoomDialog && (
         <ZoomDialog

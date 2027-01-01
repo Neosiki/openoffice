@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { createBundleReader } from '../src/main/projects/bundle/reader'
+import { readerOver } from '../src/main/projects/bundle/reader'
 import type { BundleReader } from '../src/main/projects/bundle/types'
 import type { NamedValue } from '../src/main/projects/bundle/changed-values'
+import { WorkerPool } from '../src/main/projects/bundle/worker-pool'
 import { hangul5, para } from './helpers/bundle-hangul5'
 import { DAY, HALL, hangulX, lookFor, workbook } from './helpers/bundle-reader'
 
@@ -26,7 +27,7 @@ beforeAll(async () => {
     logOverride: { 'empty-import-meta': 'silent' },
     logLevel: 'error',
   })
-  reader = createBundleReader({ workerPath })
+  reader = readerOver(new WorkerPool(workerPath), {})
 }, 120_000)
 afterAll(() => {
   reader?.close()

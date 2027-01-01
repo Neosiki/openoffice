@@ -66,6 +66,7 @@ import {
   patchSlideAdvanceOnClickXml,
   patchSlideAdvanceTimeXml,
   patchSlideBackgroundXml,
+  slideBackgroundFillXml,
   patchSlideHiddenXml,
   patchSlideShowMasterSpXml,
   patchSlideTransitionDurationXml,
@@ -154,7 +155,19 @@ import type {
   GlowEffect,
   ReflectionEffect,
 } from './types'
-import { patchTableStyleXml, ensureTableStyleXml, type TableStyleEdit } from './table-edit'
+import {
+  ensureTableStyleXml,
+  patchTableEffectsXml,
+  patchTableStyleXml,
+  type TableStyleEdit,
+} from './table-edit'
+import {
+  isPatternFillPatch,
+  ownFillXml,
+  patternFillModel,
+  patternFillXml,
+  type PatternFillPatch,
+} from './pattern-fill'
 import { builtinTableStyleDefinition } from './table-style'
 import { splitTableCellsXml } from './table-split'
 import { tableLineXml, type TableLineOp } from './table-draw'
@@ -171,6 +184,7 @@ import {
   isChartexKind,
   retargetRelationshipTarget,
   writeChartWorkbook,
+  type ChartBlanksAs,
   type ChartLabelSpec,
   type ChartPlotSpec,
   type NewChartKind,
@@ -652,6 +666,7 @@ export {
   readModel3dRotation,
   type Model3dRotation,
 } from './model3d'
+export type { Model3dCamera, Model3dView } from './model3d-view'
 export {
   INK_REL_TYPE,
   INKML_CONTENT_TYPE,
@@ -669,6 +684,7 @@ export {
   addInk,
   setModel3dView,
   model3dPartOf,
+  model3dViewOf,
   solidPng,
   type NewMediaOptions,
   type NewModel3dOptions,
@@ -808,9 +824,12 @@ export {
   findTableElementInSlide,
   ensureTableStyleXml,
   TABLE_STYLE_PRESETS,
+  CELL_BEVELS,
   type TableStyleEdit,
   type TableStylePreset,
 } from './table-edit'
+export { isPatternPreset, PATTERN_PRESETS } from './pattern-presets'
+export { isPatternFillPatch, type PatternColor, type PatternFillPatch } from './pattern-fill'
 export { listMasterParts, parseMasterPart, type MasterPartInfo } from './master-edit'
 export {
   HANDOUT_SLIDES_PER_PAGE,
@@ -1638,24 +1657,31 @@ export function patchedElementXml(el: SlideElement): string {
 }
 
 /**
- * Set a solid or gradient slide background: patch the bodyPrefix and sync the model
+ * Set a solid, gradient or pattern slide background: patch the bodyPrefix and sync the model
  * (written back with the whole-slide rebuild on save).
  */
 export function setSlideBackground(
   opened: OpenedPptx,
   slide: Slide,
-  fill: string | GradientFillPatch | SchemeFillPatch,
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch,
 ): void {
   const previousXml = patchSlideXml(slide)
-  const scheme = isSchemeFillPatch(fill) ? fill : undefined
+  const pick = (color: SchemeFillPatch) => resolveSchemePick(opened.archive, slide, color)
+  const pattern = isPatternFillPatch(fill)
+    ? patternFillXml(fill, slideBackgroundFillXml(slide.bodyPrefix), slide.background)
+    : undefined
   slide.bodyPrefix = patchSlideBackgroundXml(
     slide.bodyPrefix,
-    isSchemeFillPatch(fill) ? { schemeClrXml: schemeClrNodeXml(fill) } : fill,
+    isPatternFillPatch(fill)
+      ? { rawFillXml: pattern! }
+      : isSchemeFillPatch(fill)
+        ? { schemeClrXml: schemeClrNodeXml(fill) }
+        : fill,
   )
-  const color = scheme && resolveSchemePick(opened.archive, slide, scheme)
-  slide.background =
-    typeof fill === 'string' || isSchemeFillPatch(fill)
-      ? { type: 'solid', color: color ?? String(fill) }
+  slide.background = isPatternFillPatch(fill)
+    ? patternFillModel(fill, slide.background, pick)
+    : typeof fill === 'string' || isSchemeFillPatch(fill)
+      ? { type: 'solid', color: isSchemeFillPatch(fill) ? pick(fill) : fill }
       : {
           type: 'gradient',
           stops: fill.stops.map((s) => ({ pos: s.pos, color: s.color })),
@@ -2379,6 +2405,7 @@ export interface EffectsPatch extends EffectLstPatch, Shape3dPatch {}
  */
 export function setElementEffects(slide: Slide, elementId: string, patch: EffectsPatch): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
+  if (el?.type === 'table') return setTableEffects(slide, el, patch)
   if (!el || (el.type !== 'text' && el.type !== 'shape' && el.type !== 'picture')) return false
   const xml = patchEffectsXml(patchedElementXml(el), patch)
   if (xml == null) return false
@@ -2389,6 +2416,22 @@ export function setElementEffects(slide: Slide, elementId: string, patch: Effect
   slide.structureDirty = true
   return true
 }
+
+/** A table has a shadow and a reflection, both of the table as a whole; its bevels are its cells'. */
+function setTableEffects(slide: Slide, el: TableElement, patch: EffectsPatch): boolean {
+  const { shadow, reflection } = patch
+  if (Object.entries(patch).some(([key, v]) => v !== undefined && !TABLE_EFFECTS.includes(key)))
+    return false
+  const xml = editedTableXml(el.anchor.originalXml, (table) =>
+    patchTableEffectsXml(table, { shadow, reflection }),
+  )
+  if (xml === null) return false
+  el.anchor.originalXml = xml
+  mirrorEffects(el, { shadow, reflection })
+  slide.structureDirty = true
+  return true
+}
+const TABLE_EFFECTS = ['shadow', 'reflection']
 
 /** The same effects on a member of a group at any depth, patched inside the group's bytes. */
 export function setGroupChildEffects(
@@ -2602,7 +2645,7 @@ export function setElementFill(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  fill: string | GradientFillPatch | SchemeFillPatch | { alpha: number },
+  fill: string | GradientFillPatch | SchemeFillPatch | PatternFillPatch | { alpha: number },
   opts: { groupId?: string } = {},
 ): boolean {
   let grp: GroupElement | undefined
@@ -2629,44 +2672,49 @@ export function setElementFill(
   const alphaOnly = typeof fill === 'object' && 'alpha' in fill
   if (alphaOnly && prev?.type !== 'solid') return false
   const shown = prev?.type === 'solid' ? prev.color : '#000000'
-  const patch: FillPatch = alphaOnly
-    ? { alpha: fill.alpha, color: shown }
-    : isSchemeFillPatch(fill)
-      ? { schemeClrXml: schemeClrNodeXml(fill) }
-      : fill
+  const patchFor = (xml: string): FillPatch =>
+    alphaOnly
+      ? { alpha: fill.alpha, color: shown }
+      : isPatternFillPatch(fill)
+        ? { rawFillXml: patternFillXml(fill, ownFillXml(xml), prev) }
+        : isSchemeFillPatch(fill)
+          ? { schemeClrXml: schemeClrNodeXml(fill) }
+          : fill
   // the written node keeps the alpha of a solid fill it replaces, so the model does too
   const keptAlpha =
     prev?.type === 'solid' && /^#[0-9a-f]{8}$/i.test(prev.color) ? prev.color.slice(7) : ''
   const model = alphaOnly
     ? { type: 'solid' as const, color: colorWithAlpha(shown, fill.alpha) }
-    : isSchemeFillPatch(fill)
-      ? {
-          type: 'solid' as const,
-          color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
-        }
-      : typeof fill === 'string'
-        ? fill === 'none'
-          ? { type: 'none' as const }
-          : { type: 'solid' as const, color: fill }
-        : (() => {
-            const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
-            return {
-              type: 'gradient' as const,
-              stops: fill.stops,
-              ...(fill.angle != null ? { angle: fill.angle } : {}),
-              ...(path ? { path } : {}),
-              ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
-            }
-          })()
+    : isPatternFillPatch(fill)
+      ? patternFillModel(fill, prev, (color) => resolveSchemePick(opened.archive, slide, color))
+      : isSchemeFillPatch(fill)
+        ? {
+            type: 'solid' as const,
+            color: resolveSchemePick(opened.archive, slide, fill) + keptAlpha,
+          }
+        : typeof fill === 'string'
+          ? fill === 'none'
+            ? { type: 'none' as const }
+            : { type: 'solid' as const, color: fill }
+          : (() => {
+              const path = fill.path ?? (fill.radial ? ('circle' as const) : undefined)
+              return {
+                type: 'gradient' as const,
+                stops: fill.stops,
+                ...(fill.angle != null ? { angle: fill.angle } : {}),
+                ...(path ? { path } : {}),
+                ...(path && fill.fillTo ? { fillTo: fill.fillTo } : {}),
+              }
+            })()
   const previousXml = patchSlideXml(slide)
   if (grp && child) {
-    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patch))) return false
+    if (!patchGroupChildXml(grp, child, (xml) => patchElementFill(xml, patchFor(xml)))) return false
     ;(child as TextElement).fill = model
   } else if (el) {
     el.anchor.originalXml = patchAnchorXml(
       el,
       patchedElementXml(el),
-      (x) => patchElementFill(x, patch),
+      (x) => patchElementFill(x, patchFor(x)),
       true,
     )
     ;(el as TextElement).fill = model
@@ -4506,7 +4554,8 @@ export function editChartElement(
     /** Bar direction for an explicit type change ('bar' = horizontal) */
     barDir?: 'col' | 'bar'
     categories?: string[]
-    series?: Array<{ name: string; values: number[] }>
+    /** null = an empty cell */
+    series?: Array<{ name: string; values: Array<number | null> }>
     title?: string
     colorScheme?: string[]
     legendPos?: 'b' | 't' | 'r' | 'l' | 'none'
@@ -4628,7 +4677,10 @@ export function editChartElement(
         ? pointColors.map((row) => row?.[ci])
         : undefined,
     )
-    series = cats.map((cat, ci) => ({ name: cat, values: series.map((s) => s.values[ci] ?? 0) }))
+    series = cats.map((cat, ci) => ({
+      name: cat,
+      values: series.map((s) => s.values[ci] ?? null),
+    }))
     pointColors = transposed
   }
   const title = patch.title ?? existing.title
@@ -4711,6 +4763,17 @@ export function editChartElement(
   // A plain pie parses as holePct 0 — forwarding that would clamp a pie→doughnut
   // switch to a 1% hole, so only a real (nonzero) hole is preserved.
   const holeSizePct = patch.holeSizePct ?? (existing.holePct || undefined)
+  // A chart-wide RGB text color the part spells out itself is kept (not the legacy
+  // c:style 41-48 white, which belongs to a dark chart area the rebuild drops,
+  // and not a theme color, which a fixed color would stop following)
+  const part = archive.entries.get(chartPath)
+  const textColor = chartSpaceTextColorIsExplicit(part) ? existing.defaultTextColor : undefined
+  // So is a number format the data labels name themselves (the value axis's own
+  // goes to source-linked labels through numberFormat)
+  const dataLabelFormat =
+    dataLabels && existing.dataLabelFmt && chartLabelsNameFormat(part, existing.dataLabelFmt)
+      ? existing.dataLabelFmt
+      : undefined
 
   // A chart of the 2014 extension is rebuilt as one: its data, title and layout
   // can change; a change to or from a classic kind would need another part type
@@ -4744,6 +4807,7 @@ export function editChartElement(
     ...(title !== undefined ? { title } : {}),
     categories,
     series,
+    blanksAs: chartBlanksAs(archive.readText(chartPath) ?? ''),
     offset: { x: 0, y: 0, cx: 0, cy: 0 },
     legendPos,
     dataLabels,
@@ -4774,11 +4838,35 @@ export function editChartElement(
     ...(holeSizePct != null ? { holeSizePct } : {}),
     ...(seriesShapes?.some((sh) => sh && sh !== 'box') ? { seriesShapes } : {}),
     ...(plots && plots.length > 1 ? { plots } : {}),
+    ...(textColor ? { textColor } : {}),
+    ...(dataLabelFormat ? { dataLabelFormat } : {}),
   }
   const workbookRId = writeChartWorkbook(opened, chartPath, opts)
   archive.entries.set(chartPath, Buffer.from(buildChartSpaceXml(opts, workbookRId), 'utf8'))
   slide.structureDirty = true
   return true
+}
+
+/** Whether a chart part's chartSpace-level c:txPr names its own RGB text fill. */
+function chartSpaceTextColorIsExplicit(part: Buffer | Uint8Array | undefined): boolean {
+  if (!part) return false
+  const xml = Buffer.from(part).toString('utf8')
+  const end = xml.lastIndexOf('</c:chart>')
+  if (end < 0) return false
+  const m = /<c:txPr>[\s\S]*?<\/c:txPr>/.exec(xml.slice(end))
+  return !!m && /<a:defRPr\b[^>]*>\s*<a:solidFill>\s*<a:srgbClr\b/.test(m[0])
+}
+
+/** Whether a data-labels block of the chart part names this number format itself. */
+function chartLabelsNameFormat(part: Buffer | Uint8Array | undefined, code: string): boolean {
+  if (!part) return false
+  const xml = Buffer.from(part).toString('utf8')
+  const attr = escapeXmlAttr(code)
+  for (const m of xml.matchAll(/<c:dLbls>([\s\S]*?)<\/c:dLbls>/g)) {
+    const fmt = /<c:numFmt\b[^>]*formatCode="([^"]*)"/.exec(m[1]!)
+    if (fmt && (fmt[1] === attr || fmt[1] === code)) return true
+  }
+  return false
 }
 
 /**
@@ -4875,6 +4963,15 @@ function plotSpecKind(p: ChartPlotSpec): NewChartKind {
     : (`line${suffix}${p.markers ? 'Markers' : 'NoMarkers'}` as NewChartKind)
 }
 
+/** What a chart part says to do at an empty cell; null when it does not say */
+function chartBlanksAs(xml: string): ChartBlanksAs | null {
+  const said = /<c:dispBlanksAs\b([^>]*)>/.exec(xml)
+  if (!said) return null
+  const val = /\bval=["'](gap|zero|span)["']/.exec(said[1]!)?.[1] as ChartBlanksAs | undefined
+  // the schema's default for the attribute
+  return val ?? 'zero'
+}
+
 /** The same chart types over `total` series: a series added goes to the last type, one
  *  taken away leaves it */
 function fitPlotCounts(plots: ChartPlotSpec[], total: number): ChartPlotSpec[] {
@@ -4912,28 +5009,31 @@ function derivedFamilyKind(model: ChartElement['chart']): NewChartKind {
 
 /**
  * A chart's data as the rows the data sheet edits. An X-Y chart has its X values as the
- * categories; a bubble series is two columns, its Y values and its sizes.
+ * categories; a bubble series is two columns, its Y values and its sizes. An empty cell is
+ * null (an empty X is ''): read as 0 it would be saved as a figure nobody gave.
  */
 function chartDataRows(
   model: ChartElement['chart'],
   sizeNames: Array<string | undefined> = [],
 ): {
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  series: Array<{ name: string; values: Array<number | null> }>
 } {
   const plain = (s: ChartElement['chart']['series'][number]) => ({
     name: s.name ?? '',
-    values: s.values.map((v) => v ?? 0),
+    values: [...s.values],
   })
   if (model.kind !== 'scatter')
     return { categories: model.categories, series: model.series.map(plain) }
   const xs = model.series.find((s) => s.xValues)?.xValues
   const categories =
-    xs && model.categories.every((c) => c === '') ? xs.map((x) => String(x ?? 0)) : model.categories
+    xs && model.categories.every((c) => c === '')
+      ? xs.map((x) => (x == null ? '' : String(x)))
+      : model.categories
   let bubble = 0
   const series = model.series.flatMap((s) =>
     s.bubbleSizes
-      ? [plain(s), { name: sizeNames[bubble++] ?? '', values: s.bubbleSizes.map((v) => v ?? 0) }]
+      ? [plain(s), { name: sizeNames[bubble++] ?? '', values: [...s.bubbleSizes] }]
       : [plain(s)],
   )
   return { categories, series }
@@ -5078,7 +5178,8 @@ export function getChartElementData(
   kind: string
   title: string
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  /** null = an empty cell */
+  series: Array<{ name: string; values: Array<number | null> }>
   /** Both by data row, like `series` */
   seriesColors: Array<string | undefined>
   pointColors: Array<Array<string | undefined> | undefined>
@@ -5326,7 +5427,7 @@ function applyFontPatch(
           ...(patch.reflection !== undefined ? { reflection: patch.reflection } : {}),
         }
         r.effectsPatch = { ...r.effectsPatch, ...fx }
-        const model: { shadow?: ShadowEffect; glow?: GlowEffect } = {}
+        const model: Pick<TextRun, 'shadow' | 'glow' | 'reflection'> = {}
         mirrorEffects(model as SlideElement, fx)
         if (fx.shadow !== undefined) {
           if (model.shadow) r.shadow = model.shadow
@@ -5336,7 +5437,10 @@ function applyFontPatch(
           if (model.glow) r.glow = model.glow
           else delete r.glow
         }
-        if (fx.reflection !== undefined) r.reflection = fx.reflection !== null
+        if (fx.reflection !== undefined) {
+          if (model.reflection) r.reflection = model.reflection
+          else delete r.reflection
+        }
       }
     }
   }

@@ -485,13 +485,14 @@ function runInlines(cx: Cx, run: Run, where: string, place: Place): Inline[] {
   if (run.ruby) ledger.note('text_effect', where)
   noteTextEffects(cx, run, where)
   const chars = charShapeOf(run)
-  const text = run.caps === 'all' ? run.text.toUpperCase() : run.text
+  const caps = run.caps ?? run.effective?.caps
+  const text = caps === 'all' ? run.text.toUpperCase() : run.text
   return place === 'hf' ? hfTextInlines(text, chars) : bodyTextInlines(text, chars, place)
 }
 
 function noteTextEffects(cx: Cx, run: Run, where: string): void {
   const effect =
-    run.caps === 'small' ||
+    (run.caps ?? run.effective?.caps) === 'small' ||
     run.dstrike === true ||
     run.textEffect !== undefined ||
     run.textOutline !== undefined ||

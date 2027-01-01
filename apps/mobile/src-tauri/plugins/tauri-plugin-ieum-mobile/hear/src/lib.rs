@@ -12,7 +12,6 @@ pub mod alike;
 mod android;
 #[cfg(not(target_os = "android"))]
 pub mod c_api;
-pub mod detect;
 pub mod door;
 pub mod engine;
 pub mod heard;
@@ -26,8 +25,6 @@ pub mod worker;
 /// What ends a piece of work. None of it names a file or quotes what was said.
 #[derive(Debug)]
 pub enum Trouble {
-    /// The engine stopped in the middle; this is what it had.
-    Cut(Box<pieces::Heard>),
     /// The engine failed on this sound.
     Engine,
     /// A model is not there.

@@ -4,18 +4,20 @@ import { platformShortcuts } from '@genoffice/i18n'
 import {
   AiMark,
   Dropdown,
+  FontWeightToggle,
   QuickPrintButton,
   SHAPE_GALLERY_GROUPS,
   ShapePreview,
   useDismissablePopover,
+  useFontRows,
   useRibbonCollapse,
   useScrollWindow,
   aiPanelInitiallyOpen,
   aiSubscriptionText,
+  familiesAndWeights,
   familyForTypedName,
-  fontFamilyLabel,
   isSymbolFontFamily,
-  matchesFontQuery,
+  officeFamilyName,
   rememberAiPanelOpen,
   useAiSidebarEnabled,
   type AiTokenUsageView,
@@ -76,7 +78,7 @@ import {
 } from './number-format'
 import { setContextMenuCommandSink, registerPasteSpecialOpener } from './cell-context-menu'
 import { alignmentEcho, numberFormatLabel, type SelectionFormat } from './selection-format'
-import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
+import { DEFAULT_FONT_FAMILIES, fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import {
   isFormulaBarKeyTarget,
   isObjectKeyTarget,
@@ -2272,6 +2274,10 @@ export function Ribbon({
     info: fontInfo,
     load: loadSystemFonts,
   } = useSystemFontFamilies()
+  const fontRowList = useFontRows([...DEFAULT_FONT_FAMILIES, ...systemFontFamilies], fontInfo, {
+    current: selectionFormat?.fontFamily,
+    korean: lang === 'ko',
+  })
   // the selection's alignment, pressed on the Alignment group as in Excel
   const alignEcho = alignmentEcho(selectionFormat)
   // Large menu button: a native select stretched invisibly over the tool,
@@ -3738,17 +3744,23 @@ export function Ribbon({
   // Korean UI: installed Korean fonts are listed right below the common ones,
   // each with its Korean name beside the English one the system reports
   const koFontInfo = lang === 'ko' ? fontInfo : undefined
-  const fontGroups = fontFamilyGroups(systemFontFamilies, echoFamily, koFontInfo)
-  const familyOption = (family: string, index: number) => ({
-    value: family,
-    label: fontFamilyLabel(family, koFontInfo),
-    sep: index === 0,
-  })
-  const familyOptions = [
-    ...fontGroups.common.map((family) => familyOption(family, -1)),
-    ...fontGroups.hangul.map(familyOption),
-    ...fontGroups.system.map(familyOption),
-  ]
+  const fontGroups = fontFamilyGroups(systemFontFamilies, echoFamily, koFontInfo, fontInfo)
+  const listedFamilies = [...fontGroups.common, ...fontGroups.hangul, ...fontGroups.system]
+  const fontNames = [...listedFamilies, ...familiesAndWeights(listedFamilies, fontInfo)]
+  const familyRows = (query: string): EditableMenuOption[] =>
+    [fontGroups.common, fontGroups.hangul, fontGroups.system].flatMap((families, group) =>
+      fontRowList.rowsOf(families, query).map((row, index) => ({
+        key: row.key,
+        value: row.name,
+        label: row.ko ? `${row.label} (${row.ko})` : row.label,
+        sep: group > 0 && index === 0,
+        ...(row.nested ? { nested: true } : {}),
+        ...(row.label === echoFamily && !row.nested ? { on: true } : {}),
+        ...(row.open === undefined
+          ? {}
+          : { weights: { open: row.open, onToggle: () => fontRowList.toggle(row.family) } }),
+      })),
+    )
   const sizeOptions = fontSizes.includes(echoSize)
     ? fontSizes
     : [...fontSizes, echoSize].sort((a, b) => a - b)
@@ -3884,16 +3896,12 @@ export function Ribbon({
               label="Font family"
               data-tip={t('appFontFamilyTip')}
               value={echoFamily}
-              options={familyOptions}
+              options={familyRows}
+              names={fontNames}
               previewFonts
               onOpen={loadSystemFonts}
-              matches={(family, query) => matchesFontQuery(query, family, fontInfo)}
               resolve={(text) =>
-                familyForTypedName(
-                  text,
-                  familyOptions.map((option) => option.value),
-                  fontInfo,
-                )
+                officeFamilyName(familyForTypedName(text, fontNames, fontInfo), fontInfo)
               }
               onPick={(value) => onCommand(`font-family:${value}`)}
               commit={(text) => onCommand(`font-family:${text}`)}
@@ -4790,17 +4798,31 @@ function ShapeGallerySelect({
 
 /// MenuSelect variant whose trigger is a free-text input (Excel's font
 /// name/size boxes): Enter or clicking away commits the typed value, Esc
-/// reverts, the caret opens the preset list. With `matches`, typing opens the
-/// list narrowed to the options the text matches.
+/// reverts, the caret opens the preset list. With `options` made from the typed
+/// text, typing opens the list narrowed to what the text matches.
+export interface EditableMenuOption {
+  /// told apart by this where two rows pick the same value
+  readonly key?: string
+  readonly value: string
+  readonly label: string
+  readonly sep?: boolean
+  /// the row stands for the value in use although it picks another
+  readonly on?: boolean
+  /// a font weight below its family
+  readonly nested?: boolean
+  /// a font with weights, which its row lists below it
+  readonly weights?: { readonly open: boolean; readonly onToggle: () => void }
+}
+
 export function EditableMenuSelect({
   label,
   'data-tip': tip,
   className,
   value,
   options,
+  names,
   previewFonts = false,
   onOpen,
-  matches,
   resolve,
   onPick,
   commit,
@@ -4809,18 +4831,20 @@ export function EditableMenuSelect({
   readonly 'data-tip'?: string
   readonly className?: string
   readonly value: string
-  readonly options: readonly { value: string; label: string; sep?: boolean }[]
+  readonly options:
+    readonly EditableMenuOption[] | ((query: string) => readonly EditableMenuOption[])
+  /// every value the list can show, for options made from the typed text
+  readonly names?: readonly string[]
   readonly previewFonts?: boolean
   /// fired on the click that opens the list (lazy option loading)
   readonly onOpen?: () => void
-  /// search-as-you-type: does the option answer to the typed text?
-  readonly matches?: (value: string, query: string) => boolean
   /// maps typed text to the value it stands for (another name of an option)
   readonly resolve?: (text: string) => string
   readonly onPick: (value: string) => void
   /// apply typed text (caller validates; invalid input is dropped silently)
   readonly commit: (text: string) => void
 }): React.JSX.Element {
+  const { lang } = useI18n()
   const [open, setOpen] = useState(false)
   const [draft, setDraftState] = useState<string | null>(null)
   const fontWindow = useScrollWindow(open && previewFonts)
@@ -4844,8 +4868,8 @@ export function EditableMenuSelect({
     }
     setDraft(null)
   }
-  const shown =
-    matches && draft !== null ? options.filter((option) => matches(option.value, draft)) : options
+  const searches = typeof options === 'function'
+  const shown = searches ? (open || draft !== null ? options(draft ?? '') : []) : options
   return (
     <div ref={wrapRef} className="menu-select">
       <span className={`${className ?? ''} menu-select-edit`} data-tip={tip}>
@@ -4855,7 +4879,7 @@ export function EditableMenuSelect({
           onFocus={(event) => event.currentTarget.select()}
           onChange={(event) => {
             setDraft(event.currentTarget.value)
-            if (matches && !open) {
+            if (searches && !open) {
               onOpen?.()
               setOpen(true)
             }
@@ -4864,11 +4888,11 @@ export function EditableMenuSelect({
             // Enter while an IME composition is open only confirms the composition
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Enter') {
-              if (matches) setOpen(false)
+              if (searches) setOpen(false)
               // a search that names no option outright applies its first result
               const typed = draftRef.current?.trim()
-              const first = matches && typed ? shown[0] : undefined
-              if (first && !options.some((option) => option.value === typed)) {
+              const first = searches && typed ? shown[0] : undefined
+              if (first && !(names ?? shown.map((option) => option.value)).includes(typed!)) {
                 setDraft(null)
                 event.currentTarget.blur()
                 if (first.value !== value) onPick(first.value)
@@ -4909,26 +4933,36 @@ export function EditableMenuSelect({
           onScroll={previewFonts ? fontWindow.onScroll : undefined}
         >
           {shown.map((option, index) => (
-            <button
-              type="button"
-              key={option.value}
-              role="option"
-              aria-selected={option.value === value}
-              style={
-                previewFonts && fontWindow.inWindow(index) && !isSymbolFontFamily(option.value)
-                  ? { fontFamily: JSON.stringify(option.value) }
-                  : undefined
-              }
-              // no rule above the first row: a narrowed list can start at a group's first option
-              className={`${option.value === value ? 'on' : ''}${option.sep && index > 0 ? ' sep-above' : ''}`}
-              onClick={() => {
-                setOpen(false)
-                setDraft(null)
-                onPick(option.value)
-              }}
-            >
-              {option.label}
-            </button>
+            <div key={option.key ?? option.value} className="gs-font-row">
+              <button
+                type="button"
+                role="option"
+                aria-label={option.nested ? option.value : undefined}
+                aria-selected={option.value === value || !!option.on}
+                style={
+                  previewFonts && fontWindow.inWindow(index) && !isSymbolFontFamily(option.value)
+                    ? { fontFamily: JSON.stringify(option.value) }
+                    : undefined
+                }
+                // no rule above the first row: a narrowed list can start at a group's first option
+                className={`${option.value === value || option.on ? 'on' : ''}${option.sep && index > 0 ? ' sep-above' : ''}${option.nested ? ' nested' : ''}`}
+                onClick={() => {
+                  setOpen(false)
+                  setDraft(null)
+                  onPick(option.value)
+                }}
+              >
+                {option.label}
+              </button>
+              {option.weights && (
+                <FontWeightToggle
+                  family={option.label}
+                  open={option.weights.open}
+                  lang={lang}
+                  onToggle={option.weights.onToggle}
+                />
+              )}
+            </div>
           ))}
         </div>
       )}

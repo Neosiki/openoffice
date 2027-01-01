@@ -6,7 +6,8 @@
  */
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { appSpeech, TRANSCRIBE_MODEL } from '@genoffice/speech'
+import { appSpeech, speechLanguage, transcribeModel } from '@genoffice/speech'
+import { getUiLang } from '@genoffice/i18n'
 import { app, dialog, net, utilityProcess } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { VideoSpeechState } from '../shared/ipc'
@@ -40,9 +41,12 @@ const DECLINED = '[declined] '
 const SAMPLE_BYTES_PER_MS = 64
 
 const speech = () => appSpeech({ app, net, utilityProcess })
+/** Taken to be the one of the screen: the panel has no place yet to say what is spoken. */
+const language = () => speechLanguage(getUiLang()) ?? 'en'
+const model = () => transcribeModel(language())
 
 /** Whether this build can hear speech: the engine is there for this platform. */
-export const canHearSpeech = (): boolean => speech().available()
+export const canHearSpeech = (): boolean => speech().canWrite()
 
 function refuse(tab: SpeechTab, why: string): never {
   refusedAt.set(tab, { at: Date.now(), why })
@@ -51,11 +55,11 @@ function refuse(tab: SpeechTab, why: string): never {
 
 /** Whether the model is on this computer (music then hears new footage without asking). */
 export const speechModelHere = async (): Promise<boolean> =>
-  (await speech().models.missing([TRANSCRIBE_MODEL])).length === 0
+  (await speech().models.missing([model()])).length === 0
 
 /** Deletes the model when the person says so, and ends what is using it. */
 export async function askToRemoveModel(window: BrowserWindow): Promise<void> {
-  const size = Math.ceil((await speech().models.sizeOnDisk(TRANSCRIBE_MODEL)) / 1e6)
+  const size = Math.ceil((await speech().models.sizeOnDisk(model())) / 1e6)
   if (!size) {
     await dialog.showMessageBox(window, { type: 'info', message: tv('speechNone') })
     return
@@ -70,7 +74,7 @@ export async function askToRemoveModel(window: BrowserWindow): Promise<void> {
   })
   if (response !== 0) return
   for (const { stopped } of runs.values()) stopped.abort()
-  await speech().removeModels([TRANSCRIBE_MODEL])
+  await speech().removeModels([model()])
 }
 
 /** The model is there, or the person is asked and it is fetched; throws a sentence for the person. */
@@ -79,12 +83,12 @@ export async function readySpeech(run: number, tab: SpeechTab): Promise<void> {
   if (before && Date.now() - before.at < SAME_REQUEST_MS) refuse(tab, before.why)
   const stopped = new AbortController()
   runs.set(run, { tab, stopped })
-  if ((await speech().models.missing([TRANSCRIBE_MODEL])).length === 0) return
+  if ((await speech().models.missing([model()])).length === 0) return
   const yes = await new Promise<boolean>((answer) => {
     questions.get(tab)?.(false)
     questions.set(tab, answer)
     stopped.signal.addEventListener('abort', () => answer(false), { once: true })
-    tab.show({ kind: 'ask', megabytes: Math.round(TRANSCRIBE_MODEL.bytes / 1e6) })
+    tab.show({ kind: 'ask', megabytes: Math.round(model().bytes / 1e6) })
   })
   questions.delete(tab)
   if (!yes) {
@@ -95,7 +99,7 @@ export async function readySpeech(run: number, tab: SpeechTab): Promise<void> {
   }
   try {
     tab.show({ kind: 'getting', done: 0 })
-    await speech().models.get([TRANSCRIBE_MODEL], {
+    await speech().models.get([model()], {
       signal: stopped.signal,
       onProgress: (done) => tab.show({ kind: 'getting', done }),
     })
@@ -120,7 +124,7 @@ export async function hearSpeech(run: number, samples: string): Promise<HeardSpe
     const durationMs = Math.floor((await stat(path)).size / SAMPLE_BYTES_PER_MS)
     const pieces: Parameters<typeof heardSpeech>[0][number][] = []
     await speech().hearWords(
-      { sounds: [{ path, startMs: 0, durationMs, raw: 'f32' }], durationMs },
+      { sounds: [{ path, startMs: 0, durationMs, raw: 'f32' }], durationMs, language: language() },
       {
         signal: stopped.signal,
         onPiece: (piece) => {

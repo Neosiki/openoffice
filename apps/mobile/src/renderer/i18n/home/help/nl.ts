@@ -148,6 +148,26 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew109PdfRead:
+    'Pdf’s lezen: bekijk twee pagina’s naast elkaar, maak het papier crème of donker, of toon alleen de tekst. De app kan ook voorlezen met een stem op je apparaat.',
+  homeHelpNew109PdfStudy:
+    'Schrijven en leren in pdf’s: er zijn een penseelpen, een stippellijnpen, meer soorten notitiepapier en afbeeldingen. Zet handschrift om in tekst en dek af met tape wat je wilt onthouden. Neem je op terwijl je schrijft, tik dan tijdens het luisteren op wat je schreef om het geluid vanaf dat moment te horen.',
+  homeHelpNew109Drive:
+    'Google Drive: koppel het in Instellingen om bestanden die je in Drive kiest te openen en te bewerken. Als je opslaat, gaan ze terug naar Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: in werkmappen met heel veel waarden kon opslaan na het ongedaan maken van een wijziging de waarden van sommige cellen wissen. Dat is opgelost. Controleer bestanden die je zo hebt opgeslagen op ontbrekende waarden.',
+  homeHelpNew109SheetTouch:
+    'Excel: dubbeltikken opende een cel vaak niet, en Plakken in het celmenu deed niets. Beide problemen zijn opgelost.',
+  homeHelpNew109Voice:
+    'Spraaknotities: memo’s die je tijdens het opnemen schrijft, staan tussen de tekst, en van een transcriptie kun je een tekst-, Excel- of CSV-bestand maken. Komt er geen geluid binnen, dan kun je een andere microfoon kiezen.',
+  homeHelpNew109Scan:
+    'Scans: tekst in een gescande pdf kan op je apparaat worden herkend, zodat je die kunt zoeken en kopiëren. Ook kon de app sluiten bij het scannen van veel pagina’s. Dat is opgelost.',
+  homeHelpNew109PdfLarge:
+    'PDF: het scherm blijft niet meer secondenlang hangen als je in een groot document schrijft of het opslaat. Zodra je begint met bewerken, schrijft de laatst gebruikte pen meteen.',
+  homeHelpNew109Hwp:
+    'HWP: kies de uitlijning direct in de werkbalk. Tekst die was verwijderd terwijl wijzigingen werden bijgehouden, verscheen als gewone tekst en werd zo opgeslagen. Dat is opgelost.',
+  homeHelpNew109IosHangul:
+    'iPhone en iPad: Koreaans dat je in een Excel-cel typte, kwam er verminkt uit. Dat is opgelost. Gebeurt het nog steeds, laat het ons dan weten via feedback.',
   homeHelpNew108Voice:
     'Nieuw: spraaknotities. Neem een vergadering of gesprek op en lees wie wat heeft gezegd. Het uitschrijven gebeurt op je apparaat; de spraakmodellen (ongeveer 640 MB) worden maar één keer gedownload.',
   homeHelpNew108PdfInk:

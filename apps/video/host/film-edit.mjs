@@ -100,8 +100,9 @@ export function createFilmEditor({
     await Promise.all(
       [...names].map(async (src) => {
         const kind = k.clipKind(src)
-        const path = join(root, decodeURI(src.split('#')[0]))
-        const facts = kind === 'page' || !existsSync(path) ? null : await k.mediaFacts(path)
+        const path = srcFile(root, src)
+        const facts =
+          kind === 'page' || !path || !existsSync(path) ? null : await k.mediaFacts(path)
         files.set(src, { kind, ...(facts ?? {}) })
       }),
     )
@@ -115,9 +116,12 @@ export function createFilmEditor({
     if (!film.value && film.text.trim()) throw new Error('the video file cannot be read')
     const value = structuredClone(film.value ?? k.EMPTY_FILM)
     const src = value.tracks.find((t) => t.captions)?.captions.src ?? null
-    const captionText = src
-      ? await readFile(join(root, decodeURI(src)), 'utf8').catch(() => '')
-      : null
+    const captionFile = src ? srcFile(root, src) : null
+    const captionText = captionFile
+      ? await readFile(captionFile, 'utf8').catch(() => '')
+      : src
+        ? ''
+        : null
     const vtt = k.readVtt(captionText ?? 'WEBVTT\n')
     const cues = vtt.cues.map((cue, i) => ({
       ...cue,
@@ -158,12 +162,11 @@ export function createFilmEditor({
     const { value } = await k.readProjectFilm(path)
     const clip = value?.tracks.flatMap((track) => track.clips).find((c) => c.id === id)
     if (!clip || !['video', 'still'].includes(k.clipKind(clip.src))) return null
+    const file = srcFile(path, clip.src)
+    if (!file) return null
     const [from, to] = clip.time ?? [0, 0]
     const still = k.clipKind(clip.src) === 'still'
-    return backgroundColor(
-      join(path, decodeURI(clip.src.split('#')[0])),
-      still ? 0 : (from + to) / 2,
-    )
+    return backgroundColor(file, still ? 0 : (from + to) / 2)
   }
 
   /** An op that takes a background out and names no color: the color is the picture's own. */
@@ -229,7 +232,8 @@ export function createFilmEditor({
     try {
       for (const file of taken.values()) {
         if (!file || state.media.has(file)) continue
-        const facts = await k.mediaFacts(join(path, decodeURI(file)))
+        const at = srcFile(path, file)
+        const facts = at ? await k.mediaFacts(at) : null
         state.media.set(file, { kind: k.clipKind(file), ...(facts ?? {}) })
       }
     } catch (error) {
@@ -285,7 +289,11 @@ export function createFilmEditor({
     }
     if (ops.some((op) => op?.op === 'add_title')) await k.takeSaved(path, TITLE_ITEM)
     const filmChanged = JSON.stringify(before.film) !== JSON.stringify(state.value)
-    const writeCaptions = () => writeFile(join(path, decodeURI(captionFile)), captionText)
+    const writeCaptions = () => {
+      const at = srcFile(path, captionFile)
+      if (!at) throw new Error('the caption file is not in the project')
+      return writeFile(at, captionText)
+    }
     // a new caption file is there before the film names it
     if (ownLines) await writeCaptions()
     if (filmChanged) {
@@ -299,8 +307,10 @@ export function createFilmEditor({
           return { value: state.value }
         })
         .catch(async (error) => {
-          if (ownLines && src) await writeFile(join(path, decodeURI(src)), before.captionText)
-          else if (ownLines) await rm(join(path, captionFile), { force: true })
+          if (ownLines && src) {
+            const at = srcFile(path, src)
+            if (at) await writeFile(at, before.captionText)
+          } else if (ownLines) await rm(join(path, captionFile), { force: true })
           await untake(k, path, made)
           throw error
         })
@@ -308,7 +318,7 @@ export function createFilmEditor({
       // page does it a moment later and the step no longer finds the film as it left it
       if (src && k.madeOfSpeech(vtt)) {
         await k.syncSpeechCaptions(path, { label: '' })
-        captionText = await readFile(join(path, decodeURI(src)), 'utf8')
+        captionText = await readFile(srcFile(path, src) ?? '', 'utf8')
       }
     }
     const after = { film: (await k.readProjectFilm(path)).value, captionText }
@@ -336,7 +346,8 @@ export function createFilmEditor({
     const trackOf = async () => {
       const { value } = await k.readProjectFilm(path)
       const src = value?.tracks.find((t) => t.captions)?.captions.src
-      const text = src && (await readFile(join(path, decodeURI(src)), 'utf8').catch(() => ''))
+      const captionAt = src ? srcFile(path, src) : null
+      const text = captionAt && (await readFile(captionAt, 'utf8').catch(() => ''))
       return src ? { src, vtt: k.readVtt(text) } : null
     }
     const own = await trackOf()
@@ -356,7 +367,8 @@ export function createFilmEditor({
     if (!ofSpeech(now)) {
       const made = await make()
       if (!k.readVtt(made.text).cues.length) {
-        await rm(join(path, decodeURI(made.src)), { force: true })
+        const madeAt = srcFile(path, made.src)
+        if (madeAt) await rm(madeAt, { force: true })
         return { ok: false, text: 'No speech was found in the sound of the video.' }
       }
       await k.changeProjectFilm(path, (value) => {
@@ -466,7 +478,7 @@ export function createFilmEditor({
     if (!step || step.undone) return { undone: false }
     const k = await load()
     const { path, before, after, captionFile, back } = step
-    const file = captionFile && join(path, decodeURI(captionFile))
+    const file = captionFile && srcFile(path, captionFile)
     const now = file ? await readFile(file, 'utf8').catch(() => null) : null
     const same = (await k.readProjectFilm(path)).value
     const asLeft = JSON.stringify(same) === JSON.stringify(after.film)

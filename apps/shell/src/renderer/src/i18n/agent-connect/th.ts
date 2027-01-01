@@ -1,0 +1,43 @@
+import type { zh } from './zh'
+
+export const th = {
+  title: 'ใช้ GenOffice จากโปรแกรม AI อื่น',
+  who: 'ส่วนนี้ให้โปรแกรม AI อื่นใช้ GenOffice',
+  desc: 'โปรแกรม AI อย่าง Claude Desktop, Claude Code และ Codex จะสร้าง อ่าน และแก้ไขเอกสารด้วย GenOffice เมื่อกด [เชื่อมต่อ] แอปจะเพิ่ม GenOffice ลงในไฟล์การตั้งค่าของโปรแกรมนั้น',
+  empty:
+    'ไม่พบโปรแกรม AI ในพีซีเครื่องนี้ ติดตั้งโปรแกรมแล้วเปิดหนึ่งครั้ง จากนั้นเปิดหน้านี้อีกครั้ง หรือใช้ “ตั้งค่าเอง” ด้านล่าง',
+  stateConnected: 'เชื่อมต่อแล้ว',
+  stateNotConnected: 'ยังไม่ได้เชื่อมต่อ',
+  stateUpdate: 'เชื่อมต่อแล้ว · มีอัปเดต',
+  stateOccupied: 'มีโปรแกรมอื่นใช้ชื่อเดียวกัน (ieumoffice) อยู่',
+  stateManual: 'แอปแก้ไขไฟล์การตั้งค่านี้ไม่ได้ ต้องเพิ่มรายการเอง',
+  connect: 'เชื่อมต่อ',
+  disconnect: 'ยกเลิกการเชื่อมต่อ',
+  update: 'อัปเดต',
+  replace: 'แทนที่',
+  copySnippet: 'คัดลอกรายการที่จะเพิ่ม',
+  confirmConnect: 'จะเพิ่มรายการ GenOffice ลงใน {path}',
+  confirmConnectSkill: 'จะเพิ่มรายการ GenOffice ลงใน {path} และติดตั้งสกิลไว้ที่ {skills}',
+  confirmReplace: 'ตอนนี้ชื่อนี้ใช้เปิด {command} ถ้าแทนที่ รายการนี้จะเปิด GenOffice แทน',
+  confirmDisconnect: 'จะนำรายการ GenOffice ออกจาก {path} สกิลยังอยู่เหมือนเดิม',
+  doneRestart: 'เชื่อมต่อแล้ว ปิด {app} ให้สนิทแล้วเปิดใหม่ จะเห็นเครื่องมือของ GenOffice',
+  doneNewChat:
+    'เชื่อมต่อแล้ว เปิดแชตใหม่ (หรือหน้าต่างใหม่) ใน {app} จะเห็นเครื่องมือของ GenOffice',
+  doneRemoved: 'นำ GenOffice ออกจาก {app} แล้ว',
+  failed: 'เปลี่ยนไม่สำเร็จ: {error}',
+  checkTitle: 'ตรวจสอบการเชื่อมต่อ',
+  checkDesc:
+    'เปิดเซิร์ฟเวอร์ GenOffice หนึ่งครั้งแบบเดียวกับที่โปรแกรม AI ทำ เพื่อดูว่าตอบกลับหรือไม่',
+  checkRun: 'ตรวจสอบ',
+  checkRunning: 'กำลังตรวจสอบ…',
+  checkOk: 'เซิร์ฟเวอร์ GenOffice ตอบกลับแล้ว · เครื่องมือ {n} รายการ',
+  checkTimeout: 'ไม่มีการตอบกลับภายใน 30 วินาที ถ้าพีซีกำลังทำงานหนัก ให้ลองอีกครั้งในอีกสักครู่',
+  checkFailed: 'เปิดเซิร์ฟเวอร์ไม่สำเร็จ: {detail}',
+  tryTitle: 'ลองพูดแบบนี้ก่อน',
+  tryDesc: 'เปิดแชตใหม่ในโปรแกรมที่เชื่อมต่อแล้ว แล้วลองพูดแบบนี้',
+  guideLink: 'ดูคำแนะนำของแต่ละโปรแกรม',
+  manualToggle: 'ตั้งค่าเอง',
+  manualDesc: 'ใช้เมื่อโปรแกรมไม่อยู่ในรายการ หรือต้องการใส่การตั้งค่าเอง',
+  manualSkillTitle: 'ติดตั้งเฉพาะสกิล',
+  manualMcpTitle: 'คัดลอกการตั้งค่า MCP',
+} satisfies Record<keyof typeof zh, string>

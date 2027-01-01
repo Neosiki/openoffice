@@ -245,6 +245,96 @@ describe('text typed into an RTL paragraph', () => {
   })
 })
 
+// Phone keyboards compose every word and Korean is always composed. The first letter
+// then came in while the paragraph could not be turned, and later ones no longer count.
+describe('a paragraph whose first letter is composed by an IME', () => {
+  const composing = (on: boolean) => {
+    ;(editor.view as unknown as { input: { composing: boolean } }).input.composing = on
+  }
+  const compose = (text: string, from = editor.state.selection.from) => {
+    composing(true)
+    editor.view.dispatch(
+      editor.state.tr.insertText(text, from, editor.state.selection.from).setMeta('composition', 1),
+    )
+  }
+  /** The transaction scriptFonts sends after compositionend. */
+  const end = () => {
+    composing(false)
+    editor.view.dispatch(editor.state.tr)
+  }
+  const bidi = (index = 0) => editor.state.doc.child(index).attrs.bidi
+
+  it('turns right-to-left once the composition is over, with its period', () => {
+    open()
+    compose('ש')
+    compose(HELLO, 1)
+    expect(bidi()).toBe(false)
+    end()
+    expect(bidi()).toBe(true)
+    type(` ${WORLD}.`)
+    expect(runs()).toBe(`<${HELLO} ${WORLD}.>`)
+  })
+
+  it('turns back to left-to-right for Korean typed below a Hebrew paragraph', () => {
+    open()
+    type(`${HELLO}.`)
+    editor.commands.splitBlock()
+    expect(bidi(1)).toBe(true)
+    compose('한')
+    end()
+    expect(bidi(0)).toBe(true)
+    expect(bidi(1)).toBe(false)
+  })
+
+  it('leaves a paragraph that already had a letter alone', () => {
+    open()
+    type('a')
+    compose(HELLO)
+    end()
+    expect(bidi()).toBe(false)
+  })
+
+  it('leaves the paragraph alone when the composition is cancelled or the choice was made', () => {
+    open()
+    compose(HELLO)
+    editor.view.dispatch(editor.state.tr.delete(1, 1 + HELLO.length).setMeta('composition', 1))
+    end()
+    expect(bidi()).toBe(false)
+
+    open()
+    compose('한')
+    setParagraphDirection(editor, 'rtl')
+    end()
+    expect(bidi()).toBe(true)
+  })
+
+  it('turns the right paragraph when another one above it goes away meanwhile', () => {
+    open({
+      type: 'doc',
+      content: [
+        { type: 'docParagraph', content: [{ type: 'text', text: 'abc' }] },
+        { type: 'docParagraph' },
+      ],
+    })
+    compose(HELLO)
+    editor.view.dispatch(editor.state.tr.delete(0, 5).setMeta('composition', 1))
+    end()
+    expect(editor.state.doc.childCount).toBe(1)
+    expect(bidi()).toBe(true)
+  })
+
+  it('is undone together with the typing', () => {
+    open()
+    compose(HELLO)
+    end()
+    while (undo(editor.state, editor.view.dispatch)) {
+      /* back to the start */
+    }
+    expect(editor.state.doc.textContent).toBe('')
+    expect(bidi()).toBe(false)
+  })
+})
+
 describe('saving typed RTL text', () => {
   async function savedRuns(source: Uint8Array): Promise<Run[]> {
     const parsed = await parseDocx(source)

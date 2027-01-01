@@ -55,6 +55,22 @@ describe('HWP Hancom-compatible memo reply threads', () => {
     })
   })
 
+  it('finds a reply again whatever signs the name of its author has', () => {
+    const at = new Date(2026, 3, 15, 14, 30)
+    for (const [author, shown] of [
+      ['김하늘 [총무팀]', '김하늘 (총무팀)'],
+      ['총무팀·김하늘', '총무팀 김하늘'],
+      ['김하늘\n팀장', '김하늘 팀장'],
+    ]) {
+      const appended = appendHwpMemoReply('원래 메모', '답', author!, at)
+      if (!appended.ok) throw new Error(appended.reason)
+      expect(parseHwpMemoThread(appended.nextText)).toEqual({
+        originalText: '원래 메모',
+        replies: [{ author: shown, timestamp: '2026-04-15 14:30', text: '답' }],
+      })
+    }
+  })
+
   it('enforces MAX_MEMO_TEXT limit and flags read-only memos for chat-only fallback', () => {
     const huge = 'a'.repeat(HWP_MEMO_MAX_TEXT)
     const tooLong = appendHwpMemoReply(huge, 'reply', 'AI')

@@ -29,6 +29,7 @@ import type {
   RenderNode,
   RenderFill,
   RenderStroke,
+  RenderTextLayout,
   ShapeRenderNode,
   TableRenderNode,
   ChartRenderNode,
@@ -43,6 +44,7 @@ import {
   presetPath,
 } from '@genoffice/pptx-render'
 import { adjustHandles } from '@genoffice/pptx-engine/preset-shape'
+import { textWarpHandles } from '@genoffice/pptx-engine/text-warp'
 import {
   boxPivotProps,
   canTurn,
@@ -91,6 +93,7 @@ import {
   type SpacingIndicator,
 } from './snap'
 import { NodeBody, StaticNode } from './NodeBody'
+import { ShownLayer, zoomedScale } from './shown-scale'
 import { CANVAS_COLORS, aiChangedMarkColors, tableCellSelectionColors } from './canvas-colors'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { useI18n } from './i18n/locale'
@@ -564,7 +567,13 @@ interface Props {
   /** Draw mode cancelled from inside the canvas (Escape) */
   onDrawCancel?: () => void
   /** Yellow adjust-handle drag: full avLst map; preview=true during the drag, false on release */
-  onAdjust?: (sourceId: string, adjust: Record<string, number>, preview: boolean) => void
+  /** `warp`: the handle is that of the text's transform, not of the shape */
+  onAdjust?: (
+    sourceId: string,
+    adjust: Record<string, number>,
+    preview: boolean,
+    warp?: string,
+  ) => void
   /** Edit Points mode: the shape shows draggable vertices instead of the transform frame */
   editPoints?: EditPointsState | null
   onEditPoints?: (
@@ -892,6 +901,18 @@ function EditPointsHandles({
   )
 }
 
+/** The part of a shape its text is bent to fill: all that the geometry leaves it, insets or not. */
+function warpArea(text: RenderTextLayout, box: { w: number; h: number }) {
+  const { insets, bodyInsets = insets } = text
+  const [l, t] = [insets.l - bodyInsets.l, insets.t - bodyInsets.t]
+  return {
+    x: l,
+    y: t,
+    w: Math.max(box.w - l - (insets.r - bodyInsets.r), 1),
+    h: Math.max(box.h - t - (insets.b - bodyInsets.b), 1),
+  }
+}
+
 /**
  * Yellow adjust handles for the single selected adjustable shape (preset avLst
  * edit). The handle position derives from the committed node; during a drag it
@@ -908,20 +929,39 @@ function AdjustHandles({
   node: ShapeRenderNode
   zoom: number
   chromeScale: number
-  onAdjust: (adjust: Record<string, number>, preview: boolean) => void
+  onAdjust: (adjust: Record<string, number>, preview: boolean, warp?: string) => void
 }) {
   const b = node.box
-  const handles = node.line ? [] : adjustHandles(node.presetGeometry, b.w, b.h, node.adjust)
+  const warp = node.text?.txWarp
+  const area = node.text ? warpArea(node.text, b) : undefined
+  const own = (adjust = node.adjust) =>
+    node.line ? [] : adjustHandles(node.presetGeometry, b.w, b.h, adjust)
+  const bent = (adjust = warp?.adj) =>
+    warp && area ? textWarpHandles(warp.prst, area.w, area.h, adjust) : []
+  const handles = [
+    ...own().map((handle, i) => ({
+      handle,
+      at: { x: 0, y: 0 },
+      again: (adjust: Record<string, number>) => own(adjust)[i]!,
+      name: undefined,
+    })),
+    ...bent().map((handle, i) => ({
+      handle,
+      at: area!,
+      again: (adjust: Record<string, number>) => bent(adjust)[i]!,
+      name: warp!.prst,
+    })),
+  ]
   if (!handles.length) return null
   const { toStage, toLocal } = boxMappers(b)
   const z = Math.max(zoom, 0.1)
   return (
     <>
-      {handles.map((handle, i) => {
-        const s = toStage(handle.x, handle.y)
+      {handles.map(({ handle, at, again, name }, i) => {
+        const s = toStage(handle.x + at.x, handle.y + at.y)
         const adjustAt = (t: Konva.Node) => {
           const l = toLocal(t.x(), t.y())
-          return handle.dragTo(l.x, l.y)
+          return handle.dragTo(l.x - at.x, l.y - at.y)
         }
         return (
           <Circle
@@ -936,12 +976,12 @@ function AdjustHandles({
             onDragMove={(e) => {
               const adjust = adjustAt(e.target)
               // pin the handle onto its constraint path
-              const pinned = adjustHandles(node.presetGeometry, b.w, b.h, adjust)[i]!
-              e.target.position(toStage(pinned.x, pinned.y))
-              onAdjust(adjust, true)
+              const pinned = again(adjust)
+              e.target.position(toStage(pinned.x + at.x, pinned.y + at.y))
+              onAdjust(adjust, true, name)
             }}
             onDragEnd={(e) => {
-              onAdjust(adjustAt(e.target), false)
+              onAdjust(adjustAt(e.target), false, name)
             }}
           />
         )
@@ -1078,6 +1118,7 @@ export function SlideCanvas({
   // per commit forced a full-layer re-raster each time (very expensive at high pixel
   // ratios), which made the gesture stutter.
   const [settledZoom, setSettledZoom] = useState(zoom)
+  const shown = zoomedScale(settledZoom)
   useEffect(() => {
     if (settledZoom === zoom) return
     const t = window.setTimeout(() => setSettledZoom(zoom), 150)
@@ -1747,7 +1788,13 @@ export function SlideCanvas({
       }}
     >
       {/* Draw mode disables node hit-testing: the crosshair gesture must not select/drag elements underneath */}
-      <Layer ref={layerRef} x={CANVAS_BLEED} y={CANVAS_BLEED} listening={!drawMode}>
+      <ShownLayer
+        shown={shown}
+        ref={layerRef}
+        x={CANVAS_BLEED}
+        y={CANVAS_BLEED}
+        listening={!drawMode}
+      >
         {/* Slide base: white background + shadow (used to be the Stage's CSS background; the bleed area must show the gray workspace behind).
             Dense slides drop the decorative blur: a canvas shadow re-rasterizes on every full-layer
             redraw and is pure GPU pressure on exactly the pages where the freeze bites. */}
@@ -1768,7 +1815,7 @@ export function SlideCanvas({
           y={0}
           width={slide.widthPx}
           height={slide.heightPx}
-          {...bgFill(slide, images)}
+          {...bgFill(slide, images, shown)}
         />
         {slide.nodes.map((n) => (
           <Fragment key={n.id}>
@@ -1982,7 +2029,7 @@ export function SlideCanvas({
               />
             )
           })}
-      </Layer>
+      </ShownLayer>
       {/* What the AI changed: a tint over each element, on its own layer that takes no
           pointer events. Only this edit canvas draws it; thumbnails, exports, prints and
           the slide show render from the deck and never see it. */}
@@ -2084,7 +2131,7 @@ export function SlideCanvas({
                 node={n as ShapeRenderNode}
                 zoom={zoom}
                 chromeScale={chromeScale}
-                onAdjust={(adjust, preview) => onAdjust(id, adjust, preview)}
+                onAdjust={(adjust, preview, warp) => onAdjust(id, adjust, preview, warp)}
               />
             )
           })()}
@@ -2320,8 +2367,8 @@ function ConnectorEndpointHandles({
   )
 }
 
-function bgFill(slide: RenderSlide, images: Map<string, HTMLImageElement>) {
-  const f = fillToKonva(slide.background, slide.widthPx, slide.heightPx, images)
+function bgFill(slide: RenderSlide, images: Map<string, HTMLImageElement>, shown: number) {
+  const f = fillToKonva(slide.background, slide.widthPx, slide.heightPx, images, undefined, shown)
   return Object.keys(f).length ? f : { fill: '#ffffff' }
 }
 

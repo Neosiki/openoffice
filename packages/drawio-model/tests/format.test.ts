@@ -114,6 +114,20 @@ describe('extracting the original from the three file kinds', () => {
     expect(file.state.pages[0]!.cells.map((cell) => cell.id)).toEqual(['0', '1', 'v'])
   })
 
+  it('reads a compressed page whose body is wrapped in CDATA', () => {
+    const compressed = encodeCompressedPage(model(vertex('v', 'Hi', 'ellipse;')), codec)
+    const file = expectOk(
+      openDiagram(
+        'cdata.drawio',
+        utf8(mxfile(`  <diagram id="p" name="P"><![CDATA[${compressed}]]></diagram>`)),
+        codec,
+      ),
+    ).file
+    expect(file.pages[0]).toMatchObject({ id: 'p', compressed: true })
+    expect(file.state.pages[0]!.cells.map((cell) => cell.id)).toEqual(['0', '1', 'v'])
+    expect(file.state.pages[0]!.cells.find((cell) => cell.id === 'v')?.value).toBe('Hi')
+  })
+
   it('reads an svg whose content is URI-encoded or base64', () => {
     const xml = mxfile(page('p', 'P', model(vertex('v', 'Hi', 'ellipse;'))))
     const attr = (value: string): string =>

@@ -27,7 +27,7 @@ Un proyecto se abre en su propia pestaña, y ahí mantienes al día entre sí lo
 Abre un proyecto desde **Proyectos** en Inicio o con **Abrir el proyecto** en un panel de IA. A la izquierda está el chat del proyecto y en el centro, tus documentos.
 
 - **Documentos que preparas**: los que se mantienen iguales entre sí. La primera vez, la pestaña te pide que los elijas. **Omitir** lo deja para más tarde. Mientras haya menos de dos elegidos, **Elegir documentos**, en **Contenido común**, vuelve a abrir la elección; después, lo hace el botón **Documentos**. Una vez elegidos, los documentos que la IA crea en este proyecto y los de la carpeta que editas y guardas en la app se añaden solos.
-- **Documentos de referencia**: los demás archivos. Al unificar nunca se cambian. Para pasar un documento de una lista a la otra, arrastra su fila o usa su menú. Se queda donde lo pongas.
+- **Documentos de referencia**: los demás archivos. Al unificar nunca se cambian, y la IA tampoco los cambia si no pulsas **Empezar** en un plan. Para pasar un documento de una lista a la otra, arrastra su fila o usa su menú. Se queda donde lo pongas.
 - Cada fila dice lo que falta por hacer: lugares antiguos, lugares cambiados por revisar, o **No se puede unificar** y el motivo, como una contraseña, cambios sin guardar u otro programa que usa el archivo. Inicio muestra esas cifras junto al nombre del proyecto.
 - Puedes poner la pestaña junto a un documento en vista dividida, pero no moverla a una ventana aparte.
 
@@ -63,8 +63,8 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 
 ## Lugares cambiados y vuelta atrás
 
-- La app guarda una copia de antes de cada unificación. Pulsa **Revisar** en la fila del documento para ver sus lugares cambiados.
-- **Volver atrás** deja el archivo como estaba antes de la última unificación, incluso después de cerrar la app. Si editaste el documento después, la app pregunta antes, porque esos cambios también se pierden. El contenido común conserva su valor. **Deshacer la vuelta atrás** recupera la unificación.
+- La app guarda una copia del documento de antes de cada cambio, tanto si lo unificaste como si lo modificó la IA. Pulsa **Revisar** en la fila del documento para ver sus lugares cambiados.
+- **Volver atrás** deja el archivo como estaba antes del último cambio, incluso después de cerrar la app. Si editaste el documento después, la app pregunta antes, porque lo que editaste también se pierde. El contenido común conserva su valor. **Deshacer la vuelta atrás** recupera el cambio.
 - **Revisión terminada** borra las copias. De todos modos se borran a los 30 días.
 - Al abrir el documento, los lugares cambiados se ven marcados en amarillo hasta que pulsas **Revisión terminada** o **Volver atrás**, o haces allí una nueva petición a la IA. Las marcas nunca se guardan, imprimen ni exportan. Algunos lugares, como los encabezados y pies de página, no llevan marca.
 
@@ -83,9 +83,9 @@ Al terminar, la app vuelve a leer los documentos y te dice lo que queda. No busc
 
 ## Encargar trabajo
 
-En el chat del proyecto, escribe algo como «Prepara los documentos de este año a partir del taller de primavera del año pasado». La IA reparte el trabajo en documentos y la app los escribe como archivos nuevos. Los documentos que ya tienes no se modifican. Puedes encargar hasta ocho documentos de Hangul, Word, Excel, PowerPoint y Markdown a la vez.
+En el chat del proyecto, escribe algo como «Prepara los documentos de este año a partir del taller de primavera del año pasado». La IA reparte el trabajo en documentos y la app los escribe en segundo plano. Pueden ser documentos nuevos o cambios en los que ya tienes, como se explica más abajo en **Modificar documentos que ya tienes**. Puedes encargar hasta doce documentos de Hangul, Word, Excel, PowerPoint y Markdown a la vez.
 
-- Si hay dos o más documentos, o valores para el contenido común, primero se abre **Revisa esto antes de empezar**. Usa **Quitar** con un documento que no quieras y **Editar** con una fecha o un lugar, y pulsa **Empezar**. Antes de eso no se escribe nada. Si es un solo documento, empieza enseguida.
+- Si hay dos o más documentos, si hay valores para el contenido común o si se va a modificar un documento que ya tienes, primero se abre **Revisa esto antes de empezar**. Usa **Quitar** con un documento que no quieras y **Editar** con una fecha o un lugar, y pulsa **Empezar**. Antes de eso no se escribe nada. Si es un solo documento nuevo, empieza enseguida.
 - **Uno tras otro** termina un documento antes de pasar al siguiente. **A la vez** termina antes, pero también gasta antes el límite de tu suscripción, y los demás documentos esperan si al PC le falta memoria. Las IA gratuitas, las IA de tu propio PC, Antigravity y GitHub Copilot escriben un solo documento a la vez.
 - La escritura continúa aunque abras otros documentos o cierres la pestaña del proyecto. Las filas de **Documentos que preparas** muestran por dónde va cada uno, y **Detener** lo detiene.
 - Cuando algo no está en ningún archivo, la IA pregunta una vez por documento. Pulsa **Responder** en su fila. Lo que dejes sin responder queda en el documento como ○○○.
@@ -94,6 +94,19 @@ En el chat del proyecto, escribe algo como «Prepara los documentos de este año
 - Un documento terminado lleva la marca **Documento nuevo** hasta que lo abres. Ábrelo y comprueba que lo que escribió la IA es correcto.
 - La IA que escribe los documentos solo lee los archivos de este proyecto. No puede buscar en la web ni añadir fotos, y no usa tus servidores MCP ni tus habilidades.
 - Los documentos nuevos se guardan en la raíz de la carpeta del proyecto. Lo que ya se ha escrito y tus respuestas se quedan solo en este PC hasta que se crea el documento.
+
+## Modificar documentos que ya tienes
+
+En el chat del proyecto, escribe algo como «Ahora la comida es un bufé, ponlo en los documentos», y la IA busca los documentos que lo mencionan y los modifica. Antes de modificar un documento que ya tienes siempre se muestra el plan, aunque sea uno solo, y nada cambia hasta que pulsas **Empezar**.
+
+- Pide «el informe de este año a partir del del año pasado» y la IA modificará una copia. El documento antiguo se queda como está, y el nuevo conserva el formato, las tablas y las imágenes. En el plan puedes pasar de **Modificar una copia** a **Escribir desde cero**.
+- La IA cambia textos, párrafos y filas de tablas, y en los archivos de Excel valores, fórmulas y filas. No puede cambiar el formato, las imágenes, los gráficos ni las columnas de una tabla, ni añadir tablas o diapositivas nuevas. Para eso, abre el documento y cámbialo ahí.
+- Puedes seguir escribiendo en el documento y guardarlo mientras la IA trabaja en él. Si tiene cambios sin guardar, la IA espera a que guardes. Si lo tiene abierto otro programa, como Word, espera a que se cierre allí. Al poner los cambios, el documento que tengas abierto se vuelve a abrir y ya no podrás deshacer lo que hiciste antes en él.
+- Cuando termine, pulsa **Revisar** en la fila del documento para ver uno por uno los lugares que cambió la IA. Si está bien, pulsa **Revisión terminada**. Si no, pulsa **Volver atrás**.
+- Los lugares que hayas editado y guardado tú mientras tanto se quedan como los escribiste. En **Sin poner** ves tu texto y el de la IA uno al lado del otro, y **Usar el texto de la IA** cambia solo ese lugar. Si la app no encuentra dónde poner un texto, usa **Copiar texto** y ponlo tú.
+- Los documentos que no se pueden modificar aparecen en el plan con el motivo. Un documento con control de cambios, con partes ocultas a la IA, con contraseña o firma, o que no está descargado en este PC no se modifica ni se copia. De un archivo de solo lectura solo se puede modificar una copia.
+- Un documento que tú marcaste como documento de referencia tampoco se modifica. Pulsa **Mover a los documentos que preparas** en el plan para permitirlo. Todo documento de referencia que la IA modifica pasa a los documentos que preparas.
+- Si más adelante cambia un archivo que la IA leyó para uno de estos documentos, te lo dice la fila del documento. **Actualizar** prepara un plan para poner esos cambios, y nada cambia hasta que pulsas **Empezar**. Con **Dejar como está** no se te vuelve a avisar de ese cambio.
 
 ## Instrucciones y memoria
 
@@ -128,7 +141,7 @@ En el chat del proyecto, escribe algo como «Prepara los documentos de este año
 **Configuración**, en la parte superior de la pestaña del proyecto, abre lo siguiente.
 
 - **General**: el nombre (cambiarlo no renombra la carpeta), la ruta de la carpeta, **Abrir en el Explorador de archivos** (en Mac, **Mostrar en el Finder**), el estado y si la IA lee `AGENTS.md` y `CLAUDE.md` y guarda memoria. Cuando el proyecto se usa sin instrucciones, aparece **Usar también las instrucciones**.
-- **Encargar trabajo**: si se muestra el plan antes de empezar, el orden de escritura y cuántos documentos a la vez, si se evita que el PC se suspenda mientras se escribe, y los avisos. En **IA que se usa** puedes elegir una IA para el chat de este proyecto y otra para escribir documentos. Estos ajustes se quedan solo en este PC.
+- **Encargar trabajo**: si se muestra el plan antes de empezar (antes de modificar un documento que ya tienes se muestra siempre), el orden de escritura y cuántos documentos a la vez, si se evita que el PC se suspenda mientras se escribe, y los avisos. En **IA que se usa** puedes elegir una IA para el chat de este proyecto y otra para escribir documentos. Estos ajustes se quedan solo en este PC.
 - **Instrucciones**: el cuadro de instrucciones, y los `AGENTS.md` y `CLAUDE.md` que se leen junto a él.
 - **Memoria**: la lista de notas, **Editar todo** y **Ordenar**.
 - **Archivos**: los archivos que ve la IA y los que se le ocultan. Haz clic en el nombre de un archivo para abrirlo.
@@ -139,7 +152,7 @@ En el chat del proyecto, escribe algo como «Prepara los documentos de este año
 
 - Las instrucciones, la memoria, el contenido común y los chats se guardan como archivos de texto en una carpeta `.ieumoffice` dentro de la carpeta del proyecto. Si mueves la carpeta o la copias a otro PC, viajan con ella. En el otro PC, elígela una vez con **Añadir carpeta** en un panel de IA o con **Usar una carpeta existente** en la pantalla Proyectos de Inicio.
 - La carpeta `.ieumoffice` solo se crea cuando hay algo que escribir. Puedes abrir y editar sus archivos con el Bloc de notas.
-- Las copias de antes de unificar se quedan en este PC y no en la carpeta, así que desde otro PC no se puede volver atrás en esa unificación.
+- Las copias de antes de un cambio se quedan en este PC y no en la carpeta, así que desde otro PC no se puede volver atrás en ese cambio. El texto de los archivos que la IA leyó para crear o modificar un documento también se queda en este PC, para que la app sepa si alguno cambia.
 - Lo que escribes en un chat puede acabar en la memoria. Para dejar algo fuera, bórralo con **Borrar** en la línea «Recordado» o desactiva la memoria.
 - Si eliges una carpeta sincronizada como proyecto, sus instrucciones, su memoria y sus chats también se suben a ese servicio. La app te avisa una vez, la primera vez que la eliges.
 - En una carpeta compartida que usan varias personas, la memoria y los chats pueden mezclarse.

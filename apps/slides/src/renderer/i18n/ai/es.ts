@@ -75,6 +75,11 @@ export const es = {
   aiQueueHint: 'Marca lo que quieras cambiar en cualquier diapositiva y envíalo todo de una vez.',
   aiQueueSend: 'Enviar ediciones ({count})',
   aiQueueDiscard: 'Descartar',
+  aiSampleTitle: '¿Usar cifras de ejemplo en un gráfico?',
+  aiSampleBody:
+    'La IA quiere poner en las diapositivas {n} gráfico(s) o diagrama(s) con cifras de ejemplo inventadas en lugar de datos reales. Cada uno indicará que son datos de ejemplo.',
+  aiSampleAllow: 'Usar ejemplos',
+  aiSampleDecline: 'No añadir',
   aiQueueDiscardConfirm: '¿Descartar todas las ediciones en cola ({count})?',
   aiQueueRowEdit: 'Editar',
   aiQueuePending: 'Ediciones sin enviar: {count}',
@@ -252,6 +257,11 @@ export const es = {
   aiTplPreviewAlt: 'Vista previa de la portada: {name}',
   aiTplAppliesToNew:
     'Tus diapositivas actuales se quedan como están. Esta plantilla se aplica a las diapositivas que la IA cree a partir de ahora.',
+  aiTplAppliesOnGenerate:
+    'Plantilla seleccionada. Escribe un tema abajo y la IA creará diapositivas con este estilo.',
+  aiTplApplyToExisting: 'Aplicar a las diapositivas actuales',
+  aiTplApplyExistingPrompt:
+    'Aplica la plantilla seleccionada a todas las diapositivas existentes manteniendo todo el texto y los datos actuales.',
   aiTplFontsNotice:
     'Las fuentes de la plantilla vienen incluidas en esta aplicación. Otros programas, como PowerPoint, pueden mostrar una fuente distinta.',
   aiTplOpenFonts: 'Abrir carpeta de fuentes',

@@ -86,6 +86,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AgentImage, AgentMessage, IpcStreamError } from '@genoffice/agent-core'
 import type {
@@ -1076,6 +1079,7 @@ export const AiPanel = memo(function AiPanel({
       attachments?: AttachmentMeta[]
       scope?: AiScopeQuoteData
       skillChips?: SkillChipRef[]
+      mark: AnswerMark
     }>
   >([])
 
@@ -1096,6 +1100,7 @@ export const AiPanel = memo(function AiPanel({
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     // a project chat records the message in the project folder (spec 5.3)
     if (
@@ -1106,10 +1111,11 @@ export const AiPanel = memo(function AiPanel({
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
         ...(scope ? { scope } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
     )
       return
-    persistDocumentMessage(role, text, tools, attachments, scope, skillChips)
+    persistDocumentMessage(role, text, tools, attachments, scope, skillChips, mark)
   }
 
   /** the per-document chat store, as before project folders */
@@ -1120,11 +1126,12 @@ export const AiPanel = memo(function AiPanel({
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, attachments, scope, skillChips })
+      pendingPersistRef.current.push({ role, text, tools, attachments, scope, skillChips, mark })
       return
     }
     void window.projectApi
@@ -1137,6 +1144,7 @@ export const AiPanel = memo(function AiPanel({
         ...(attachments && attachments.length > 0 ? { attachments } : {}),
         ...(scope ? { scope } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
       .catch(() => {
         /* persistence failures are silent */
@@ -1333,6 +1341,7 @@ export const AiPanel = memo(function AiPanel({
   const loopRef = useRef<AgentLoop<DocSnapshot> | null>(null)
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<DocSnapshot>({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       // a local model that reported no tool support answers in text only
@@ -1535,7 +1544,15 @@ export const AiPanel = memo(function AiPanel({
             tools: last.tools?.filter((tl) => !tl.running),
             ...changed,
           }))
-          persistMessage('assistant', final, runToolsRef.current)
+          persistMessage(
+            'assistant',
+            final,
+            runToolsRef.current,
+            undefined,
+            undefined,
+            undefined,
+            answerMark(loopRef.current),
+          )
           void projectChatRef.current.finishSend()
           depsRef.current.onRunDone(runMutatedRef.current)
           queueRunRef.current = false
@@ -1615,6 +1632,7 @@ export const AiPanel = memo(function AiPanel({
                 msg.attachments,
                 msg.scope,
                 msg.skillChips,
+                msg.mark,
               )
             }
             return ids
@@ -1664,7 +1682,7 @@ export const AiPanel = memo(function AiPanel({
         if (applied && !loopRef.current?.busy) {
           // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
           windowMcpState()?.newConversation()
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+          loopRef.current?.restore(msgs.map(keptAnswer))
           // follow-up turns can keep reading the files those messages attached
           const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
           for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
@@ -2049,7 +2067,7 @@ export const AiPanel = memo(function AiPanel({
       entries.map((e) => (e.role === 'user' ? skillChipRefsOf(e.skills) : undefined)),
     )
     // the model gets each message's role and text, as with any chat opened again
-    loopRef.current?.restore(entries.map((e) => ({ role: e.role, text: e.text })))
+    loopRef.current?.restore(entries.map(keptAnswer))
     const seen = new Set<string>()
     sentAttachmentsRef.current = shown
       .flatMap((e) => e.attachments ?? [])

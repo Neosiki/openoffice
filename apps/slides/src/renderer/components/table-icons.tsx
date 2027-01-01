@@ -55,6 +55,9 @@ const GLYPHS = {
   shading:
     '<path d="M 11.2 5.6 17.7 12.1 11.9 17.9 a 1.3 1.3 0 0 1 -1.8 0 L 5.8 13.6 a 1.3 1.3 0 0 1 0 -1.8 z M 9.4 3.8 l 1.8 1.8 M 5.6 12.4 H 17.4"/>' +
     '<path d="M 19.3 14.6 c 0.9 1.3 1.3 2 1.3 2.6 a 1.3 1.3 0 0 1 -2.6 0 c 0 -0.6 0.4 -1.3 1.3 -2.6 z"/>',
+  pattern:
+    `<rect ${FRAME}/>` +
+    '<path d="M 4.9 11 11 4.9 M 4.9 17 17 4.9 M 7 19.1 19.1 7 M 13 19.1 19.1 13"/>',
   gridlines: `<rect ${FRAME} ${DASHED}/><path d="${CROSS}" ${DASHED}/>`,
   none: border(''),
   draw:

@@ -149,6 +149,26 @@ export const tr = {
     'Başta kapalı olan, API anahtarı ya da ücretsiz bir bağlantıyla çalışan bir yapay zekâ yardımcısı.',
   homeHelpNew010Mobile:
     'Dosya paylaşma ve alma, HWP için okuma görünümü, karşılama rehberi, depolama yönetimi ve okurken ekranı açık tutma.',
+  homeHelpNew109PdfRead:
+    'PDF okuma: İki sayfayı yan yana görebilir, kâğıdı krem veya koyu yapabilir ya da yalnızca metni gösterebilirsiniz. Uygulama, cihazınızdaki bir sesle sesli de okuyabilir.',
+  homeHelpNew109PdfStudy:
+    'PDF’te yazma ve çalışma: Fırça kalem, kesik çizgili kalem, daha fazla not kâğıdı ve resim ekleme geldi. El yazısını metne dönüştürün, ezberlemek istediğiniz yeri bantla kapatın. Yazarken ses kaydederseniz dinlerken yazdığınıza dokunup sesi o andan itibaren duyabilirsiniz.',
+  homeHelpNew109Drive:
+    'Google Drive: Ayarlar’dan bağlandığınızda Drive’da seçtiğiniz dosyaları açıp düzenleyebilirsiniz. Kaydettiğinizde dosyalar yeniden Drive’a yüklenir.',
+  homeHelpNew109SheetUndo:
+    'Excel: Çok fazla değer içeren çalışma kitaplarında bir değişikliği geri alıp kaydetmek bazı hücrelerin değerlerini silebiliyordu. Bu sorun giderildi. Böyle kaydettiğiniz dosyalarda eksik değer olup olmadığını lütfen kontrol edin.',
+  homeHelpNew109SheetTouch:
+    'Excel: Hücreye iki kez dokunmak çoğu zaman hücreyi açmıyordu ve hücre menüsündeki yapıştırma çalışmıyordu. İki sorun da giderildi.',
+  homeHelpNew109Voice:
+    'Sesli notlar: Kayıt sırasında yazdığınız notlar metnin arasında görünür ve dökümden metin, Excel veya CSV dosyası oluşturabilirsiniz. Ses gelmiyorsa başka bir mikrofona geçebilirsiniz.',
+  homeHelpNew109Scan:
+    'Taramalar: Taranmış bir PDF’teki metin cihazınızda tanınabilir; böylece metni arayıp kopyalayabilirsiniz. Ayrıca çok sayıda sayfa taranırken uygulama kapanabiliyordu. Bu sorun giderildi.',
+  homeHelpNew109PdfLarge:
+    'PDF: Büyük bir belgeye yazarken veya belgeyi kaydederken ekran artık saniyelerce donmuyor. Düzenlemeye başladığınızda son kullandığınız kalem hemen yazar.',
+  homeHelpNew109Hwp:
+    'HWP: Hizalamayı doğrudan araç çubuğundan seçin. Değişiklikler izlenirken silinen metin normal metin gibi görünüyor ve kaydediliyordu. Bu sorun giderildi.',
+  homeHelpNew109IosHangul:
+    'iPhone ve iPad: Excel hücresine yazılan Korece metin bozuluyordu. Bu sorun giderildi. Hâlâ oluyorsa lütfen geri bildirim göndererek bize haber verin.',
   homeHelpNew108Voice:
     'Yeni: sesli notlar. Bir toplantıyı veya konuşmayı kaydedin, kimin ne dediğini okuyun. Metne dönüştürme cihazınızda yapılır; konuşma modelleri (yaklaşık 640 MB) yalnızca bir kez indirilir.',
   homeHelpNew108PdfInk:

@@ -15,7 +15,7 @@ import {
   type MobileAiSettingsSnapshot,
   type MobileTransport,
 } from '@genoffice/mobile-bridge/transport'
-import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { ko } from '../src/renderer/i18n/ko'
 import { useMobileAi } from '../src/renderer/ai/useMobileAi'
 import { FreeSolarDetail } from '../src/renderer/ai/FreeSolarParts'
@@ -56,7 +56,7 @@ interface Answer {
   readonly headers?: Array<[string, string]>
   readonly body: string
 }
-type Script = (path: string, start: Start) => Answer | 'hang'
+type Script = (path: string, start: Start) => Answer | 'hang' | 'key-store-down'
 
 const JSON_TYPE: [string, string] = ['content-type', 'application/json']
 const json = (status: number, body: unknown): Answer => ({
@@ -128,6 +128,10 @@ function makeRust(script: Script, snapshotInit: Partial<MobileAiSettingsSnapshot
           const path = start.url.slice(FREE_PARTNER_MOBILE_BASE_URL.length)
           const answer = rust.script(path, start)
           if (answer === 'hang') return { ok: true } as T
+          // Rust refuses before anything is sent
+          if (answer === 'key-store-down') {
+            throw { code: 'INTERNAL_ERROR', messageKey: 'mobile.vault.keystoreUnavailable' }
+          }
           if (path === '/v1/installs' && answer.status === 200) rust.token = true
           let seq = 0
           const send = (body: Record<string, unknown>) =>
@@ -289,6 +293,33 @@ describe('the settings card', () => {
     expect(rust.snapshot.freePartnerOn).not.toBe(true)
     // the refusal stands for the day: it is not sent again on its own
     expect(rust.paths()).toEqual(['/v1/installs'])
+  })
+
+  it('names the device key store when it does not answer, not the internet connection', async () => {
+    const rust = makeRust(() => 'key-store-down')
+    await mount(rust, 'settings')
+    await click(byTestId('free-solar-turn-on'))
+    await click(byTestId('free-solar-start'))
+    await waitFor(() => byTestId('free-solar-start-failed') !== null)
+    const text = byTestId('free-solar-start-failed')!.textContent
+    expect(text).toBe(translateMobile('ko', 'aiFreeSolarKeyStore'))
+    expect(text).not.toBe(freeSolarStopText('ko', 'network'))
+    expect(rust.snapshot.freePartnerOn).not.toBe(true)
+  })
+
+  it('a token that is too new: on, with the reason and the wait on the card', async () => {
+    const rust = makeRust((path, start) =>
+      path === '/v1/quota' ? refusal(403, 'token_too_new') : working(path, start),
+    )
+    await mount(rust, 'settings')
+    await click(byTestId('free-solar-turn-on'))
+    await click(byTestId('free-solar-start'))
+    await waitFor(() => byTestId('free-solar-problem') !== null)
+    expect(byTestId('settings-free-solar')!.dataset.state).toBe('on')
+    const text = byTestId('free-solar-problem')!.textContent
+    expect(text).toBe(freeSolarStopText('ko', 'token_too_new'))
+    expect(text).toContain('최대 하루')
+    expect(text).toContain('다시 설치하면')
   })
 
   it('closing the sheet while it is starting leaves it off', async () => {

@@ -27,6 +27,16 @@ import { insertedStatusKey, isRealSmartArt } from './smartart-convert'
 import { tableInsertSpec } from './table-insert'
 import { WORDART_FONT_PT, wordArtInsertSpec } from './wordart-insert'
 import { insertSlideZooms } from './zoom-actions'
+import { glbBounds } from '@genoffice/pptx-engine/glb-bounds'
+import { model3dFraming } from '@genoffice/pptx-engine/model3d'
+import {
+  MODEL3D_VIEWPORT_RATIO,
+  fittedFrame,
+  newModel3dView,
+} from '@genoffice/pptx-engine/model3d-view'
+import type { Screenshot } from './components/ScreenshotDialog'
+import { loadModel, renderingSize, type ModelView } from './model3d/scene'
+import { toGlb } from './model3d/to-glb'
 
 /** Draw-mode commit: insert a gallery shape at the drawn box (PowerPoint click-or-drag sizing). */
 export async function insertShapeAt(
@@ -464,15 +474,61 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin)
 }
 
+/** A 3D file drawn from the front, in a frame that just holds it, in the middle of the slide */
 export async function insertModel3dFile(ctx: ActionCtx): Promise<void> {
-  if (!ctx.slide) return
-  const r = await window.slidesApi.insertModel3d(ctx.current, FIT_WIDTH)
-  if (r) {
-    ctx.applySlide(ctx.current, r.slide)
+  const { slide, current } = ctx
+  if (!slide) return
+  const picked = await window.slidesApi.pickModel3d()
+  if (!picked) return
+  let model: ModelView | null = null
+  try {
+    const bytes = await toGlb(picked.bytes, picked.kind)
+    model = await loadModel(bytes)
+    const { cameraZ, meterPerModelUnit, preTrans } = model3dFraming(glbBounds(bytes))
+    const view = newModel3dView(
+      { unit: meterPerModelUnit.n / meterPerModelUnit.d, preTrans, cameraZ },
+      picked.viewport,
+    )
+    const frame = fittedFrame(model.points, view)
+    if (!frame) throw new Error('nothing in sight')
+    const px = (slide.widthPx * MODEL3D_VIEWPORT_RATIO) / picked.viewport
+    const size = renderingSize(frame.cx * px, frame.cy * px)
+    const png = await model.png(view, frame, size.width, size.height)
+    const r = await window.slidesApi.addModel3d({
+      slideIndex: current,
+      bytes,
+      name: picked.name,
+      posterBase64: bytesToBase64(png),
+      frame,
+      viewport: picked.viewport,
+      fitWidthPx: FIT_WIDTH,
+    })
+    if (!r) return
+    ctx.applySlide(current, r.slide)
     ctx.setSelectedIds([r.sourceId])
-    ctx.openContextTab('pictureFormat')
+    ctx.openContextTab('model3dFormat')
     ctx.setStatus(t('appStatusModel3dInserted'))
+  } catch {
+    ctx.setStatus(t('appStatusModel3dUnreadable'))
+  } finally {
+    model?.dispose()
   }
+}
+
+/** Insert › Screenshot: what was captured, as a picture */
+export async function insertScreenshot(ctx: ActionCtx, shot: Screenshot): Promise<void> {
+  if (!ctx.slide) return
+  const slideIndex = ctx.current
+  const r = await window.slidesApi.addImageBytes({
+    slideIndex,
+    base64: shot.base64,
+    ext: 'png',
+    fitWidthPx: FIT_WIDTH,
+    naturalPx: { width: shot.width, height: shot.height },
+  })
+  if (!r || 'error' in r) return
+  ctx.applySlide(slideIndex, r.slide)
+  ctx.setSelectedIds([r.sourceId])
 }
 
 /** Screen recording: getDisplayMedia + MediaRecorder; when stopped, inserted into the current page as webm video. */

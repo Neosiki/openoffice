@@ -19,6 +19,7 @@ import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { PdfBoldMark } from '../shared/pdf-bold'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import type { IpcRendererEvent } from 'electron'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
@@ -52,6 +53,9 @@ import type {
 import type { DocFormat } from '../shared/open-file'
 import type { ProjectApi } from '@genoffice/project-store'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+
+/** The main process knows that the page can answer whether it has changes */
+let saidReady = false
 
 const api: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
@@ -341,6 +345,9 @@ const api: DesktopApi = {
   onCloseCheck: (handler: () => void) => {
     const listener = () => handler()
     ipcRenderer.on('docs:close-check', listener)
+    // the page listens anew with almost every change of the document
+    if (!saidReady) ipcRenderer.send('docs:close-check-ready')
+    saidReady = true
     return () => ipcRenderer.removeListener('docs:close-check', listener)
   },
   reportViewMenuState: (state: { aiSidebar: boolean; darkCanvas: boolean; odt?: boolean }) =>
@@ -452,6 +459,7 @@ contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 const editorChoice = appChoiceBridge()
 // Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
 contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: editorChoice.get,
   onChange: editorChoice.onChange,

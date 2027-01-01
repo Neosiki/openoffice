@@ -27,6 +27,10 @@
 - 앱의 탭에 열려 있는 파일은 제자리에서 고치지 않는다(종료 코드 2, `detail.gui_pid`). `--force`면 쓴다.
 - 실행한 명령마다 `~/.ieumoffice/cli-audit.jsonl`에 한 줄을 남긴다(`ts`, `pid`, `command`, `argv`, `status`, `code`, `output_path`, `ms`, `cwd`). 2MB에서 돌린다.
 
+**슬라이드 차트 op.**
+
+- 슬라이드 op `addChart`는 고를 수 있는 모양 칸을 받는다(결정 0242): `textSizePt`(1~400pt), `textColor`(`#RRGGBB`), `dataLabelFormat`(64자 이하 숫자 형식), `legendPos`(`b`·`t`·`r`·`l`·`none`), `dataLabels`, `gridlines`, `catAxisTitle`, `valAxisTitle`, `pointColors`. 주지 않으면 결과는 전과 같다. 전에는 이 칸들을 읽지 않고 넘겼으므로, 틀린 값(예: `legendPos: "tr"`, `#RRGGBB`가 아닌 색)을 넣던 호출은 이제 그 op에서 거절된다. 칸 설명은 `ieumoffice guide`가 읽는 `packages/pptx-ops/src/prompts/ops/insert.md`에 있다.
+
 **ODT(`.odt`).**
 
 - `docs read`·`docs apply`는 `.odt`를 `.docx`와 같은 방식으로 받는다. `apply`는 `.odt`로 다시 쓰고(`--out`도 `.odt`), 고치지 않은 부분은 원래 바이트 그대로 둔다. `info`처럼 형식을 가리지 않는 명령도 `.odt`를 알아본다.
@@ -307,7 +311,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 표준 입출력과 이 PC 주소의 HTTP `/mcp`에서 `2026-07-28` 리비전의 `server/discover`와 이전 리비전의 `initialize`를 모두 받는다. 새 HTTP 요청은 요청별 메타데이터를 보내고 세션 ID를 쓰지 않는다. 이전 HTTP는 세션을 열어 계속 쓴다. 다른 기기에서 접속하도록 연 HTTP에서는 이전 리비전을 쓴다.
 - HTTP `/mcp`에 깨진 JSON을 보내면 400과 JSON-RPC 오류 `-32700`을 답한다.
 - MCP 스킬 확장(`io.modelcontextprotocol/skills`)을 지원하는 클라이언트는 서버에서 HWPX 편집(`ieumoffice-hwpx`)과 PPTX 만들기 및 확인(`ieumoffice-pptx`) 스킬을 찾을 수 있다. `skills/list`와 `skills/get`은 각 파일의 URI, SHA-256, UTF-8 바이트 수를 알려 준다. `resources/read`로 `skill://ieumoffice-hwpx/SKILL.md` 또는 `skill://ieumoffice-pptx/SKILL.md`의 본문을 읽는다. 확장을 지원하지 않는 클라이언트에서는 설치형 `ieumoffice` 스킬과 기존 MCP 도구를 쓴다. [MCP 스킬 확장 규격](https://modelcontextprotocol.io/extensions/skills/overview)
-- 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다.
+- 등록 예: `claude mcp add --transport stdio ieumoffice -- ieumoffice mcp`. `ieumoffice mcp install <에이전트|all>`이 각 에이전트의 설정 파일에 `ieumoffice` 항목만 쓴다. 에이전트 이름은 `claude-desktop`, `claude-code`, `codex`, `cursor`, `vscode`, `gemini`, `copilot`, `opencode`, `windsurf`다. Claude 데스크톱은 `claude_desktop_config.json`의 `mcpServers`, VS Code는 사용자 `mcp.json`의 `servers`에 쓴다. 같은 이름의 항목이 다른 프로그램을 가리키면 `occupied`로 알리고 `--force` 없이는 건드리지 않는다. 앱의 설정 → 연동 [연결]도 같은 표와 같은 항목을 쓴다(결정 0311).
 - 도구는 명령 동사마다 하나다(`docs_read`, `docs_apply`, `hwp_read`, `hwp_apply`, `diagram_read`, `diagram_apply`, `create_drawio`, `map_read`, `map_apply`, `map_create`, `sheet_apply`, `slides_render`, `convert`, `read_url`, `pdf_read`, `pdf_images`, `pdf_ai_read`, `pdf_translate`, `pdf_status`, `epub_translate`, `epub_status` 등). 매개변수는 명령의 옵션 목록에서 그대로 나온다(`allow-paid`는 `allow_paid`, `no-cover`는 `no_cover`). 두 표면이 어긋나지 않는다. `diagram_read`·`diagram_apply`·`convert`의 `page`는 다이어그램 쪽의 id나 이름(글자)이고, `create_drawio`의 `mermaid`는 Mermaid 글 그대로다.
 - `pdf_ai_read`·`pdf_translate`·`epub_translate`는 `yes`가 없으면 명령처럼 예상만 답한다. `yes`가 있으면 작업을 MCP 서버 프로세스 안에서 띄우고 바로 답한다(`detail.started: true`, `detail.estimate`). 진행, 멈춘 이유, `resetsAt`, 결과 파일 경로는 `pdf_status`(EPUB은 `epub_status`)의 `job`으로 본다. 이어하기는 같은 도구를 다시 부르면 된다.
 - 그 결과 파일은 작업이 끝날 때 쓴다. `partial: true`로 부른 작업은 멈출 때 끝난 부분만 반영해 쓴다. 위치 규칙은 명령어와 같고, 경로는 `job.outputs`로 알려 준다.
@@ -656,8 +660,8 @@ metadata:
 - 읽을 때 깨진 줄은 건너뛰고, 파일이 크면 끝 8 MiB만 읽는다.
 - 파일은 첫 어시스턴트 답이 올 때 만든다. 대화를 지우면 두 파일을 운영체제 휴지통으로 옮긴다.
 - **다른 PC의 대화**: 대화 정보의 `origin`이나 메시지 하나라도의 `origin`이 이 PC의 값과 다른 대화. 처음 믿음 확인의 대상이 되고, 목록에 "다른 PC"가 붙는다.
-- **앱이 맡아 쓴 문서의 대화(결정 0301)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. AI의 말 없이 끝난 문서에는 앱이 "… 문서를 만들었습니다" 한 문장을 보고 대신 적는다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
-- **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`. 제공자나 프로그램이 한 말은 이 PC의 경로가 들 수 있어 빼고 적는다), `all-made`(`count`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
+- **앱이 맡아 쓰거나 고친 문서의 대화(결정 0301, 0307)**: `kind`가 `task`이고 제목은 그 문서의 이름이다. 사람이 보낸 메시지와 AI의 짧은 보고로 시작한다. 자료가 바뀌어 고친 문서에는 사람의 메시지가 없다. AI의 말 없이 끝난 문서에는 앱이 "… 문서를 만들었습니다"나 "…에서 4곳을 고쳤습니다" 같은 문장을 보고 대신 적는다. `kind`를 모르는 예전 앱에는 보통 대화로 보인다.
+- **앱이 적은 줄(결정 0301)**: 맡긴 문서의 진행을 알리는 줄이다. `role`은 `assistant`, 본문은 비어 있고, `tools`에 이름이 `project_work`인 기록 하나가 있다. `summary`는 적을 때의 화면 언어로 쓴 문장이고 `output`은 JSON이다. `note`가 `started`(`count`, 그 가운데 있는 문서를 고치는 수 `changed`. 없으면 적지 않는다), `made`(`id`, 폴더 안 `path`, `.hwp` 대신 `.hwpx`로 만들었으면 `asHwpx`), `changed`(`id`, `path`, 고친 곳 `made`, 넣지 않은 곳 `left`), `waits`(`id`, `name`, 기다리는 까닭 `for`: `unsaved`, `held`, `detached`, `ai-busy`, `recovery`, `same-document`), `asking`(`id`, `name`, `count`), `stopped`(`count`, 까닭 `stop`. 제공자나 프로그램이 한 말은 이 PC의 경로가 들 수 있어 빼고 적는다), `all-made`(`count`, 있는 문서를 고치는 일이 들어 있었으면 실제로 바뀐 문서의 수 `changed`), `answer-failed` 가운데 하나다. 이 앱은 `output`을 읽어 화면 언어로 다시 쓰고, 이 줄을 모르는 예전 앱은 `summary` 한 줄을 도구 기록으로 보인다. 이 앱은 이 줄을 모델에게 보내지 않는다.
 
 **이 PC에만 두는 것.** 고정·최근 목록, 믿음 기록(프로젝트 id마다 `use`·`without`과, 앱이 마지막으로 보거나 쓴 `instructions.md`·`memory.md`·`AGENTS.md`·`CLAUDE.md`·`bundle.json`의 해시), 문서마다 고른 프로젝트와 마지막 대화, "프로젝트 없이"로 바꾼 문서, 프로젝트별 설정(기억 쌓기, 루트 `AGENTS.md`·`CLAUDE.md` 읽기), `installId`는 폴더가 아니라 데이터 폴더의 `app-settings.json`(`projects`)에 있다. 앱만 읽고 쓴다. 예전 판이 적은 `homeProjectId`(홈 AI 질문에서 마지막으로 고른 프로젝트)는 남겨 두고 쓰지 않는다.
 
@@ -744,7 +748,7 @@ metadata:
 
 **이 PC에만 두는 것.** 모두 데이터 폴더에 있고 앱만 읽고 쓴다. 터미널 명령어와 MCP는 `bundle.json`과 아래 파일을 읽지도 쓰지도 않는다.
 
-- `project-copies/<프로젝트 id>/`: 맞추기 직전의 파일 `<id>.copy`와 기록 `<id>.json`, 되돌리기 직전의 파일 `<id>.copy`와 기록 `<id>.undo.json`. 기록(`version` 1)에는 문서의 상대 경로, 시각, 앞뒤 파일의 SHA-256, 공통 내용의 id와 그때의 이름, 자리마다 전·후 글과 앞뒤 글, 노란 표시의 자리, 문단 해시의 짝, 마침 표시가 있다. [확인함]을 누르거나 30일이 지나면 지운다.
+- `project-copies/<프로젝트 id>/`: 맞추기나 AI의 고침 직전의 파일 `<id>.copy`와 기록 `<id>.json`, 되돌리기 직전의 파일 `<id>.copy`와 기록 `<id>.undo.json`. 기록(`version` 1)에는 문서의 상대 경로, 시각, 앞뒤 파일의 SHA-256, 공통 내용의 id와 그때의 이름, 자리마다 전·후 글과 앞뒤 글, 노란 표시의 자리, 문단 해시의 짝, 마침 표시가 있다. AI가 고친 것이면 `ai`에 무엇이 바뀌었는지 한 줄(`summary`), 어느 일이었는지(`work`), 넣지 않은 곳(`left`: 자리, 지금 글, AI가 쓴 글, 넣는 방법)이 있다. [확인함]을 누르거나 30일이 지나면 지운다. `<id>.work.json`은 그 일의 것을 이미 넣었다는 표시다. 일 id, 시각, 고친 수와 넣지 않은 수, 앞뒤 파일의 SHA-256만 들고, [확인함]이나 되돌리기 뒤에도 30일 동안 남는다.
 - `project-bundle-state.json`(`version` 1): 프로젝트마다 마지막으로 센 수, 만드는 문서마다 마지막으로 읽은 판(시각, 크기, SHA-256)과 가리기 표시가 있는지, "다르게 적힘"(문서, 공통 내용 id, 값, 문단 해시), 이어진 칸에서 마지막으로 받은 값, 아직 알리지 않은 "옮겼습니다", AI의 제안(번호, 값, 어느 파일에서 보았는지, 답했는지. 200개까지), 지침에 넣자고 한 문장(번호, 문장, 답했는지. 200개까지). 문서의 글은 적지 않는다. 읽을 수 없으면 빈 것으로 본다. 대화 파일에는 제안의 번호만 남는다.
 - `session-record.json`(결정 0061): 프로젝트 탭은 `{ "kind": "project", "title": "", "projectId": "<id>" }`로 적는다. 이름은 적지 않는다. 이 종류를 모르는 예전 앱은 그 항목만 버리고 나머지 탭을 되살린다. 나눈 화면의 기억(`app-settings.json`)에는 문서 옆의 프로젝트 탭이 `project: { id, pane }`으로 따로 들어, 예전 앱은 문서만 연다.
 
@@ -754,20 +758,26 @@ metadata:
 
 **`project-work/<프로젝트 id>.json`**(데이터 폴더). 프로젝트마다 하나다. 상태가 바뀔 때마다 임시 파일에 쓴 뒤 이름을 바꾸고, 남길 것이 없으면 지운다.
 
-| 값          | 뜻                                                                                                                                                                                                                                                                                                          |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`   | 형식의 판. 지금 `1`                                                                                                                                                                                                                                                                                         |
-| `projectId` | 파일 이름과 같은 프로젝트 id                                                                                                                                                                                                                                                                                |
-| `plan`      | 시작하지 않은 계획. 없으면 `null`. 맡긴 대화(`chatId`)와 사람의 메시지(`said`), 문서들, 값들(`values`, 값마다 계획이 있는 동안 바뀌지 않는 `id`가 있다), 뺀 문서(`off`)가 든다                                                                                                                              |
-| `orders[]`  | 메시지 하나에서 나온 일. 오래된 것부터다. `chatId`, `said`, 마무리로 답할 것(`answer`), AI에게 알려도 되는 값의 줄(`values`), 드라이브 내용이 든 대화에서 왔는지(`drive`), 문서들(`jobs`)이 든다                                                                                                            |
-| `jobs[]`    | 문서 하나. 이름, 형식, 할 일(`what`), 참고할 파일(`from`), 먼저 끝나야 하는 문서(`after`), 쓰는 AI(`ai`), 상태(`state`), 답한 물음(`answered`), 열린 물음(`question`), 쓰던 본문(`draft`), 읽은 파일(`read`), 드라이브 내용을 읽었는지(`drive`), 폴더에 쓰려던 파일의 SHA-256(`landing`), 만든 때(`madeAt`) |
+| 값          | 뜻                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`   | 형식의 판. 지금 `1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `projectId` | 파일 이름과 같은 프로젝트 id                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `plan`      | 시작하지 않은 계획. 없으면 `null`. 맡긴 대화(`chatId`)와 사람의 메시지(`said`), 문서들, 값들(`values`, 값마다 계획이 있는 동안 바뀌지 않는 `id`가 있다), 뺀 문서(`off`), 고칠 수 없는 문서와 까닭(`cannot`)이 든다                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `orders[]`  | 메시지 하나에서 나온 일. 오래된 것부터다. `chatId`, `said`, 마무리로 답할 것(`answer`), AI에게 알려도 되는 값의 줄(`values`), 드라이브 내용이 든 대화에서 왔는지(`drive`), 문서들(`jobs`)이 든다                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `jobs[]`    | 문서 하나. 이름, 형식, 할 일(`what`), 참고할 파일(`from`), 먼저 끝나야 하는 문서(`after`), 쓰는 AI(`ai`), 상태(`state`), 답한 물음(`answered`), 열린 물음(`question`), 쓰던 본문(`draft`), 읽은 파일(`read`), 드라이브 내용을 읽었는지(`drive`), 폴더에 쓰려던 파일의 SHA-256(`landing`), 만든 때(`madeAt`). 있는 문서를 고치거나 복사하면 하는 일(`how`: `edit`, `copy`. 없으면 새로 쓰기), 바탕 문서(`base`), 한 줄(`summary`), 자료의 달라진 줄(`sourceChanges`), 다 고치고 넣기만 남았는지(`ready`), 이 일로 만드는 문서가 되었는지(`takenUp`), 대화에 알린 기다림(`waited`)이 더 있다. 이때 `draft`는 모은 바꾸기 목록이다 |
 
-- `state.kind`는 `waiting`, `writing`, `asking`, `stopped`, `done`이다. `stopped`의 까닭(`stop.why`)은 `person`, `limit`, `connection`, `app-closed`, `ai-off`, `folder`, `drive`, `failed`다.
+- `state.kind`는 `waiting`, `writing`, `asking`, `stopped`, `done`이다. `stopped`의 까닭(`stop.why`)은 `person`, `limit`, `connection`, `app-closed`, `ai-off`, `folder`, `drive`, `gone`(고칠 문서가 없어짐), `cannot`(지금 그대로는 고칠 수 없음. 까닭은 `stop.cannot`), `failed`다. 고친 문서의 `done`에는 고친 곳과 넣지 않은 곳의 수(`changed: { made, left }`)가 있다.
 - 이 앱보다 새 판(`version`이 더 큼)이거나 다른 프로그램이 잡고 있어 몇 번 다시 해도 읽지 못한 파일은 그대로 두고 덮어쓰지 않는다. 앱을 다시 켤 때까지 그 프로젝트에는 맡긴 일이 보이지 않고 새 일도 받지 않는다("폴더에 쓸 수 없음"과 같은 까닭). 프로젝트를 목록에서 빼면 지운다.
 - 한 칸이라도 모양이 틀리거나, 판이 없거나, `projectId`가 파일 이름과 다르면 파일 전체를 없는 것으로 본다. 반만 읽으면 먼저 끝나야 하는 문서 없이 시작할 수 있기 때문이다.
 - `writing`과 `waiting`은 앱을 켤 때 `stopped`(`app-closed`)로 읽는다.
 
-**`project-drive-marks.json`**(데이터 폴더). `{ "version": 1, "chats": ["<프로젝트 id>/<chatId>"], "documents": ["<정식 경로>"] }`. Google 드라이브 내용이 든 프로젝트 대화와, 앱이 그런 내용으로 만든 문서다(결정 0085). 앱은 여기서 항목을 빼지 않는다. 파일을 읽을 수 없는 동안에는 모두 표시된 것으로 본다. JSON이 아니면 빈 것으로 본다.
+**`project-work/<프로젝트 id>/`**(데이터 폴더, 결정 0307). 위 기록과 따로 두는 문서의 내용이다. 비면 폴더째 지운다.
+
+- `<일 id>.base`: 고치거나 복사하는 문서의, 실행을 시작할 때의 바이트 그대로. 그 문서가 끝나거나 일에서 완전히 빠지면 지우고, 남은 것은 앱을 켤 때 지운다. [그만두기]로 뺀 것은 되돌릴 수 있는 동안 남는다.
+- `sources/index.json`(`version` 1): 맡겨서 만들거나 고친 문서(`documents[]`)와 도는 일(`reads`)마다 AI가 읽은 자료의 상대 경로, 크기와 고친 때, 글의 SHA-256, 글을 뽑은 방법의 번호, 드라이브 내용이었는지. 읽을 수 없거나 판이 다르면 빈 것으로 본다.
+- `sources/<글의 SHA-256>.gz`: 그 글의 앞 200,000자. AI에게 가린 곳은 빠진 글이다. 아무도 가리키지 않게 되면 지운다. 문서가 프로젝트에서 빠지거나, 참고 자료가 되거나, 지워지면(프로젝트를 두 번 읽는 동안 없으면) 그 문서의 것이, 프로젝트를 목록에서 빼면 모두 지워진다.
+
+**`project-drive-marks.json`**(데이터 폴더). `{ "version": 1, "chats": ["<프로젝트 id>/<chatId>"], "documents": ["<정식 경로>"] }`. Google 드라이브 내용이 든 프로젝트 대화와, 앱이 그런 내용으로 만들거나 고친 문서다(결정 0085). 앱은 여기서 항목을 빼지 않는다. 파일을 읽을 수 없는 동안에는 모두 표시된 것으로 본다. JSON이 아니면 빈 것으로 본다.
 
 **`app-settings.json`의 `projects.work["<프로젝트 id>"]`.** 사람이 설정을 바꾸거나 [시작]을 누른 프로젝트에만 있다. 목록에서 빼도 남는다.
 
@@ -798,6 +808,15 @@ AI의 `server`는 고른 때의 서버 주소와 종류(`local`인지)의 해시
 
 빌드: `GENOFFICE_GOOGLE_CLIENT_ID`(`….apps.googleusercontent.com`)와 `GENOFFICE_GOOGLE_CLIENT_SECRET`이 껍데기 앱을 빌드하는 환경에 있을 때만 드라이브가 들어간다. 없으면 상태는 `unavailable`이고 화면에 드라이브가 나오지 않는다.
 
+## WebDAV (결정 0312)
+
+데이터 폴더의 파일:
+
+- `webdav-servers.json`: `{ "version": 1, "servers": [{ "id", "name", "url", "username", "password", "auth", "certificate" }] }`. `certificate`(없을 수 있다)는 사람이 믿은 인증서의 지문(`sha256/<base64>`)이다. `auth`(`basic`·`digest`, 없을 수 있다)는 서버가 로그인에 쓴 방식이고, `digest`로 한번 기록되면 평문 http에서 Basic으로 내려가지 않는다. `password`는 운영체제 암호화(Electron `safeStorage`)로 감싼 base64이고, 암호화를 쓸 수 없으면 `null`이다(그 경우 비밀번호는 메모리에만 있다). 서버는 10개까지다.
+- `webdav-cache/`: 연 서버 파일의 PC 사본. `webdav-cache/<서버 id>/<경로 해시>/<이름>`이고, `webdav-cache/index.json`이 사본과 서버 파일을 잇는다. 항목에는 서버 id, 서버 경로, 이름, PC 경로, 마지막으로 맞춘 내용의 해시(SHA-256), 서버의 `etag`·`modified`·`size`, 저장 보류(`detached`), 마지막으로 연 시각이 있다. 올리지 못한 수정이 있는 사본은 `detached`이든 아니든 지우지 않는다. 지우는 것은 30일 안 열었거나 서버를 지운 뒤 닫힌, 올리지 못한 수정이 없는 사본뿐이다. 서버를 지울 때 남는 사본의 수와 위치는 확인 창에 보인다.
+
+창구 이름은 `webdav:servers`, `webdav:servers-changed`, `webdav:add`, `webdav:set-password`, `webdav:certificate`, `webdav:trust-certificate`, `webdav:kept`, `webdav:remove`, `webdav:list`, `webdav:open`(껍데기 앱의 화면용)이다.
+
 ## 사용자 MCP 서버 (결정 0100)
 
 앱이 MCP 클라이언트로 붙는 바깥 서버다. 사람이 설정 → 연동의 "MCP 서버" 카드에 등록한다. 터미널 명령어와 그 MCP 서버, 앱 안 MCP 서버는 이것을 쓰지 않는다.
@@ -818,7 +837,7 @@ AI의 `server`는 고른 때의 서버 주소와 종류(`local`인지)의 해시
       "id": "…", // made by the app; never shown as a name
       "name": "korean-law",
       "kind": "remote", // "remote" | "local" | "vault"
-      "presetId": null, // "notion" | "canva" | "korean-law" | "kordoc" | null
+      "presetId": null, // "notion" | "canva" | "korean-law" | "kordoc" | "korean-report-hwpx" | null
       "enabled": true,
       "keepResultsInside": true,
       // vault only (kind === "vault", built-in Obsidian vault connector)
@@ -1105,6 +1124,20 @@ ZIP이고, 안에 든 것은 아래와 같다.
 - **한글 메모(결정 0072).** `.hwp`·`.hwpx`의 메모는 본문·표 칸·글상자에서 읽고, 앱의 메모 패널에서 평문으로 넣고 고치고 지운다(한 영역에 새 메모 하나, 서식 있는 메모는 읽기 전용). 작성자는 사용자 이름 설정 → PC 계정 이름 → `IeumOffice`(제품 이름), 새 메모의 날짜는 파일이 담고 있을 때만 보인다. 메모 편집기가 열려 있는 동안 저장은 `메모 작성을 먼저 저장하거나 취소해 주세요.`로 막고, 탭 닫기·종료는 메모를 버리고 닫을지 묻는다. AI는 메모를 읽을 수 있지만 쓰는 도구가 없고, 앵커를 지우는 편집은 그 요청에 한해 사람의 승인을 받는다. 저장은 연 형식 그대로 하고, `.hwpx`에서 실제로 빠진 메모가 있을 때만 수와 함께 HWP 저장을 안내한다. 메모가 없는 문서의 저장 결과는 예전과 같다.
 - **한글 문서를 PDF로 바꾼다.** `ieumoffice convert <파일.hwp|.hwpx> --to pdf`(MCP `convert`)는 창 없는 앱(`--headless-export`)에서 한글 편집기의 PDF 내보내기를 그대로 돌린다. 파일 메뉴의 "PDF로 내보내기", 다른 이름으로 저장의 PDF와 같은 인쇄 작업이라 쪽 모양과 글자 층이 같다. 한글 문서가 받는 경로는 PDF 하나다. 파일은 디스크에 있는 그대로 읽는다. 앱이 그 파일의 저장하지 않은 변경을 복구 사본으로 갖고 있어도 묻지 않고, 쓰지 않고, 지우지 않는다. 열리지 않는 파일은 종료 코드 3(`the input document did not open`)이고 PDF를 쓰지 않는다. 암호가 걸린 문서는 답할 사람이 없어 시간 초과로 실패한다. `ieumoffice render <파일.hwp|.hwpx>`(MCP `render`)는 같은 PDF 내보내기 결과를 쪽마다 PNG로 바꾼다. 옵션과 출력 구조는 다른 형식의 `render`와 같고, `--el`은 pptx에서만 된다.
 - **한글 읽기의 메모.** `hwpToText`와 `parseFileToText`는 메모가 있으면 본문과 표 뒤에 `### Comments` 블록을 붙인다. 첫 줄은 `- 작성자 (p.N): 첫 줄`, 이어지는 줄은 두 칸 들여쓰며, 작성자가 없으면 `unknown`, 쪽을 모르면 `(p.N)`을 뺀다. 메모가 없으면 블록을 붙이지 않는다. 같은 읽기를 쓰는 터미널 명령어(`ieumoffice hwp read`, `info`)와 MCP(`read_hwp`, `hwp_read`)의 출력에도 이 블록이 붙는다. 메모를 읽지 못하면 블록 없이 본문만 돌려준다. 이미 색인된 파일의 메모는 그 파일이 바뀌어 다시 색인될 때 검색에 들어간다. `hwpMemosOf`는 저장 검증을 위해 메모를 구조로 돌려주며, 엔진이 모델에 담지 못한 원시 기록은 세지 않는다.
+
+## 웹 페이지의 문서 링크 (`ieumoffice://open`, 결정 0310)
+
+웹 페이지가 문서를 이음오피스에서 열게 하는 주소다.
+
+```html
+<a href="ieumoffice://open?url=https%3A%2F%2Fexample.com%2Fform.hwp">이음오피스로 열기</a>
+```
+
+- `url`은 문서의 https 주소를 `encodeURIComponent`로 바꾼 값이다. 되풀이해 20개까지 적는다. 하나라도 https가 아니거나 로그인 정보가 들어 있으면 링크 전체를 거절한다.
+- 받는 확장자: `hwp` `hwpx` `docx` `xlsx` `xls` `pptx` `odt` `ods` `pdf` `csv` `txt` `md`. 이름은 응답의 `Content-Disposition`에서, 없으면 주소의 마지막 부분에서 읽는다. 파일 하나에 50MB까지다.
+- 로그인 없이 받을 수 있는 주소여야 한다. 앱은 브라우저의 쿠키를 쓰지 않는다.
+- 사용자가 "열기"를 누르면 기본 저장 폴더에 저장한 뒤 연다. 받지 못한 것은 주소를 알려 주고 나머지는 연다.
+- 앱이 설치되지 않은 PC에서는 브라우저가 아무 일도 하지 않거나 오류를 보인다. 페이지에 보통 내려받기 링크도 함께 두는 편이 좋다.
 
 ## 설치본과 업데이트
 

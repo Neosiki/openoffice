@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import type { Editor } from '@tiptap/core'
 import { openSource } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -55,6 +56,16 @@ test('keyboard selection supports shortcuts, links, and the source-view toggle',
   await editor.press('End')
   for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
   await expect(bar).toBeVisible()
+  // The bar shows from the first letter on. The editor reads the selection a moment after the
+  // key, and focus that leaves before that brings back a shorter one.
+  await expect
+    .poll(() =>
+      editor.evaluate((element) => {
+        const { doc, selection } = (element as HTMLElement & { editor: Editor }).editor.state
+        return doc.textBetween(selection.from, selection.to)
+      }),
+    )
+    .toBe('text')
   await page.keyboard.press('Alt+F10')
   await expect(bar.getByRole('button', { name: 'Text' })).toBeFocused()
   await page.keyboard.press('Escape')

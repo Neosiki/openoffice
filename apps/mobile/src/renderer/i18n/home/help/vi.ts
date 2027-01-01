@@ -142,6 +142,26 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew109PdfRead:
+    'Đọc PDF: xem hai trang cạnh nhau, đổi giấy sang màu kem hoặc tối, hoặc chỉ hiện phần chữ. Ứng dụng cũng có thể đọc to bằng giọng đọc trên thiết bị.',
+  homeHelpNew109PdfStudy:
+    'Viết và học trong PDF: có thêm bút lông, bút nét đứt, nhiều loại giấy ghi chú và chèn ảnh. Chuyển chữ viết tay thành văn bản và che phần cần học thuộc bằng băng dính. Nếu ghi âm trong lúc viết, khi nghe lại hãy chạm vào nét chữ để nghe từ đúng lúc đó.',
+  homeHelpNew109Drive:
+    'Google Drive: kết nối trong Cài đặt để mở và sửa các tệp bạn chọn trong Drive. Khi lưu, tệp được tải trở lại Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: trong sổ làm việc có rất nhiều giá trị, hoàn tác một thay đổi rồi lưu có thể làm mất giá trị của một số ô. Lỗi này đã được sửa. Vui lòng kiểm tra xem các tệp từng lưu như vậy có thiếu giá trị không.',
+  homeHelpNew109SheetTouch:
+    'Excel: chạm hai lần vào ô thường không mở được ô, và lệnh dán trong trình đơn của ô không có tác dụng. Cả hai lỗi đã được sửa.',
+  homeHelpNew109Voice:
+    'Ghi chú giọng nói: ghi chú viết trong lúc ghi âm hiện xen giữa phần chữ, và có thể tạo tệp văn bản, Excel hoặc CSV từ bản chép lời. Nếu không có tiếng, bạn có thể chuyển sang micrô khác.',
+  homeHelpNew109Scan:
+    'Bản quét: chữ trong PDF quét có thể được nhận dạng ngay trên thiết bị để tìm và sao chép. Ứng dụng cũng có thể bị đóng khi quét nhiều trang. Lỗi này đã được sửa.',
+  homeHelpNew109PdfLarge:
+    'PDF: màn hình không còn đứng vài giây khi bạn viết trong tài liệu lớn hoặc lưu tài liệu. Khi bắt đầu chỉnh sửa, cây bút dùng gần nhất viết được ngay.',
+  homeHelpNew109Hwp:
+    'HWP: chọn căn lề ngay trên thanh công cụ. Chữ đã xóa khi đang theo dõi thay đổi từng hiện và được lưu như chữ thường. Lỗi này đã được sửa.',
+  homeHelpNew109IosHangul:
+    'iPhone và iPad: tiếng Hàn gõ vào ô Excel bị lỗi chữ. Lỗi này đã được sửa. Nếu vẫn gặp, hãy cho chúng tôi biết qua mục gửi phản hồi.',
   homeHelpNew108Voice:
     'Mới: ghi chú giọng nói. Ghi âm cuộc họp hoặc cuộc trò chuyện rồi đọc lại ai đã nói gì. Việc chuyển thành văn bản diễn ra trên thiết bị; các mô hình giọng nói (khoảng 640 MB) chỉ cần tải một lần.',
   homeHelpNew108PdfInk:

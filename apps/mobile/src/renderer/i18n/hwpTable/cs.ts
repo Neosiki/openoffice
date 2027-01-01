@@ -59,5 +59,6 @@ export const cs = {
   errBlockHeightOverflow: 'Řádky nad nebo ve výběru jsou vyšší než uložené. Vyberte celou tabulku.',
   errNoRoom: 'Text se nevejde do rovnoměrné výšky řádku.',
   errNestedRefused: 'Tato akce není ve vnořené tabulce dostupná.',
+  errNoTablePlace: 'Sem nelze vložit tabulku. Klepněte do textu a zkuste to znovu.',
   errGeneric: 'Strukturu tabulky nelze upravit.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -118,6 +118,7 @@ export const pl = {
   saveStateDirty: 'Nie zapisano',
   saveStateSaving: 'Zapisywanie…',
   saveStateFailed: 'Nie udało się zapisać',
+  doneSaveCancelled: 'Anulowano zapisywanie. Zmiany nie są jeszcze zapisane w pliku.',
   readonlyShareNotice: 'Tymczasowych plików udostępnionych nie można nadpisać. Użyj Zapisz jako.',
   hwpTrackingDroppedNotice:
     'Otwarto bieżącą treść; historia zmian nie zostanie zachowana przy zapisie.',

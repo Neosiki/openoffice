@@ -5,6 +5,7 @@
  * _xlnm.Print_Area / _xlnm.Print_Titles defined names).
  */
 import { columnIndex, columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import type { WorkbookPagePrintSettings } from '../shared/desktop-api'
 import type { HeaderFooterParts, PageSetupJournalState, StructuralJournalOp } from './edit-journal'
 import { fileRangeToScreenRange, fileToScreen } from './view-transform'
@@ -262,8 +263,11 @@ function splitAreas(formula: string): string[] {
 
 /// Strips the (optional) sheet qualifier and `$` anchors of one reference.
 function plainReference(part: string): string {
+  const separator = part.lastIndexOf('!')
+  // A sheet span cannot be cropped to a range on just the current sheet.
+  if (separator >= 0 && part.slice(0, separator).includes(':')) return ''
   return part
-    .slice(part.lastIndexOf('!') + 1)
+    .slice(separator + 1)
     .replace(/\$/g, '')
     .trim()
 }
@@ -276,8 +280,19 @@ export function printAreasFromFormula(formula: string | undefined): string[] {
   if (formula === undefined || formula === '') return []
   const areas: string[] = []
   for (const part of splitAreas(formula)) {
-    if (/#REF!/i.test(part)) continue
+    // Error-like text inside a quoted sheet name is part of its name.
+    if (/#REF!/i.test(part.replace(/'(?:[^']|'')*'/g, ''))) continue
     const reference = plainReference(part).toUpperCase()
+    for (const endpoint of reference.split(':')) {
+      const cell = /^([A-Z]{1,3})([0-9]{1,7})$/.exec(endpoint)
+      if (
+        !cell ||
+        columnIndex(cell[1]!) >= 16_384 ||
+        Number(cell[2]) < 1 ||
+        Number(cell[2]) > 1_048_576
+      )
+        return []
+    }
     if (/^[A-Z]{1,3}[0-9]{1,7}$/.test(reference)) {
       areas.push(`${reference}:${reference}`)
       continue
@@ -300,6 +315,7 @@ export function printTitleRowsFromFormula(formula: string | undefined): string |
     if (!match) continue
     const start = Number(match[1])
     const end = Number(match[2])
+    if (start < 1 || end > MAX_GRID_ROWS) continue
     if (start <= end && end - start <= 20) return `${start}:${end}`
   }
   return null
@@ -314,6 +330,7 @@ export function printTitleColumnsFromFormula(formula: string | undefined): strin
     if (!match) continue
     const start = columnIndex((match[1] ?? 'A').toUpperCase())
     const end = columnIndex((match[2] ?? 'A').toUpperCase())
+    if (end >= MAX_GRID_COLUMNS) continue
     if (start <= end && end - start <= 20) return `${columnLabel(start)}:${columnLabel(end)}`
   }
   return null
@@ -362,7 +379,10 @@ export function decodeHeaderFooter(encoded: string): HeaderFooterParts | null {
       continue
     }
     const next = encoded[index + 1]
-    if (next === undefined) break
+    if (next === undefined) {
+      sections[current] += '&'
+      break
+    }
     if (next === '&') {
       sections[current] += '&&'
       index += 2
@@ -408,7 +428,7 @@ export function decodeHeaderFooter(encoded: string): HeaderFooterParts | null {
       index += 2
       continue
     }
-    sections[current] += `&${code}`
+    sections[current] += `&${next}`
     index += 2
   }
   if (sections.L === '' && sections.C === '' && sections.R === '') return null

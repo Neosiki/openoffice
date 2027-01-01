@@ -6769,9 +6769,9 @@ async function parseCompatibilityMode(zip: JSZip): Promise<number> {
   const xml = await file.async('string')
   // attribute order is generator-specific (w:val may precede w:name)
   for (const tag of xml.match(/<w:compatSetting\b[^>]*>/g) ?? []) {
-    if (!/\sw:name="compatibilityMode"/.test(tag)) continue
-    const val = /\sw:val="(\d+)"/.exec(tag)
-    if (val) return parseInt(val[1], 10)
+    if (!/\sw:name=(["'])compatibilityMode\1/.test(tag)) continue
+    const val = /\sw:val=(["'])(\d+)\1/.exec(tag)
+    if (val) return parseInt(val[2], 10)
   }
   return 0
 }

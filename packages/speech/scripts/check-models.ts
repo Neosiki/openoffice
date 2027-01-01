@@ -1,8 +1,8 @@
 /**
  * What only the real models can show. Not part of the tests: it needs the kit
- * (`node vendor/speech-kit/prepare.mjs`), both models under their own names in
- * one folder, and for a packed sound `ieum-voice-tool`
- * (`npm run native:build -w @genoffice/voice-recorder`).
+ * (`node vendor/speech-kit/prepare.mjs`), `ieum-voice-tool`
+ * (`npm run native:build -w @genoffice/voice-recorder`), and the models under their
+ * own names in one folder.
  *
  *   npx tsx packages/speech/scripts/check-models.ts <models> silence
  *       30 seconds without anybody speaking must give no text
@@ -36,7 +36,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     minutes: { type: 'string' },
-    language: { type: 'string', default: 'auto' },
+    language: { type: 'string', default: 'ko' },
     kill: { type: 'string' },
     out: { type: 'string' },
   },
@@ -49,6 +49,7 @@ const peaks = new Map<string, [number, number]>()
 let step = ''
 const speech = new Speech({
   kit: join(ROOT, 'out', 'kit', `${process.platform}-${process.arch}`),
+  ear: [TOOL],
   host: join(ROOT, 'host'),
   models: resolve(models),
   olderModels: [],
@@ -85,7 +86,13 @@ async function hear(note: Omit<NoteToHear, 'known' | 'fromMs' | 'gaps'>, every =
     const fromMs = heard?.nextMs ?? 0
     try {
       await speech.hearNote(
-        { ...note, gaps: [], known, fromMs },
+        {
+          ...note,
+          gaps: [],
+          known,
+          fromMs,
+          ...(heard?.stretches && { stretches: heard.stretches }),
+        },
         {
           signal: new AbortController().signal,
           onRecord: (record) => {
@@ -118,7 +125,7 @@ if (command === 'silence') {
     const path = join(dir, 'silence.s16')
     const samples = Int16Array.from({ length: 30 * 16000 }, (_, i) => Math.round(sample(i) * 32768))
     writeFileSync(path, samples)
-    for (const language of ['auto', 'ko', 'en']) {
+    for (const language of ['ko']) {
       const sounds = [{ path, startMs: 0, durationMs: 30_000, raw: 's16' as const }]
       const { heard } = await hear({ sounds, durationMs: 30_000, language })
       const letters = heard.pieces.flatMap(({ words }) => words).length

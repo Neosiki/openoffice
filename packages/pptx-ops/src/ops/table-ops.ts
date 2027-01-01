@@ -5,6 +5,8 @@
  * the selection.
  */
 import {
+  CELL_BEVELS,
+  type PatternFillPatch,
   applyParagraphFormat,
   drawTable,
   drawTableLine,
@@ -53,6 +55,7 @@ import {
   GuidedError,
   register,
   requireRunColorSchemes,
+  requirePattern,
   requireSchemeColor,
   resolveElement,
   resolveGroup,
@@ -207,6 +210,9 @@ register({
     if (typeof op.kind !== 'string' || typeof op.index !== 'number') {
       throw new GuidedError('op "tableStructure" needs "kind" and "index".')
     }
+    if (op.count !== undefined && (!Number.isInteger(op.count) || (op.count as number) < 1)) {
+      throw new GuidedError('op "tableStructure": "count" must be a positive integer.')
+    }
   },
   apply(op, ctx): OpRecord {
     const { index, el } = resolveElement(ctx, op, { types: ['table'] })
@@ -216,7 +222,7 @@ register({
       )
     // several rows or columns at once: deleted one by one from `index` on, or inserted one by one beside it
     const deleting = op.kind === 'delete-row' || op.kind === 'delete-col'
-    const count = Number.isInteger(op.count) && (op.count as number) > 1 ? op.count : 1
+    const count = op.count === undefined ? 1 : (op.count as number)
     const table = el as TableElement
     const total = op.kind === 'delete-row' ? table.rowHeights.length : table.colWidths.length
     if (deleting && (op.index as number) + (count as number) > total) throw failed()
@@ -377,6 +383,8 @@ const STYLE_FIELDS = [
   'rtl',
   'shadingColor',
   'shadingScheme',
+  'shadingPattern',
+  'cellBevel',
   'borderColor',
   'borderScheme',
   'borderWidthPt',
@@ -399,6 +407,9 @@ const BORDER_DASHES = [
   'sysDashDotDot',
   'none',
 ]
+
+const isCellBevel = (value: unknown): boolean =>
+  Object.prototype.hasOwnProperty.call(CELL_BEVELS, String(value))
 
 interface ResolvedTableStyle {
   edit: TableStyleEdit
@@ -433,7 +444,7 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
   }
   if (!STYLE_FIELDS.some((f) => op[f] != null)) {
     throw new GuidedError(
-      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, shadingScheme, borderColor, borderScheme, borderWidthPt, borderDash, borderPreset.',
+      'op "setTableStyle" needs "styleName", "styleId" (a built-in style name or GUID) or at least one of firstRow, lastRow, firstCol, lastCol, bandRow, bandCol, shadingColor, shadingScheme, shadingPattern, cellBevel, borderColor, borderScheme, borderWidthPt, borderDash, borderPreset.',
     )
   }
   let styleId: string | undefined
@@ -457,6 +468,13 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
   }
   if (op.shadingScheme != null)
     requireSchemeColor(op.shadingScheme, 'setTableStyle', 'shadingScheme')
+  if (op.shadingPattern != null)
+    requirePattern(op.shadingPattern, 'setTableStyle', 'shadingPattern')
+  if (op.cellBevel != null && op.cellBevel !== 'none' && !isCellBevel(op.cellBevel)) {
+    throw new GuidedError(
+      `op "setTableStyle": cellBevel must be one of none, ${Object.keys(CELL_BEVELS).join(', ')}.`,
+    )
+  }
   if (op.borderScheme != null) requireSchemeColor(op.borderScheme, 'setTableStyle', 'borderScheme')
   if (op.borderColor != null && !HEX_RE.test(String(op.borderColor).trim())) {
     throw new GuidedError('op "setTableStyle": borderColor must be #RRGGBB.')
@@ -493,6 +511,10 @@ function resolveTableStyle(op: Op): ResolvedTableStyle {
       ...(op.rtl != null ? { rtl: Boolean(op.rtl) } : {}),
       ...(op.shadingColor != null ? { shadingColor: String(op.shadingColor).trim() } : {}),
       ...(op.shadingScheme != null ? { shadingScheme: op.shadingScheme as SchemeColorSpec } : {}),
+      ...(op.shadingPattern != null
+        ? { shadingPattern: op.shadingPattern as PatternFillPatch }
+        : {}),
+      ...(op.cellBevel != null ? { cellBevel: String(op.cellBevel) } : {}),
       ...(op.borderScheme != null ? { borderScheme: op.borderScheme as SchemeColorSpec } : {}),
       ...(op.borderColor != null ? { borderColor: String(op.borderColor).trim() } : {}),
       ...(op.borderWidthPt != null

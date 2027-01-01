@@ -67,6 +67,9 @@ export const it = {
     'Il programma {provider} è stato avviato con i propri strumenti attivi, quindi l’esecuzione è stata interrotta per sicurezza.',
   errMeteredNotAccepted:
     'La connessione {provider} è a consumo e non l’hai ancora consentita. Scegli “Usa comunque” nelle impostazioni di connessione per usarla.',
+  errSafetyNotConfirmed:
+    'Non è stato possibile confermare le impostazioni di sicurezza di {provider}, quindi non è stato avviato.',
+  errReasonLabel: 'Motivo:',
   errNeedsUpdate:
     'Il programma {provider} è troppo vecchio per questa funzione. Aggiornalo e riprova.',
   errHeadlessLimit: 'È stato raggiunto il limite orario delle richieste automatiche.',
@@ -230,7 +233,8 @@ export const it = {
     'La quota di Solar Free di questo mese è esaurita. Potrai usarlo di nuovo il mese prossimo.',
   errSolarShared:
     "L'uso gratuito è limitato su questa rete perché oggi è stato usato da più reti. Continua a funzionare sulle reti già usate oggi.",
-  errSolarTooNew: "L'uso gratuito è limitato per un po'. Riprova tra qualche ora.",
+  errSolarTooNew:
+    "L'uso gratuito è limitato per il momento. Può durare fino a un giorno dal primo avvio. Se elimini e reinstalli l'app, l'attesa ricomincia da capo.",
   errSolarRevoked:
     'Il permesso di uso gratuito è stato revocato. Riattiva Solar Free in Impostazioni → IA.',
   errSolarRegion: "Al momento non è possibile avviare Solar Free dall'estero. Riprova più tardi.",

@@ -49,6 +49,22 @@ describe('Korean postposition agreement', () => {
     expect(adjustFollowingParticle('부산', '로 이동한다.')).toBe('으로 이동한다.')
     expect(adjustFollowingParticle('제주', '으로 이동한다.')).toBe('로 이동한다.')
   })
+
+  it('fits particles that carry another one', () => {
+    expect(adjustFollowingParticle('김민수', '과의 계약')).toBe('와의 계약')
+    expect(adjustFollowingParticle('김가람', '와는 다르다')).toBe('과는 다르다')
+    expect(adjustFollowingParticle('서울', '으로는 충분하다')).toBe('로는 충분하다')
+    expect(adjustFollowingParticle('김가람', '라고 한다')).toBe('이라고 한다')
+    expect(adjustFollowingParticle('김민수', '이라는 사람')).toBe('라는 사람')
+    // a word of its own, not a particle
+    expect(adjustFollowingParticle('김민수', '과장님')).toBe('과장님')
+
+    const vault = new PseudonymVault('standard')
+    vault.maskText('성명: 김민수')
+    expect(
+      vault.unmaskText('{{성명1}}과의 계약, {{성명1}}이라는 이름, {{성명1}}은 {{성명1}}'),
+    ).toBe('김민수와의 계약, 김민수라는 이름, 김민수는 김민수')
+  })
 })
 
 describe('Korean PII detectors', () => {

@@ -65,11 +65,11 @@ Cài đặt có thể đăng ký GenOffice làm ứng dụng xử lý .docx / .x
 
 ## Tích hợp MCP (dành cho người dùng nâng cao / ứng dụng AI)
 
-**Tích hợp** là bảng nối GenOffice với một tác nhân lập trình, và nó có bài riêng: Kết nối tác nhân lập trình. Nói ngắn gọn — chọn một lối (dòng lệnh, hoặc MCP), làm theo phần đó, rồi mở một cuộc trò chuyện mới và hỏi.
+**Tích hợp** là nơi các chương trình AI khác kết nối với GenOffice, và nó có bài riêng: Kết nối tác nhân lập trình. Nói ngắn gọn — bấm **Kết nối** ở dòng của chương trình đó, thoát rồi mở lại Claude Desktop (hoặc mở cuộc trò chuyện mới ở các chương trình khác), rồi hỏi.
 
-Dưới **Máy chủ HTTP cục bộ**, ứng dụng cũng có thể tự chạy máy chủ đó — công tắc bật và cổng —, còn **Nâng cao** thêm URL kiểm tra tình trạng và tệp nhật ký, thay vì để dành cho trợ lý. Nó chỉ lắng nghe trên localhost.
+Dưới **Tự thiết lập ▸ Máy chủ HTTP cục bộ**, ứng dụng cũng có thể tự chạy máy chủ — công tắc bật và cổng —, còn **Nâng cao** thêm URL kiểm tra tình trạng và tệp nhật ký. Nó chỉ lắng nghe trên localhost.
 
-Ở đầu **Cài đặt ▸ Tích hợp**, mục **Dịch vụ đã kết nối** gom Google Drive, Notion, Canva, Kho Obsidian, Korean Law MCP, kordoc MCP và các máy chủ MCP tùy chỉnh phía trên phần kết nối tác nhân lập trình.
+Ở đầu **Cài đặt ▸ Tích hợp**, mục **Dịch vụ đã kết nối** gom Google Drive, Notion, Canva, Kho Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP và các máy chủ MCP bạn tự thêm. Ở đó AI của GenOffice dùng công cụ bên ngoài; còn ở **Dùng GenOffice từ các chương trình AI khác** thì ngược lại.
 
 ## Bảng tra nhanh dòng lệnh
 

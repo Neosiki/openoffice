@@ -3,7 +3,7 @@ import type { en } from './en'
 export const nl = {
   pickTitle: 'Kies de documenten die gelijk moeten blijven',
   pickLead:
-    'Gemeenschappelijke inhoud, zoals datums, plaatsen en bedragen, wordt gelijkgetrokken tussen de documenten die je kiest. De andere bestanden blijven referentiedocumenten en worden nooit gewijzigd.',
+    'Gemeenschappelijke inhoud, zoals datums, plaatsen en bedragen, wordt gelijkgetrokken tussen de documenten die je kiest. De andere bestanden blijven referentiedocumenten en worden niet gelijkgetrokken.',
   pickLater: 'Je kunt dit later per document wijzigen.',
   pickSkip: 'Overslaan',
   pickCancel: 'Annuleren',

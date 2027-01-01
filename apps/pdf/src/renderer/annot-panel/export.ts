@@ -61,7 +61,10 @@ const lines = (s: string): string[] => s.split(/\r\n|\r|\n/)
  * escaped, so the passage stays one quote. Other lines are kept as they are.
  */
 const quoteLine = (line: string): string =>
-  line.replace(/^(\s*)([#>*+-])/, '$1\\$2').replace(/^(\s*\d+)([.)])/, '$1\\$2')
+  line
+    .replace(/^(\s*)([#>*+-])/, '$1\\$2')
+    .replace(/^(\s*\d+)([.)])/, '$1\\$2')
+    .replace(/^(\s*)(`{3,}|~{3,})/, '$1\\$2')
 
 /**
  * ```markdown

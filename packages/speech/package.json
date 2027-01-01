@@ -14,7 +14,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/voice-note": "*"
+    "@genoffice/voice-note": "*",
+    "@genoffice/voice-recorder": "*"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

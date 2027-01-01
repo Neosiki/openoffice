@@ -92,6 +92,17 @@ describe('opening a project from elsewhere', () => {
     expect(t.sent).toEqual([shown(11, 'p2', 'settings')])
   })
 
+  it('names the document whose changes are to be shown', () => {
+    t.workspace.open('p1', { view: 'changes', path: 'plan.docx' })
+    t.workspace.listens(10)
+    expect(t.sent).toEqual([
+      {
+        ...shown(10, 'p1', 'changes'),
+        payload: { projectId: 'p1', view: 'changes', path: 'plan.docx' },
+      },
+    ])
+  })
+
   it('waits again while the page loads anew, and forgets a page that is gone', () => {
     t.workspace.open('p1')
     t.workspace.listens(10)

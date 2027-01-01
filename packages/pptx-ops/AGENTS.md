@@ -50,6 +50,7 @@
 - **강조 색(결정 0094).** `EditRun.highlight`(`null`은 없음)가 있고, `applyEditParagraphs`는 값이 실제로 바뀐 런에만 `highlightEdited`를 세운다. 문자 간격은 0.05pt 미만 차이를 같은 값으로 보고, `null`은 0과 같다. `setFont`가 `font.highlight`를 검증해 받는다. 시험: `tests/selection-pane-ops.test.ts`.
 - **`renameElement`(결정 0094).** 원본의 `setElementName`과 같은 일을 하는 우리 이름이다. 이 이름으로 쓴 스크립트가 있어 남겼다. `setElementHidden`과 함께 AI가 부를 수 있다(원본은 막아 두었다). 문서는 `prompts/ops/element.md`. 시험: 같은 파일.
 - **그룹 안쪽 도형의 뒤집기를 파일에 쓴다.** `flipElements`의 `group` 경로가 엔진의 `flipGroupChild`로 그룹 XML에 쓴다. 전에는 모델만 바뀌어 저장하면 사라졌다. 그룹 XML에 쓸 자리가 없는 자식이면 두 op 모두 안내 오류로 실패한다. 시험: `tests/connector-follow-group.test.ts`.
+- **`addChart`의 글자 크기와 모양 칸(결정 0242).** `addChart`가 고를 수 있는 칸으로 `textSizePt`(1~400pt, 차트 전체 글자 크기), `legendPos`(`b`·`t`·`r`·`l`·`none`), `dataLabels`, `gridlines`, `catAxisTitle`, `valAxisTitle`, `pointColors`(계열별 점 색, `#RRGGBB`나 `null`), `textColor`(`#RRGGBB`, 차트 전체 글자색), `dataLabelFormat`(데이터 표시 숫자 형식, 64자 이하)을 받아 엔진의 `NewChartOptions`로 넘긴다. 주지 않으면 결과는 전과 같다. 문서는 `prompts/ops/insert.md`. 슬라이드 AI의 인포그래픽 차트가 한 번에 모양을 갖추고 들어가게 하려고 더했다. 시험: `tests/add-chart-style.test.ts`.
 
 ## 테스트
 

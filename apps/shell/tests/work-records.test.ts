@@ -29,6 +29,13 @@ const FULL = {
   plan: {
     ...asked(['x', 'y<x'], { answer: 'sum it up', drive: true }),
     ...{ id: 'plan', at: 1, off: ['y'], alwaysAsks: true, oneAtATime: true },
+    cannot: [
+      {
+        ...{ id: 'z', path: 'z.docx', how: 'edit', why: 'reference' },
+        document: { ...asked(['z']).documents[0]!, how: 'edit', base: 'z.docx' },
+      },
+      { id: 'w', path: 'w.pdf', how: 'copy', why: 'unsupported' },
+    ],
     values: [
       { id: 'v', name: 'Day', kind: 'date', to: '1 May', raw: '2027-05-01', keptFromAi: true },
     ],
@@ -49,6 +56,22 @@ const FULL = {
         }),
         job('e', { state: { kind: 'done', path: 'e.docx', seen: false } }),
         job('f', { landing: { name: 'f.docx', format: 'docx', hash: 'ab', said: 'ok' } }),
+        job('g', {
+          ...{ how: 'edit', base: 'sub/g.docx', summary: 'a buffet', draft: [{ at: 1 }] },
+          ...{ ready: { said: 'ok' }, waited: ['unsaved', 'same-document'] },
+        }),
+        job('h', {
+          ...{ how: 'edit', base: 'h.docx' },
+          state: { kind: 'done', path: 'h.docx', seen: false, changed: { made: 4, left: 1 } },
+        }),
+        job('i', {
+          ...{ how: 'copy', base: 'h.docx' },
+          state: { kind: 'stopped', stop: { why: 'gone' }, at: 3 },
+        }),
+        job('j', {
+          ...{ how: 'edit', base: 'j.docx' },
+          state: { kind: 'stopped', stop: { why: 'cannot', cannot: 'tracked' }, at: 3 },
+        }),
       ],
     },
   ],
@@ -93,6 +116,21 @@ describe('a record', () => {
     'a path that is no text': () => {
       const raw = stored()
       raw.orders[0].jobs[4].state.path = 5
+      return raw
+    },
+    'a change of no document': () => {
+      const raw = stored()
+      delete raw.orders[0].jobs[6].base
+      return raw
+    },
+    'a document to move that has no base': () => {
+      const raw = stored()
+      delete raw.plan.cannot[0].document.base
+      return raw
+    },
+    'a wait nobody knows': () => {
+      const raw = stored()
+      raw.orders[0].jobs[6].waited = ['toString']
       return raw
     },
     'a stop without a reason': () => {

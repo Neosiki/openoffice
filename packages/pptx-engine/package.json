@@ -16,15 +16,19 @@
     "./chartex-build": "./src/chartex-build.ts",
     "./dgm-hier": "./src/dgm-hier.ts",
     "./dgm-parts": "./src/dgm-parts.ts",
+    "./glb-bounds": "./src/glb-bounds.ts",
     "./model3d": "./src/model3d.ts",
+    "./model3d-view": "./src/model3d-view.ts",
     "./named-action": "./src/named-action.ts",
     "./transition-kinds": "./src/transition-kinds.ts",
     "./anim-presets": "./src/anim-presets.ts",
     "./anim-behaviors": "./src/anim-behaviors.ts",
     "./background-promote": "./src/background-promote.ts",
     "./chart-subkind": "./src/chart-subkind.ts",
+    "./pattern-presets": "./src/pattern-presets.ts",
     "./preset-shape": "./src/preset-shape.ts",
-    "./preset-shapes": "./src/preset-shapes.ts"
+    "./preset-shapes": "./src/preset-shapes.ts",
+    "./text-warp": "./src/text-warp.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

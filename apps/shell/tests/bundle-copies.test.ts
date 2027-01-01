@@ -1,12 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  COPIES_KEPT_DAYS,
-  CopyStore,
-  type AlignRun,
-  type NewRun,
-} from '../src/main/projects/bundle/copies'
+import type { StoredRun } from '../src/main/projects/bundle/copy-records'
+import { COPIES_KEPT_DAYS, CopyStore, type NewRun } from '../src/main/projects/bundle/copies'
 import { PROJECT, sha, World } from './bundle-align-world'
 
 /** The bytes of before and what was changed, kept on this PC */
@@ -42,7 +38,7 @@ const run = (over: Partial<NewRun> = {}): NewRun => ({
   moved: [{ from: '0'.repeat(16), to: '1'.repeat(16) }],
   ...over,
 })
-async function made(over: Partial<NewRun> = {}): Promise<AlignRun> {
+async function made(over: Partial<NewRun> = {}): Promise<StoredRun> {
   const begun = await copies.begin(PROJECT, run(over))
   await copies.finish(PROJECT, begun!)
   return begun!

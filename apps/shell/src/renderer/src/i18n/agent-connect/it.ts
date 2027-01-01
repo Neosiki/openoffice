@@ -1,0 +1,43 @@
+import type { zh } from './zh'
+
+export const it = {
+  title: 'Usare GenOffice da altri programmi di IA',
+  who: 'Qui altri programmi di IA usano GenOffice.',
+  desc: 'Programmi di IA come Claude Desktop, Claude Code e Codex creano, leggono e modificano documenti con GenOffice. [Collega] aggiunge GenOffice al file delle impostazioni di quel programma.',
+  empty:
+    'Su questo PC non è stato trovato alcun programma di IA. Installane uno, avvialo una volta e riapri questa pagina, oppure usa «Configura a mano» qui sotto.',
+  stateConnected: 'Connesso',
+  stateNotConnected: 'Non connesso',
+  stateUpdate: 'Connesso · aggiornamento disponibile',
+  stateOccupied: 'Un altro programma usa lo stesso nome (ieumoffice)',
+  stateManual: 'L’app non può modificare questo file delle impostazioni; aggiungi tu la voce',
+  connect: 'Collega',
+  disconnect: 'Scollega',
+  update: 'Aggiorna',
+  replace: 'Sostituisci',
+  copySnippet: 'Copia la voce',
+  confirmConnect: 'Aggiunge una voce di GenOffice in {path}.',
+  confirmConnectSkill: 'Aggiunge una voce di GenOffice in {path} e installa lo skill in {skills}.',
+  confirmReplace: 'Ora questo nome avvia {command}. Sostituendolo, la voce avvierà GenOffice.',
+  confirmDisconnect: 'Rimuove la voce di GenOffice da {path}. Lo skill resta installato.',
+  doneRestart: 'Connesso. Chiudi del tutto {app} e riaprilo per vedere gli strumenti di GenOffice.',
+  doneNewChat:
+    'Connesso. Apri una nuova chat (o una nuova finestra) in {app} per vedere gli strumenti di GenOffice.',
+  doneRemoved: 'GenOffice è stato rimosso da {app}.',
+  failed: 'Impossibile modificare: {error}',
+  checkTitle: 'Verifica la connessione',
+  checkDesc:
+    'Avvia una volta il server di GenOffice, come farebbe un programma di IA, per vedere se risponde.',
+  checkRun: 'Verifica',
+  checkRunning: 'Verifica in corso…',
+  checkOk: 'Il server di GenOffice risponde · {n} strumenti',
+  checkTimeout: 'Nessuna risposta entro 30 secondi. Se il PC è occupato, riprova tra poco.',
+  checkFailed: 'Impossibile avviare il server: {detail}',
+  tryTitle: 'Cosa chiedere per primo',
+  tryDesc: 'Apri una nuova chat in un programma collegato e scrivi, ad esempio:',
+  guideLink: 'Vedi la guida per ogni programma',
+  manualToggle: 'Configura a mano',
+  manualDesc: 'Per un programma che non è nell’elenco o per inserire tu le impostazioni.',
+  manualSkillTitle: 'Installa solo lo skill',
+  manualMcpTitle: 'Copia le impostazioni MCP',
+} satisfies Record<keyof typeof zh, string>

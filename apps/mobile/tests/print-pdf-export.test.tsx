@@ -3,15 +3,21 @@ import { resolve } from 'node:path'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { EditorShell } from '../src/renderer/shell/EditorShell'
-import { bundledFaceSpecs, loadFace } from '../src/renderer/editors/sheets/pdf/fonts'
+import {
+  bundledFaceSpecs,
+  loadFace,
+  type LoadedFace,
+} from '../src/renderer/editors/sheets/pdf/fonts'
 import {
   assembleImagesToPdf,
   expandSharedSvgImages,
+  facesForSvg,
   injectSvgFonts,
+  koreanSerifNames,
   markdownToPrintHtml,
   renderHtmlToPdfBytes,
   stripMarkdownRedactionMarkup,
@@ -91,6 +97,52 @@ const TINY_PNG = Uint8Array.from(
   ),
   (c) => c.charCodeAt(0),
 )
+
+const REPO = resolve(__dirname, '../../..')
+const FONT_FILES: Record<string, string> = {
+  calibri: 'packages/ui/src/fonts/Carlito-Regular.ttf',
+  'calibri-bold': 'packages/ui/src/fonts/Carlito-Bold.ttf',
+  arial: 'apps/docs/src/renderer/fonts/LiberationSans-Regular.ttf',
+  'arial-bold': 'apps/docs/src/renderer/fonts/LiberationSans-Bold.ttf',
+  korean: 'apps/mobile/src/renderer/assets/fonts/GenOfficeSansKR-Regular-subset.woff2',
+  courier: 'apps/docs/src/renderer/fonts/LiberationMono-Regular.ttf',
+  'courier-bold': 'apps/docs/src/renderer/fonts/LiberationMono-Bold.ttf',
+}
+
+function bundledFaces(): LoadedFace[] {
+  return bundledFaceSpecs({
+    calibri: 'calibri.ttf',
+    calibriBold: 'calibri-bold.ttf',
+    arial: 'arial.ttf',
+    arialBold: 'arial-bold.ttf',
+    korean: 'korean.woff2',
+    courier: 'courier.ttf',
+    courierBold: 'courier-bold.ttf',
+  }).map((spec) =>
+    loadFace(spec, new Uint8Array(readFileSync(resolve(REPO, FONT_FILES[spec.id] as string)))),
+  )
+}
+
+/** The drawing operators of a PDF's first page. */
+async function firstPageOperators(bytes: Uint8Array): Promise<string> {
+  const pdf = await PDFDocument.load(bytes)
+  const contents = pdf.getPage(0).node.Contents()
+  const streams = contents instanceof PDFArray ? contents.asArray() : [contents]
+  return streams
+    .map((entry) => pdf.context.lookup(entry as never))
+    .map((stream) =>
+      new TextDecoder('latin1').decode(decodePDFRawStream(stream as PDFRawStream).decode()),
+    )
+    .join('\n')
+}
+
+// Font lists as the Hangul engine writes them, shortened. The gothic one ends with a serif name.
+const SERIF_LIST =
+  "'휴먼명조','Haansoft Batang','Batang','바탕','Noto Serif KR','HCR Batang','함초롬바탕',serif"
+const GOTHIC_LIST =
+  "'함초롬돋움','Malgun Gothic','맑은 고딕','HCR Dotum','HCR Batang','함초롬바탕',sans-serif"
+const svgText = (...lists: string[]) =>
+  `<svg>${lists.map((list) => `<text font-family="${list.replaceAll("'", '&apos;')}">가</text>`).join('')}</svg>`
 
 describe('mobile unified print and PDF export', () => {
   it('renders Print and Export as PDF in the More sheet and invokes handlers', () => {
@@ -184,24 +236,7 @@ describe('mobile unified print and PDF export', () => {
   })
 
   it('renders inline formatting and mixed Latin/Hangul code blocks with zero missing glyphs', async () => {
-    const repo = resolve(__dirname, '../../..')
-    const specs = bundledFaceSpecs({
-      calibri: 'calibri.ttf',
-      calibriBold: 'calibri-bold.ttf',
-      arial: 'arial.ttf',
-      arialBold: 'arial-bold.ttf',
-      korean: 'korean.woff2',
-    })
-    const files: Record<string, string> = {
-      calibri: 'packages/ui/src/fonts/Carlito-Regular.ttf',
-      'calibri-bold': 'packages/ui/src/fonts/Carlito-Bold.ttf',
-      arial: 'apps/docs/src/renderer/fonts/LiberationSans-Regular.ttf',
-      'arial-bold': 'apps/docs/src/renderer/fonts/LiberationSans-Bold.ttf',
-      korean: 'apps/mobile/src/renderer/assets/fonts/GenOfficeSansKR-Regular-subset.woff2',
-    }
-    const faces = specs.map((spec) =>
-      loadFace(spec, new Uint8Array(readFileSync(resolve(repo, files[spec.id] as string)))),
-    )
+    const faces = bundledFaces()
     const md = [
       '# 회의록 Summary',
       '',
@@ -218,6 +253,61 @@ describe('mobile unified print and PDF export', () => {
     expect(new TextDecoder().decode(result.bytes.subarray(0, 5))).toBe('%PDF-')
     const parsed = await PDFDocument.load(result.bytes)
     expect(parsed.getPageCount()).toBe(1)
+  })
+
+  it('thickens bold text in the Korean face, which has no bold, and only that', async () => {
+    const operators = async (md: string) => {
+      const { bytes } = await renderHtmlToPdfBytes(markdownToPrintHtml(md), {
+        faces: bundledFaces(),
+      })
+      return firstPageOperators(bytes)
+    }
+    expect(await operators('보통 글자만 있는 줄')).not.toMatch(/\bTr\b/)
+    // Liberation Mono brings a bold of its own.
+    expect(await operators('**`code`**')).not.toMatch(/\bTr\b/)
+
+    const mixed = await operators('앞 **굵은 글씨** 뒤')
+    // Filled and outlined, by a thirtieth of the size, and back to plain after the bold words.
+    const bold =
+      /q\n0\.08 0\.08 0\.08 RG\n([\d.]+) w\n2 Tr\nq\nBT\n[^]*?\/\S+ ([\d.]+) Tf\n[^]*?ET\nQ\nQ/g
+    const found = [...mixed.matchAll(bold)]
+    expect(found).toHaveLength(1)
+    expect(Number(found[0]![1])).toBeCloseTo(Number(found[0]![2]) / 30)
+    expect(mixed.match(/\bTj\b/g)).toHaveLength(3)
+    expect(await operators('# 제목')).toMatch(/\b2 Tr\b/)
+  })
+
+  it('gives the serif text of a Hangul page the serif face, and gothic text the gothic one', async () => {
+    const faces = bundledFaces()
+    const serif = { ...faces[0]!, spec: { ...faces[0]!.spec, id: 'korean-serif' } }
+    const loadSerif = vi.fn(async () => serif)
+    const named = async (svg: string) =>
+      Object.fromEntries(
+        (await facesForSvg(svg, faces, loadSerif)).map(({ spec }) => [spec.id, spec.families]),
+      )
+
+    const gothicOnly = await named(svgText(GOTHIC_LIST))
+    expect(Object.keys(gothicOnly)).toEqual(['korean'])
+    expect(loadSerif).not.toHaveBeenCalled()
+    // Two rules for one name: the page would get whichever comes last.
+    expect(gothicOnly.korean).not.toContain('batang')
+    expect(gothicOnly.korean).toContain('malgun gothic')
+
+    expect(await named(svgText(SERIF_LIST))).toEqual({ 'korean-serif': ['batang'] })
+    const both = await named(svgText(SERIF_LIST, GOTHIC_LIST))
+    expect(Object.keys(both)).toEqual(['korean', 'korean-serif'])
+  })
+
+  it('names the serif face once for each font list that asks for it', () => {
+    const gothic = ['malgun gothic']
+    expect(koreanSerifNames(svgText('나눔명조', '함초롬바탕, serif'), gothic)).toEqual([
+      '나눔명조',
+      '함초롬바탕',
+    ])
+    expect(koreanSerifNames('<text style="font-family: Batang; x: 1">가</text>', gothic)).toEqual([
+      'batang',
+    ])
+    expect(koreanSerifNames(svgText('Arial, sans-serif'), gothic)).toEqual([])
   })
 
   it('strips AI redaction span markup from Markdown print HTML while keeping original text', () => {

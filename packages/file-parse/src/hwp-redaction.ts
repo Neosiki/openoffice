@@ -131,64 +131,105 @@ export function hwpHiddenRangesOf(
   return out
 }
 
-/** The key a walked paragraph is found by: the body paragraph, or one step into a cell. */
-export function hiddenKey(section: number, paragraph: number, step?: HwpCellStep): string {
-  return step
-    ? `${section}:${paragraph}:${step.controlIndex}:${step.cellIndex}:${step.cellParaIndex}`
-    : `${section}:${paragraph}`
+/** One paragraph, read and changed through the engine at its own character offsets. */
+interface ParagraphText {
+  length(): number
+  read(offset: number, count: number): string
+  remove(offset: number, count: number): void
+  insert(offset: number, text: string): void
 }
 
-/** The hidden ranges by the walked paragraph they sit in; deeper ones are not walked. */
-export function hiddenByParagraph(
-  ranges: readonly HwpHiddenRange[],
-): Map<string, HwpHiddenRange[]> {
-  const out = new Map<string, HwpHiddenRange[]>()
-  for (const range of ranges) {
-    if (range.path && range.path.length !== 1) continue
-    const key = hiddenKey(range.section, range.paragraph, range.path?.[0])
-    out.set(key, [...(out.get(key) ?? []), range])
+function paragraphTextOf(doc: HwpDocument, range: HwpHiddenRange): ParagraphText {
+  const { section, paragraph } = range
+  if (!range.path) {
+    return {
+      length: () => doc.getParagraphLength(section, paragraph),
+      read: (offset, count) => doc.getTextRange(section, paragraph, offset, count),
+      remove: (offset, count) => void doc.deleteText(section, paragraph, offset, count),
+      insert: (offset, text) => void doc.insertText(section, paragraph, offset, text),
+    }
   }
-  return out
+  const path = JSON.stringify(range.path)
+  return {
+    length: () => doc.getCellParagraphLengthByPath(section, paragraph, path),
+    read: (offset, count) => doc.getTextInCellByPath(section, paragraph, path, offset, count),
+    remove: (offset, count) =>
+      void doc.deleteTextInCellByPath(section, paragraph, path, offset, count),
+    insert: (offset, text) =>
+      void doc.insertTextInCellByPath(section, paragraph, path, offset, text),
+  }
+}
+
+/** The ranges of one paragraph in order; overlapping ones are one, under the first label. */
+function mergedRanges(ranges: readonly HwpHiddenRange[]): HwpHiddenRange[] {
+  const merged: HwpHiddenRange[] = []
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    const last = merged[merged.length - 1]
+    if (last && range.start < last.end) last.end = Math.max(last.end, range.end)
+    else merged.push({ ...range })
+  }
+  return merged
 }
 
 /**
- * A paragraph's text with its hidden ranges as their labels. `read(offset,
- * count)` reads the paragraph through the engine, so offsets stay the
- * engine's. Overlapping ranges are hidden as one, under the first label.
+ * Puts the label in the place of every hidden span, in the opened document (a
+ * copy of the file's bytes, never saved). Everything read from it afterwards has
+ * the label however the engine writes the paragraph out: its plain-text export
+ * breaks a line where a note is anchored, and a hidden word with a note inside
+ * it is then on two lines, where no search finds it. A paragraph that does not
+ * read as expected afterwards fails the read.
  */
-export function concealedParagraph(
-  length: number,
-  ranges: readonly HwpHiddenRange[],
-  read: (offset: number, count: number) => string,
-): string {
-  const sorted = [...ranges].sort((a, b) => a.start - b.start)
-  const merged: Array<{ start: number; end: number; label: string }> = []
-  for (const range of sorted) {
-    const last = merged[merged.length - 1]
-    if (last && range.start < last.end) last.end = Math.max(last.end, range.end)
-    else merged.push({ start: range.start, end: range.end, label: range.label })
+export function concealInDocument(doc: HwpDocument, ranges: readonly HwpHiddenRange[]): void {
+  if (ranges.length === 0) return
+  const paragraphs = new Map<string, HwpHiddenRange[]>()
+  for (const range of ranges) {
+    const key = `${range.section}:${range.paragraph}:${JSON.stringify(range.path)}`
+    const own = paragraphs.get(key)
+    if (own) own.push(range)
+    else paragraphs.set(key, [range])
   }
-  let out = ''
-  let cursor = 0
-  for (const range of merged) {
-    if (range.start > cursor) out += read(cursor, range.start - cursor)
-    out += placeholderSource(range.label)
-    cursor = Math.max(cursor, range.end)
+  // emptying a memo's anchor removes the memo, and the controls after it in that
+  // paragraph move up: what is inside a paragraph's controls goes first
+  const depth = (own: HwpHiddenRange[]) => own[0]!.path?.length ?? 0
+  const inwardFirst = [...paragraphs.values()].sort((a, b) => depth(b) - depth(a))
+  try {
+    // or the engine lays the pages out again after every change; nobody looks at
+    // the pages of this copy, so the batch is not closed
+    doc.beginBatch()
+    for (const own of inwardFirst) {
+      const text = paragraphTextOf(doc, own[0]!)
+      const spans = mergedRanges(own)
+      let expected = ''
+      let cursor = 0
+      for (const span of spans) {
+        if (span.start > cursor) expected += text.read(cursor, span.start - cursor)
+        expected += placeholderSource(span.label)
+        cursor = span.end
+      }
+      const length = text.length()
+      if (length > cursor) expected += text.read(cursor, length - cursor)
+      for (const span of spans.reverse()) {
+        text.remove(span.start, span.end - span.start)
+        text.insert(span.start, placeholderSource(span.label))
+      }
+      if (text.read(0, text.length()) !== expected) throw unplaced()
+    }
+  } catch (thrown) {
+    if (thrown instanceof RedactionMarkError) throw thrown
+    throw unplaced()
   }
-  if (length > cursor) out += read(cursor, length - cursor)
-  return out
 }
 
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim()
 const MARKER = /\{\{[^{}]*\}\}/g
 
 /**
- * What hides the hidden words in text the walk did not produce: the lines the
- * engine's plain-text export carries that no walked paragraph accounts for (a
- * text box, a table inside a cell, a paragraph whose export differs, as an
- * empty fill-in field's guide makes it). Every occurrence of a hidden piece is
- * replaced, more than the editor hides but never less, and a piece that still
- * shows (spaced differently, split across lines) fails the read.
+ * What hides the hidden words where they stand a second time, unmarked, in text
+ * the walk did not produce: the lines the engine's plain-text export carries
+ * that no walked paragraph accounts for (a text box, a table inside a cell, a
+ * paragraph with a note or an empty fill-in field in it). Every occurrence of a
+ * hidden piece is replaced, more than the editor hides but never less, and a
+ * piece that still shows (spaced differently, split across lines) fails the read.
  */
 export function concealerOf(ranges: readonly HwpHiddenRange[]): (line: string) => string {
   const pieces = new Map<string, string>()

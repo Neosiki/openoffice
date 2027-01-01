@@ -26,8 +26,8 @@ Sesli not; bir toplantıyı, görüşmeyi veya dersi kaydeder ve konuşanları a
 
 ## Metne dönüştürme
 
-- İlk seferinde, yaklaşık 500 MB olan konuşma modellerinin indirilip indirilmeyeceği sorulur. Sonrasında internet olmadan çalışır.
-- İngilizce, Korece, Japonca ve Çince dahil 14 dili anlar ve en fazla 8 konuşanı ayırt eder.
+- İlk seferinde, yaklaşık 150 MB olan konuşma modellerinin indirilip indirilmeyeceği sorulur. Sonrasında internet olmadan çalışır. Yeni bir dil için o dilin yaklaşık 40 MB olan kendi modeli bir kez indirilir.
+- Uygulamanın gösterilebildiği 22 dilin hepsini anlar ve en fazla 8 konuşanı ayırt eder. Konuşulan dili başlangıç ekranında seçersiniz; ilk başta uygulamanın dilidir.
 - Ne kadar süreceği bilgisayarınıza bağlıdır. Bu sırada çalışmaya devam edebilir ve çıkan metni düzeltebilirsiniz.
 - Prize takılı ve yeterli boş belleği olan bir bilgisayar (toplam en az 16 GB), kayıt sürerken yazıya dökmeye başlar. Böylece uzun bir kaydın metni de bittikten kısa süre sonra hazır olur.
 - Metin kusursuz değildir. Adlar, sayılar ve birkaç kişinin aynı anda konuştuğu yerler sık sık yanlış olur. Oradan dinlemek için paragrafın yanındaki zamana basın.

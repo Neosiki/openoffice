@@ -27,12 +27,12 @@ import type { DocumentText, OpenRefusal, TextEdit, TypedEdit } from './types'
 import { UnitList, unitSource } from './unit-list'
 import type { Piece } from './units'
 
-const PREVIEW = '/PrvText'
+export const PREVIEW = '/PrvText'
 
 /** the flag of a document that records what is changed in it */
 const RECORDS_CHANGES = 1
 
-interface BinaryText extends FileText, HangulPieces {
+export interface BinaryText extends FileText, HangulPieces {
   file: BinaryFile
   sections: RecordStream[]
 }
@@ -46,11 +46,11 @@ function tracksChanges({ data, records }: RecordStream): boolean {
   )
 }
 
-function readBinary(bytes: Uint8Array): BinaryText {
+export function readBinary(bytes: Uint8Array): BinaryText {
   const file = openBinary(bytes)
   const reader = new StreamReader(file.opened)
   const list = new UnitList()
-  const pieces: HangulPieces = { paragraphs: new Map(), shown: [] }
+  const pieces: HangulPieces = { paragraphs: new Map(), cells: [], shown: [] }
   const tracked = file.tracked || tracksChanges(reader.stream(DOC_INFO))
   const sections = Array.from({ length: file.sections }, (_, n) => reader.section(n))
   for (const section of sections) new SectionText(section, list, pieces).read()
@@ -68,7 +68,7 @@ function readBinary(bytes: Uint8Array): BinaryText {
  * The preview after these changes; null when it stays as it is. It is the same text the
  * zipped form of the format has, laid beside the pieces in the order the document is read.
  */
-function preview({ file, shown }: BinaryText, changes: PieceChanges): Buffer | null {
+export function preview({ file, shown }: BinaryText, changes: PieceChanges): Buffer | null {
   const stored = storedStream(file.opened, PREVIEW)
   if (!stored) return null
   const now = new Map<Piece, NonNullable<ReturnType<PieceChanges['get']>>>()
@@ -109,7 +109,7 @@ function editBinary(bytes: Uint8Array, edits: readonly TextEdit[]): Uint8Array {
   return new Uint8Array(written)
 }
 
-const isZip = (bytes: Uint8Array) =>
+export const isZip = (bytes: Uint8Array) =>
   bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4
 
 /** A file of the zipped form under this name is read as what it is */

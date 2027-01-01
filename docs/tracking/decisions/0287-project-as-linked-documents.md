@@ -1,6 +1,6 @@
 # 0287 — 프로젝트의 가운데에 문서를 두고, 문서끼리 맞추는 일은 앱이 AI 없이 한다
 
-상태: 정함(2026-12-27). 1단계(문서 묶음)와 2단계(일 맡기기)를 만들었다. 3단계부터는 구현 전이다. 2단계에서 정한 것은 결정 [0301](0301-hand-over-documents.md)에 있다. 계획은 [`docs/plans/project-workspace.md`](../../plans/project-workspace.md)에 있다.
+상태: 정함(2026-12-27). 1단계(문서 묶음), 2단계(일 맡기기), 3단계(있는 문서 고치기)를 만들었다. 4단계부터는 구현 전이다. 2단계에서 정한 것은 결정 [0301](0301-hand-over-documents.md)에, 3단계에서 정한 것은 결정 [0307](0307-change-documents-in-a-project.md)에 있다. 계획은 [`docs/plans/project-workspace.md`](../../plans/project-workspace.md)에 있다.
 
 ## 맥락
 

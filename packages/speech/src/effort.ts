@@ -4,21 +4,11 @@ import { availableParallelism, freemem, totalmem } from 'node:os'
 const GB = 1024 ** 3
 /** More of them made it no faster (8 cores, 2026-12-25). */
 const MOST_THREADS = 8
-/** While a recording runs, and for each of two pieces heard at once. */
+/** While a recording runs, and for dictation, whose short sounds more of them hardly made faster. */
 const FEW_THREADS = 4
-/**
- * What a computer must have, and have to spare, for a transcription model that is not needed:
- * a second one, or one beside a recording.
- */
-const ROOMY_TOTAL = 15 * GB
-const ROOMY_FREE = 4 * GB
-
-export interface Effort {
-  /** for the whole step */
-  threads: number
-  /** How many pieces are written down at once, each by a model of its own. The threads are shared out. */
-  atOnce: number
-}
+/** What a computer must have, and have to spare, for whoever listens beside a recording (300 MB). */
+const ROOMY_TOTAL = 7 * GB
+const ROOMY_FREE = 2 * GB
 
 export interface Computer {
   /** what runs at the same time: twice the cores on most PCs */
@@ -35,18 +25,13 @@ const thisComputer = (): Computer => ({
   platform: process.platform,
 })
 
-export function effortOf(recording: boolean, computer: Computer = thisComputer()): Effort {
-  const half = Math.max(1, Math.floor(computer.parallel / 2))
-  if (recording) return { threads: Math.min(FEW_THREADS, half), atOnce: 1 }
-  const threads = Math.min(MOST_THREADS, half)
-  return { threads, atOnce: threads >= 2 * FEW_THREADS && isRoomy(computer) ? 2 : 1 }
-}
+export const threadsFor = (few: boolean, { parallel } = thisComputer()): number =>
+  Math.min(few ? FEW_THREADS : MOST_THREADS, Math.max(1, Math.floor(parallel / 2)))
 
-function isRoomy({ totalBytes, freeBytes, platform }: Computer): boolean {
+/** Whether nobody would notice that something more is heard while a recording or a note is worked on. */
+export function canHearBeside(computer: Computer = thisComputer()): boolean {
+  const { parallel, totalBytes, freeBytes, platform } = computer
   // A Mac counts what it could give back at once as taken.
-  return totalBytes >= ROOMY_TOTAL && (platform === 'darwin' || freeBytes >= ROOMY_FREE)
+  const hasRoom = totalBytes >= ROOMY_TOTAL && (platform === 'darwin' || freeBytes >= ROOMY_FREE)
+  return parallel >= 2 * FEW_THREADS && hasRoom
 }
-
-/** Whether nobody would notice that a recording is written down while it goes on. */
-export const canHearBeside = (computer: Computer = thisComputer()): boolean =>
-  computer.parallel >= 2 * FEW_THREADS && isRoomy(computer)

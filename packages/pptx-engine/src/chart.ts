@@ -100,6 +100,8 @@ export interface ChartSeries {
   /** Whether to draw data point markers (line defaults to false; scatter/radar default
    *  comes from the style; only set when <c:marker><c:symbol> is explicit) */
   marker?: boolean
+  /** Scatter/radar marker diameter in points (<c:marker><c:size>); PowerPoint default is 5 */
+  markerSizePt?: number
   /** A line series marked only because its plot switches markers on, naming no symbol itself */
   markerAuto?: boolean
   /** A stock series' c:marker symbol when it is the dash PowerPoint marks a close with */
@@ -787,6 +789,10 @@ export function parseChartXml(
       // scatter/radar: default marker decided by style; only set for explicit symbol (none → false)
       else if ((plotKind === 'scatter' || plotKind === 'radar') && markerSym != null)
         s.marker = markerSym !== 'none'
+      if (plotKind === 'scatter' || plotKind === 'radar') {
+        const markerSize = parseInt(ser['c:marker']?.['c:size']?.['@_val'], 10)
+        if (Number.isFinite(markerSize) && markerSize > 0) s.markerSizePt = markerSize
+      }
       // a scatter series with its line switched off is markers alone (PowerPoint's Scatter)
       if (plotKind === 'scatter') {
         const serLn = ser['c:spPr']?.['a:ln']

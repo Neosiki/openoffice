@@ -87,6 +87,9 @@ import {
   windowOutboundBridge,
   windowUserSkillsBridge,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import { isHidingMemoText } from '@genoffice/agent-core/hiding-memo'
 import {
@@ -268,6 +271,8 @@ interface ChatEntry {
 interface StoredEntry {
   role: 'user' | 'assistant'
   text: string
+  /** whose answer it is, where that is known (ChatMessage.ai) */
+  ai?: 'solar'
   tools?: readonly {
     name: string
     summary: string
@@ -445,6 +450,7 @@ export function AiPanel({
       tools?: ToolActivity[]
       scope?: AiScopeQuoteData
       skills?: SkillChipRef[]
+      mark: AnswerMark
     }[]
   >([])
   /** what the tools of the run in flight did, kept with its reply */
@@ -461,6 +467,7 @@ export function AiPanel({
     tools?: ToolActivity[],
     scope?: AiScopeQuoteData,
     skills?: SkillChipRef[],
+    mark: AnswerMark = {},
   ): void => {
     const record = {
       role,
@@ -478,6 +485,7 @@ export function AiPanel({
         : {}),
       ...(scope ? { scope } : {}),
       ...(skills && skills.length > 0 ? { skills } : {}),
+      ...mark,
     }
     // a chosen project (or this document's earlier chat) records it; otherwise as before
     if (projectRef.current?.chat.persist(record)) return
@@ -485,7 +493,7 @@ export function AiPanel({
     if (!api) return
     const ids = chatIdsRef.current
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, scope, skills })
+      pendingPersistRef.current.push({ role, text, tools, scope, skills, mark })
       return
     }
     void api.appendChat({ projectId: ids.projectId, chatId: ids.chatId, ...record }).catch(() => {
@@ -1124,6 +1132,7 @@ export function AiPanel({
       () => setPrivacyCount(privacyVaultRef.current?.size() ?? 0),
     )
     loopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       // a local model that reported no tool support answers in text only
@@ -1195,7 +1204,14 @@ export function AiPanel({
             ...takeRunChanges(),
             ...finishReview(!!(cancelled || turnLimit || truncated || stalled)),
           }
-          persistMessage('assistant', final, runToolsRef.current)
+          persistMessage(
+            'assistant',
+            final,
+            runToolsRef.current,
+            undefined,
+            undefined,
+            answerMark(loopRef.current),
+          )
           runToolsRef.current = []
           // decided from the tool results, not from what the reply says it did
           const unfinished = unfinishedSteps(runStepsRef.current).map((step) => step.summary)
@@ -1622,9 +1638,7 @@ export function AiPanel({
     )
     // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
     windowMcpState()?.newConversation()
-    loopRef.current?.restore(
-      messages.map((message) => ({ role: message.role, text: message.text })),
-    )
+    loopRef.current?.restore(messages.map(keptAnswer))
   }
 
   /** This document's own conversation, as kept with it; nothing while a project chat shows. */
@@ -1655,7 +1669,7 @@ export function AiPanel({
       .then((ids) => {
         chatIdsRef.current = ids
         for (const msg of pendingPersistRef.current.splice(0)) {
-          persistMessage(msg.role, msg.text, msg.tools, msg.scope, msg.skills)
+          persistMessage(msg.role, msg.text, msg.tools, msg.scope, msg.skills, msg.mark)
         }
         loadDocumentChat(ids)
       })

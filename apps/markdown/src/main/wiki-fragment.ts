@@ -16,11 +16,9 @@ const pending = new Map<string, string>()
 
 export function rememberWikiFragment(path: string, fragment: string): void {
   if (!path) return
-  // a link with no fragment cancels an earlier one aimed at the same note
-  if (!fragment) {
-    pending.delete(path)
-    return
-  }
+  // Refresh the path's position before eviction. An empty fragment cancels it.
+  pending.delete(path)
+  if (!fragment) return
   while (pending.size >= MAX_PENDING) {
     const oldest = pending.keys().next().value
     if (oldest === undefined) break

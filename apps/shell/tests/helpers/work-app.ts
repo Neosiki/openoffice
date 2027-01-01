@@ -3,7 +3,7 @@
  * content. Only the model is played: each of its turns passes the same resolution and the same
  * checks as `runAiTurn`, then `model` answers.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   defaultAiSettings,
@@ -13,7 +13,13 @@ import {
 } from '@genoffice/ai-provider'
 import { aiRunRefusedBy } from '@genoffice/electron-utils/ai-run-guard'
 import type { ProjectChatMessage } from '@genoffice/project-store'
-import type { RequestedDocument, WorkDocument, WorkNote } from '@genoffice/project-store/work-api'
+import type {
+  CannotChange,
+  RequestedDocument,
+  WaitsForDocument,
+  WorkDocument,
+  WorkNote,
+} from '@genoffice/project-store/work-api'
 import { resolveAiRun } from '../../../docs/src/main/ai-run'
 import type { AiTurnCaller } from '../../../docs/src/main/ai-turn'
 import { atomicWriteFile } from '../../src/main/atomic-write'
@@ -25,6 +31,12 @@ import { ProjectFolderTools } from '../../src/main/projects/project-tools'
 import { ProjectWork, type ProjectWorkDeps } from '../../src/main/projects/work'
 import type { WorkEvent } from '../../src/main/projects/work/events'
 import { createTextWriter } from '../../src/main/projects/work/writers/text'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
+import type { RunSheet } from '../../src/main/projects/bundle/revise/sheet-ops'
+import type { LandAsk, Landed } from '../../src/main/projects/bundle/revisions'
+import type { BundleService } from '../../src/main/projects/bundle/service'
+import type { FileVersion } from '../../src/main/projects/bundle/types'
+import type { OpenTab } from '../../src/main/projects/work/notices'
 import { ServiceWorld } from './bundle-service'
 import { fakeMake, texts } from './work-fakes'
 
@@ -65,6 +77,18 @@ export const settingsFor = (provider: string, more: Partial<AiSettings> = {}): A
   }
 }
 
+export const landed = (path: string, made: number, left = 0): Landed => ({
+  ...{ status: 'done', path, made, left, beforeHash: 'a', afterHash: 'b' },
+})
+
+const versionOf = (path: string): FileVersion | null => {
+  if (!existsSync(path)) return null
+  const { mtimeMs, size } = statSync(path)
+  return { mtimeMs, size }
+}
+const isSame = (a: FileVersion | null, b: FileVersion): boolean =>
+  a?.mtimeMs === b.mtimeMs && a.size === b.size
+
 export class WorkApp extends ServiceWorld {
   settings: AiSettings = settingsFor('anthropic')
   statuses: AiSubscriptionStatuses = {}
@@ -74,6 +98,25 @@ export class WorkApp extends ServiceWorld {
   events: WorkEvent[] = []
   shownChanged: string[] = []
   written: string[] = []
+  /** Whether documents are free and take changes is played too, unless a test sets this */
+  hasRealDocuments = false
+  /** Documents that are not free, by path */
+  heldBy = new Map<string, WaitsForDocument>()
+  references = new Set<string>()
+  mayChange = async (path: string, how: 'edit' | 'copy'): Promise<CannotChange | null> =>
+    how === 'edit' && this.references.has(path) ? 'reference' : null
+  land = async ({ path }: LandAsk): Promise<Landed> => landed(path, 2)
+  setRoles: BundleService['setRoles'] = async (_id, documents) => {
+    for (const { path } of documents) this.references.delete(path)
+    return { status: 'ok' }
+  }
+  /** The bundled command that changes workbooks */
+  runSheet: RunSheet = async () => ({ problem: 'there is no command' })
+  /** What the search index has: every file as it is now, but for these */
+  unindexed = new Set<string>()
+  extractor = 1
+  tabs: OpenTab[] = []
+  shownChanges: string[] = []
   driveCopies = new Set<string>()
   driveWindows = new Set<number>()
   answering = false
@@ -87,7 +130,13 @@ export class WorkApp extends ServiceWorld {
 
   /** The app begins anew over what is on disk */
   async launch(extra: Partial<ProjectWorkDeps> = {}): Promise<void> {
-    this.start()
+    const reviser = reviserOver(this.thread, { runSheet: (...about) => this.runSheet(...about) })
+    this.start({
+      reviser,
+      documentsRead: (id, folder) => void this.work.documentsRead(id, folder),
+      aligning: (id, path) => this.work.aligning(id, path),
+    })
+    this.service.freed.onFreed(() => this.work.documentFreed())
     const files = createCachedFileLister({ ttlMs: 0 })
     const resolveCloudOnly = this.deps.resolveCloudOnly
     // what the guide gets from the app
@@ -114,7 +163,7 @@ export class WorkApp extends ServiceWorld {
       guide: this.guide,
       chats: this.chats,
       tools: this.tools,
-      bundles: () => this.service,
+      bundles: () => this.bundles(),
       placer: new NewDocumentPlacer({
         guide: this.guide,
         windowProject: async () => null,
@@ -132,6 +181,22 @@ export class WorkApp extends ServiceWorld {
         hwp: createTextWriter('hwp'),
       },
       make: fakeMake(),
+      reviser,
+      sourceReader: {
+        extractor: this.extractor,
+        refresh: () => undefined,
+        indexed: (path, version) => {
+          const isRead = !this.unindexed.has(path) && isSame(versionOf(path), version)
+          return isRead ? readFileSync(path, 'utf8') : null
+        },
+        textOf: async (path) => {
+          const version = versionOf(path)
+          return version && { version, text: readFileSync(path, 'utf8') }
+        },
+      },
+      openTabs: () => this.tabs,
+      showChanges: (_id, path) => void this.shownChanges.push(path),
+      noticesChanged: () => {},
       memory: () => ({ freeMB: 20_000, totalMB: 32_000 }),
       language: () => this.language,
       isAnswering: () => this.answering,
@@ -147,6 +212,20 @@ export class WorkApp extends ServiceWorld {
       ...extra,
     })
     await this.work.load()
+  }
+
+  private bundles(): BundleService {
+    const { service } = this
+    if (this.hasRealDocuments) return service
+    const played: Partial<BundleService> = {
+      revisions: {
+        mayChange: (_root, path, how) => this.mayChange(path, how),
+        heldBy: async (_id, path) => this.heldBy.get(path) ?? null,
+        land: (ask) => this.land(ask),
+      },
+      setRoles: (...about) => this.setRoles(...about),
+    }
+    return Object.assign(Object.create(service), played) as BundleService
   }
 
   /** Adds the folder and begins */

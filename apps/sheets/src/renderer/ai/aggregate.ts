@@ -98,7 +98,10 @@ export function createRangeAggregator(): RangeAggregator {
 const formatNumber = (value: number): string =>
   Number.isInteger(value)
     ? value.toLocaleString('en-US')
-    : value.toLocaleString('en-US', { maximumFractionDigits: 4 })
+    : value.toLocaleString(
+        'en-US',
+        Math.abs(value) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 4 },
+      )
 
 /** Tool-output rendering (English, like all other tool outputs). */
 export function formatRangeAggregate(

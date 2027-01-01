@@ -21,14 +21,15 @@ import { join } from 'node:path'
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import { antigravitySessionSettings } from './agent-session/antigravity'
 import {
-  ANTIGRAVITY_TEMP_PREFIX,
+  type AcpClient,
   AcpRpcRejection,
+  ANTIGRAVITY_TEMP_PREFIX,
   antigravityAcpLaunchArgs,
+  antigravityLoginRefusal,
   attachAcpClient,
   isAcpAuthRequiredError,
+  openAntigravitySession,
   parseAntigravityModels,
-  parseAntigravityTier,
-  type AcpClient,
 } from './antigravity-acp'
 import { selectOptionId, type AntigravityPanelDeps } from './antigravity-panel'
 import {
@@ -356,8 +357,8 @@ async function runImageSession(
       },
       REQUEST_TIMEOUT_MS,
     )
-    const sessionRes = await client.request(
-      'session/new',
+    const sessionRes = await openAntigravitySession(
+      client,
       { cwd: workDir, mcpServers: [] },
       REQUEST_TIMEOUT_MS,
     )
@@ -368,8 +369,9 @@ async function runImageSession(
         provider: PROVIDER,
       })
     }
-    const login = parseAntigravityTier(session?._meta)
-    if (!login.signedIn || login.loginMethod !== 'subscription') {
+    const refusal = antigravityLoginRefusal(sessionRes, false)
+    if (refusal?.kind === 'network-unreachable') throw refusal
+    if (refusal) {
       return {
         kind: 'unavailable',
         reason: 'not-subscription',

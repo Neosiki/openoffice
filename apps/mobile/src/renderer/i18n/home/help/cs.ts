@@ -147,6 +147,26 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew109PdfRead:
+    'Čtení PDF: můžete zobrazit dvě stránky vedle sebe, nastavit krémový nebo tmavý papír nebo zobrazit jen text. Aplikace umí také číst nahlas hlasem ze zařízení.',
+  homeHelpNew109PdfStudy:
+    'Psaní a učení v PDF: přibylo štětcové a čárkované pero, další papíry na poznámky a obrázky. Rukopis převedete na text a to, co se chcete naučit, zakryjete páskou. Když při psaní nahráváte, při poslechu klepněte na to, co jste napsali, a uslyšíte zvuk od té chvíle.',
+  homeHelpNew109Drive:
+    'Disk Google: po připojení v Nastavení můžete otevírat a upravovat soubory, které na Disku vyberete. Uložením se nahrají zpět na Disk.',
+  homeHelpNew109SheetUndo:
+    'Excel: v sešitech s velmi mnoha hodnotami mohlo vrácení změny a následné uložení vymazat hodnoty některých buněk. Chyba je opravena. Zkontrolujte prosím, zda v takto uložených souborech hodnoty nechybí.',
+  homeHelpNew109SheetTouch:
+    'Excel: dvojité klepnutí buňku často neotevřelo a Vložit v nabídce buňky nic neudělalo. Obě chyby jsou opraveny.',
+  homeHelpNew109Voice:
+    'Hlasové poznámky: poznámky psané při nahrávání se zobrazují mezi textem a z přepisu lze vytvořit textový soubor, soubor Excel nebo CSV. Pokud nejde zvuk, můžete přepnout na jiný mikrofon.',
+  homeHelpNew109Scan:
+    'Skeny: text v naskenovaném PDF lze rozpoznat v zařízení, takže v něm můžete hledat a kopírovat ho. Aplikace se také mohla zavřít při skenování mnoha stránek. Chyba je opravena.',
+  homeHelpNew109PdfLarge:
+    'PDF: obrazovka se už na několik sekund nezasekává, když píšete do velkého dokumentu nebo ho ukládáte. Po zahájení úprav hned píše naposledy použité pero.',
+  homeHelpNew109Hwp:
+    'HWP: zarovnání vyberete přímo na panelu nástrojů. Text smazaný při sledování změn se zobrazoval a ukládal jako běžný text. Chyba je opravena.',
+  homeHelpNew109IosHangul:
+    'iPhone a iPad: korejština psaná do buňky Excelu se komolila. Chyba je opravena. Pokud se to stále děje, napište nám prosím přes odeslání zpětné vazby.',
   homeHelpNew108Voice:
     'Novinka: hlasové poznámky. Nahrajte schůzku nebo rozhovor a přečtěte si, kdo co řekl. Přepis probíhá v zařízení, modely řeči (asi 640 MB) se stáhnou jen jednou.',
   homeHelpNew108PdfInk:

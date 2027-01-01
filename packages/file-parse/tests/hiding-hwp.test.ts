@@ -134,6 +134,77 @@ describe('hwp: a hiding memo reads as its label', () => {
     expect(text).toContain('성명 {{이름}} 서명')
   })
 
+  /** a note at `at` of a body paragraph, with one line of text */
+  function noteAt(doc: HwpDocument, para: number, at: number, text: string) {
+    const made = JSON.parse(doc.insertFootnote(0, para, at)) as { ok: boolean; controlIdx: number }
+    expect(made.ok).toBe(true)
+    doc.insertTextInFootnote(0, para, made.controlIdx, 0, 0, text)
+  }
+
+  it('keeps every part of a hidden word out when notes sit inside it', async () => {
+    // the engine's plain text breaks the line at each note: 성명 홍1)… / 길2)… / 동 서명
+    const doc = blank(['성명 홍길동 서명', '둘째 줄'])
+    noteAt(doc, 0, 5, '둘째 주석')
+    noteAt(doc, 0, 4, '첫 주석')
+    hideBody(doc, 0, 3, 6, '이름')
+    for (const bytes of [doc.exportHwp(), doc.exportHwpx()]) {
+      const text = await hwpToText(bytes)
+      expect(text).not.toMatch(/[홍길동]/)
+      expect(text).toContain('성명 {{이름}} 서명')
+      expect(text).toContain('첫 주석')
+      expect(text).toContain('둘째 주석')
+    }
+  })
+
+  it('keeps a hidden word with a note in it out of a table cell', async () => {
+    const doc = blank(['명단', ''])
+    doc.pasteHtml(0, 1, 0, `<table><tr><td>이름</td><td>${NAME}</td></tr></table>`)
+    const path = JSON.stringify([{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }])
+    doc.insertFootnoteByPath(0, 1, path, 1)
+    const created = JSON.parse(
+      doc.insertMemoByPath(0, 1, path, 0, 3, memo(buildHidingMemoText('학생', 'ko'))),
+    ) as { ok: boolean }
+    expect(created.ok).toBe(true)
+    const text = await hwpToText(doc.exportHwp())
+    expect(text).not.toMatch(/[홍길동]/)
+    expect(text.split('\n')).toContain('이름 | {{학생}}')
+  })
+
+  it('hides in a paragraph and in the text box anchored in it', async () => {
+    const doc = blank([`담당 ${NAME} 상자`])
+    hideBody(doc, 0, 3, 6, '이름')
+    const box = JSON.parse(
+      doc.createShapeControl(
+        JSON.stringify({
+          sectionIdx: 0,
+          paraIdx: 0,
+          charOffset: 9,
+          width: 8000,
+          height: 3000,
+          shapeType: 'textbox',
+          textWrap: 'Square',
+        }),
+      ),
+    ) as { controlIdx: number }
+    const path = JSON.stringify([{ controlIndex: box.controlIdx, cellIndex: 0, cellParaIndex: 0 }])
+    doc.insertTextInCellByPath(0, 0, path, 0, `연락 ${PHONE} 끝`)
+    doc.insertMemoByPath(0, 0, path, 3, 3 + PHONE.length, memo(buildHidingMemoText('전화', 'ko')))
+    const lines = (await hwpToText(doc.exportHwp())).split('\n')
+    expect(lines).toContain('담당 {{이름}} 상자')
+    expect(lines).toContain('연락 {{전화}} 끝')
+  })
+
+  it('reads memos that overlap as one hidden span', async () => {
+    const doc = blank([`담당 ${NAME} 서명`])
+    hideBody(doc, 0, 3, 6, '이름')
+    const memos = JSON.parse(doc.getMemoList()) as Array<Record<string, unknown>>
+    const bytes = doc.exportHwp()
+    vi.spyOn(HwpDocument.prototype, 'getMemoList').mockReturnValue(
+      JSON.stringify([memos[0], { ...memos[0], startCharIdx: 5, endCharIdx: 9 }]),
+    )
+    expect((await hwpToText(bytes)).split('\n')[0]).toBe('담당 {{이름}}')
+  })
+
   it('leaves a document whose memos are all ordinary exactly as it read before', async () => {
     const doc = blank(['본문 홍길동'])
     const created = JSON.parse(doc.insertMemo(0, 0, 3, 6, memo('확인 필요', '교사'))) as {
@@ -172,6 +243,14 @@ describe('hwp: what cannot be placed is not read', () => {
     const bytes = blank([`본문 ${NAME}`]).exportHwp()
     vi.spyOn(HwpDocument.prototype, 'getMemoList').mockReturnValue('{"memos":1}')
     await failsWithout(bytes, NAME, 'odd-memo-list.hwp')
+  })
+
+  it('refuses the file when the label cannot be put in the place of the words', async () => {
+    const doc = blank([`본문 ${NAME}`])
+    hideBody(doc, 0, 3, 6, '이름')
+    const bytes = doc.exportHwp()
+    vi.spyOn(HwpDocument.prototype, 'deleteText').mockReturnValue('{"ok":false}')
+    await failsWithout(bytes, NAME, 'not-replaced.hwp')
   })
 
   const hidingMemo = {

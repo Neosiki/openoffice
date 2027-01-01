@@ -197,3 +197,32 @@ describe('runAiTurn for a task', () => {
     expect(await sessionOf('antigravity')).toBeUndefined()
   })
 })
+
+describe('whose answer a turn is', () => {
+  const upstage = (model: string) => {
+    const settings = defaultAiSettings()
+    settings.provider = 'upstage'
+    settings.providers.upstage = { apiKey: 'k', model }
+    return settings
+  }
+
+  it.each([
+    ['a Solar model', upstage('solar-pro4'), { solar: true }],
+    ['another AI', keySettings(), {}],
+  ])('the last chunk of %s says so', async (_name, settings, mark) => {
+    streamForProvider.mockImplementation(async () => undefined)
+    const { caller, chunks } = task()
+    await runAiTurn(request({ settings }), caller)
+    expect(chunks.at(-1)).toEqual({ requestId: 'r', type: 'done', ...mark })
+  })
+
+  it.each([
+    [request({ solarOnly: true }), { solarOnly: true }],
+    [request(), undefined],
+  ])('tells the provider what the conversation knows of its answers', async (asked, options) => {
+    streamForProvider.mockClear()
+    streamForProvider.mockImplementation(async () => undefined)
+    await runAiTurn(asked, task().caller)
+    expect(streamForProvider.mock.calls[0]?.[7]).toEqual(options)
+  })
+})

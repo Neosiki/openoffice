@@ -65,11 +65,11 @@ Pengaturan dapat mendaftarkan GenOffice sebagai aplikasi penangan .docx / .xlsx 
 
 ## Integrasi MCP (untuk pengguna lanjutan / klien AI)
 
-**Integrasi** adalah panel yang menghubungkan GenOffice dengan agen pemrograman, dan ia punya artikel tersendiri: Menghubungkan agen pemrograman. Versi singkat — pilih jalurnya (baris perintah, atau MCP), ikuti bagian itu, lalu mulai obrolan baru dan bertanya.
+**Integrasi** adalah tempat program AI lain terhubung ke GenOffice, dan ia punya artikel tersendiri: Menghubungkan agen pemrograman. Versi singkat — tekan **Hubungkan** di baris program itu, tutup lalu buka lagi Claude Desktop (atau buka obrolan baru di program lain), lalu bertanya.
 
-Di bawah **Server HTTP lokal**, aplikasi juga bisa menjalankan server itu sendiri — sakelar aktif dan port — dan **Lanjutan** menambahkan URL pemeriksaan kesehatan serta file log, alih-alih menghandalkannya kepada asisten. Ia hanya mendengarkan di localhost.
+Di bawah **Atur sendiri ▸ Server HTTP lokal**, aplikasi juga bisa menjalankan server itu sendiri — sakelar aktif dan port — dan **Lanjutan** menambahkan URL pemeriksaan kesehatan serta file log. Ia hanya mendengarkan di localhost.
 
-Di bagian atas **Pengaturan ▸ Integrasi**, **Layanan terhubung** menghimpun Google Drive, Notion, Canva, Brankas Obsidian, Korean Law MCP, kordoc MCP, dan server MCP khusus di atas bagian agen koding.
+Di bagian atas **Pengaturan ▸ Integrasi**, **Layanan terhubung** menghimpun Google Drive, Notion, Canva, Brankas Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP, dan server MCP khusus yang Anda tambahkan. Di sana AI GenOffice memakai alat dari luar; di **Pakai GenOffice dari program AI lain** arahnya sebaliknya.
 
 ## Lembar pintasan baris perintah
 

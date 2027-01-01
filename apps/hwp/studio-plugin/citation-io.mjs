@@ -283,6 +283,23 @@ function stripBomAndControlChars(text) {
   return withoutBom.replace(UNSAFE_CONTROL_RE, '').replace(/\r\n?/g, '\n')
 }
 
+/**
+ * The text of an imported file: UTF-16 when it says so, UTF-8 when the bytes are valid UTF-8,
+ * otherwise the Korean Windows encoding, which older Korean services and programs write.
+ */
+function decodeImportBytes(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
+  for (const encoding of ['utf-8', 'euc-kr']) {
+    try {
+      return new TextDecoder(encoding, { fatal: true }).decode(bytes)
+    } catch {
+      // Not in this encoding.
+    }
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+}
+
 function decodeImportInput(input, options = {}) {
   const maxBytes = resolveLimit(options.maxBytes, MAX_IMPORT_BYTES)
   const maxEntries = resolveLimit(options.maxEntries, MAX_IMPORT_ENTRIES)
@@ -300,7 +317,7 @@ function decodeImportInput(input, options = {}) {
         actualBytes,
       }
     }
-    rawText = new TextDecoder('utf-8', { fatal: false }).decode(input)
+    rawText = decodeImportBytes(input)
   } else if (typeof input === 'string') {
     actualBytes = utf8ByteLength(input)
     if (actualBytes > maxBytes) {
@@ -1115,6 +1132,13 @@ function parseRisAuthor(raw) {
   return { literal: trimmed, isOrganization: true }
 }
 
+/** `SP` and `EP` as one range; `SP` can already be the whole range, or the only page */
+function joinRisPages(start, end) {
+  if (!start || !end) return start || end
+  const last = start.split(/\s*[-–—~\u223C\uFF5E]\s*/).at(-1)
+  return last === end ? start : `${start}-${end}`
+}
+
 function finalizeRisRecord(record, usedKeys, usedIds, source) {
   const rawType = sanitizeImportedField(record.TY?.[0] ?? '').toUpperCase()
   const type = RIS_TYPE_MAP[rawType] ?? 'other'
@@ -1132,9 +1156,10 @@ function finalizeRisRecord(record, usedKeys, usedIds, source) {
   const volume = sanitizeOptionalField(record.VL?.[0])
   const issue = sanitizeOptionalField(record.IS?.[0])
 
-  const sp = sanitizeOptionalField(record.SP?.[0])
-  const ep = sanitizeOptionalField(record.EP?.[0])
-  const pages = sp && ep ? `${sp}-${ep}` : sp || ep
+  const pages = joinRisPages(
+    sanitizeOptionalField(record.SP?.[0]),
+    sanitizeOptionalField(record.EP?.[0]),
+  )
 
   const pb = sanitizeOptionalField(record.PB?.[0])
   const publisher = type === 'thesis' ? undefined : pb

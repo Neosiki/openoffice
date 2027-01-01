@@ -4,6 +4,7 @@ export type {
   AiLocalModelProfile,
   AiLocalValueSource,
   AiProviderConfig,
+  AiProgramFacts,
   AiProviderId,
   AiProviderMeta,
   AiSettings,
@@ -232,6 +233,7 @@ export {
   freePartnerOn,
   freePartnerStatusOf,
   isFreePartnerStopCode,
+  solarAnswer,
 } from './free-partner'
 export type {
   FreePartnerDataConsent,

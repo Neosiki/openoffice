@@ -34,21 +34,22 @@ Common mistakes
 
 ### setFill
 
-`{fill:"#RRGGBB"|"none"|{stops:[{pos,color}],angle?}|{scheme,lumMod?,lumOff?}}`
+`{fill:"#RRGGBB"|"none"|{stops:[{pos,color}],angle?}|{scheme,lumMod?,lumOff?}|{pattern,fg?,bg?}}`
 
-Solid, translucent, gradient or theme-linked fill of a text box or shape. Pictures, tables,
+Solid, translucent, gradient, pattern or theme-linked fill of a text box or shape. Pictures, tables,
 charts and connectors have no fill. Picture fills are `setImageFill` (UI only).
 
-| Field                    | Type                                                                                                    | Notes                                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| fill                     | `"none"`, `"#RRGGBB"`, `"#RRGGBBAA"`, `{stops, angle?, radial?, path?}` or `{scheme, lumMod?, lumOff?}` | Alpha byte `AA`: 00 transparent .. FF opaque                                                              |
-| fill.stops               | array of `{pos, color}`                                                                                 | At least two; `pos` 0..1                                                                                  |
-| fill.angle               | number                                                                                                  | Linear gradient angle in 1/60000 degree (90 deg = 5400000)                                                |
-| fill.radial              | boolean                                                                                                 | Radial gradient instead of linear                                                                         |
-| fill.scheme              | `bg1`, `tx1`, `bg2`, `tx2`, `accent1` .. `accent6`                                                      | Links the fill to that theme color, so it follows a theme change; a diagram keeps the color, not the link |
-| fill.lumMod, fill.lumOff | whole number 0..100000                                                                                  | Optional shade modifiers of the theme color                                                               |
-| fill.alpha               | 0 .. 1                                                                                                  | On its own (`{alpha}`): another transparency; the solid color and its theme link stay                     |
-| group                    | string                                                                                                  | Only for a direct child of a group                                                                        |
+| Field                    | Type                                                                                                    | Notes                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| fill                     | `"none"`, `"#RRGGBB"`, `"#RRGGBBAA"`, `{stops, angle?, radial?, path?}` or `{scheme, lumMod?, lumOff?}` | Alpha byte `AA`: 00 transparent .. FF opaque                                                                                    |
+| fill.stops               | array of `{pos, color}`                                                                                 | At least two; `pos` 0..1                                                                                                        |
+| fill.angle               | number                                                                                                  | Linear gradient angle in 1/60000 degree (90 deg = 5400000)                                                                      |
+| fill.radial              | boolean                                                                                                 | Radial gradient instead of linear                                                                                               |
+| fill.scheme              | `bg1`, `tx1`, `bg2`, `tx2`, `accent1` .. `accent6`                                                      | Links the fill to that theme color, so it follows a theme change; a diagram keeps the color, not the link                       |
+| fill.lumMod, fill.lumOff | whole number 0..100000                                                                                  | Optional shade modifiers of the theme color                                                                                     |
+| fill.pattern             | `pct5` .. `pct90`, `ltUpDiag`, `dkHorz`, `smGrid`, `lgCheck`, `horzBrick`, …                            | OOXML pattern preset; `fg` (dots) and `bg` take a hex color or `{scheme}`, omitted: what the pattern has, or `accent1` on `bg1` |
+| fill.alpha               | 0 .. 1                                                                                                  | On its own (`{alpha}`): another transparency; the solid color and its theme link stay                                           |
+| group                    | string                                                                                                  | Only for a direct child of a group                                                                                              |
 
 ```json
 { "op": "setFill", "target": { "slide": 0, "el": "e_SHAPE" }, "fill": "#1A73E8" }
@@ -587,7 +588,7 @@ word wrap and text columns. Pass at least one property.
 
 `{effects:{shadow?:{color:"#RRGGBB(AA)",blurRad,dist,dirDeg,inner?,sx?,sy?,kxDeg?}|null,glow?:{color,radius,scheme?}|null,reflection?:{blurRad,startA(0..1),endPos(0..1),dist,endA?}|null,softEdge?:EMU|null,camera?:{prst,rot?,fov?}|null,bevel?:{prst,w?,h?}|null,bevelBottom?:{prst,w?,h?}|null,lightRig?:{rig,dir?},material?,extrusion?:EMU|null,contour?:{w,color}|null}} — null clears; EMU distances (12700/pt)`
 
-Shadow, glow, reflection, soft-edge, bevel and 3-D rotation effects. Each key you pass is replaced;
+Shadow, glow, reflection, soft-edge, bevel and 3-D rotation effects. A table takes `shadow` and `reflection`. Each key you pass is replaced;
 `null` clears that effect; keys you omit stay as they are. Pass at least one key.
 A member of a group takes effects too, at any depth: `group:"<top-level group id>"`.
 

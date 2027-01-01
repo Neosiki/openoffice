@@ -151,11 +151,15 @@ function toHex(value: string | undefined): string | null {
     .join('')}`.toUpperCase()
 }
 
+/** Words of CSS and stand-ins for the font of the system: no font has such a name */
+const NOT_A_FACE =
+  /^(?:-apple-system|blinkmacsystemfont|system-ui|ui-[a-z-]+|serif|sans-serif|monospace|cursive|fantasy|math|emoji|fangsong|inherit|initial|unset|revert|revert-layer|.*[()].*)$/i
+
 const face = (value: string | undefined): string | undefined =>
   value
-    ?.split(',')[0]
-    ?.trim()
-    .replace(/^["']|["']$/g, '') || undefined
+    ?.split(',')
+    .map((name) => name.trim().replace(/^["']|["']$/g, ''))
+    .find((name) => name && !NOT_A_FACE.test(name))
 
 interface Look {
   /** what the element and those around it say */

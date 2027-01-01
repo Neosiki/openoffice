@@ -63,6 +63,9 @@ export const cs = {
     'Program {provider} se spustil se zapnutými vlastními nástroji, proto byl běh z bezpečnostních důvodů zastaven.',
   errMeteredNotAccepted:
     'Připojení {provider} se účtuje podle spotřeby a zatím jste ho nepovolili. Chcete-li ho používat, zvolte v nastavení připojení „Přesto použít“.',
+  errSafetyNotConfirmed:
+    'Bezpečnostní nastavení {provider} se nepodařilo ověřit, proto nebyl spuštěn.',
+  errReasonLabel: 'Důvod:',
   errNeedsUpdate:
     'Program {provider} je pro tuto funkci příliš starý. Aktualizujte ho a zkuste to znovu.',
   errHeadlessLimit: 'Byl dosažen hodinový limit automatických požadavků.',
@@ -221,7 +224,8 @@ export const cs = {
   errSolarMonth: 'Měsíční limit Solar Free je vyčerpán. Znovu ho můžete použít příští měsíc.',
   errSolarShared:
     'Bezplatné použití je v této síti omezeno, protože dnes probíhalo z více sítí. V sítích, které jste dnes už použili, funguje dál.',
-  errSolarTooNew: 'Bezplatné použití je na chvíli omezeno. Zkuste to znovu za několik hodin.',
+  errSolarTooNew:
+    'Bezplatné použití je teď omezeno. Po prvním spuštění to může trvat až jeden den. Pokud aplikaci odstraníte a znovu nainstalujete, čekání začne od začátku.',
   errSolarRevoked:
     'Oprávnění k bezplatnému použití bylo odebráno. Znovu zapněte Solar Free v Nastavení → AI.',
   errSolarRegion: 'Solar Free teď nelze nově spustit ze zahraničí. Zkuste to později.',

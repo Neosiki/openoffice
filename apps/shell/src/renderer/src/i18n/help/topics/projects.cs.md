@@ -27,7 +27,7 @@ Projekt se otevírá na vlastní kartě, kde udržujete dokumenty jedné práce 
 Projekt otevřete v části **Projekty** na Domů nebo tlačítkem **Otevřít projekt** v panelu AI. Vlevo je konverzace projektu a uprostřed vaše dokumenty.
 
 - **Dokumenty, které vytváříte**, se vzájemně sjednocují. Napoprvé se vás karta zeptá, které to mají být. **Přeskočit** to odloží. Dokud nejsou vybrané aspoň dva dokumenty, otevře výběr znovu **Vybrat dokumenty** v části **Společný obsah**, potom tlačítko **Dokumenty**. Dokumenty, které AI v tomto projektu vytvoří, a dokumenty ze složky, které v aplikaci upravíte a uložíte, se pak přidávají samy.
-- **Referenční dokumenty** jsou ostatní soubory. Sjednocení je nikdy nezmění. Dokument přesunete do druhého seznamu přetažením řádku nebo z jeho nabídky. Zůstane tam, kam ho dáte.
+- **Referenční dokumenty** jsou ostatní soubory. Sjednocení je nikdy nezmění a AI je nezmění, dokud v plánu nestisknete **Spustit**. Dokument přesunete do druhého seznamu přetažením řádku nebo z jeho nabídky. Zůstane tam, kam ho dáte.
 - Každý řádek říká, co zbývá: stará místa, změněná místa ke kontrole, nebo **Nelze sjednotit** a důvod, třeba heslo, neuložené změny nebo jiný program, který soubor používá. Domů ukazuje tyto počty vedle názvu projektu.
 - Kartu můžete dát vedle dokumentu v rozděleném zobrazení, ale nelze ji přesunout do samostatného okna.
 
@@ -63,10 +63,10 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 
 ## Změněná místa a návrat zpět
 
-- Aplikace si nechává kopii z doby před každým sjednocením. Kliknutím na **Zkontrolovat** v řádku dokumentu uvidíte změněná místa.
-- **Vrátit před sjednocení** vrátí soubor do stavu před posledním sjednocením, a to i po zavření aplikace. Pokud jste dokument potom upravili, aplikace se nejdřív zeptá, protože o tyto úpravy také přijdete. Společný obsah si hodnotu ponechá. **Znovu sjednotit** sjednocení obnoví.
+- Aplikace si nechává kopii dokumentu z doby před každou změnou, ať jste ho sjednotili, nebo ho nechali upravit AI. Kliknutím na **Zkontrolovat** v řádku dokumentu uvidíte změněná místa.
+- **Vrátit zpět** vrátí soubor do stavu před poslední změnou, a to i po zavření aplikace. Pokud jste dokument potom upravili, aplikace se nejdřív zeptá, protože o tyto úpravy také přijdete. Společný obsah si hodnotu ponechá. **Zrušit vrácení** změnu obnoví.
 - **Zkontrolováno** kopie smaže. Po 30 dnech se smažou tak jako tak.
-- Když dokument otevřete, jsou změněná místa označená žlutě, dokud nekliknete na **Zkontrolováno** nebo **Vrátit před sjednocení**, případně tam AI nepošlete nový požadavek. Označení se nikdy neukládá, netiskne ani neexportuje. Některá místa, třeba záhlaví a zápatí, označení nemají.
+- Když dokument otevřete, jsou změněná místa označená žlutě, dokud nekliknete na **Zkontrolováno** nebo **Vrátit zpět**, případně tam AI nepošlete nový požadavek. Označení se nikdy neukládá, netiskne ani neexportuje. Některá místa, třeba záhlaví a zápatí, označení nemají.
 
 ## Když změníte hodnotu v dokumentu
 
@@ -83,9 +83,9 @@ Nakonec aplikace dokumenty znovu přečte a řekne, co zbylo. Následující vě
 
 ## Zadávání práce
 
-Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loňského jarního workshopu“. AI rozdělí práci na dokumenty a aplikace je napíše jako nové soubory. Dokumenty, které už máte, se nezmění. Najednou můžete zadat až osm dokumentů Hangul, Word, Excel, PowerPoint a Markdown.
+Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loňského jarního workshopu“. AI rozdělí práci na dokumenty a aplikace je píše na pozadí. Mohou to být nové dokumenty, nebo změny v těch, které už máte, jak popisuje část **Úpravy dokumentů, které už máte** níže. Najednou můžete zadat až dvanáct dokumentů Hangul, Word, Excel, PowerPoint a Markdown.
 
-- Když jde o dva nebo více dokumentů nebo když jsou k dispozici hodnoty pro společný obsah, otevře se nejdřív **Před spuštěním zkontrolujte**. Dokument, který nechcete, odeberete tlačítkem **Vynechat**, datum nebo místo změníte tlačítkem **Upravit** a pak stisknete **Spustit**. Předtím se nic nepíše. Jediný dokument se začne psát hned.
+- Když jde o dva nebo více dokumentů, když jsou k dispozici hodnoty pro společný obsah nebo když se má změnit dokument, který už máte, otevře se nejdřív **Před spuštěním zkontrolujte**. Dokument, který nechcete, odeberete tlačítkem **Vynechat**, datum nebo místo změníte tlačítkem **Upravit** a pak stisknete **Spustit**. Předtím se nic nepíše. Jediný nový dokument se začne psát hned.
 - **Postupně** dokončí jeden dokument, než začne další. **Současně** je hotovo dřív, ale rychleji se vyčerpá i limit předplatného. Když počítači dochází paměť, ostatní dokumenty počkají. Bezplatné AI, AI ve vašem počítači, Antigravity a GitHub Copilot píšou vždy jen jeden dokument.
 - Psaní pokračuje, i když otevřete jiné dokumenty nebo zavřete kartu projektu. Řádky v části **Dokumenty, které vytváříte** ukazují, jak daleko který je, a **Zastavit** ho zastaví.
 - Když něco není v žádném souboru, AI se u každého dokumentu jednou zeptá. Stiskněte v jeho řádku **Odpovědět**. Co necháte bez odpovědi, zůstane v dokumentu jako ○○○.
@@ -94,6 +94,19 @@ Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loň
 - Hotový dokument má označení **Nový dokument**, dokud ho neotevřete. Otevřete ho a zkontrolujte, že je to, co AI napsala, správně.
 - AI, která dokumenty píše, čte jen soubory tohoto projektu. Nemůže hledat na webu ani přidávat fotky a nepoužívá vaše servery MCP ani dovednosti.
 - Nové dokumenty se ukládají do horní úrovně složky projektu. Rozepsaný text a vaše odpovědi zůstávají jen v tomto počítači, dokud dokument nevznikne.
+
+## Úpravy dokumentů, které už máte
+
+Napište v konverzaci projektu třeba „Oběd bude formou bufetu, promítni to do dokumentů“ a AI najde dokumenty, které se o tom zmiňují, a změní je. Než se změní dokument, který už máte, vždy se zobrazí plán, i když jde jen o jeden, a nic se nezmění, dokud nestisknete **Spustit**.
+
+- Požádejte třeba o „letošní zprávu podle té loňské“ a AI upraví kopii. Starý dokument zůstane, jak je, a formátování, tabulky a obrázky se v novém zachovají. V plánu můžete přepnout z **Upravit kopii** na **Napsat znovu**.
+- AI mění text, odstavce a řádky tabulek a v souborech Excel hodnoty, vzorce a řádky. Nemůže měnit formátování, obrázky, grafy ani sloupce tabulky a nemůže přidávat nové tabulky ani snímky. K tomu dokument otevřete a změňte to v něm.
+- Zatímco AI na dokumentu pracuje, můžete v něm dál psát a ukládat ho. Pokud obsahuje neuložené změny, AI počká, až ho uložíte. Pokud ho má otevřený jiný program, například Word, počká, až se v něm zavře. Při vložení změn se otevřený dokument otevře znovu a kroky, které jste v něm udělali předtím, už nepůjdou vrátit.
+- Až bude hotovo, stiskněte v řádku dokumentu **Zkontrolovat** a projděte každé místo, které AI změnila. Pokud je vše správně, stiskněte **Zkontrolováno**. Pokud ne, stiskněte **Vrátit zpět**.
+- Místa, která jste mezitím sami upravili a uložili, zůstanou tak, jak jste je napsali. V části **Nevloženo** vidíte vedle sebe svůj text a text od AI a **Použít text od AI** změní jen toto místo. Když aplikace nenajde, kam text patří, použijte **Kopírovat text** a vložte ho sami.
+- Dokumenty, které změnit nejde, jsou v plánu uvedeny s důvodem. Dokument se sledovanými změnami, s částmi skrytými před AI, s heslem nebo podpisem nebo dokument, který není stažený v tomto počítači, se nemění ani nekopíruje. U souboru jen pro čtení lze upravit pouze kopii.
+- Nemění se ani dokument, který jste sami označili jako referenční. Povolíte to v plánu tlačítkem **Přesunout k dokumentům, které vytváříte**. Každý referenční dokument, který AI změní, se přesune k dokumentům, které vytváříte.
+- Když se později změní soubor, který AI pro některý z těchto dokumentů četla, dozvíte se to v řádku dokumentu. **Aktualizovat** připraví plán, který změny zapracuje, a nic se nezmění, dokud nestisknete **Spustit**. Po volbě **Ponechat, jak je** už vás aplikace na tuto změnu neupozorní.
 
 ## Pokyny a paměť
 
@@ -128,7 +141,7 @@ Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loň
 **Nastavení** nahoře na kartě projektu otevře následující části.
 
 - **Obecné**: název (přejmenováním se složka nepřejmenuje), cesta ke složce, **Otevřít v Průzkumníku souborů** (na Macu **Zobrazit ve Finderu**), stav a to, zda AI čte `AGENTS.md` a `CLAUDE.md` a vede paměť. Když se projekt používá bez pokynů, zobrazí se **Použít i pokyny**.
-- **Zadávání práce**: zda se má před spuštěním zobrazit plán, pořadí psaní a kolik dokumentů se píše současně, zda se počítač během psaní nemá uspávat, a upozornění. V části **Použitá AI** můžete vybrat jednu AI pro konverzaci v tomto projektu a jinou pro psaní dokumentů. Tato nastavení zůstávají jen v tomto počítači.
+- **Zadávání práce**: zda se má před spuštěním zobrazit plán (před změnou dokumentu, který už máte, se zobrazí vždy), pořadí psaní a kolik dokumentů se píše současně, zda se počítač během psaní nemá uspávat, a upozornění. V části **Použitá AI** můžete vybrat jednu AI pro konverzaci v tomto projektu a jinou pro psaní dokumentů. Tato nastavení zůstávají jen v tomto počítači.
 - **Pokyny**: pole pro pokyny a k němu načítané `AGENTS.md` a `CLAUDE.md`.
 - **Paměť**: seznam poznámek, **Upravit vše** a **Uklidit**.
 - **Soubory**: soubory, které AI vidí, a ty, které jsou před ní skryté. Kliknutím na název souboru ho otevřete.
@@ -139,7 +152,7 @@ Napište v konverzaci projektu třeba „Připrav letošní dokumenty podle loň
 
 - Pokyny, paměť, společný obsah a konverzace se ukládají jako textové soubory ve složce `.ieumoffice` uvnitř složky projektu. Když složku přesunete nebo zkopírujete na jiný počítač, putují s ní. Na jiném počítači ji stačí jednou vybrat přes **Přidat složku** v panelu AI nebo **Použít existující složku** na obrazovce Projekty na stránce Domů.
 - Složka `.ieumoffice` vznikne, až když je do ní co zapsat. Její soubory můžete otevřít a upravit v Poznámkovém bloku.
-- Kopie z doby před sjednocením zůstávají v tomto počítači, ne ve složce, takže z jiného počítače se toto sjednocení vrátit nedá.
+- Kopie z doby před změnou zůstávají v tomto počítači, ne ve složce, takže z jiného počítače se tato změna vrátit nedá. V tomto počítači zůstává i text souborů, které AI četla při vytváření nebo úpravě dokumentu, aby aplikace poznala, že se některý z nich změnil.
 - To, co napíšete do konverzace, se může dostat do paměti. Chcete-li něco vynechat, smažte to tlačítkem **Smazat** na řádku „Zapamatováno“, nebo paměť vypněte.
 - Pokud jako projekt vyberete synchronizovanou složku, nahrají se do dané služby i její pokyny, paměť a konverzace. Aplikace na to upozorní jednou, když ji vyberete poprvé.
 - Ve sdílené složce, kterou používá více lidí, se paměť a konverzace mohou promíchat.

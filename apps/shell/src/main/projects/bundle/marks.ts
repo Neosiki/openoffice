@@ -2,7 +2,8 @@ import type { AlignMark } from '@genoffice/project-store/align-marks'
 import type { ProjectId } from '@genoffice/project-store'
 import { canonicalPath, relativeInside } from '../paths'
 import type { AlignerDeps } from './aligner'
-import type { AlignRun, CopyStore, TakenBack } from './copies'
+import type { StoredRun, TakenBack } from './copy-records'
+import type { CopyStore } from './copies'
 import { pathOnDisk } from './standing'
 
 /**
@@ -19,7 +20,7 @@ export interface DocumentRecords {
   /** Where the document is; null when it is gone or was renamed outside the app */
   path: string | null
   /** Newest first */
-  runs: AlignRun[]
+  runs: StoredRun[]
   takenBack: TakenBack | null
 }
 
@@ -53,7 +54,7 @@ export class AlignMarks {
         await this.recordsOf(projectId, root, relPath)
       }
       const runs = await this.copies.runsOf(projectId, relPath)
-      marks.push(...runs.flatMap(({ places }) => places.map(({ mark }) => mark)))
+      marks.push(...runs.flatMap(({ places }) => places.flatMap(({ mark }) => mark ?? [])))
     }
     return marks
   }

@@ -2,18 +2,21 @@
  * Two cells that meet between pixels each cover the pixel in part, and what lies under the table shows
  * through as a faint line, where PowerPoint draws none. Drawn as one path they cover it together.
  */
-import type { TableRenderNode } from '@genoffice/pptx-render'
+import { seeThrough, type TableRenderNode } from '@genoffice/pptx-render'
 
 type Cell = TableRenderNode['cells'][number]
 
-/** The part of a cell its fill is for: a bevel has bands of its own around that */
-export function cellFace({ x, y, w, h, bevel }: Cell): {
+/**
+ * The part of a cell its fill is for. A bevel has bands of its own around the face, which lie over
+ * the fill, so that no gap shows between them; only a fill one can see through stops short of them.
+ */
+export function cellFace({ x, y, w, h, bevel, fill }: Cell): {
   x: number
   y: number
   width: number
   height: number
 } {
-  const ring = bevel?.widthPx ?? 0
+  const ring = bevel && seeThrough(fill) ? bevel.widthPx : 0
   return { x: x + ring, y: y + ring, width: w - 2 * ring, height: h - 2 * ring }
 }
 

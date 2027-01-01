@@ -613,6 +613,23 @@ describe('the context block for the model', () => {
     expect(block).toContain("Leave generate_deck's style empty")
     expect(block).toContain("in the user's own terms")
     expect(block).toContain('1. mostly blue')
+    expect(block).toContain('apply this template to existing slide(s)')
+    expect(block).toContain('read_slide')
+    expect(block).toContain('regenerate_slide')
+    expect(block).toContain('Do not guess the template')
+  })
+
+  it('guides subscription mode to call design_deck and rewrite with write_slides for existing slides', async () => {
+    const deck = makeDeck({ selected: { kind: 'builtin', key: builtin.id } })
+    deck.access.modelWritesSlides = () => true
+    await deck.templateSelection.refresh()
+    const ctx = deck.skill.buildContext?.() ?? ''
+    const block = ctx.slice(ctx.indexOf('<design-template>'), ctx.indexOf('</design-template>'))
+    expect(block).toContain('apply this template to existing slide(s)')
+    expect(block).toContain('read_slide')
+    expect(block).toContain('call design_deck first')
+    expect(block).toContain('write_slides')
+    expect(block).toContain('Do not guess the template')
   })
 
   it('with a saved style it names the style', async () => {

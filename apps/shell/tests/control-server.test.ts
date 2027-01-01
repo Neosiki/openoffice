@@ -64,6 +64,51 @@ describe('control server', () => {
     expect(seen).toHaveLength(1)
   })
 
+  it('runs the handler once even if more bytes arrive before the reply', async () => {
+    const userData = mkdtempSync(join(tmpdir(), 'genoffice-control-'))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let sawFirst!: () => void
+    const firstCall = new Promise<void>((resolve) => {
+      sawFirst = resolve
+    })
+    let calls = 0
+    const server = await startControlServer(userData, async (req) => {
+      calls += 1
+      sawFirst()
+      await gate
+      return { ok: true, result: { echoed: req.path } }
+    })
+    servers.push(server)
+    const published = JSON.parse(readFileSync(join(userData, 'control.json'), 'utf8'))
+    const line =
+      JSON.stringify({ token: published.token, request: { cmd: 'selection', path: '/a.docx' } }) +
+      '\n'
+
+    const reply = await new Promise<string>((resolve, reject) => {
+      const socket = connect(server.endpoint.endpoint)
+      let body = ''
+      socket.setEncoding('utf8')
+      socket.on('error', reject)
+      socket.on('connect', () => {
+        socket.write(line)
+        void firstCall.then(() => {
+          socket.write('extra-bytes\n')
+          setTimeout(() => release(), 30)
+        })
+      })
+      socket.on('data', (chunk: string) => {
+        body += chunk
+      })
+      socket.on('close', () => resolve(body))
+    })
+
+    expect(JSON.parse(reply)).toEqual({ ok: true, result: { echoed: '/a.docx' } })
+    expect(calls).toBe(1)
+  })
+
   it('rejects envelopes that are not a known command', () => {
     expect(parseEnvelope('{"token":"t","request":{"cmd":"rm","path":"/x"}}')).toBeNull()
     expect(parseEnvelope('{"token":"t","request":{"cmd":"open"}}')).toBeNull()

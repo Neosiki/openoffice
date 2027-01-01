@@ -8,10 +8,12 @@ import { defaultAiSettings, type AiStreamChunk, type AiStreamRequest } from '@ge
 import type { WorkFormat } from '@genoffice/project-store/work-api'
 import { vi } from 'vitest'
 import type { AiTurnCaller } from '../../../docs/src/main/ai-turn'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
 import type { OpenedReading } from '../../src/main/projects/work/reading'
 import { createRunner, type RunnerDeps } from '../../src/main/projects/work/runner'
 import type { DocumentJob, MakeDeps, RunReport, RunTurn } from '../../src/main/projects/work/types'
 import { createTextWriter } from '../../src/main/projects/work/writers/text'
+import { SameThread } from './bundle-reader'
 
 export interface FakeTurn {
   request: AiStreamRequest
@@ -238,6 +240,9 @@ export function runnerOf(
       pptx: noWriter,
     } satisfies Record<WorkFormat, unknown>,
     make,
+    baseOf: async () => ({ cannot: 'gone' }),
+    stillMay: async () => null,
+    reviser: reviserOver(new SameThread()),
     ...deps,
   })
   return { run, project, make }

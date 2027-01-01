@@ -366,7 +366,8 @@ export async function extractEmbeddedThumbnail(
 
 /** Parse CSV or TSV text into a single sheet preview */
 function parseDelimitedSheet(name: string, text: string, delimiter: ',' | '\t'): QuickLookSheet {
-  const lines = text.split(/\r?\n/).filter((line, idx, arr) => !(idx === arr.length - 1 && !line))
+  // One row past the limit is enough to know the preview was cut.
+  const lines = delimitedRecords(text, delimiter, MAX_SHEET_ROWS + 1)
   const truncatedRows = lines.length > MAX_SHEET_ROWS
   const slicedLines = lines.slice(0, MAX_SHEET_ROWS)
   let truncatedCols = false
@@ -379,6 +380,39 @@ function parseDelimitedSheet(name: string, text: string, delimiter: ',' | '\t'):
     return cells
   })
   return { name, rows, truncatedRows, truncatedCols }
+}
+
+/**
+ * The first `max` rows of a delimited file, still as text. A quoted CSV cell may hold line
+ * breaks, so a line with an open quote goes on into the next one. An open quote that never
+ * closes is a stray mark, not a cell: that line stays a row of its own.
+ */
+function delimitedRecords(text: string, delimiter: ',' | '\t', max: number): string[] {
+  const lines = text.split(/\r?\n/)
+  if (lines.at(-1) === '') lines.pop()
+  if (delimiter === '\t') return lines.slice(0, max)
+  const records: string[] = []
+  let quoteNeverCloses = false
+  for (let i = 0; i < lines.length && records.length < max; i++) {
+    let end = i
+    if (!quoteNeverCloses && hasOddQuotes(lines[i]!)) {
+      end = i + 1
+      while (end < lines.length && !hasOddQuotes(lines[end]!)) end++
+      if (end === lines.length) {
+        quoteNeverCloses = true
+        end = i
+      }
+    }
+    records.push(lines.slice(i, end + 1).join('\n'))
+    i = end
+  }
+  return records
+}
+
+function hasOddQuotes(line: string): boolean {
+  let odd = false
+  for (let at = line.indexOf('"'); at >= 0; at = line.indexOf('"', at + 1)) odd = !odd
+  return odd
 }
 
 function splitDelimitedLine(line: string, delimiter: ',' | '\t'): string[] {

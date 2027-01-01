@@ -4,6 +4,10 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { defaultAiSettings } from '@genoffice/ai-provider'
 import { Home } from '../src/renderer/src/Home'
+// Home loads this panel lazily. Loading it with this file, before any test's clock starts,
+// leaves the waits below only the render: a busy machine can take longer than they allow
+// to transform the panel's modules
+import '../src/renderer/src/KbAskPanel'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { RecentFilesSettingsField } from '../src/renderer/src/SettingsRecentFiles'
 import type { SubscriptionConnection } from '../src/renderer/src/subscription-client'

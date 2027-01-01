@@ -20,9 +20,6 @@ export const cs = {
   voiceMicrophoneDenied: 'GenOffice nesmí používat mikrofon. Povolte to v nastavení telefonu.',
   voiceOpenSettings: 'Otevřít nastavení',
   voiceLanguage: 'Jazyk řeči',
-  voiceLanguageAuto: 'Rozpoznat automaticky',
-  voiceLanguageUnknown:
-    'Řeč v jazyce aplikace ({name}) nelze přepsat. Přesto ji můžete nahrát a jiné jazyky se přepíšou.',
   voiceNoEngine:
     'Tento telefon neumí přepisovat řeč. Pošlete poznámku do počítače a nechte ji přepsat tam.',
   voiceStartRecording: 'Spustit nahrávání',

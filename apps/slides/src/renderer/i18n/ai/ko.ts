@@ -74,6 +74,11 @@ export const ko = {
   aiQueueHint: '여러 페이지에서 고칠 곳을 표시한 뒤 한 번에 보낼 수 있습니다.',
   aiQueueSend: '{count}개 편집 보내기',
   aiQueueDiscard: '버리기',
+  aiSampleTitle: '예시 수치로 차트를 넣을까요?',
+  aiSampleBody:
+    'AI가 실제 자료가 아닌 꾸며 낸 예시 수치로 차트나 도해 {n}개를 슬라이드에 넣으려 합니다. 하나하나에 예시 자료라고 표시됩니다.',
+  aiSampleAllow: '예시로 넣기',
+  aiSampleDecline: '넣지 않기',
   aiQueueDiscardConfirm: '편집 {count}개를 모두 버릴까요?',
   aiQueueRowEdit: '편집',
   aiQueuePending: '아직 보내지 않은 편집이 {count}개 있습니다',
@@ -249,6 +254,11 @@ export const ko = {
   aiTplPreviewAlt: '{name} 표지 미리보기',
   aiTplAppliesToNew:
     '지금 있는 슬라이드는 그대로입니다. 앞으로 AI가 만드는 슬라이드에 이 템플릿이 적용됩니다.',
+  aiTplAppliesOnGenerate:
+    '이 템플릿이 선택되었습니다. 아래에 주제를 입력하면 이 스타일로 슬라이드를 만듭니다.',
+  aiTplApplyToExisting: '지금 슬라이드에 적용',
+  aiTplApplyExistingPrompt:
+    '선택한 템플릿을 지금 있는 모든 슬라이드에 적용해 주세요. 기존 글과 데이터는 그대로 유지해 주세요.',
   aiTplFontsNotice:
     '템플릿 글꼴은 이 앱에 들어 있습니다. 파워포인트 같은 다른 프로그램에서 열면 다른 글꼴로 보일 수 있습니다.',
   aiTplOpenFonts: '글꼴 폴더 열기',

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { ProjectId, ProjectListItem } from '@genoffice/project-store'
+import type { PlannedDocument } from '@genoffice/project-store/work-api'
 import { useAiFeaturesOn } from '../ai-features'
 import { useI18n } from '../locale'
 import { projectTabText, useProjectTabText } from '../i18n/project-tab'
@@ -9,7 +10,7 @@ import { AlignView } from './AlignView'
 import { ChangesView } from './ChangesView'
 import { DocumentsView } from './DocumentsView'
 import { FirstPick } from './FirstPick'
-import { focusSpot, spotOf, useKeptFocus } from './focus'
+import { focusSpot, rowMain, spotOf, useKeptFocus } from './focus'
 import { ProjectAiProvider } from './project-ai'
 import { ProjectAiPanel } from './ProjectAiPanel'
 import { ProjectHead } from './ProjectHead'
@@ -65,6 +66,12 @@ export function useTabProject(projectId: ProjectId): TabProject {
     }
   }, [projectId])
   return project
+}
+
+/** The line of a document of the work: that of its file when that is listed and changed */
+function workRow(node: HTMLElement | null, { base, how, id }: PlannedDocument): string {
+  const ofFile = `document:${base}`
+  return how === 'edit' && node && rowMain(node, ofFile) ? ofFile : `work:${id}`
 }
 
 /** The screen of a project's own tab */
@@ -156,7 +163,7 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
     const begun = lastPlan.current?.documents.find(({ id }) =>
       work.snapshot?.documents.some((each) => each.id === id),
     )
-    if (begun) left.current = { spot: { row: `work:${begun.id}` }, scroll: 0 }
+    if (begun) left.current = { spot: { row: workRow(node, begun) }, scroll: 0 }
   }, [isOver, work.snapshot])
   useLayoutEffect(() => {
     if (plan) lastPlan.current = plan
@@ -181,7 +188,10 @@ function ProjectScreen({ project }: { project: ProjectListItem }): ReactElement 
   useEffect(
     () =>
       window.projectBundleApi?.onShowView((event) => {
-        if (event.projectId === project.id) show({ kind: event.view })
+        if (event.projectId !== project.id) return
+        show(
+          event.view === 'changes' ? { kind: 'changes', path: event.path } : { kind: event.view },
+        )
       }),
     [project.id, show],
   )

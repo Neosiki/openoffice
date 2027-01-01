@@ -62,6 +62,7 @@ function lineFormat(marksIn: (source: string) => MarkdownMarks) {
     return { text, encode, sources, tracked }
   }
   return {
+    source: readText,
     read: (bytes: Uint8Array): DocumentText | { refused: OpenRefusal } => readWith(bytes, readText),
 
     /** Throws when an edit cannot be made or the new text does not pass the checks */
@@ -91,5 +92,9 @@ function lineFormat(marksIn: (source: string) => MarkdownMarks) {
   }
 }
 
-export const { read: readMarkdown, edit: editMarkdown } = lineFormat(markdownMarks)
+export const {
+  source: markdownSource,
+  read: readMarkdown,
+  edit: editMarkdown,
+} = lineFormat(markdownMarks)
 export const { read: readPlain, edit: editPlain } = lineFormat(() => NOTHING)

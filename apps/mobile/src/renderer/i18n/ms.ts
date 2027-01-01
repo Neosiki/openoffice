@@ -117,6 +117,7 @@ export const ms = {
   saveStateDirty: 'Belum disimpan',
   saveStateSaving: 'Menyimpan…',
   saveStateFailed: 'Gagal menyimpan',
+  doneSaveCancelled: 'Penyimpanan dibatalkan. Perubahan belum disimpan ke fail.',
   readonlyShareNotice: 'Fail kongsi sementara tidak boleh ditulis ganti. Gunakan Simpan Sebagai.',
   hwpTrackingDroppedNotice: 'Dokumen dibuka sebagai teks semasa. Sejarah semakan tidak dikekalkan.',
   hwpProtectedSaveError: 'Dokumen HWP dilindungi kata laluan atau edaran tidak boleh disimpan.',

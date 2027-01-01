@@ -18,7 +18,12 @@ const MAX_SELECTION_VALUES = 200
 /** `Sheet1!B2:D5` → { sheet: 'Sheet1', range: 'B2:D5' }; quotes around the sheet name are dropped. */
 export function splitSheetRange(spec: string): { sheet?: string; range: string } | null {
   const bang = spec.lastIndexOf('!')
-  const sheet = bang >= 0 ? spec.slice(0, bang).replace(/^'(.*)'$/, '$1') : undefined
+  const sheet =
+    bang >= 0
+      ? spec
+          .slice(0, bang)
+          .replace(/^'(.*)'$/, (_match, name: string) => name.replaceAll("''", "'"))
+      : undefined
   const range = (bang >= 0 ? spec.slice(bang + 1) : spec).trim().toUpperCase()
   if (!A1_RANGE.test(range)) return null
   return sheet ? { sheet, range } : { range }

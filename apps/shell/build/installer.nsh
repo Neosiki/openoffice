@@ -311,6 +311,19 @@ Var pid
 ; electron-builder writes for the Windows file associations.
 !define GENOFFICE_CAPABILITIES_KEY "Software\IeumOffice\Capabilities"
 
+; Document links from web pages, ieumoffice://open?url=... (src/main/web-open.ts).
+; "--" ends Chromium's own options, so a link cannot add one; the Store package
+; says the same in msstore/AppxManifest.xml.
+!macro GenOfficeRegisterWebOpenScheme
+  WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice" "" "URL:${PRODUCT_NAME}"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice" "URL Protocol" ""
+  WriteRegStr SHELL_CONTEXT "Software\Classes\ieumoffice\shell\open\command" "" '"$appExe" "--" "%1"'
+!macroend
+
+!macro GenOfficeUnregisterWebOpenScheme
+  DeleteRegKey SHELL_CONTEXT "Software\Classes\ieumoffice"
+!macroend
+
 !macro GenOfficeRegisterApplicationCapabilities
   WriteRegStr SHELL_CONTEXT "Software\RegisteredApplications" "${PRODUCT_NAME}" "${GENOFFICE_CAPABILITIES_KEY}"
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}" "ApplicationName" "${PRODUCT_NAME}"
@@ -411,6 +424,7 @@ Var pid
   !insertmacro GenOfficeRegisterOpenWithEpub
   !insertmacro GenOfficeRegisterOpenWithVsdx
   !insertmacro GenOfficeRegisterOpenWithExcalidraw
+  !insertmacro GenOfficeRegisterWebOpenScheme
   !ifdef GENOFFICE_IMAGE_RELEASED
     !insertmacro GenOfficeRegisterOpenWithImage
   !endif
@@ -433,6 +447,7 @@ Var pid
   !insertmacro GenOfficeUnregisterOpenWithEpub
   !insertmacro GenOfficeUnregisterOpenWithVsdx
   !insertmacro GenOfficeUnregisterOpenWithExcalidraw
+  !insertmacro GenOfficeUnregisterWebOpenScheme
   !insertmacro GenOfficeUnregisterOpenWithImage
   !insertmacro GenOfficeUnregisterApplicationCapabilities
   Pop $0

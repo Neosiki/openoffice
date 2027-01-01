@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
-import type { Lang, Params } from '@genoffice/i18n'
+import { htmlDir, type Lang, type Params } from '@genoffice/i18n'
+import type { DocumentRow } from '@genoffice/project-store/bundle-api'
 import { projectTabText, type ProjectTabTextOf } from '../../i18n/project-tab'
 import type { ProjectTabKeys } from '../../i18n/project-tab/types'
 import { useI18n } from '../../locale'
@@ -9,6 +10,8 @@ import { withParticles } from '../particles'
 export type WorkText = ProjectTabTextOf<'work'>
 /** The same work in the AI panel, in the settings, and the draft of the instructions */
 export type PanelText = ProjectTabTextOf<'workPanel'>
+/** Documents that exist and are changed */
+export type EditText = ProjectTabTextOf<'workEdit'>
 
 const spoken = (lang: Lang, text: string): string => (lang === 'ko' ? withParticles(text) : text)
 
@@ -17,6 +20,9 @@ export const workText = (lang: Lang, key: ProjectTabKeys['work'], params?: Param
 
 export const panelText = (lang: Lang, key: ProjectTabKeys['workPanel'], params?: Params): string =>
   spoken(lang, projectTabText(lang, 'workPanel', key, params))
+
+export const editText = (lang: Lang, key: ProjectTabKeys['workEdit'], params?: Params): string =>
+  spoken(lang, projectTabText(lang, 'workEdit', key, params))
 
 export function useWorkText(): WorkText {
   const { lang } = useI18n()
@@ -27,6 +33,23 @@ export function usePanelText(): PanelText {
   const { lang } = useI18n()
   return useCallback((key, params) => panelText(lang, key, params), [lang])
 }
+
+export function useEditText(): EditText {
+  const { lang } = useI18n()
+  return useCallback((key, params) => editText(lang, key, params), [lang])
+}
+
+/** How many places of a document wait to be looked at: changed ones, or only left ones */
+export const changedText = (
+  documents: ProjectTabTextOf<'documents'>,
+  edit: EditText,
+  { byAi, changed }: Pick<DocumentRow, 'byAi' | 'changed'>,
+): string =>
+  byAi?.onlyLeft ? edit('leftPlaces', { count: changed }) : documents('changed', { count: changed })
+
+/** One after another. In a right-to-left language one that ends in Latin letters stays in its place */
+export const sentencesText = (lang: Lang, sentences: readonly string[]): string =>
+  sentences.join(htmlDir(lang) === 'rtl' ? '\u200f ' : ' ')
 
 /** What a file is called in a sentence: its name without folder and extension */
 export const titleOf = (path: string): string => nameOf(path).replace(/(?<=.)\.[^.\s]{1,8}$/, '')

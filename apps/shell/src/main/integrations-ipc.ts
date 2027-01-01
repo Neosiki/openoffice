@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { app, clipboard, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
+import { PRODUCT_WEBSITE } from '@genoffice/i18n'
 import {
   agentTarget,
   bundledSkillFrom,
@@ -19,13 +20,25 @@ import {
   type SkillLedger,
 } from '@genoffice/cli/agent-skills'
 import { CLI_COMMAND, inspectCliLinkAsync, launcherFileName } from '@genoffice/cli/install'
+import {
+  anyProgramBroken,
+  connectProgram,
+  disconnectProgram,
+  programLaunch,
+  programRows,
+  type ProgramEnv,
+} from './agent-programs'
 import { readAppSettings, writeAppSetting } from './app-settings'
 import { isEphemeralInstall } from './cli-link'
+import { checkMcpServer } from './mcp-check'
 import { isInstallableSkillDir } from './skill-target'
 import {
+  AGENTS_HELP_SECTIONS,
   INTEGRATIONS_CHANNELS,
   type AgentId,
   type IntegrationsStatus,
+  type McpCheckResult,
+  type ProgramRow,
   type SkillInstallState,
 } from '../shared/integrations-api'
 
@@ -46,6 +59,10 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
   const bundled = (): BundledSkill => bundledSkillFrom(readFileSync(deps.skillPath))
   const ledger = (): SkillLedger => ledgerFromSettings(readAppSettings(deps.settingsPath()))
   const saveLedger = (l: SkillLedger) => writeAppSetting(deps.settingsPath(), LEDGER_KEY, l)
+  const programEnv = (): ProgramEnv => ({
+    cliDir: deps.cliDir,
+    store: process.windowsStore === true,
+  })
   // the only non-agent directory installSkill may write to is the one the user just picked
   let pickedSkillDir: string | null = null
   const vouchedSkillDirs = (): string[] => [
@@ -70,13 +87,17 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
       skillVersion: skill.version,
       skillNeedsCli: /^\s+cli:\s*['"]?>=\s*(\d+\.\d+\.\d+)/m.exec(skill.text)?.[1] ?? '',
       agents: skillRows(l).map((a) => ({ ...a, state: readInstallState(a.skillsDir, skill, l) })),
+      programs: programRows(programEnv(), skill, l),
     }
   })
 
   ipcMain.handle(INTEGRATIONS_CHANNELS.skillUpdateDue, (): boolean => {
     const skill = bundled()
     const l = ledger()
-    return skillRows(l).some((a) => readInstallState(a.skillsDir, skill, l).older === true)
+    if (skillRows(l).some((a) => readInstallState(a.skillsDir, skill, l).older === true))
+      return true
+    // only a Store update moves the app's own folder and leaves connected AI apps with a dead path
+    return process.windowsStore === true && anyProgramBroken(programEnv())
   })
 
   ipcMain.handle(
@@ -150,6 +171,46 @@ export function registerIntegrationsIpc(deps: IntegrationsDeps): void {
       return r.filePath
     },
   )
+
+  // an app run from a dmg / AppImage mount would register a path gone after a restart
+  const ephemeral = () => app.isPackaged && isEphemeralInstall(process.resourcesPath, process.env)
+
+  ipcMain.handle(
+    INTEGRATIONS_CHANNELS.connectProgram,
+    (_e, id: string, opts: { replace?: boolean } | undefined): ProgramRow => {
+      if (ephemeral()) throw new Error('ephemeral install')
+      const l = ledger()
+      const row = connectProgram(
+        String(id),
+        { replace: opts?.replace === true },
+        programEnv(),
+        bundled(),
+        l,
+      )
+      saveLedger(l)
+      return row
+    },
+  )
+
+  ipcMain.handle(INTEGRATIONS_CHANNELS.disconnectProgram, (_e, id: string): ProgramRow =>
+    disconnectProgram(String(id), programEnv(), bundled(), ledger()),
+  )
+
+  ipcMain.handle(INTEGRATIONS_CHANNELS.checkMcp, async (): Promise<McpCheckResult> => {
+    if (ephemeral()) return { ok: false, error: 'ephemeral' }
+    return checkMcpServer(programLaunch(programEnv()), {
+      clientVersion: app.getVersion(),
+    })
+  })
+
+  // the address is fixed here; the renderer names only the app whose section to open
+  ipcMain.handle(INTEGRATIONS_CHANNELS.openAgentsHelp, async (_e, id: unknown): Promise<void> => {
+    const section =
+      typeof id === 'string' && Object.hasOwn(AGENTS_HELP_SECTIONS, id)
+        ? AGENTS_HELP_SECTIONS[id as keyof typeof AGENTS_HELP_SECTIONS]
+        : null
+    await shell.openExternal(`${PRODUCT_WEBSITE}/agents${section ? `#${section}` : ''}`)
+  })
 
   ipcMain.handle(INTEGRATIONS_CHANNELS.copyText, (_e, text: string): void => {
     if (typeof text === 'string') clipboard.writeText(text)

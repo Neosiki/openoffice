@@ -3,7 +3,7 @@ import type { en } from './en'
 export const es = {
   title: 'Lugares cambiados en {name}',
   titleCount: 'Lugares cambiados en {name}: {count}',
-  lead: 'La aplicación guardó una copia de antes de cada unificación, así que puedes volver atrás incluso después de cerrar el documento. «Revisión terminada» borra las copias. De todos modos se borran a los 30 días.',
+  lead: 'La aplicación guardó una copia de antes de cada cambio, así que puedes volver atrás incluso después de cerrar el documento. «Revisión terminada» borra las copias. De todos modos se borran a los 30 días.',
   reading: 'Leyendo los lugares cambiados…',
   none: 'No hay lugares cambiados por revisar.',
   changedTo: 'pasó a ser',
@@ -16,14 +16,14 @@ export const es = {
   revert: 'Volver atrás',
   ask: 'También se perderá lo que se editó después.',
   askNo: 'Cancelar',
-  reverted: 'Se volvió a como estaba antes de unificar.',
+  reverted: 'El documento volvió a como estaba antes del cambio.',
   revertedAt: 'Vuelto atrás: {when}.',
   undo: 'Deshacer la vuelta atrás',
-  undone: 'El documento vuelve a estar unificado.',
+  undone: 'Los cambios están de nuevo en el documento.',
   stuck:
     'El archivo cambió, pero la pestaña abierta sigue mostrando el texto antiguo. Ciérrala y ábrelo de nuevo.',
 
-  gone: 'No se encontró el archivo. Puede que haya cambiado de nombre. Puedes guardar la copia de antes de la última unificación.',
+  gone: 'No se encontró el archivo. Puede que haya cambiado de nombre. Puedes guardar la copia de antes del último cambio.',
   exportCopy: 'Guardar la copia como…',
   exportFailed: 'No se pudo guardar ahí. Elige otro nombre que no sea el de un archivo abierto.',
 

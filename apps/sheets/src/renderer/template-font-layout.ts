@@ -8,19 +8,23 @@
 import { FontCache, IRenderManagerService } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
 
+import { registeredFontWeights } from '@genoffice/ui'
+
 import { TEMPLATE_FONT_FAMILY_KEYS } from '../shared/template-font-faces'
 import type { UniverRuntime } from './univer-state'
 
-/// Drops the cached measurements of font strings naming a bundled family. A key is a
+/// Drops the cached measurements of font strings naming a bundled family, or a font
+/// weight that has a face of its own (noteFontsInUse). A key is a
 /// canvas font string (`bold 14.6667px "Pretendard", …`, quoted or not); one that
-/// names a bundled family anywhere may have been measured with the fallback.
+/// names such a family anywhere may have been measured with the fallback.
 export function dropTemplateFontMeasurements(
   cache: Map<string, unknown> = FontCache.globalFontMeasureCache,
 ): number {
+  const families = [...TEMPLATE_FONT_FAMILY_KEYS, ...registeredFontWeights]
   let dropped = 0
   for (const key of [...cache.keys()]) {
     const lower = key.toLowerCase()
-    if ([...TEMPLATE_FONT_FAMILY_KEYS].some((family) => lower.includes(family))) {
+    if (families.some((family) => lower.includes(family))) {
       cache.delete(key)
       dropped += 1
     }

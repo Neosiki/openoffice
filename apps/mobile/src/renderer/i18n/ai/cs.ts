@@ -123,6 +123,8 @@ export const cs = {
     'Bezpečnostní klíč zařízení se změnil, proto byly uložené údaje o připojení k AI smazány. Připojte se znovu.',
   aiKeyStoreUnavailable: 'Teď to nelze ověřit. Zkuste to znovu.',
   aiKeyStoreSaveBlocked: 'Teď to nelze uložit. Zkuste to za chvíli znovu.',
+  aiFreeSolarKeyStore:
+    'Solar Free se nepodařilo spustit, protože zabezpečené úložiště zařízení teď není dostupné. Odemkněte zařízení a zkuste to za chvíli znovu. Pokud potíže trvají, restartujte zařízení.',
   aiPlaceholderAsk: 'Položte dotaz',
   aiNewChat: 'Nový chat',
   aiNewChatTitle: 'Začít nový chat?',

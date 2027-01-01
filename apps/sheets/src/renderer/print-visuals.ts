@@ -109,7 +109,18 @@ export function collectPrintCss(doc: Document, roots: readonly Element[]): strin
     }
     collectRules(Array.from(rules), roots, out, vars)
   }
-  return resolveVars(out.join('\n'), vars)
+  const localNames = new Set<string>()
+  for (const root of roots) {
+    for (const element of [root, ...Array.from(root.querySelectorAll('[style]'))]) {
+      const style = (element as HTMLElement).style
+      if (!style) continue
+      for (let index = 0; index < style.length; index += 1) {
+        const name = style.item(index)
+        if (name.startsWith('--')) localNames.add(name)
+      }
+    }
+  }
+  return resolveVars(out.join('\n'), vars, localNames)
 }
 
 function collectRules(
@@ -171,12 +182,21 @@ function matchesAny(selector: string, roots: readonly Element[]): boolean {
 
 const VAR = /var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g
 
-function resolveVars(css: string, vars: ReadonlyMap<string, string>): string {
+function resolveVars(
+  css: string,
+  vars: ReadonlyMap<string, string>,
+  localNames: ReadonlySet<string>,
+): string {
   let text = css
   for (let pass = 0; pass < 4 && VAR.test(text); pass += 1) {
     VAR.lastIndex = 0
     text = text.replace(VAR, (whole, name: string, fallback: string | undefined) => {
       const value = vars.get(name)
+      if ((value === undefined || value === '') && localNames.has(name)) {
+        return fallback === undefined
+          ? whole
+          : `var(${name}, ${resolveVars(fallback.trim(), vars, localNames)})`
+      }
       if (value !== undefined && value !== '') return value
       return fallback !== undefined ? fallback.trim() : whole
     })

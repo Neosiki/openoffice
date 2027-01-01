@@ -19,7 +19,7 @@ export const pt = {
   deleteOne: 'Excluir {name}',
   models: 'Modelos de transcrição',
   modelsDesc:
-    'Os modelos que transformam gravações em texto usam {size} neste computador. Se forem excluídos, serão baixados de novo na próxima vez que forem necessários.',
+    'Os modelos que transformam gravações e ditados em texto usam {size} neste computador. Se forem excluídos, serão baixados de novo na próxima vez que forem necessários.',
   modelsDelete: 'Excluir os modelos',
   modelsConfirm:
     'Excluir os modelos de transcrição? Uma transcrição em andamento é interrompida. As gravações e o texto ficam.',

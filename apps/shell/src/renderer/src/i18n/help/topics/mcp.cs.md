@@ -4,11 +4,11 @@ GenOffice mluví protokolem Model Context Protocol, takže programový agent mů
 
 ## Registrace v aplikaci
 
-Uděláte to v **Nastavení ▸ Integrace**. Panel má dvě poloviny a můžete použít jednu, druhou, nebo obě.
+Uděláte to v **Nastavení ▸ Integrace**, v části **Používat GenOffice z jiných programů AI**.
 
-**Skill.** Jeden řádek na každého programového agenta nalezeného v tomto počítači — Claude Code, sdílená složka `~/.agents` (čtou ji Codex, Cursor, Gemini CLI, Copilot CLI a OpenCode), Windsurf —, každý s **Nainstalovat**, **Aktualizovat** a **Odinstalovat**, navíc **Nainstalovat do jiné složky…**, **Stáhnout skill (zip)** a **Kopírovat cestu**. Pokud váš asistent v seznamu není, ukážte GenOffice složku, ze které čte `SKILL.md`, nebo uložte zip a nechte ho nainstalovat samotný asistent. Skill a MCP mohou stát vedle sebe: asistent si vybere jedno z nich a dělají přesně stejné věci. Kopie nainstalovaná dříve do vlastní složky některého z těchto pěti nástrojů zůstává uvedená pod řádkem sdílené složky a dál se aktualizuje; jakmile sdílená složka skill obsahuje, můžete tuto kopii odebrat.
+**Jedno kliknutí na program.** Každý program AI nalezený v tomto počítači má svůj řádek: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Připojit** nejdřív ukáže soubor, který zapíše, a pak přidá GenOffice do nastavení MCP daného programu. Pokud program čte skilly, nainstaluje i skill. **Odpojit** odebere položku MCP a skill nechá. Pokud jiný program už používá název `ieumoffice`, řádek nabídne **Nahradit**. Pokud jsou v souboru nastavení komentáře, které aplikace nedokáže zachovat, řádek ukáže položku k vložení. **Zkontrolovat připojení** jednou spustí server tak, jak by to udělal program AI, a řekne, kolik nástrojů nabízí. Claude Desktop ukáže nástroje GenOffice, až ho úplně ukončíte a znovu otevřete; ostatní programy v novém chatu nebo okně.
 
-**MCP.** Nabízí se dvě cesta: **Spouští asistent (doporučeno)** — tam přidáte zobrazenou konfiguraci do svého klienta a asistent server spustí sám — a **Místní HTTP server**, který spustí aplikace za vás. Tak či onak nakonec asistent mluví s GenOffice a vy nikdy nenapíšete příkaz.
+**Ručně.** **Nastavit ručně** obsahuje zbytek: samotný skill (pro jednotlivého agenta, do jiné složky, jako zip nebo přes `npx`), příkaz pro Claude Code a JSON k vložení, **Místní HTTP server**, který za vás může spustit aplikace, a příkazovou řádku `ieumoffice`. **Zobrazit návod pro jednotlivé programy** otevře návod krok za krokem na webu.
 
 ## Registrace z příkazového řádku
 

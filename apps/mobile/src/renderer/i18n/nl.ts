@@ -120,6 +120,7 @@ export const nl = {
   saveStateDirty: 'Niet opgeslagen',
   saveStateSaving: 'Opslaan…',
   saveStateFailed: 'Opslaan mislukt',
+  doneSaveCancelled: 'Opslaan geannuleerd. Uw wijzigingen staan nog niet in een bestand.',
   readonlyShareNotice:
     'Tijdelijk gedeelde bestanden kunnen niet worden overschreven. Gebruik Opslaan als.',
   hwpTrackingDroppedNotice:

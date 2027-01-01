@@ -57,6 +57,13 @@ describe('pictures that are not drawn', () => {
     expect(countUnconvertedPictures(pages, ERROR_IMAGE)).toBe(3)
     expect(countUnconvertedPictures([])).toBe(0)
   })
+
+  it('still counts pictures when a style holds an invalid XML character reference', () => {
+    const pages = [
+      `<mxGraphModel><root><mxCell id="q" style="image=data:image/svg+xml,${WMF}&#1114112;" vertex="1"/></root></mxGraphModel>`,
+    ]
+    expect(countUnconvertedPictures(pages)).toBe(1)
+  })
 })
 
 // ---- the bridge op, over a fake draw.io ----

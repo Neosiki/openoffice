@@ -94,6 +94,23 @@ describe('Quick Look structured parsers', () => {
     })
   })
 
+  it('keeps a quoted CSV cell with line breaks in one row', () => {
+    const raw =
+      'Name,Address,City\r\nKim,"1 Main St\r\n\r\nUnit ""2""",Seoul\r\nLee,3 Oak St,Busan\r\n'
+    const { sheets } = parseSheetsFromText(raw, 'csv', 'list.csv')
+    expect(sheets[0]?.rows).toEqual([
+      ['Name', 'Address', 'City'],
+      ['Kim', '1 Main St\n\nUnit "2"', 'Seoul'],
+      ['Lee', '3 Oak St', 'Busan'],
+    ])
+  })
+
+  it('does not let a stray quote swallow the rows under it', () => {
+    const { sheets } = parseSheetsFromText('Size,Item\n5",Bolt\n6,Nut\n', 'csv', 'list.csv')
+    expect(sheets[0]?.rows).toHaveLength(3)
+    expect(sheets[0]?.rows[2]).toEqual(['6', 'Nut'])
+  })
+
   it('parses slide markers into slide cards', () => {
     const raw = [
       '## Slide 1',

@@ -1,7 +1,7 @@
 export const en = {
   title: 'Changed places in {name}',
   titleCount: 'Changed places in {name}: {count}',
-  lead: 'The app kept a copy from before each alignment, so you can take it back even after closing the document. “Done checking” deletes the copies. They are deleted after 30 days anyway.',
+  lead: 'The app kept a copy from before each change, so you can take it back even after closing the document. “Done checking” deletes the copies. They are deleted after 30 days anyway.',
   reading: 'Reading the changed places…',
   none: 'There are no changed places to check.',
   changedTo: 'changed to',
@@ -14,14 +14,14 @@ export const en = {
   revert: 'Take back',
   ask: 'What was edited after that goes too.',
   askNo: 'Cancel',
-  reverted: 'The alignment was taken back.',
+  reverted: 'The document is as it was before the change.',
   revertedAt: 'Taken back: {when}.',
   undo: 'Undo taking back',
-  undone: 'The alignment is in the document again.',
+  undone: 'The changes are in the document again.',
   stuck:
     'The file is changed, but the open tab still shows the old text. Close it and open it again.',
 
-  gone: "Couldn't find the file. It may have been renamed. You can save the copy from before the last alignment.",
+  gone: "Couldn't find the file. It may have been renamed. You can save the copy from before the last change.",
   exportCopy: 'Save the copy as…',
   exportFailed: "Couldn't save it there. Choose another name, and not a file that is open.",
 

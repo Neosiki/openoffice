@@ -4,6 +4,7 @@
 /// — stay byte-verbatim.
 
 import { withFutureFunctionMarkers } from './future-functions'
+import { decodeXmlText } from './xlsx-escapes'
 import { formulaOnGrid } from './xlsx-structure'
 
 export class DefinedNameError extends Error {}
@@ -35,9 +36,9 @@ export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesS
   const preservedKeys = new Set<string>()
   for (const match of workbookXml.matchAll(/<definedName\b[^>]*>/g)) {
     const name = /\bname="([^"]*)"/.exec(match[0])?.[1]
-    if (name === undefined || !preserved.has(unescapeXml(name))) continue
+    if (name === undefined || !preserved.has(decodeXmlText(name))) continue
     const scope = /\blocalSheetId="(\d+)"/.exec(match[0])?.[1]
-    preservedKeys.add(`${unescapeXml(name)}\u0000${scope === undefined ? -1 : Number(scope)}`)
+    preservedKeys.add(`${decodeXmlText(name)}\u0000${scope === undefined ? -1 : Number(scope)}`)
   }
   const seen = new Set<string>()
   for (const entry of state.names) {
@@ -61,7 +62,7 @@ export function applyDefinedNamesState(workbookXml: string, state: DefinedNamesS
     /<definedName\b[^>]*>[\s\S]*?<\/definedName>|<definedName\b[^>]*\/>/g,
     (element) => {
       const name = /\bname="([^"]*)"/.exec(element)?.[1] ?? ''
-      const unescaped = unescapeXml(name)
+      const unescaped = decodeXmlText(name)
       const keep =
         unescaped.startsWith('_xlnm') ||
         /\bhidden="(?:1|true)"/.test(element) ||
@@ -124,14 +125,6 @@ function validateName(name: string): void {
   if (name.startsWith('_xlnm')) {
     throw new DefinedNameError('Names starting with "_xlnm" are reserved by Excel.')
   }
-}
-
-function unescapeXml(input: string): string {
-  return input
-    .replaceAll('&quot;', '"')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
 }
 
 function escapeXmlText(input: string): string {

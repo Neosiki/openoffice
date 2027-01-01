@@ -30,11 +30,12 @@ const INSTRUCTIONS = '보고서는 개조식으로 쓰고, 기관명은 ○○�
 const MEMORY_A = '교장 결재는 매월 둘째 주 화요일에 받는다 (2026-10-30)'
 const MEMORY_B = '보고서 글꼴은 맑은 고딕 11pt를 좋아한다 (2026-10-30)'
 
+// While the AI answers, the same button is [Stop]: wait for [Send] to be back.
 async function send(page: Page, text: string): Promise<void> {
   const box = page.locator('.ai-composer textarea').first()
   await box.click()
   await box.fill(text)
-  await page.locator('.ai-composer .ai-send-btn').first().click()
+  await page.locator('.ai-composer .ai-send-btn:not(.ai-stop-btn)').first().click()
 }
 
 /** wait until the stub has seen `count` requests in total */

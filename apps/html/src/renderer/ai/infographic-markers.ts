@@ -16,9 +16,13 @@ import {
 } from '@genoffice/agent-core'
 import type { Lang } from '@genoffice/i18n'
 import {
+  alignEvidencePieces,
   formatInfographicProblems,
+  hasInfographicSampleNotice,
+  infographicPhraseForm as phraseForm,
   isInfographicKind,
   verifyInfographicRequest,
+  WITHHELD_MARK,
   type InfographicSourceText,
 } from '@genoffice/pipelines/infographics'
 import { questionRecordText, recordedAnswerText } from '@genoffice/ui'
@@ -26,6 +30,9 @@ import { buildParseMap } from '../document/parse-map'
 import { INFOGRAPHIC_MARKER_ATTR } from './infographic-guide'
 import { INFOGRAPHIC_PHRASES, renderInfographic, type MeasureText } from './infographics'
 import { buildProjection, type RedactionProjection } from './redact'
+
+/** The page alignment now lives in `@genoffice/pipelines/infographics`; kept here for existing callers. */
+export { alignSequences } from '@genoffice/pipelines/infographics'
 
 const ATTR_RE = new RegExp(INFOGRAPHIC_MARKER_ATTR, 'gi')
 
@@ -210,7 +217,7 @@ export function prepareInfographics(
   // source, so no quote can reach across one by copying the placeholder.
   const sources = options.sources().flatMap((source) =>
     source.text
-      .split(WITHHELD)
+      .split(WITHHELD_MARK)
       .filter((part) => part.trim() !== '')
       .map((text) => ({ name: source.name, text })),
   )
@@ -296,8 +303,7 @@ function decodeEntities(text: string): string {
 }
 
 /** Stands where withheld content was: no evidence can be quoted across it. */
-const WITHHELD = String.fromCharCode(0xfffc)
-const GAP = ` ${WITHHELD} `
+const GAP = ` ${WITHHELD_MARK} `
 
 /** Parts of a page no reader sees as text: comments, scripts, styles, templates, noscript. */
 const UNREAD_RE =
@@ -309,15 +315,6 @@ function plainText(html: string): string {
   return decodeEntities(html.replace(TAG_RE, ' ')).replace(/\s+/g, ' ').trim()
 }
 
-/** The form a figure's text and a generator phrase are compared in. */
-function phraseForm(text: string): string {
-  return text.normalize('NFKC').replace(/\s+/g, ' ').trim()
-}
-
-/** The example notice of every document language: a figure that shows one holds made-up data. */
-const SAMPLE_NOTICES = [
-  ...new Set(Object.values(INFOGRAPHIC_PHRASES).map((p) => phraseForm(p.sample))),
-]
 /** "Source: " in every document language, as a figure's source line starts. */
 const SOURCE_PREFIXES = [
   ...new Set(Object.values(INFOGRAPHIC_PHRASES).map((p) => `${phraseForm(p.source)}: `)),
@@ -351,97 +348,6 @@ function readableRuns(html: string): {
 
 const runKey = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-/** Edits (items left out or added) past which two pages are not aligned; the trace grows with their square. */
-const MAX_ALIGN_EDITS = 2000
-/** Comparison steps past which the alignment gives up the same way. */
-const MAX_ALIGN_STEPS = 20_000_000
-
-/**
- * A longest common subsequence of `a` and `b` (Myers): for each item of `a`,
- * the index of the item of `b` it is matched with, or -1. Matched items keep
- * their order in both lists, so a moved or copied item matches at most once.
- * Null when the lists differ by more edits or need more steps than allowed;
- * the caller then trusts nothing.
- */
-export function alignSequences(
-  a: readonly number[],
-  b: readonly number[],
-  limits: { edits: number; steps: number } = { edits: MAX_ALIGN_EDITS, steps: MAX_ALIGN_STEPS },
-): Int32Array | null {
-  const match = new Int32Array(a.length).fill(-1)
-  let head = 0
-  while (head < a.length && head < b.length && a[head] === b[head]) {
-    match[head] = head
-    head++
-  }
-  let endA = a.length
-  let endB = b.length
-  while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) {
-    endA--
-    endB--
-    match[endA] = endB
-  }
-  const n = endA - head
-  const m = endB - head
-  if (n === 0 || m === 0) return match
-
-  const limit = Math.min(limits.edits, n + m)
-  const off = limit + 1
-  // furthest x reached on each diagonal k = x - y, at v[off + k]
-  const v = new Int32Array(2 * limit + 3)
-  // trace[d][k + d]: v after d edits, for the walk back
-  const trace: Int32Array[] = []
-  let steps = 0
-  let edits = -1
-  search: for (let d = 0; d <= limit; d++) {
-    for (let k = -d; k <= d; k += 2) {
-      let x =
-        k === -d || (k !== d && v[off + k - 1]! < v[off + k + 1]!)
-          ? v[off + k + 1]!
-          : v[off + k - 1]! + 1
-      let y = x - k
-      steps++
-      while (x < n && y < m && a[head + x] === b[head + y]) {
-        x++
-        y++
-        steps++
-      }
-      v[off + k] = x
-      if (x >= n && y >= m) {
-        edits = d
-        break search
-      }
-    }
-    if (steps > limits.steps) return null
-    trace.push(v.slice(off - d, off + d + 1))
-  }
-  if (edits < 0) return null
-
-  let x = n
-  let y = m
-  for (let d = edits; d > 0; d--) {
-    const prev = trace[d - 1]!
-    const at = (k: number) => prev[k + d - 1]!
-    const k = x - y
-    const fromK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
-    const fromX = at(fromK)
-    const fromY = fromX - fromK
-    while (x > fromX && y > fromY) {
-      x--
-      y--
-      match[head + x] = head + y
-    }
-    x = fromX
-    y = fromY
-  }
-  while (x > 0 && y > 0) {
-    x--
-    y--
-    match[head + x] = head + y
-  }
-  return match
-}
-
 type Span = { readonly rawFrom: number; readonly rawTo: number }
 
 /** The non-empty text runs of a page: where they are, and their text unless withheld (then null). */
@@ -470,26 +376,20 @@ function runsSinceStart(
   start: { raw: string; runs: ReadonlyArray<[number, number]>; spans: readonly Span[] },
   now: RedactionProjection,
 ): { cut: number[]; breaks: number[] } | null {
-  const ids = new Map<string, number>()
-  let unique = -1
-  const idsOf = (list: Array<{ key: string | null }>) =>
-    list.map(({ key }) => {
-      if (key === null) return unique--
-      let id = ids.get(key)
-      if (id === undefined) ids.set(key, (id = ids.size))
-      return id
-    })
   const before = keyedRuns(start.raw, start.runs, start.spans)
   const after = keyedRuns(now.raw, readableRuns(now.raw).runs, now.spans)
-  const match = alignSequences(idsOf(before), idsOf(after))
-  if (!match) return null
+  const aligned = alignEvidencePieces(
+    before.map((run) => run.key),
+    after.map((run) => run.key),
+  )
+  if (!aligned) return null
   const cut: number[] = []
   const breaks: number[] = []
   before.forEach((run, i) => {
-    if (match[i]! < 0) cut.push(i)
-    else if (i > 0 && match[i - 1]! >= 0 && match[i]! !== match[i - 1]! + 1) breaks.push(run.from)
+    if (!aligned.kept[i]) cut.push(run.from)
+    else if (aligned.breakBefore[i]) breaks.push(run.from)
   })
-  return { cut: cut.map((i) => before[i]!.from), breaks }
+  return { cut, breaks }
 }
 
 type Cut = { from: number; to: number; withheld: boolean }
@@ -634,9 +534,7 @@ function readPage(
   figures.forEach((figure, i) => {
     const whole = cleanFigures[i]!
     const cleanInner = clean.slice(whole.innerStart, whole.innerEnd)
-    const sample = SAMPLE_NOTICES.some((notice) =>
-      phraseForm(plainText(cleanInner)).includes(notice),
-    )
+    const sample = hasInfographicSampleNotice(plainText(cleanInner))
     const sources = sample
       ? null
       : figureSources(cleanInner, visible.slice(figure.innerStart, figure.innerEnd))

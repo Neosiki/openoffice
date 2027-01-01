@@ -53,7 +53,10 @@ class FakeTool extends VoiceTool {
   }
 }
 
-/** Says `w0 w1 …`, one word a second, in pieces of one second, as many as are allowed. */
+/**
+ * Says `w0 w1 …`, one word a second, in pieces of one second, as many as are allowed. Of
+ * a sound that `grows` it takes as many in, and says nothing yet.
+ */
 export class FakeSpeech implements SpeechForNotes {
   readonly asked: NoteToHear[] = []
   running = 0
@@ -84,6 +87,7 @@ export class FakeSpeech implements SpeechForNotes {
     this.word = 'w'
     this.voices = 1
     this.alike = []
+    this.isTidied = false
   }
   available(): boolean {
     return true
@@ -91,7 +95,10 @@ export class FakeSpeech implements SpeechForNotes {
   readonly models = {
     missing: (models: readonly { file: string }[]) =>
       Promise.resolve(this.absent.length > 0 ? (models as never) : []),
+    removeFormer: () => Promise.resolve(void (this.isTidied = true)),
   }
+  /** What earlier versions of the app left was deleted. */
+  isTidied = false
 
   async hearNote(note: NoteToHear, { signal, onRecord, onProgress }: HearNoteOptions) {
     this.asked.push(note)
@@ -119,6 +126,8 @@ export class FakeSpeech implements SpeechForNotes {
         }
         signal.throwIfAborted()
         this.allowed--
+        // The words need the voices, which are known when all of the sound is there.
+        if (note.grows) continue
         const text = `${this.word}${at / 1_000}`
         const times = { startMs: at, endMs: Math.min(at + 1_000, note.durationMs) }
         await onRecord({ kind: 'piece', ...times, text, words: [{ text, ...times }] })
@@ -210,7 +219,11 @@ export class Place {
   }
 
   async remove(): Promise<void> {
-    for (const doc of this.docs) await doc.hearing.pause()
+    for (const doc of this.docs) {
+      await doc.hearing.pause()
+      // what follows a run that came to its end still writes into the folders
+      await doc.close({ keepDrafts: true })
+    }
     rmSync(this.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
   }
 }

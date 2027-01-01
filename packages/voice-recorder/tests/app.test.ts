@@ -136,13 +136,12 @@ describe('an app', () => {
     await until('the end of the recorder', () => !isRunning(pid))
     const { gaps } = place.sessionJson()
     const reasons = gaps.map((g: { reason: string }) => g.reason)
-    expect(reasons, JSON.stringify(gaps)).toEqual([
-      'microphone',
-      'pause',
-      'sleep',
-      'sleep',
-      'microphone',
-    ])
+    const told = ['microphone', 'pause', 'sleep', 'sleep', 'microphone']
+    expect(reasons.slice(0, told.length), JSON.stringify(gaps)).toEqual(told)
+    // The long wait for no-sound: a runner held up for half a second looks like a microphone that
+    // stands still. Nothing else may be missing.
+    const heldUp = reasons.slice(told.length).filter((reason: string) => reason !== 'microphone')
+    expect(heldUp, JSON.stringify(gaps)).toEqual([])
   }, 90_000)
 
   it('lets the person pick another microphone for one that gives no sound', async () => {

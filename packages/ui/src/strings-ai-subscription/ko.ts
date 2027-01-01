@@ -62,6 +62,8 @@ export const ko = {
     '{provider} 프로그램이 자체 도구를 켠 채로 시작되어, 안전을 위해 실행을 멈췄습니다.',
   errMeteredNotAccepted:
     '{provider} 연결은 쓴 만큼 요금이 나가는 로그인인데 아직 허용하지 않았습니다. 연결 설정에서 "그래도 사용"을 눌러야 쓸 수 있습니다.',
+  errSafetyNotConfirmed: '{provider}의 안전 설정을 확인하지 못해 시작하지 않았습니다.',
+  errReasonLabel: '이유:',
   errNeedsUpdate:
     '{provider} 프로그램 버전이 낮아 이 기능을 쓸 수 없습니다. 업데이트한 뒤 다시 시도하세요.',
   errHeadlessLimit: '자동 호출의 시간당 한도에 도달했습니다.',
@@ -215,7 +217,8 @@ export const ko = {
   errSolarMonth: '이번 달 Solar Free 제공량이 모두 소진되었습니다. 다음 달에 다시 쓸 수 있습니다.',
   errSolarShared:
     '오늘은 여러 네트워크에서 사용되어 이 네트워크에서는 무료 사용이 제한되었습니다. 오늘 쓰던 네트워크에서는 계속 쓸 수 있습니다.',
-  errSolarTooNew: '무료 사용이 잠시 제한되었습니다. 몇 시간 뒤에 다시 시도하세요.',
+  errSolarTooNew:
+    '무료 사용이 잠시 제한되었습니다. 새로 시작한 뒤 최대 하루 동안 제한될 수 있습니다. 앱을 지우고 다시 설치하면 기다리는 시간이 다시 시작됩니다.',
   errSolarRevoked: '무료 사용 권한이 해제되었습니다. 설정 → AI에서 Solar Free를 다시 켜 보세요.',
   errSolarRegion: '지금은 해외에서 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
   errSolarNetwork: '지금 쓰는 네트워크(클라우드·호스팅)에서는 Solar Free를 쓸 수 없습니다.',

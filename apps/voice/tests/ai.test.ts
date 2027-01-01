@@ -391,3 +391,12 @@ it('reads times as they are shown', () => {
     undefined,
   ])
 })
+
+it('rejects a clock time whose seconds or minutes are 60 or more', () => {
+  expect([timeOf('1:75'), timeOf('1:02:75'), timeOf('1:75:00'), timeOf('02:60')]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ])
+})

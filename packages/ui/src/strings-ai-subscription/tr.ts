@@ -63,6 +63,8 @@ export const tr = {
     '{provider} programı kendi araçları açıkken başladı, bu yüzden güvenlik için çalışma durduruldu.',
   errMeteredNotAccepted:
     '{provider} bağlantısı henüz izin vermediğiniz, kullanım başına ödeme yapan bir oturum. Kullanmak için bağlantı ayarlarında “Yine de kullan” seçeneğini seçin.',
+  errSafetyNotConfirmed: '{provider} güvenlik ayarları doğrulanamadı, bu yüzden başlatılmadı.',
+  errReasonLabel: 'Neden:',
   errNeedsUpdate: '{provider} programı bu özellik için çok eski. Güncelleyip yeniden deneyin.',
   errHeadlessLimit: 'Otomatik istekler için saatlik sınıra ulaşıldı.',
   errHeadlessLimitReset:
@@ -223,7 +225,8 @@ export const tr = {
   errSolarMonth: 'Bu ayın Solar Free kotası bitti. Gelecek ay yeniden kullanabilirsiniz.',
   errSolarShared:
     'Bugün birden fazla ağdan kullanıldığı için ücretsiz kullanım bu ağda sınırlandı. Bugün daha önce kullandığınız ağlarda çalışmaya devam eder.',
-  errSolarTooNew: 'Ücretsiz kullanım bir süre sınırlandı. Birkaç saat sonra yeniden deneyin.',
+  errSolarTooNew:
+    'Ücretsiz kullanım şimdilik sınırlı. Bu, ilk başlatmadan sonra en fazla bir gün sürebilir. Uygulamayı kaldırıp yeniden yüklerseniz bekleme süresi baştan başlar.',
   errSolarRevoked:
     "Ücretsiz kullanım izni geri alındı. Ayarlar → Yapay Zekâ bölümünden Solar Free'yi yeniden açın.",
   errSolarRegion:

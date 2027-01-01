@@ -51,6 +51,28 @@ export const documentAt = (id: string, state: WorkState): WorkDocument => ({
   state,
 })
 
+/** Documents that exist, to change; a job on one stands for its file */
+export const toEdit = (id: string, patch: Partial<PlannedDocument> = {}): PlannedDocument => {
+  const { name, format } = PLANNED.find((each) => each.id === id)!
+  return {
+    id,
+    how: 'edit',
+    base: name,
+    summary: `About ${id}`,
+    name,
+    format,
+    from: [],
+    after: [],
+    ...patch,
+  }
+}
+
+export const editAt = (
+  id: string,
+  state: WorkState,
+  patch: Partial<PlannedDocument> = {},
+): WorkDocument => ({ ...toEdit(id, patch), state })
+
 export const madeAt = (id: string, seen = false): WorkDocument =>
   documentAt(id, { kind: 'done', path: PLANNED.find((each) => each.id === id)!.name, seen })
 
@@ -101,6 +123,8 @@ export function fakeWorkBridge() {
     editPlan: vi.fn<ProjectWorkApi['editPlan']>(async () => ({
       plan: fake.snapshot?.plan ?? null,
     })),
+    reflect: starts(),
+    keepAsIs: vi.fn<ProjectWorkApi['keepAsIs']>(async () => ({ status: 'ok' })),
     start: starts(),
     resume: starts(),
     answer: starts(),

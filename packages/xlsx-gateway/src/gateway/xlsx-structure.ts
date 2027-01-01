@@ -894,7 +894,7 @@ export function shiftCrossSheetFormulas(
     }
     const rewrite = (body: string, firstCell?: number): string =>
       escapeXmlText(
-        shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true, firstCell),
+        shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true, firstCell),
       )
     // The attribute part must not end with '/': a self-closing shared
     // formula (`<f t="shared" si="0"/>`) is not an opening tag, and matching
@@ -913,7 +913,7 @@ export function shiftCrossSheetFormulas(
       /(<hyperlink\b[^>]*?\blocation=")([^"]+)(")/g,
       (_full, prefix: string, location: string, suffix: string) =>
         `${prefix}${escapeXmlAttribute(
-          shiftFormulaText(decodeEntities(location), editedSheetName, shift, axis, true, STAYS),
+          shiftFormulaText(decodeXmlText(location), editedSheetName, shift, axis, true, STAYS),
         )}${suffix}`,
     )
   }
@@ -932,14 +932,15 @@ export function shiftDefinedNames(
       /(<definedName\b[^>]*>)([\s\S]*?)(<\/definedName>)/g,
       (_full, open: string, body: string, close: string) =>
         `${open}${escapeXmlText(
-          shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true, STAYS),
+          shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true, STAYS),
         )}${close}`,
     )
   }
   return xml
 }
 
-/// Rewrites chart series references (`<c:f>` elements) to the edited sheet.
+/// Rewrites chart series references to the edited sheet: `<c:f>` / `<cx:f>`
+/// bodies, whatever prefix the producer bound the chart namespace to, or none.
 export function shiftChartReferences(
   chartXml: string,
   editedSheetName: string,
@@ -948,10 +949,10 @@ export function shiftChartReferences(
   let xml = chartXml
   for (const { shift, axis } of rowColumnShifts(ops)) {
     xml = xml.replace(
-      /(<c:f>)([\s\S]*?)(<\/c:f>)/g,
-      (_full, open: string, body: string, close: string) =>
+      /(<((?:[A-Za-z_][\w.-]*:)?f)(?:\s[^>]*)?>)([\s\S]*?)(<\/\2>)/g,
+      (_full, open: string, _tag: string, body: string, close: string) =>
         `${open}${escapeXmlText(
-          shiftFormulaText(decodeEntities(body), editedSheetName, shift, axis, true),
+          shiftFormulaText(decodeXmlText(body), editedSheetName, shift, axis, true),
         )}${close}`,
     )
   }
@@ -1152,7 +1153,7 @@ function listTableColumns(tableXml: string): TableColumnElement[] {
       start: match.index,
       end: match.index + match[0].length,
       id: Number(/\bid="([0-9]+)"/.exec(open)?.[1] ?? '0'),
-      name: decodeEntities(/\bname="([^"]*)"/.exec(open)?.[1] ?? ''),
+      name: decodeXmlText(/\bname="([^"]*)"/.exec(open)?.[1] ?? ''),
     })
   }
   return elements
@@ -2074,9 +2075,7 @@ function transformFormulas(xml: string, sheetName: string, shift: Shift, axis: A
     /<f\b([^>]*[^/>])?>([\s\S]*?)<\/f>/g,
     (_full, rawAttributes: string | undefined, body: string) => {
       const attributes = rawAttributes ?? ''
-      const rewritten = escapeXmlText(
-        shiftFormulaText(decodeEntities(body), sheetName, shift, axis),
-      )
+      const rewritten = escapeXmlText(shiftFormulaText(decodeXmlText(body), sheetName, shift, axis))
       const newAttributes = attributes.replace(
         /(\bref=")([^"]*)(")/,
         (_m, prefix: string, ref: string, suffix: string) => {
@@ -2113,7 +2112,7 @@ function shiftRuleFormulas(
     /<(formula[12]?)>([\s\S]*?)<\/\1>/g,
     (_full, tag: string, body: string) =>
       `<${tag}>${escapeXmlText(
-        shiftFormulaText(decodeEntities(body), sheetName, shift, axis, false, firstCell),
+        shiftFormulaText(decodeXmlText(body), sheetName, shift, axis, false, firstCell),
       )}</${tag}>`,
   )
 }
@@ -2595,15 +2594,6 @@ function columnToLetters(column: number): string {
     remaining = Math.floor(remaining / 26)
   }
   return letters
-}
-
-function decodeEntities(input: string): string {
-  return input
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&gt;', '>')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&amp;', '&')
 }
 
 function escapeXmlText(input: string): string {

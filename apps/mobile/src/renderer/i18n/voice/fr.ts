@@ -21,9 +21,6 @@ export const fr = {
     'GenOffice n’a pas accès au microphone. Autorisez-le dans les réglages du téléphone.',
   voiceOpenSettings: 'Ouvrir les paramètres',
   voiceLanguage: 'Langue parlée',
-  voiceLanguageAuto: 'Détecter automatiquement',
-  voiceLanguageUnknown:
-    'La parole en {name}, la langue de l’application, ne peut pas être transcrite. Vous pouvez quand même enregistrer, et les autres langues sont transcrites.',
   voiceNoEngine:
     'Ce téléphone ne peut pas transcrire la parole. Envoyez la note à un ordinateur pour la transcrire là-bas.',
   voiceStartRecording: 'Démarrer l’enregistrement',

@@ -137,4 +137,16 @@ describe('rotated copy for a printer queue', () => {
     expect(result.rotated).toBe(0)
     expect(result.pdf).toBe(job)
   })
+
+  it('uses the visible CropBox∩MediaBox, not a CropBox that sticks out of the page', async () => {
+    const doc = await PDFDocument.create()
+    // Media is a tall portrait page; the CropBox is landscape but hangs off the right.
+    const page = doc.addPage([100, 400])
+    page.setCropBox(0, 0, 300, 150)
+    const job = await doc.save()
+    const { pdf, rotated } = await rotateLandscapeFaces(job)
+    expect(rotated).toBe(0)
+    const out = await PDFDocument.load(pdf)
+    expect(out.getPages()[0]!.getRotation().angle).toBe(0)
+  })
 })

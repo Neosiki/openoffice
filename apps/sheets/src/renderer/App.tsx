@@ -36,7 +36,9 @@ import {
   installWrapMeasureLifecycle,
   noteSidecarCrash,
 } from './univer-sync'
+import { shiftLinks, sortLinks } from './moved-links'
 import { installEditorScrollFollow } from './editor-scroll-follow'
+import { installFocusHold } from './focus-hold'
 import { installGridGrowth } from './grid-growth'
 import { installAltEnterWrap } from './alt-enter-wrap'
 import { installCanvasResize } from './canvas-resize'
@@ -235,6 +237,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
@@ -276,6 +281,7 @@ import {
   type CrossHighlightHandle,
 } from './cross-highlight'
 import { installOutlineGutter, type OutlineGutterHandle } from './outline-gutter'
+import { noteFontsInUse } from './system-fonts'
 import { refreshTemplateFontLayout } from './template-font-layout'
 import {
   installTemplateFontRefresh,
@@ -316,6 +322,8 @@ interface EngineResultParams {
 interface StoredChatEntry {
   readonly role: 'user' | 'assistant'
   readonly text: string
+  /** whose answer it is, where that is known (ChatMessage.ai) */
+  readonly ai?: 'solar' | undefined
   readonly tools?:
     | readonly {
         name: string
@@ -399,6 +407,7 @@ import { mergeAttachedWorkbooks } from './merge-workbooks'
 import { createSearchSkill } from './ai/search-skill'
 import { createImageSkill } from './ai/image-skill'
 import { ATTACHMENT_IMAGE_EXTS } from '../shared/desktop-api'
+import { isOpenableLink } from '../shared/link-protocols'
 import type {
   AttachmentAddResult,
   AttachmentMeta,
@@ -613,6 +622,8 @@ import { installCopyAnimationIdle } from './copy-animation-idle'
 import { installNumberAsTextAlertSeverity } from './number-as-text-alert'
 import { installFormulaStreamHold } from './formula-stream-hold'
 import { installRichTextBidiFix } from './rich-text-bidi-fix'
+import { installModalFocus } from './modal-focus'
+import { isModalOpen } from './global-shortcuts'
 import { installHanjaCompositionRestart } from './hanja-composition-restart'
 import { installRtlTextDirectionFix } from './rtl-text-fix'
 import { installRtlGridMirror } from './rtl-grid-mirror'
@@ -2239,7 +2250,7 @@ export function App({
     windowMcpState()?.newConversation()
     // Restore model context: follow-ups after reopening the file continue the
     // previous conversation (only when the loop is idle and has no history)
-    agentLoopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+    agentLoopRef.current?.restore(msgs.map(keptAnswer))
   }
 
   const persistChatMessage = (
@@ -2255,6 +2266,7 @@ export function App({
     attachments?: readonly AttachmentMeta[],
     scope?: AiScopeQuoteData,
     skillChips?: readonly SkillChipRef[],
+    mark: AnswerMark = {},
   ): boolean => {
     const record = {
       role,
@@ -2274,6 +2286,7 @@ export function App({
         : {}),
       ...(scope ? { scope } : {}),
       ...(skillChips && skillChips.length > 0 ? { skills: [...skillChips] } : {}),
+      ...mark,
     }
     // a chosen project (or this workbook's earlier chat) records it; otherwise as before
     if (projectRef.current?.chat.persist(record)) return true
@@ -2395,6 +2408,7 @@ export function App({
   const agentLoopRef = useRef<AgentLoop | null>(null)
   if (!agentLoopRef.current) {
     agentLoopRef.current = new AgentLoop({
+      tracksAnswers: true,
       transport: agentTransportRef.current,
       sentWithDocument: true,
       systemSuffix: aiLangDirective,
@@ -2567,7 +2581,15 @@ export function App({
           // Persist the assistant message (side effect outside the updater;
           // tools stores the run's complete activity)
           if (!cancelled && finalText) {
-            persistChatMessage('assistant', finalText, runToolsRef.current)
+            persistChatMessage(
+              'assistant',
+              finalText,
+              runToolsRef.current,
+              undefined,
+              undefined,
+              undefined,
+              answerMark(agentLoopRef.current),
+            )
           }
           setAiRunScope(undefined)
           projectRef.current?.finishSend()
@@ -3029,6 +3051,8 @@ export function App({
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
+    // the first selected cell must not take the keyboard from a field that is typed in
+    const focusHold = installFocusHold(runtime)
     /// Zoom with a cell editor open. `worksheet.zoom()` runs
     /// SetZoomRatioCommand, whose handler returns false while the editor is
     /// visible (Excel zooms anyway); the operation it delegates to is the same
@@ -3124,6 +3148,8 @@ export function App({
     // registers it; without this the View tab's toggle would silently no-op.
     installRightToLeftCommand(runtime)
     installRichTextBidiFix()
+    // What is typed in a dialog must not go on in a cell.
+    installModalFocus()
     // The Hanja key on a composing letter (ㅁ → ※) must replace it, not type it twice (#443).
     installHanjaCompositionRestart()
     // Excel's "Center Across Selection": center anchor text over its run of
@@ -4108,6 +4134,8 @@ export function App({
             const bands = relayTables(runtime, state, params.subUnitId, params.range, {
               sourceOf: (row) => from[row - startRow] ?? row,
             })
+            // Univer's own sort moves the cells but not their links.
+            sortLinks(state, params.subUnitId, params.range, from)
             journalRangeSnapshot(
               runtime,
               state,
@@ -4180,6 +4208,7 @@ export function App({
             structuralSheetName,
             restoring.active,
           )
+          shiftLinks(state, structuralSheetId, structuralOp, undoneRemoval)
           state.live?.linesChanged(structuralSheetId, structuralOp)
           state.partial?.linesChanged()
           if (state.flags.preloadComplete) relayTables(runtime, state, structuralSheetId)
@@ -4797,7 +4826,7 @@ export function App({
           journaled !== undefined
             ? journaled
             : fileHyperlinkAt(state, worksheet.getSheetId(), row, column)
-        if (target?.startsWith('http')) {
+        if (target && isOpenableLink(target)) {
           void window.desktopApi.openExternal(target)
         } else if (target?.startsWith('#')) {
           navigateToAnchor(runtime, target.slice(1), setMessage, state.file.definedNames)
@@ -4829,6 +4858,7 @@ export function App({
       gridGrowthDispose()
       canvasResizeDispose()
       editorScrollFollow.dispose()
+      focusHold.dispose()
       wrapMeasureDisposable.dispose()
       templateFontRefreshDispose()
       prefersDark.removeEventListener('change', applyUniverDark)
@@ -5485,6 +5515,7 @@ export function App({
       pivotContext,
       queueChartDataSync,
       wideEdits: wideEditsRef.current,
+      sortsLinks: true,
     }
   }
 
@@ -6130,6 +6161,7 @@ export function App({
     // a cell still waiting from an earlier reopen goes along with this one
     if (opts?.continueChat) await commitOrKeepOpenCell()
     else if (!(await commitActiveEditor())) return false
+    noteFontsInUse(workbookFontFamilies(opened))
     // the bundled faces this workbook names, before its first skeleton measures
     // (the Normal font's digit width sizes every column); bounded like boot fonts
     await Promise.all([
@@ -6609,7 +6641,7 @@ export function App({
       active !== document.body &&
       active.isConnected &&
       !active.closest('#univer-container')
-    if (chromeHoldsFocus) return
+    if (chromeHoldsFocus || isModalOpen()) return
     const editor = document.querySelector<HTMLElement>('#univer-container [contenteditable="true"]')
     if (editor?.closest('[inert]') && framesLeft > 0) {
       requestAnimationFrame(() => focusSheetGrid(framesLeft - 1))

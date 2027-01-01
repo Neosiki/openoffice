@@ -275,6 +275,7 @@ import {
   saveAsFilters,
   saveAsTarget,
 } from './save-as-formats'
+import { CloseChecks } from './close-check'
 import { copyImageDisplaySize, validCopyImageDataUrl } from './copy-image-guard'
 import {
   printJobOptions,
@@ -5078,6 +5079,7 @@ export function registerProjectIpc(): void {
         scope?: { label: string; text?: string }
         /** skill chips of a user message; the store bounds and filters them */
         skills?: unknown
+        ai?: unknown
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -5098,6 +5100,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.ai === 'solar') msg.ai = 'solar'
       if (Array.isArray(args.skills)) msg.skills = args.skills as NonNullable<typeof msg.skills>
 
       store.appendChatMessage(args.projectId, args.chatId, msg)
@@ -7538,7 +7541,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
   if (openPath) pendingWindowOpens.set(webContentsId, openPath)
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    const target = safeExternalUrl(url)
+    const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
   })
@@ -7560,8 +7563,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     pendingWindowOpens.delete(webContentsId)
     dropDocWriter(webContentsId)
     // release any close-guard waiter still keyed on the gone webContents
-    closeCheckWaiters.get(webContentsId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(webContentsId)
+    closeChecks.gone(webContentsId)
     closeSaveWaiters.get(webContentsId)?.(false)
     closeSaveWaiters.delete(webContentsId)
     if (mainWindow === win) {
@@ -7575,15 +7577,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
 /** tab-mode equivalent of createDocsWindow: same runtime/IPC wiring, no BrowserWindow of its own. */
 // ── Close guard (aligned with sheets/pdf/slides): dirty documents prompt Save/Don't Save/Cancel before closing a tab/window ──
 // docs' dirty state is a composite flag in the renderer; the main process doesn't mirror it and queries once at close time.
-interface DocsCloseState {
-  dirty: boolean
-  autoSave: boolean
-  /** Open file path (for recovery-copy cleanup on "Don't Save") */
-  filePath?: string | null
-  /** The renderer never replied to the close check (busy or wedged) */
-  unresponsive?: boolean
-}
-const closeCheckWaiters = new Map<number, (state: DocsCloseState) => void>()
+const closeChecks = new CloseChecks()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 
 ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
@@ -7618,22 +7612,21 @@ ipcMain.on('docs:view-menu-state', (event, state: unknown) => {
   }
 })
 
+ipcMain.on('docs:close-check-ready', (event) => closeChecks.isUp(event.sender))
+
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
-  const waiter = closeCheckWaiters.get(event.sender.id)
-  if (!waiter) return
-  closeCheckWaiters.delete(event.sender.id)
   const s = state as { dirty?: unknown; autoSave?: unknown; filePath?: unknown } | boolean
-  // a clean answer lets this tab's close drop the copies it wrote
-  docsRecovery.noteCloseCheck(event.sender.id, typeof s === 'boolean' ? s : s?.dirty === true)
-  waiter(
+  const answer =
     typeof s === 'boolean'
       ? { dirty: s, autoSave: false }
       : {
           dirty: s?.dirty === true,
           autoSave: s?.autoSave === true,
           filePath: typeof s?.filePath === 'string' ? s.filePath : null,
-        },
-  )
+        }
+  if (!closeChecks.answered(event.sender.id, answer)) return
+  // a clean answer lets this tab's close drop the copies it wrote
+  docsRecovery.noteCloseCheck(event.sender.id, answer.dirty)
 })
 
 ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
@@ -7643,33 +7636,8 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
   waiter(ok === true)
 })
 
-/** Ask the renderer for pre-close state (dirty flag + autosave switch); no reply within 2s
- * fails CLOSED — a busy or wedged renderer may well hold unsaved changes, so the caller
- * prompts instead of closing silently. Concurrent callers share one query: a second
- * request must not overwrite the pending waiter (that stranded the first until timeout). */
-const closeStateQueries = new Map<number, Promise<DocsCloseState>>()
-
-function queryCloseState(contents: WebContents): Promise<DocsCloseState> {
-  if (contents.isDestroyed()) return Promise.resolve({ dirty: false, autoSave: false })
-  const pending = closeStateQueries.get(contents.id)
-  if (pending) return pending
-  const query = new Promise<DocsCloseState>((resolve) => {
-    const timer = setTimeout(() => {
-      closeCheckWaiters.delete(contents.id)
-      resolve({ dirty: true, autoSave: false, unresponsive: true })
-    }, 2000)
-    closeCheckWaiters.set(contents.id, (state) => {
-      clearTimeout(timer)
-      resolve(state)
-    })
-    contents.send('docs:close-check')
-  }).finally(() => closeStateQueries.delete(contents.id))
-  closeStateQueries.set(contents.id, query)
-  return query
-}
-
 export async function docsQueryDirty(contents: WebContents): Promise<boolean> {
-  return (await queryCloseState(contents)).dirty
+  return (await closeChecks.ask(contents)).dirty
 }
 
 /** Ask the renderer to run the full save flow and await the result (failure/timeout = false). */
@@ -7714,7 +7682,7 @@ async function performDocsClose(
   contents: WebContents,
   parent?: BrowserWindow | null,
 ): Promise<boolean> {
-  const state = await queryCloseState(contents)
+  const state = await closeChecks.ask(contents)
   if (!state.dirty || contents.isDestroyed()) return true
   if (state.unresponsive) {
     // No reply: saving through the renderer won't work either — offer Close Anyway / Cancel
@@ -7781,7 +7749,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
 
   view.webContents.setWindowOpenHandler(({ url }) => {
-    const target = safeExternalUrl(url)
+    const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
     if (target) void shell.openExternal(target)
     return { action: 'deny' }
   })
@@ -7794,8 +7762,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   view.webContents.once('destroyed', () => {
     pendingWindowOpens.delete(wcId)
     dropDocWriter(wcId)
-    closeCheckWaiters.get(wcId)?.({ dirty: false, autoSave: false })
-    closeCheckWaiters.delete(wcId)
+    closeChecks.gone(wcId)
     closeSaveWaiters.get(wcId)?.(false)
     closeSaveWaiters.delete(wcId)
   })

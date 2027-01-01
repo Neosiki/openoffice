@@ -88,6 +88,22 @@ function findBody(nodes: TextNode[]): TextNode[] | null {
   return null
 }
 
+function isCell(node: TextNode): boolean {
+  return node.kind === 'element' && (node.name === 'td' || node.name === 'th')
+}
+
+const FRAMED = new Set(['table', 'ul', 'ol', 'dl', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+
+/**
+ * Whether a row only lays the page out: it has one cell, or a cell holds a table, a list or a
+ * heading. Its cells are then read like any other blocks instead of as one line.
+ */
+function isFrame(cells: readonly TextNode[]): boolean {
+  const framed = (nodes: readonly TextNode[]): boolean =>
+    nodes.some((n) => n.kind === 'element' && (FRAMED.has(n.name) || framed(n.children)))
+  return cells.length < 2 || framed(cells)
+}
+
 class TextCollector {
   readonly blocks: string[] = []
   private current = ''
@@ -102,6 +118,14 @@ class TextCollector {
     if (text.trim()) this.blocks.push(prefix + text)
   }
 
+  /** A cell's text on one line: its paragraphs, line breaks and tabs would end the cell. */
+  private oneLine(cell: TextNode): string {
+    const inner = new TextCollector()
+    inner.walk(cell.kind === 'element' ? cell.children : [])
+    inner.flush()
+    return inner.blocks.join(' ').replace(/\s+/g, ' ').trim()
+  }
+
   walk(nodes: readonly TextNode[]): void {
     for (const node of nodes) {
       if (node.kind === 'text') {
@@ -114,9 +138,17 @@ class TextCollector {
         this.current += '\n'
         continue
       }
-      if (name === 'td' || name === 'th') {
-        if (this.current.trim()) this.current += '\t'
+      const cells = name === 'tr' ? node.children.filter(isCell) : []
+      if (name === 'tr' && !isFrame(cells)) {
+        this.flush()
+        const texts = cells.map((cell) => this.oneLine(cell))
+        if (texts.some((text) => text !== '')) this.blocks.push(texts.join('\t').trimEnd())
+        continue
+      }
+      if (isCell(node)) {
+        this.flush()
         this.walk(node.children)
+        this.flush()
         continue
       }
       const heading = HEADING.exec(name)

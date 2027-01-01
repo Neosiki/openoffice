@@ -7,6 +7,7 @@ import { madeItems, toldBy, type RowItem } from '../src/renderer/src/project/wor
 import { summaryOf } from '../src/renderer/src/project/work/notice-text'
 import { plannedStarts } from '../src/renderer/src/project/work/plan-starts'
 import { rawOf } from '../src/renderer/src/project/work/plan-value'
+import { stopText } from '../src/renderer/src/project/work/stop-text'
 import {
   fromText,
   joined,
@@ -19,6 +20,17 @@ import { documentAt, madeAt, PLANNED, workOf } from './helpers/fake-project-work
 
 const ko: WorkText = (key, params) => workText('ko', key, params)
 const en: WorkText = (key, params) => workText('en', key, params)
+
+describe('why a document that exists was stopped', () => {
+  it('is said whether it was begun or not', () => {
+    const tracked: WorkStop = { why: 'cannot', cannot: 'tracked' }
+    expect(stopText(ko, tracked, false)).toContain('변경 내용 추적')
+    expect(stopText(en, tracked, true)).toContain('tracked changes')
+    expect(stopText(ko, { why: 'gone' }, false)).toBe('문서가 없어졌거나 앱 밖에서 옮겨졌습니다')
+    // a reason of a newer app
+    expect(stopText(en, { why: 'cannot', cannot: 'melted' as never }, true)).toContain("can't")
+  })
+})
 
 describe('when a document of the plan starts', () => {
   const said = (documents: PlannedDocument[], oneByOne: boolean, behind = false) =>

@@ -8,6 +8,7 @@ import type { TableBorderPreset } from '@genoffice/pptx-engine'
 import type { TableStyleFlags, TableStyleSample } from '../../shared/ipc'
 import { armColorInput } from '../color-input'
 import { MARGIN_PRESETS } from '../table-margins'
+import { TABLE_EFFECT_SECTIONS } from '../effect-presets'
 import { NO_TABLE_STYLE, TABLE_STYLE_SECTIONS, tableStyleLabel } from '../table-styles'
 import { TEXT_DIRECTIONS } from '../text-direction'
 import { restoreEditSelection, saveEditSelection } from '../TextEditOverlay'
@@ -24,7 +25,10 @@ import {
   type InsertDropKey,
   type RibbonTabCtx,
 } from './ribbon-shared'
+import { PatternPicker } from './PatternPicker'
+import { PictureIcon } from './picture-icons'
 import { MenuRows, Tool } from './RibbonParagraph'
+import { EffectsMenu } from './RibbonPictureMenus'
 import { TableIcon, type TableGlyph } from './table-icons'
 
 const ICON = 18
@@ -361,6 +365,22 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
             tools.shadeCells(hex ?? 'none', theme),
           )}
         </Big>
+        <Big
+          rb={rb}
+          label={t('ribbonShadingPattern')}
+          icon={<TableIcon name="pattern" size={BIG} />}
+          disabled={disabled}
+          dropKey="tablePattern"
+        >
+          <div className="rb-drop rb-patterns">
+            <PatternPicker
+              preset={tools.pattern?.preset}
+              fg={tools.pattern?.fg ?? BLACK}
+              bg={tools.pattern?.bg ?? '#FFFFFF'}
+              onPick={tools.patternCells}
+            />
+          </div>
+        </Big>
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupBorders')}>
@@ -455,6 +475,26 @@ export function RibbonTableDesignTab({ rb }: { rb: RibbonTabCtx }) {
             onMain={() => tools.pickTool(tool)}
           />
         ))}
+      </Group>
+      <div className="ribbon-sep" />
+      <Group label={t('ribbonTdEffects')}>
+        <Big
+          rb={rb}
+          label={t('ribbonTdEffects')}
+          icon={<PictureIcon name="effects" size={BIG} />}
+          disabled={disabled}
+          dropKey="tableEffects"
+        >
+          <div className="rb-drop">
+            <EffectsMenu
+              sections={TABLE_EFFECT_SECTIONS}
+              onPick={(pick) => {
+                setInsertDrop(null)
+                tools.addEffect(pick)
+              }}
+            />
+          </div>
+        </Big>
       </Group>
     </>
   )

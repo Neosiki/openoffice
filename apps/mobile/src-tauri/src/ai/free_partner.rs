@@ -85,6 +85,13 @@ impl FreePartnerTokenStore {
         }
     }
 
+    /// Whether a new token could be sealed now. Asked before the install request leaves:
+    /// a token that cannot be kept is lost, and each one counts against the network's
+    /// install allowance. Fails with the vault's own key store errors.
+    pub fn ensure_sealable(&self) -> MobileResult<()> {
+        self.vault.ensure_master_key()
+    }
+
     /// Keeps `token` for `base_url`, replacing any earlier token. Errors are returned.
     pub fn write(&self, base_url: &str, token: &str) -> MobileResult<()> {
         if !is_free_partner_token(token) {

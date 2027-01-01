@@ -20,7 +20,17 @@
  *     top/baselineY.
  */
 import type { TextBody, Paragraph, TextRun } from '@genoffice/pptx-engine'
-import type { RenderTextLayout, TextLine, GlyphRun, ParaFormat } from './render-tree'
+import type {
+  GlyphRun,
+  ParaFormat,
+  RenderReflection,
+  RenderShadow,
+  RenderTextLayout,
+  TextLine,
+} from './render-tree'
+import { isSpatial } from './scene3d'
+import { textArt } from './text-art'
+import { warpsAlongPath } from '@genoffice/pptx-engine/text-warp'
 import bidiFactory from 'bidi-js'
 import {
   graphemes,
@@ -111,8 +121,9 @@ interface Token {
   eaLang?: EaLang
   /** Latin word that may split mid-word at a line end (<a:pPr latinLnBrk="1">, non-Korean run) */
   midBreak?: boolean
+  innerShadow?: RenderShadow
   /** Run reflection (faded mirror below the baseline) */
-  reflection?: boolean
+  reflection?: RenderReflection
   /** Run hyperlink (TextRun.hyperlink encoding) */
   link?: string
   /** The run is an equation typeset to this box; it never splits */
@@ -130,6 +141,24 @@ function scaleHexAlpha(hex: string, factor: number): string {
   if (factor >= 1) return hex
   const a = Math.round(hexAlpha(hex) * factor * 255)
   return hex.slice(0, 7) + Math.max(0, Math.min(255, a)).toString(16).padStart(2, '0').toUpperCase()
+}
+
+/** Whether a run has an effect that is cast from the form of its letters. */
+const needsOutlines = ({ glow, reflection, innerShadow, shadow }: GlyphRun): boolean =>
+  !!glow ||
+  !!reflection ||
+  !!innerShadow ||
+  !!(shadow?.skewXDeg || shadow?.skewYDeg) ||
+  (shadow?.scaleX ?? 1) !== 1 ||
+  (shadow?.scaleY ?? 1) !== 1
+
+/** Where a shadow falls (px). */
+function shadowOffset(
+  { dist, dirDeg }: { dist: number; dirDeg: number },
+  scale: number,
+): { offsetX: number; offsetY: number } {
+  const [far, dir] = [emuToPx(dist, scale), (dirDeg * Math.PI) / 180]
+  return { offsetX: far * Math.cos(dir), offsetY: far * Math.sin(dir) }
 }
 
 // Super/subscript glyphs draw at 2/3 of the run size whatever the offset is (probe: 18pt
@@ -665,8 +694,27 @@ function tokenizeParagraph(
             },
           }
         : {}),
-      ...(run.reflection ? { reflection: true } : {}),
-      // an inner shadow lies inside the glyphs: none is closer to it than an outer one
+      ...(run.reflection
+        ? {
+            reflection: {
+              blurPx: emuToPx(run.reflection.blurRad, scale) * fontScale,
+              startAlpha: run.reflection.startA,
+              endPos: run.reflection.endPos,
+              distPx: emuToPx(run.reflection.dist, scale) * fontScale,
+            },
+          }
+        : {}),
+      ...(run.shadow?.inner
+        ? {
+            innerShadow: {
+              color: run.shadow.color,
+              blurPx: emuToPx(run.shadow.blurRad, scale) * fontScale,
+              ...shadowOffset(run.shadow, scale * fontScale),
+              inner: true as const,
+            },
+          }
+        : {}),
+      // drawn as text an inner shadow is left out: none is closer to it than an outer one
       ...(run.shadow && !run.shadow.inner
         ? {
             shadow: {
@@ -674,14 +722,7 @@ function tokenizeParagraph(
               // shadow alpha by the text fill alpha
               color: scaleHexAlpha(run.shadow.color, hexAlpha(run.color)),
               blurPx: emuToPx(run.shadow.blurRad, scale) * fontScale,
-              offsetX:
-                emuToPx(run.shadow.dist, scale) *
-                fontScale *
-                Math.cos((run.shadow.dirDeg * Math.PI) / 180),
-              offsetY:
-                emuToPx(run.shadow.dist, scale) *
-                fontScale *
-                Math.sin((run.shadow.dirDeg * Math.PI) / 180),
+              ...shadowOffset(run.shadow, scale * fontScale),
               ...(run.shadow.sx != null ? { scaleX: run.shadow.sx } : {}),
               ...(run.shadow.sy != null ? { scaleY: run.shadow.sy } : {}),
               ...(run.shadow.kxDeg ? { skewXDeg: run.shadow.kxDeg } : {}),
@@ -1510,7 +1551,8 @@ function buildLine(
       ...(tok.outline ? { outline: tok.outline } : {}),
       ...(tok.gradient ? { gradient: tok.gradient } : {}),
       ...(tok.glow ? { glow: tok.glow } : {}),
-      ...(tok.reflection ? { reflection: true } : {}),
+      ...(tok.reflection ? { reflection: tok.reflection } : {}),
+      ...(tok.innerShadow ? { innerShadow: tok.innerShadow } : {}),
       ...(tok.shadow ? { shadow: tok.shadow } : {}),
       ...(tok.blShift ? { baselineShiftPx: tok.blShift } : {}),
       ...(tok.blPct ? { baselinePct: tok.blPct } : {}),
@@ -1634,6 +1676,8 @@ function lineH(p: Paragraph, sizePx: number, scale: number, lnSpcRed = 0): numbe
 }
 
 export interface TextLayoutInput {
+  /** The shape turns in space and takes its text along: the letters are wanted as outlines */
+  turned?: boolean
   body: TextBody
   boxWidthPx: number
   boxHeightPx: number
@@ -1781,8 +1825,8 @@ export function layoutText(input: TextLayoutInput): LaidText {
     layoutAll(
       body,
       colWidth,
-      // warped text breaks at paragraph ends only: PowerPoint never wraps it to the box
-      wrap && !body.txWarp,
+      // text along a path breaks at paragraph ends only; any other warp bends the broken lines
+      wrap && !warpsAlongPath(body.txWarp?.prst),
       metrics,
       vp.scale,
       fontScale,
@@ -1848,6 +1892,29 @@ export function layoutText(input: TextLayoutInput): LaidText {
     }
   }
 
+  const turned = input.turned
+    ? ('shape' as const)
+    : body.scene3d && isSpatial(body.scene3d)
+      ? ('text' as const)
+      : undefined
+  const art =
+    body.txWarp || turned || lines.some((l) => l.runs.some(needsOutlines))
+      ? textArt({
+          lines,
+          // a warp fills all that the geometry leaves the text, whatever the insets
+          area: {
+            x: 0 - bodyInsets.l,
+            y: 0 - bodyInsets.t,
+            w: availWidth + bodyInsets.l + bodyInsets.r,
+            h: availHeight + bodyInsets.t + bodyInsets.b,
+          },
+          ...(body.txWarp ? { warp: body.txWarp } : {}),
+          turned,
+          ptPx: ptToPx(1, vp.scale),
+          metrics,
+        })
+      : null
+
   return {
     lines,
     insets,
@@ -1863,6 +1930,8 @@ export function layoutText(input: TextLayoutInput): LaidText {
     autofit: body.autofit ?? 'none',
     ...(extrusion ? { extrusion } : {}),
     ...(body.txWarp ? { txWarp: body.txWarp } : {}),
+    ...(art ? { art } : {}),
+    ...(body.flatText ? { flat: true as const } : {}),
     ...(body.scene3d ? { scene3d: body.scene3d } : {}),
   }
 }
@@ -2151,7 +2220,8 @@ function layoutTextStacked(
           ...(tok.outline ? { outline: tok.outline } : {}),
           ...(tok.gradient ? { gradient: tok.gradient } : {}),
           ...(tok.glow ? { glow: tok.glow } : {}),
-          ...(tok.reflection ? { reflection: true } : {}),
+          ...(tok.reflection ? { reflection: tok.reflection } : {}),
+          ...(tok.innerShadow ? { innerShadow: tok.innerShadow } : {}),
           ...(tok.shadow ? { shadow: tok.shadow } : {}),
           widthPx: metrics.measure(g, tok.style),
           faceDownPx: uprightLetter(metrics, g, tok.style).down,

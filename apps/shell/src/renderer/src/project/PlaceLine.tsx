@@ -30,15 +30,21 @@ export function ChangeText(props: ChangeTextProps): ReactElement {
 export function PlainPlace({
   where,
   note,
+  row,
+  end,
   children,
 }: {
   where: PlaceWhere
   note?: string
+  /** names the row for the focus */
+  row?: string
+  /** what can be done about it */
+  end?: ReactNode
   children: ReactNode
 }): ReactElement {
   const tx = useProjectTabText('align')
   return (
-    <li className="align-place">
+    <li className="align-place" data-row={row}>
       <div className="align-place-text">
         <bdi className="align-where">{whereText(tx, where)}</bdi>
         <div className="align-sentence">
@@ -46,6 +52,7 @@ export function PlainPlace({
           {note && <span className="align-note">{note}</span>}
         </div>
       </div>
+      {end}
     </li>
   )
 }

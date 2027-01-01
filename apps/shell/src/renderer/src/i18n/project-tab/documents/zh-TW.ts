@@ -2,7 +2,7 @@ import type { en } from './en'
 
 export const zhTW = {
   pickTitle: '選擇要保持一致的文件',
-  pickLead: '所選文件之間會統一日期、地點、金額等共用內容。其餘檔案作為參考資料，不會被修改。',
+  pickLead: '所選文件之間會統一日期、地點、金額等共用內容。其餘檔案作為參考資料，不會參與統一。',
   pickLater: '之後可以逐份文件變更。',
   pickSkip: '略過',
   pickCancel: '取消',

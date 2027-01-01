@@ -65,11 +65,11 @@ La configuración puede registrar GenOffice como programa predeterminado para .d
 
 ## Integración MCP (para usuarios avanzados / clientes de IA)
 
-**Integraciones** es el panel que conecta GenOffice con un agente de programación, y tiene su propio artículo: Conectar un agente de programación. La versión corta: elija una vía (la línea de comandos o MCP), siga esa sección y después abra una conversación nueva y pregunte.
+**Integraciones** es donde otros programas de IA se conectan a GenOffice, y tiene su propio artículo: Conectar un agente de programación. La versión corta: pulse **Conectar** en la fila del programa, cierre y vuelva a abrir Claude Desktop (o abra una conversación nueva en los otros programas) y pregunte.
 
-En **Servidor HTTP local**, la aplicación también puede ejecutar el servidor por su cuenta —un interruptor de activación y un puerto— y **Avanzado** añade la URL de comprobación de estado y el archivo de registro, en lugar de dejarlo en manos del asistente. Solo escucha en localhost.
+En **Configurar a mano ▸ Servidor HTTP local**, la aplicación también puede ejecutar el servidor por su cuenta —un interruptor de activación y un puerto— y **Avanzado** añade la URL de comprobación de estado y el archivo de registro. Solo escucha en localhost.
 
-En la parte superior de **Ajustes ▸ Integraciones**, **Servicios conectados** agrupa Google Drive, Notion, Canva, Bóveda de Obsidian, Korean Law MCP, kordoc MCP y tus servidores MCP personalizados encima de la conexión de agentes de código.
+En la parte superior de **Ajustes ▸ Integraciones**, **Servicios conectados** agrupa Google Drive, Notion, Canva, Bóveda de Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP y los servidores MCP personalizados que añada. Allí la IA de GenOffice usa herramientas externas; en **Usar GenOffice desde otros programas de IA** es al revés.
 
 ## Chuleta de la línea de comandos
 

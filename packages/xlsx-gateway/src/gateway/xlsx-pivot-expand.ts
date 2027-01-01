@@ -12,6 +12,7 @@ import {
   showDataAsToOoxml,
 } from '../domain/pivot-value-modes'
 import { resolveRelTarget, type MutablePackage } from './xlsx-drawing-add'
+import { decodeXmlText } from './xlsx-escapes'
 import { buildCacheDefinitionXml, buildPivotTableXml, type PivotAddition } from './xlsx-pivot-add'
 
 export class PivotExpandError extends Error {}
@@ -279,7 +280,7 @@ async function applyPivotRelayout(
   // the original carries content the builders cannot reproduce.
   assertOnlyModelledContent(pivotTableXml, 'table')
   assertOnlyModelledContent(cacheXml, 'cache')
-  const name = unescapeAttribute(
+  const name = decodeXmlText(
     /<pivotTableDefinition\b[^>]*?\bname="([^"]*)"/.exec(pivotTableXml)?.[1] ?? '',
   )
   const cacheId = Number(/\bcacheId="(\d+)"/.exec(pivotTableXml)?.[1])
@@ -499,13 +500,4 @@ function refToArea(ref: string): PivotAddition['location'] {
     endRow: area.end.row,
     endColumn: area.end.col,
   }
-}
-
-function unescapeAttribute(input: string): string {
-  return input
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&amp;', '&')
 }

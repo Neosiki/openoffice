@@ -10,7 +10,7 @@ import { READY } from './helpers/fake-project-ai'
 import { PLAN, workOf } from './helpers/fake-project-work'
 import { WorkPage } from './helpers/work-page'
 import { exactAi } from '../src/shared/project-ai-pick'
-import { panelText, workText } from '../src/renderer/src/project/work/work-text'
+import { editText, panelText, workText } from '../src/renderer/src/project/work/work-text'
 
 /** "Handing over work" in the settings of a project: each change is written, and what is picked is exact */
 
@@ -108,7 +108,7 @@ describe('how documents are written', () => {
     await open()
     const names = () => page.all('.work-set-name', pane()).map((node) => node.textContent)
     expect(names()).not.toContain(tx('cap'))
-    await page.pick(work('order'), work('together'))
+    await page.pick(editText('en', 'orderBoth'), work('together'))
     expect(names()).toContain(tx('cap'))
     await page.pick(tx('cap'), 'Up to 2')
     await page.click(page.one('input', set(tx('ask'))))
@@ -140,7 +140,7 @@ describe('how documents are written', () => {
     await page.show({ ...withSettings({}), plan: PLAN })
     await page.click(page.button('Settings'))
     await page.click(page.button(tx('title')))
-    await page.pick(work('order'), work('together'))
+    await page.pick(editText('en', 'orderBoth'), work('together'))
     await page.key('Escape')
     await page.click(page.button(work('viewPlan')))
     expect(
@@ -149,7 +149,7 @@ describe('how documents are written', () => {
     await page.key('Escape')
     await page.update(withSettings({ mode: 'turn', ask: false }))
     await page.click(page.button('Settings'))
-    expect(page.dropdown(work('order')).textContent).toBe(work('turn'))
+    expect(page.dropdown(editText('en', 'orderBoth')).textContent).toBe(work('turn'))
     expect(page.one<HTMLInputElement>('input', set(tx('ask'))).checked).toBe(false)
   })
 })

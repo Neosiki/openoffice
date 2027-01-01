@@ -75,6 +75,11 @@ export const tr = {
     'Herhangi bir sayfada değiştirilecekleri işaretleyin, sonra hepsini birden gönderin.',
   aiQueueSend: 'Düzenlemeleri gönder ({count})',
   aiQueueDiscard: 'Vazgeç',
+  aiSampleTitle: 'Grafikte örnek rakamlar kullanılsın mı?',
+  aiSampleBody:
+    'Yapay zekâ slaytlara gerçek veriler yerine uydurma örnek rakamlarla {n} grafik veya diyagram koymak istiyor. Her birinde verilerin örnek olduğu yazacak.',
+  aiSampleAllow: 'Örnek kullan',
+  aiSampleDecline: 'Ekleme',
   aiQueueDiscardConfirm: 'Kuyrukdaki tüm düzenlemeler ({count}) atılsın mı?',
   aiQueueRowEdit: 'Düzenle',
   aiQueuePending: 'Gönderilmemiş düzenlemeler: {count}',
@@ -249,6 +254,11 @@ export const tr = {
   aiTplPreviewAlt: '{name} kapak önizlemesi',
   aiTplAppliesToNew:
     "Mevcut slaytlarınız olduğu gibi kalır. Bu şablon, AI'ın bundan sonra oluşturacağı slaytlar için geçerlidir.",
+  aiTplAppliesOnGenerate:
+    'Şablon seçildi. Aşağıya bir konu girin, AI bu stilde slaytlar oluştursun.',
+  aiTplApplyToExisting: 'Mevcut slaytlara uygula',
+  aiTplApplyExistingPrompt:
+    'Seçilen şablonu, mevcut tüm metin ve verileri koruyarak tüm mevcut slaytlara uygula.',
   aiTplFontsNotice:
     'Şablon yazı tipleri bu uygulamaya dahildir. PowerPoint gibi diğer programlar farklı bir yazı tipi gösterebilir.',
   aiTplOpenFonts: 'Yazı tipleri klasörünü aç',

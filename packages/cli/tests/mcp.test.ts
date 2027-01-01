@@ -300,8 +300,9 @@ describe('mcp server', () => {
     // about 4 KiB); 145 KiB before read_style took several names at once (decision 0237,
     // under 0.1 KiB); 146 KiB before the slide ops that came with the 2026-12-24 engine:
     // SmartArt layouts, colours, styles and nodes, click actions, cell margins and text
-    // direction, merged shapes, rerouted connectors, more effects (about 4.5 KiB, decision 0274)
-    expect(bytes).toBeLessThanOrEqual(151 * 1024)
+    // direction, merged shapes, rerouted connectors, more effects (about 4.5 KiB, decision 0274);
+    // 151 KiB before pattern fills and the bevels of table cells (about 0.5 KiB, decision 0306)
+    expect(bytes).toBeLessThanOrEqual(152 * 1024)
     expect(bytes).toBeGreaterThan(60 * 1024)
   })
 

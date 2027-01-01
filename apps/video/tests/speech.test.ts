@@ -84,16 +84,17 @@ describe('an installed app', () => {
     rmSync(resources, { recursive: true, force: true })
   })
 
-  it('makes captions only when the engine came with it, which voice notes bring', async () => {
+  it('makes captions only when the program that writes down speech came with it', async () => {
     Object.assign(process, { resourcesPath: resources })
     const canHear = async () => {
       vi.resetModules()
       return (await import('../src/main/speech')).canHearSpeech()
     }
     expect(await canHear()).toBe(false)
-    const kit = join(resources, 'speech', 'kit', `${process.platform}-${process.arch}`)
-    mkdirSync(kit, { recursive: true })
-    writeFileSync(join(kit, '.stamp'), '')
+    const native = join(resources, 'native')
+    mkdirSync(native, { recursive: true })
+    const exe = process.platform === 'win32' ? '.exe' : ''
+    writeFileSync(join(native, `ieum-voice-tool${exe}`), '')
     expect(await canHear()).toBe(true)
   })
 })

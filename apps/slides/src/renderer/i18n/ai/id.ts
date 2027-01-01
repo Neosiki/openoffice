@@ -75,6 +75,11 @@ export const id = {
   aiQueueHint: 'Tandai bagian yang ingin diubah di setiap slide, lalu kirim sekaligus.',
   aiQueueSend: 'Kirim {count} suntingan',
   aiQueueDiscard: 'Buang',
+  aiSampleTitle: 'Pakai angka contoh dalam grafik?',
+  aiSampleBody:
+    'AI ingin menaruh {n} grafik atau diagram dengan angka contoh rekaan, bukan data sebenarnya, di slide. Masing-masing akan ditandai sebagai data contoh.',
+  aiSampleAllow: 'Pakai contoh',
+  aiSampleDecline: 'Jangan tambahkan',
   aiQueueDiscardConfirm: 'Buang semua {count} suntingan?',
   aiQueueRowEdit: 'Edit',
   aiQueuePending: 'Masih ada {count} suntingan yang belum dikirim',
@@ -250,6 +255,11 @@ export const id = {
   aiTplPreviewAlt: 'Pratinjau sampul {name}',
   aiTplAppliesToNew:
     'Slide yang sudah ada tidak berubah. Templat ini berlaku untuk slide yang dibuat AI mulai sekarang.',
+  aiTplAppliesOnGenerate:
+    'Templat dipilih. Masukkan topik di bawah dan AI akan membuat slide dengan gaya ini.',
+  aiTplApplyToExisting: 'Terapkan ke slide saat ini',
+  aiTplApplyExistingPrompt:
+    'Terapkan templat yang dipilih ke semua slide yang ada dengan tetap mempertahankan seluruh teks dan data yang ada.',
   aiTplFontsNotice:
     'Font templat sudah disertakan dalam aplikasi ini. Program lain seperti PowerPoint mungkin menampilkan font yang berbeda.',
   aiTplOpenFonts: 'Buka folder font',

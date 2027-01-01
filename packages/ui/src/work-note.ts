@@ -1,5 +1,11 @@
 import type { ChatMessage, ToolActivity } from '@genoffice/project-store'
-import { WORK_NOTE_TOOL, type WorkNote, type WorkStop } from '@genoffice/project-store/work-api'
+import {
+  WORK_NOTE_TOOL,
+  type CannotChange,
+  type WaitsForDocument,
+  type WorkNote,
+  type WorkStop,
+} from '@genoffice/project-store/work-api'
 
 /**
  * Lines the app wrote into a project's chat (`WorkNote`): how far the documents are that the
@@ -18,10 +24,37 @@ const isText = (value: unknown): boolean => typeof value === 'string' && value !
 /** The furthest moment a date can hold, in milliseconds */
 const LAST_MOMENT = 8.64e15
 
+const CANNOT: Record<CannotChange, true> = {
+  reference: true,
+  tracked: true,
+  hides: true,
+  password: true,
+  distribution: true,
+  signed: true,
+  'read-only': true,
+  locked: true,
+  'cloud-only': true,
+  damaged: true,
+  unsupported: true,
+  'too-large': true,
+  'linked-file': true,
+  unsaved: true,
+  recovery: true,
+  detached: true,
+  'ai-busy': true,
+  'changed-since': true,
+  'no-copy': true,
+  'check-failed': true,
+  'write-failed': true,
+  'not-made': true,
+  'hidden-file': true,
+  gone: true,
+}
+
 /** A reason this app has words for */
 function isStop(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false
-  const { reason, kind, provider, resetsAt } = value as Record<string, unknown>
+  const { cannot, reason, kind, provider, resetsAt } = value as Record<string, unknown>
   const isRun = () =>
     isText(kind) &&
     (provider === undefined || isText(provider)) &&
@@ -31,6 +64,8 @@ function isStop(value: unknown): boolean {
     'app-closed': () => true,
     'ai-off': () => true,
     folder: () => true,
+    gone: () => true,
+    cannot: () => typeof cannot === 'string' && Object.hasOwn(CANNOT, cannot),
     drive: () => true,
     limit: isRun,
     connection: isRun,
@@ -40,18 +75,34 @@ function isStop(value: unknown): boolean {
   return typeof why === 'string' && Object.hasOwn(fits, why) && fits[why as WorkStop['why']]()
 }
 
+const WAITS: ReadonlySet<unknown> = new Set<WaitsForDocument>([
+  'unsaved',
+  'held',
+  'detached',
+  'ai-busy',
+  'recovery',
+  'same-document',
+])
+
 /** The chat file lies in the person's folder: another app, or a newer one, may have written it */
 function noteOf(raw: unknown): WorkNote | null {
   if (!raw || typeof raw !== 'object') return null
-  const { note, id, name, path, count, stop } = raw as Record<string, unknown>
-  const counted = Number.isSafeInteger(count) && (count as number) >= 0
+  const { note, id, name, path, count, stop, made, left, changed, ...rest } = raw as Record<
+    string,
+    unknown
+  >
+  const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+  const counted = isCount(count)
+  const isTotal = counted && (changed === undefined || isCount(changed))
   const fits: Record<WorkNote['note'], boolean> = {
-    started: counted,
+    started: isTotal,
     made: isText(id) && isText(path),
     asking: isText(id) && isText(name) && counted,
     stopped: counted && isStop(stop),
-    'all-made': counted,
+    'all-made': isTotal,
     'answer-failed': true,
+    changed: isText(id) && isText(path) && isCount(made) && isCount(left),
+    waits: isText(id) && isText(name) && WAITS.has(rest.for),
   }
   return typeof note === 'string' && Object.hasOwn(fits, note) && fits[note as WorkNote['note']]
     ? (raw as WorkNote)

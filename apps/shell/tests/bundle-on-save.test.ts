@@ -41,13 +41,15 @@ class Tabs {
   changes = 0
   onSave!: OnSave
   private shown = new Map<string, ShownDocument>()
+  /** What was told of the project and is still being looked at */
+  private told: Promise<void>[] = []
   private front = ''
 
   start(): void {
     this.world.start({
       changed: (id) => {
         this.world.changed.push(id)
-        void this.onSave?.projectChanged(id)
+        if (this.onSave) this.told.push(this.onSave.projectChanged(id))
       },
       fileWritten: (path) => this.onSave?.writtenByApp(path),
       openWorkspace: (id, view) => {
@@ -91,6 +93,7 @@ class Tabs {
 
   /** What is known of the open documents is as new as they are */
   async idle(): Promise<void> {
+    while (this.told.length > 0) await this.told.shift()
     const documents = (this.onSave as unknown as { documents: Map<string, { running: unknown }> })
       .documents
     for (let quiet = 0; quiet < 2;) {
@@ -448,10 +451,11 @@ describe('what was known before', () => {
     await setUp([HALL])
     const { world } = tabs
     await world.snapshot()
+    const before = world.changed.length
     expect(
       await world.service.saveShared(world.id, { kind: 'date', name: '날짜', raw: '2027-03-13' }),
     ).toMatchObject({ status: 'ok' })
-    await expect.poll(() => world.changed.length).toBeGreaterThan(0)
+    await expect.poll(() => world.changed.length).toBeGreaterThan(before)
     await tabs.idle()
     await tabs.saved('t1', NEW_DAY)
     expect(tabs.lines).toEqual([['t1', ['2027-03-21'], 2, 3]])

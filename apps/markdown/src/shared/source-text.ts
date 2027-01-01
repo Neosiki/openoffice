@@ -24,7 +24,7 @@ export function readSourceText(raw: string): { text: string; format: SourceTextF
 }
 
 export function writeSourceText(text: string, format: SourceTextFormat): string {
-  const normalized = text.replace(/\r\n/g, '\n')
+  const normalized = text.replace(/\r\n?/g, '\n')
   const body = format.eol === '\r\n' ? normalized.replace(/\n/g, '\r\n') : normalized
   const withEol =
     body === '' || body.endsWith('\n')

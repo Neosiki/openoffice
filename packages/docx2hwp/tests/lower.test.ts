@@ -322,6 +322,37 @@ describe('lowering rules', () => {
     expect(lower(await parse(`${FIXTURES}/nested.docx`)).losses).toEqual([])
   })
 
+  it('uppercases text whose all-caps comes from the resolved run style', async () => {
+    const parsed = await withBlocks([
+      {
+        runs: [
+          run('hello', {
+            effective: {
+              cs: false,
+              bold: false,
+              italic: false,
+              sizeHalfPoints: 20,
+              fonts: {
+                ascii: 'Calibri',
+                eastAsia: '',
+                cs: '',
+                eaSlotEmpty: true,
+              },
+              underline: false,
+              strike: false,
+              caps: 'all',
+              vanish: false,
+              charSpacingTwips: 0,
+              source: {},
+            },
+          }),
+        ],
+      },
+    ])
+    const { plan } = lower(parsed)
+    expect(textOf(plan.body[0] as Para)).toBe('HELLO')
+  })
+
   it('writes a table of contents line as text with a right tab', async () => {
     const { plan, losses } = lower(
       await withBlocks([

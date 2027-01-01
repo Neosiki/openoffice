@@ -168,8 +168,8 @@ export async function calculatesOnOpen(bytes: Buffer): Promise<boolean> {
 }
 
 function stubBrowser(): void {
-  vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0))
-  vi.stubGlobal('cancelIdleCallback', clearTimeout)
+  // No stub for requestIdleCallback: Univer brings its own where there is none, and
+  // its row-height loop reads the deadline that one hands over.
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -240,8 +240,6 @@ export async function openForSave(
 
   const main = await import('../src/main/sheets-main')
   if (!electron.bridge.contents) main.createSheetsView({ includeAiHandlers: false })
-  // What Electron adds to a preload's process.
-  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   const exposed = electron.exposed.get('desktopApi') as DesktopApi
   const sent: unknown[][] = []

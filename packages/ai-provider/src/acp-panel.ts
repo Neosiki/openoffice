@@ -111,6 +111,12 @@ export interface AcpPanelDriver {
     /** `_meta` of `session/new` */
     meta?: Record<string, unknown> | undefined
   }>
+  /** Send `session/new`, for a program whose first answer may have to be asked for again */
+  openSession?(
+    client: AcpClient,
+    params: Record<string, unknown>,
+    timeoutMs: number,
+  ): Promise<unknown>
   /** After `session/new`: refuse a login that must not be used, apply the chosen model */
   onSession?(context: {
     client: AcpClient
@@ -670,16 +676,15 @@ async function createPanelSession(
 
     let sessionRes: unknown
     try {
-      sessionRes = await client.request(
-        'session/new',
-        {
-          cwd: workDir,
-          // the panel server is in the session's own configuration, which can give it a time limit
-          mcpServers: [],
-          ...(launch.meta ? { _meta: launch.meta } : {}),
-        },
-        PANEL_REQUEST_TIMEOUT_MS,
-      )
+      const params = {
+        cwd: workDir,
+        // the panel server is in the session's own configuration, which can give it a time limit
+        mcpServers: [],
+        ...(launch.meta ? { _meta: launch.meta } : {}),
+      }
+      sessionRes = await (driver.openSession
+        ? driver.openSession(client, params, PANEL_REQUEST_TIMEOUT_MS)
+        : client.request('session/new', params, PANEL_REQUEST_TIMEOUT_MS))
     } catch (error) {
       if (error instanceof AcpRpcRejection && isAcpAuthRequiredError(error.rpcError)) {
         throw new AiRunError('signed-out', `${driver.label} is not signed in`, {

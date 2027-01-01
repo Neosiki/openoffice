@@ -3,7 +3,7 @@
 /// the legacy comments part only mirrors it behind a "[Threaded comment]"
 /// notice. Rewriting the mirror alone leaves Excel showing the stale thread.
 
-import { decodeXlsxEscapes } from './xlsx-escapes'
+import { decodeXlsxEscapes, decodeXmlText } from './xlsx-escapes'
 import { resolveRelTarget } from './xlsx-drawing-add'
 import { nextFreeRelationshipId } from './xlsx-sheets'
 
@@ -72,17 +72,6 @@ interface ThreadEntry {
   readonly text: string
 }
 
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/&amp;/g, '&')
-}
-
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -93,7 +82,7 @@ function escapeXml(value: string): string {
 
 function attribute(tag: string, name: string): string | null {
   const found = new RegExp(`\\s${name}="([^"]*)"`).exec(tag)
-  return found ? unescapeXml(found[1]!) : null
+  return found ? decodeXmlText(found[1]!) : null
 }
 
 /// Stable person GUID derived from the display name, so the same user maps
@@ -117,7 +106,7 @@ export function personIdFor(displayName: string): string {
 /// mirror of a thread (author `tc={id}`, notice text) survives the rewrite.
 export function parseLegacyComments(commentsXml: string): Map<string, LegacyCommentEntry> {
   const authors = [...commentsXml.matchAll(/<author>([\s\S]*?)<\/author>/g)].map((match) =>
-    decodeXlsxEscapes(unescapeXml(match[1]!)),
+    decodeXlsxEscapes(decodeXmlText(match[1]!)),
   )
   const entries = new Map<string, LegacyCommentEntry>()
   for (const match of commentsXml.matchAll(/<comment\b([^>]*)>([\s\S]*?)<\/comment>/g)) {
@@ -125,7 +114,7 @@ export function parseLegacyComments(commentsXml: string): Map<string, LegacyComm
     if (ref === null) continue
     const authorId = Number(attribute(match[1]!, 'authorId') ?? -1)
     const text = [...match[2]!.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)]
-      .map((part) => decodeXlsxEscapes(unescapeXml(part[1]!)))
+      .map((part) => decodeXlsxEscapes(decodeXmlText(part[1]!)))
       .join('')
     entries.set(ref, { author: authors[authorId] ?? '', text })
   }
@@ -147,7 +136,7 @@ function parseThreads(xml: string): Map<string, ThreadEntry[]> {
       dT: attribute(match[1]!, 'dT') ?? '',
       done: attribute(match[1]!, 'done') === '1',
       parentId: attribute(match[1]!, 'parentId'),
-      text: textMatch ? unescapeXml(textMatch[1]!) : '',
+      text: textMatch ? decodeXmlText(textMatch[1]!) : '',
     }
     const list = threads.get(ref)
     if (list) list.push(entry)

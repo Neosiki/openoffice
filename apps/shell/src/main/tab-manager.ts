@@ -1212,6 +1212,19 @@ export class TabManager {
     return id
   }
 
+  /**
+   * A new, unsaved map tab that starts from outline text (the AI mind map
+   * card's "make a GenOffice mind map"): the view is created and the text
+   * queued in the same tick, before its renderer can ask.
+   */
+  openMindmapFromOutline(outline: string): string {
+    const id = this.openMindmapTab()
+    const contents = this.webContentsForTab(id)
+    if (!contents) throw new Error('the new tab could not be opened')
+    queueMindmapSeedFor(contents, { outline })
+    return id
+  }
+
   /** Opens an HWP/HWPX file, or with no path a new blank document that has no file until it is saved */
   openHwpTab(
     openPath?: string,

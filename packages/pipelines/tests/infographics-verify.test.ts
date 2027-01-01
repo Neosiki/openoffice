@@ -367,21 +367,20 @@ describe('evidence that cannot be trusted', () => {
     ).toMatch(/^0 the evidence gives 30 for this row, not 45/m)
   })
 
-  it('rejects a column table whose label and value cannot be paired by position', () => {
-    expect(
-      reasons(
-        verify(
-          request('kpi', [
-            row({
-              label: '이익',
-              period: '2024',
-              value: 56,
-              evidence: '| 연도 | 매출 | 이익 | | 2024 | 1,234 | 56 |',
-            }),
-          ]),
-        ),
-      ),
-    ).toMatch(/^0 the evidence gives 1234 for this row, not 56/m)
+  it('pairs a value with its label by the column of a table (infographics-table.test.ts)', () => {
+    const profit = (value: number) =>
+      verify(
+        request('kpi', [
+          row({
+            label: '이익',
+            period: '2024',
+            value,
+            evidence: '| 연도 | 매출 | 이익 | | 2024 | 1,234 | 56 |',
+          }),
+        ]),
+      )
+    expect(profit(56).ok).toBe(true)
+    expect(reasons(profit(57))).toMatch(/^0 the evidence gives 1234 for this row, not 57/m)
   })
 
   it('rejects a passage that pairs the label with more than one number', () => {

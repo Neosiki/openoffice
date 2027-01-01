@@ -424,7 +424,7 @@ class Generator {
             border: {
               bottom: {
                 style: BorderStyle.SINGLE,
-                size: node.heightPx ? Math.max(6, Math.round(node.heightPx * 8)) : 6,
+                size: node.heightPx ? Math.max(6, context.pxToBorderEighths(node.heightPx)) : 6,
                 color: node.color || 'CCCCCC',
               },
             },

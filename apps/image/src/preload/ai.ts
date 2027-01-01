@@ -5,6 +5,7 @@ import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
 import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels'
 import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { connectorAttachBridge } from '@genoffice/electron-utils/connector-attach-bridge'
 import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector-attach-channels'
 import { docAttachBridge } from '@genoffice/electron-utils/doc-attach-bridge'
@@ -110,6 +111,7 @@ export const ai = aiBridge(AI_CHANNELS)
 export function exposeSharedAiBridges(): void {
   const appChoice = appChoiceBridge()
   contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+  contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
   contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
     get: appChoice.get,
     onChange: appChoice.onChange,

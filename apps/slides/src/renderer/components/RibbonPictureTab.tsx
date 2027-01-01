@@ -302,7 +302,7 @@ export function RibbonPictureTab({ rb, tab }: { rb: RibbonTabCtx; tab: PictureTa
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonPicAccessibility')}>
-        <button className="rb-big" disabled={!picture?.single} onClick={tools.altText}>
+        <button className="rb-big" disabled={!picture?.single} onClick={() => tools.altText()}>
           <span className="rb-big-icon">{big('altText')}</span>
           <span>{t('ribbonPicAltText')}</span>
         </button>

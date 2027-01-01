@@ -17,6 +17,7 @@ import {
   type BaseValueObject,
 } from '@univerjs/engine-formula'
 
+import { extractFunctionNames } from './formula-functions'
 import { getLang } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'
 
@@ -70,16 +71,11 @@ export function koreanNumberString(value: number, type: 1 | 2 | 3): string {
   }
 }
 
-const matchesOutsideText = (formula: string, call: RegExp): boolean =>
-  formula.split('"').some((text, index) => index % 2 === 0 && call.test(text.toUpperCase()))
-
-const NUMBERSTRING_CALL = /(?:^|[^A-Z0-9_.])NUMBERSTRING\s*\(/
-const DOLLAR_CALL = /(?:^|[^A-Z0-9_.])DOLLAR\s*\(/
-
 export const callsNumberString = (formula: string): boolean =>
-  matchesOutsideText(formula, NUMBERSTRING_CALL)
+  /NUMBERSTRING/i.test(formula) && extractFunctionNames(formula).includes('NUMBERSTRING')
 
-export const callsDollar = (formula: string): boolean => matchesOutsideText(formula, DOLLAR_CALL)
+export const callsDollar = (formula: string): boolean =>
+  /DOLLAR/i.test(formula) && extractFunctionNames(formula).includes('DOLLAR')
 
 const HAS_HANGUL = /[\uAC00-\uD7A3]/
 let executorInstalled = false

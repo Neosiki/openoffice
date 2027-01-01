@@ -19,7 +19,7 @@ export const pl = {
   deleteOne: 'Usuń {name}',
   models: 'Modele transkrypcji',
   modelsDesc:
-    'Modele zamieniające nagrania na tekst zajmują {size} na tym komputerze. Po usunięciu zostaną pobrane ponownie, gdy będą potrzebne.',
+    'Modele zamieniające nagrania i dyktowanie na tekst zajmują {size} na tym komputerze. Po usunięciu zostaną pobrane ponownie, gdy będą potrzebne.',
   modelsDelete: 'Usuń modele',
   modelsConfirm:
     'Usunąć modele transkrypcji? Trwająca transkrypcja zostanie zatrzymana. Nagrania i tekst pozostaną.',

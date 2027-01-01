@@ -8,6 +8,7 @@ import type { AgentStreamRequest, AgentTransport } from '@genoffice/agent-core'
 import {
   generatedPageRange,
   mergeQcPages,
+  dropQcPage,
   createSlideFixSkill,
   isUnsupportedImageInputError,
   isQcEnabled,
@@ -209,5 +210,13 @@ describe('vision capability fallback', () => {
     expect(message).not.toHaveProperty('images')
     expect(request?.system).toContain('NO rendered screenshot is attached')
     expect(message?.role === 'user' ? message.text : '').toContain('No image is attached')
+  })
+})
+
+describe('dropQcPage', () => {
+  it('drops a removed page and shifts the later ones back', () => {
+    expect(dropQcPage([0, 2, 3, 5], 3)).toEqual([0, 2, 4])
+    expect(dropQcPage([0, 1], 4)).toEqual([0, 1])
+    expect(dropQcPage([2], 0)).toEqual([1])
   })
 })

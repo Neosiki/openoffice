@@ -96,7 +96,9 @@ function translateBlock(b: TreeBlock, lang: string, tr: Translations): TreeBlock
       const caption = translateCaption(b.caption, lang, tr)
       if (!any && !caption) return null
       const out: TableBlock = { ...marked(b, lang), table: { ...b.table, cells } }
+      // Untranslated cells keep their source text; an untranslated caption does too.
       if (caption) out.caption = caption
+      else if (b.caption) out.caption = b.caption
       else delete out.caption
       return out
     }

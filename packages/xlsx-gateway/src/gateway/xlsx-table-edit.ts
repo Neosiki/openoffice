@@ -1,4 +1,5 @@
 import { relsPathFor, resolveRelTarget, type MutablePackage } from './xlsx-drawing-add'
+import { decodeXmlText } from './xlsx-escapes'
 import { escapeRegExp, removeRelationshipById } from './xlsx-sheets'
 import {
   TABLE_REL_TYPE,
@@ -88,7 +89,7 @@ function tableNames(xml: string): string[] {
   const names: string[] = []
   for (const attribute of ['displayName', 'name']) {
     const value = new RegExp(`\\b${attribute}="([^"]*)"`).exec(open)?.[1]
-    if (value) names.push(unescapeAttribute(value))
+    if (value) names.push(decodeXmlText(value))
   }
   return names
 }
@@ -372,12 +373,4 @@ function parseAttributes(openTag: string): Map<string, string> {
 
 function serializeAttributes(attributes: Map<string, string>): string {
   return [...attributes].map(([key, value]) => `${key}="${value}"`).join(' ')
-}
-
-function unescapeAttribute(input: string): string {
-  return input
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&')
 }

@@ -149,6 +149,26 @@ export const es = {
     'Un asistente de IA, desactivado al principio, que funciona con una clave API o una conexión gratuita.',
   homeHelpNew010Mobile:
     'Compartir y recibir archivos, vista de lectura para HWP, guía de bienvenida, gestión del almacenamiento y pantalla encendida mientras lees.',
+  homeHelpNew109PdfRead:
+    'Leer PDF: puedes ver dos páginas a la vez, poner el papel en crema u oscuro o mostrar solo el texto. La aplicación también puede leer en voz alta con una voz del dispositivo.',
+  homeHelpNew109PdfStudy:
+    'Escribir y estudiar en PDF: hay pincel, bolígrafo discontinuo, más papeles de notas e imágenes. Convierte la escritura a mano en texto y tapa con cinta lo que quieras memorizar. Si grabas mientras escribes, al escuchar puedes tocar lo escrito para oír el sonido desde ese momento.',
+  homeHelpNew109Drive:
+    'Google Drive: conéctalo en Ajustes para abrir y editar los archivos que elijas en Drive. Al guardar, vuelven a subirse a Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: en libros con muchísimos valores, deshacer un cambio y luego guardar podía borrar los valores de algunas celdas. Ya está corregido. Comprueba si faltan valores en los archivos que guardaste así.',
+  homeHelpNew109SheetTouch:
+    'Excel: tocar dos veces una celda a menudo no la abría y Pegar en el menú de la celda no hacía nada. Ambos problemas están corregidos.',
+  homeHelpNew109Voice:
+    'Notas de voz: los apuntes que escribes mientras grabas aparecen entre el texto, y la transcripción se puede convertir en un archivo de texto, Excel o CSV. Si no entra sonido, puedes cambiar de micrófono.',
+  homeHelpNew109Scan:
+    'Escaneos: el texto de un PDF escaneado se puede reconocer en el dispositivo para buscarlo y copiarlo. Además, la aplicación podía cerrarse al escanear muchas páginas. Ya está corregido.',
+  homeHelpNew109PdfLarge:
+    'PDF: la pantalla ya no se bloquea durante segundos al escribir en un documento grande o guardarlo. Al empezar a editar, el último bolígrafo que usaste escribe enseguida.',
+  homeHelpNew109Hwp:
+    'HWP: elige la alineación directamente en la barra de herramientas. El texto eliminado con el control de cambios activo se mostraba y guardaba como texto normal. Ya está corregido.',
+  homeHelpNew109IosHangul:
+    'iPhone y iPad: el coreano escrito en una celda de Excel salía desordenado. Ya está corregido. Si te sigue pasando, avísanos con Enviar comentarios.',
   homeHelpNew108Voice:
     'Novedad: notas de voz. Graba una reunión o una conversación y lee quién dijo qué. La transcripción se hace en el dispositivo; los modelos de voz (unos 640 MB) se descargan una sola vez.',
   homeHelpNew108PdfInk:

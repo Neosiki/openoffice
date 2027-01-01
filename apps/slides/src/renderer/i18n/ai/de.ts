@@ -76,6 +76,11 @@ export const de = {
     'Markieren Sie auf allen Folien, was geändert werden soll, und senden Sie alles auf einmal.',
   aiQueueSend: 'Änderungen senden ({count})',
   aiQueueDiscard: 'Verwerfen',
+  aiSampleTitle: 'Beispielzahlen in einem Diagramm verwenden?',
+  aiSampleBody:
+    'Die KI möchte {n} Diagramm(e) oder Grafik(en) mit erfundenen Beispielzahlen statt echter Daten auf die Folien setzen. Jedes wird als Beispieldaten gekennzeichnet.',
+  aiSampleAllow: 'Beispiele verwenden',
+  aiSampleDecline: 'Nicht hinzufügen',
   aiQueueDiscardConfirm: 'Alle vorgemerkten Änderungen verwerfen ({count})?',
   aiQueueRowEdit: 'Bearbeiten',
   aiQueuePending: 'Nicht gesendete Änderungen: {count}',
@@ -253,6 +258,11 @@ export const de = {
   aiTplPreviewAlt: 'Titelfolien-Vorschau: {name}',
   aiTplAppliesToNew:
     'Deine vorhandenen Folien bleiben unverändert. Diese Vorlage gilt für Folien, die die KI ab jetzt erstellt.',
+  aiTplAppliesOnGenerate:
+    'Vorlage ausgewählt. Gib unten ein Thema ein, und die KI erstellt Folien in diesem Stil.',
+  aiTplApplyToExisting: 'Auf aktuelle Folien anwenden',
+  aiTplApplyExistingPrompt:
+    'Wende die ausgewählte Vorlage auf alle vorhandenen Folien an und behalte dabei alle vorhandenen Texte und Daten bei.',
   aiTplFontsNotice:
     'Die Schriftarten der Vorlage sind in dieser App enthalten. Andere Programme wie PowerPoint zeigen möglicherweise eine andere Schriftart an.',
   aiTplOpenFonts: 'Schriftartenordner öffnen',

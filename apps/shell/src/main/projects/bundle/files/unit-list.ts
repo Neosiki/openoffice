@@ -84,6 +84,11 @@ export class UnitList {
   private readonly outer: { list: UnitSource[]; branches: UnitSource[][] }[] = []
   private readonly claimed = new Set<string>()
 
+  /** How many units there are so far, which is the id of the next one */
+  get size(): number {
+    return this.current.length
+  }
+
   /** Takes a part on. False when it has been read already: two slides can show one chart. */
   claim(part: string): boolean {
     if (this.claimed.has(part)) return false
@@ -102,6 +107,12 @@ export class UnitList {
   /** Text that is not in the characters of a part (a name in an attribute), only shown */
   addNote(text: string, where: PlaceWhere, manual: ManualReason): void {
     this.add(unitSource([{ fixed: text }], { where, manual }))
+  }
+
+  /** The name a table cell has as a field; `cell`: where it is written */
+  addCellName(text: string, cell: Span): void {
+    const details = { where: { area: 'field' as const }, manual: 'field' as const }
+    this.add(unitSource([{ fixed: text, nameOf: cell }], details))
   }
 
   /** Two or more ways to write the same content follow, each between `openBranch` and the next */

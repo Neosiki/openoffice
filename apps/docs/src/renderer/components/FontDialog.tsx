@@ -4,6 +4,7 @@ import type { Selection, Transaction } from '@tiptap/pm/state'
 import { Dropdown, isSymbolFontFamily, type DropdownOption } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
+  familiesAndWeights,
   fontFamiliesFor,
   fontFamilyLabel,
   splitHangulFamilies,
@@ -202,7 +203,11 @@ export function FontDialog({
     systemFamiliesBesidesCandidates(fontFamilies, allSystemFontFamilies),
     koFontInfo,
   )
-  const systemFontFamilies = [...systemSplit.hangul, ...systemSplit.other]
+  // a weight is a font of its own to Word, listed after its family
+  const fontNames = familiesAndWeights(
+    [...fontFamilies, ...systemSplit.hangul, ...systemSplit.other],
+    fontInfo,
+  )
   const textAttrs = editor.getAttributes('docTextStyle')
   const initialStyle = editor.isActive('bold')
     ? editor.isActive('italic')
@@ -293,14 +298,7 @@ export function FontDialog({
         value={value}
         ariaLabel={label}
         options={[
-          ...fontFamilies.map((f): DropdownOption => ({
-            value: f,
-            label: fontFamilyLabel(f, koFontInfo),
-            render: (
-              <span style={{ fontFamily: cssFontFamily(f) }}>{fontFamilyLabel(f, koFontInfo)}</span>
-            ),
-          })),
-          ...systemFontFamilies.map((f): DropdownOption => ({
+          ...fontNames.map((f): DropdownOption => ({
             value: f,
             label: fontFamilyLabel(f, koFontInfo),
             render: (
@@ -310,7 +308,7 @@ export function FontDialog({
               </span>
             ),
           })),
-          ...(value && !fontFamilies.includes(value) && !systemFontFamilies.includes(value)
+          ...(value && !fontNames.includes(value)
             ? [{ value, label: value } as DropdownOption]
             : []),
         ]}

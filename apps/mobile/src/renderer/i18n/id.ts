@@ -117,6 +117,7 @@ export const id = {
   saveStateDirty: 'Belum disimpan',
   saveStateSaving: 'Menyimpan…',
   saveStateFailed: 'Gagal menyimpan',
+  doneSaveCancelled: 'Penyimpanan dibatalkan. Perubahan belum disimpan ke file.',
   readonlyShareNotice: 'File berbagi sementara tidak dapat ditimpa. Gunakan Simpan Sebagai.',
   hwpTrackingDroppedNotice:
     'Dokumen pelacakan dibuka sebagai teks saat ini. Riwayat perubahan tidak disimpan.',

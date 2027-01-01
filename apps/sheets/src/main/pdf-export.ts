@@ -19,6 +19,7 @@ import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variant
 import { printOptionsFor } from './print-options'
 import { sheetsTemplateFontsDir, withTemplateFontFaces } from './template-fonts'
 import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
+import { PRINT_CANCELED, isNativeWayland } from '@genoffice/electron-utils/print-window'
 
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import type { PDFDocument } from 'pdf-lib'
@@ -191,7 +192,9 @@ export async function printWorkbook(
   try {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
     await Promise.race([window.loadFile(htmlPath), gone])
-    if (process.platform === 'win32' && request.deviceName === undefined) {
+    // on Wayland the dialog of a hidden window ends the app (printHtmlDocument)
+    const waylandDialog = request.deviceName === undefined && isNativeWayland()
+    if ((process.platform === 'win32' && request.deviceName === undefined) || waylandDialog) {
       window.show()
       window.focus()
     }
@@ -218,6 +221,10 @@ export async function printWorkbook(
     }
     const outcome = await Promise.race([
       new Promise<{ success: boolean; failureReason: string }>((resolve) => {
+        // print() never answers for a window closed under its dialog
+        if (waylandDialog) {
+          window.once('closed', () => resolve({ success: false, failureReason: PRINT_CANCELED }))
+        }
         window.webContents.print(printOpts, (success, failureReason) =>
           resolve({ success, failureReason }),
         )
@@ -231,7 +238,7 @@ export async function printWorkbook(
   } catch (error: unknown) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   } finally {
-    window.destroy()
+    if (!window.isDestroyed()) window.destroy()
     await rm(workDir, { recursive: true, force: true })
   }
 }

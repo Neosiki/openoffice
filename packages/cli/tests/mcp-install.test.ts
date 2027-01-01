@@ -25,7 +25,17 @@ describe('genoffice mcp list', () => {
     expect(r.json().detail.launcher).toBe(LAUNCHER)
     const agents = r.json().detail.agents as Array<Record<string, unknown>>
     expect(agents.map((a) => a.agent).sort()).toEqual(
-      ['claude-code', 'codex', 'copilot', 'cursor', 'gemini', 'opencode', 'windsurf'].sort(),
+      [
+        'claude-desktop',
+        'claude-code',
+        'codex',
+        'copilot',
+        'cursor',
+        'vscode',
+        'gemini',
+        'opencode',
+        'windsurf',
+      ].sort(),
     )
     expect(agents.find((a) => a.agent === 'cursor')).toMatchObject({
       detected: true,
@@ -86,7 +96,7 @@ describe('genoffice mcp install', () => {
     })
   })
 
-  it('appends a TOML table for Codex and replaces a stale one with its sub-tables', async () => {
+  it('appends a TOML table for Codex and updates a stale one, keeping what was added to it', async () => {
     const m = fakeMachine(['.codex'])
     const file = join(m.home, '.codex', 'config.toml')
     writeFileSync(
@@ -121,7 +131,7 @@ describe('genoffice mcp install', () => {
     expect(replaced.json().detail.agents[0].status).toBe('updated')
     expect(readFileSync(file, 'utf-8')).toBe(
       '[mcp_servers.other]\ncommand = "npx"\n\n[projects."/tmp/x"]\ntrust_level = "trusted"\n\n' +
-        `[mcp_servers.ieumoffice]\ncommand = ${JSON.stringify(LAUNCHER)}\nargs = ["mcp"]\n`,
+        `[mcp_servers.ieumoffice]\ncommand = ${JSON.stringify(LAUNCHER)}\nargs = ["mcp"]\n\n[mcp_servers.ieumoffice.env]\nFOO = "1"\n`,
     )
   })
 
@@ -174,7 +184,7 @@ describe('genoffice mcp install', () => {
         .map((a: any) => a.agent)
         .sort(),
     ).toEqual(['copilot', 'gemini', 'opencode'])
-    expect(rows.filter((a: any) => a.status === 'not_detected').length).toBe(4)
+    expect(rows.filter((a: any) => a.status === 'not_detected').length).toBe(6)
     expect(readJson(join(m.home, '.copilot', 'mcp-config.json')).mcpServers.ieumoffice).toEqual({
       type: 'local',
       command: LAUNCHER,
@@ -267,12 +277,12 @@ describe('genoffice mcp install summaries', () => {
     const r = await run(['mcp', 'install', 'all', '--json'], { env: m.env })
     expect(r.code).toBe(0)
     expect(r.json().summary).toBe(
-      'nothing registered: 5 agent(s) not detected, 2 agent(s) left alone (see warnings)',
+      'nothing registered: 7 agent(s) not detected, 2 agent(s) left alone (see warnings)',
     )
     expect(r.json().warnings).toHaveLength(2)
     const u = await run(['mcp', 'uninstall', 'all', '--json'], { env: m.env })
     expect(u.json().summary).toBe(
-      'nothing removed: 5 agent(s) not detected, 2 agent(s) left alone (see warnings)',
+      'nothing removed: 7 agent(s) not detected, 2 agent(s) left alone (see warnings)',
     )
   })
 

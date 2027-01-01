@@ -6,5 +6,5 @@ export const hi = {
   homeAsking: '{count} सवाल',
   homeStopped: 'रुके हुए: {count}',
   homeMade: '{count, plural, one {# नया दस्तावेज़} other {# नए दस्तावेज़}}',
-  homeWriting: 'लिखे जा रहे: {count}',
+  homeWriting: 'काम जारी: {count}',
 } satisfies Record<keyof typeof en, string>

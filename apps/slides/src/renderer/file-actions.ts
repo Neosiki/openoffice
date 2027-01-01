@@ -92,7 +92,7 @@ export async function save(getCtx: () => ActionCtx, auto = false): Promise<boole
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       if (r.path) ctx.setPath(r.path)
-      ctx.setDirty(r.passwordPending === true)
+      ctx.setDirty(r.dirty === true)
       const saved = t('appStatusSaved')
       ctx.setStatus(saved)
       if (!auto) showToast(saved)
@@ -129,7 +129,7 @@ export async function saveIntoProject(getCtx: () => ActionCtx): Promise<boolean>
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       if (r.path) ctx.setPath(r.path)
-      ctx.setDirty(false)
+      ctx.setDirty(r.dirty === true)
       ctx.setStatus(t('appStatusSaved'))
       return true
     }
@@ -156,7 +156,7 @@ export async function saveAs(getCtx: () => ActionCtx): Promise<void> {
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
       ctx.setPath(r.path ?? ctx.path)
-      ctx.setDirty(r.passwordPending === true)
+      ctx.setDirty(r.dirty === true)
       const saved = t('appStatusSavedAs')
       ctx.setStatus(saved)
       showToast(saved)

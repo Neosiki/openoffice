@@ -55,6 +55,14 @@ describe('needsOoxmlNormalization', () => {
     ).toBe(false)
   })
 
+  it('detects universal measures written with single quotes', () => {
+    expect(
+      needsOoxmlNormalization(
+        `<w:document xmlns:w="${W_TRANS}"><w:body><w:p><w:r><w:rPr><w:sz w:val='12pt'/></w:rPr></w:r></w:p></w:body></w:document>`,
+      ),
+    ).toBe(true)
+  })
+
   it('detects strict URIs and non-canonical prefixes', () => {
     expect(needsOoxmlNormalization(`<w:document xmlns:w="${W_STRICT}"/>`)).toBe(true)
     expect(needsOoxmlNormalization(`<fake:document xmlns:fake="${W_TRANS}"/>`)).toBe(true)
@@ -292,6 +300,16 @@ describe('parseDocx over normalized packages', () => {
     expect(normalized).toContain(
       '<w:pgMar w:top="2160" w:right="1440" w:bottom="1440" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/>',
     )
+  })
+
+  it('reads a single-quoted universal measure on a transitional run', async () => {
+    const bytes = await buildDocxBytes(
+      `${XML_DECL}<w:document xmlns:w="${W_TRANS}"><w:body>` +
+        `<w:p><w:r><w:rPr><w:sz w:val='12pt'/><w:szCs w:val='12pt'/></w:rPr><w:t>Sized</w:t></w:r></w:p>` +
+        '</w:body></w:document>',
+    )
+    const doc = await parseDocx(bytes)
+    expect(doc.blocks[0].runs![0]!.sizeHalfPoints).toBe(24)
   })
 
   it('reads a universal measure that only the styles part carries', async () => {

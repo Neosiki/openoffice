@@ -7,5 +7,5 @@ export const cs = {
   homeStopped: 'Zastaveno: {count}',
   homeMade:
     '{count, plural, one {# nový dokument} few {# nové dokumenty} other {# nových dokumentů}}',
-  homeWriting: 'Píše se: {count}',
+  homeWriting: 'Rozpracováno: {count}',
 } satisfies Record<keyof typeof en, string>

@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap17="http://schemas.microsoft.com/appx/manifest/uap/windows10/17" IgnorableNamespaces="uap uap17 rescap">
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:uap17="http://schemas.microsoft.com/appx/manifest/uap/windows10/17" IgnorableNamespaces="uap uap3 uap17 rescap">
   <Identity Name="Junil.243559DCD0E51" Publisher="CN=F79CC9B7-FA2E-4C78-B60B-068AB9A1EACA" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>이음오피스</DisplayName>
@@ -179,6 +179,10 @@
           </uap:FileTypeAssociation>
         </uap:Extension>
         <!--/voice-->
+        <!-- Document links from web pages; the installer registers the same (installer.nsh) -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="ieumoffice" Parameters="&quot;--&quot; &quot;%1&quot;" />
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

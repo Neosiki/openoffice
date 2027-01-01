@@ -2,7 +2,12 @@
  * Drawing side of the behaviour-driven animation effects: the reveal filters of
  * <p:animEffect> as clip paths, and the colour effects as a recoloured copy of the node.
  */
-import type { RenderFill, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import {
+  withLines,
+  type RenderFill,
+  type RenderNode,
+  type ShapeRenderNode,
+} from '@genoffice/pptx-render'
 import { grownGradient } from '../shared/text-pieces'
 import type { AnimTint, NodeAnimState } from './animation-play'
 
@@ -354,12 +359,14 @@ export function tintNode(
   }
   if (colors.text && shape.text) {
     const tints = colors.text
+    const { art } = shape.text
     out.text = {
       ...shape.text,
       lines: shape.text.lines.map((line) => ({
         ...line,
         runs: line.runs.map((run) => ({ ...run, color: tintAll(run.color, tints) })),
       })),
+      ...(art ? { art: art.map((n) => ({ ...n, fill: tints.reduce(tintFill, n.fill) })) } : {}),
     }
   }
   return out
@@ -422,18 +429,18 @@ export function restyleText(
   })
   return {
     ...shape,
-    text: {
-      ...shape.text,
+    text: withLines(
+      shape.text,
       // grown text is drawn in a wider band than its paragraph's own: the other paragraphs
       // must not show through it, so they are left out of this drawing
-      lines: all.map((line, i) =>
+      all.map((line, i) =>
         para != null && paraOf[i] !== para
           ? k !== 1
             ? { ...line, runs: [] }
             : line
           : restyled(line),
       ),
-    },
+    ),
   } as ShapeRenderNode
 }
 
@@ -444,7 +451,10 @@ export function withoutText(node: RenderNode): RenderNode {
   if (!shape.text) return node
   return {
     ...shape,
-    text: { ...shape.text, lines: shape.text.lines.map((line) => ({ ...line, runs: [] })) },
+    text: withLines(
+      shape.text,
+      shape.text.lines.map((line) => ({ ...line, runs: [] })),
+    ),
   } as ShapeRenderNode
 }
 

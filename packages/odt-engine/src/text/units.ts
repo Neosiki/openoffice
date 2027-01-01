@@ -15,10 +15,13 @@ const TWIPS_PER_UNIT: Record<string, number> = {
 /** An ODF length (`0.529cm`, `12pt`) in twips (unrounded); undefined when not a length. */
 export function lengthToTwips(value: string | undefined | null): number | undefined {
   if (value === undefined || value === null) return undefined
-  const m = /^\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(cm|mm|inch|in|pt|pc|px)\s*$/.exec(value)
+  // ODF allows omitting the unit when the value is zero (`fo:margin-left="0"`).
+  const m = /^\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s*(cm|mm|inch|in|pt|pc|px)?\s*$/.exec(value)
   if (!m) return undefined
   const n = parseFloat(m[1])
-  return Number.isFinite(n) ? n * TWIPS_PER_UNIT[m[2]] : undefined
+  if (!Number.isFinite(n)) return undefined
+  if (!m[2]) return n === 0 ? 0 : undefined
+  return n * TWIPS_PER_UNIT[m[2]]
 }
 
 /** Rounded twips of an ODF length. */

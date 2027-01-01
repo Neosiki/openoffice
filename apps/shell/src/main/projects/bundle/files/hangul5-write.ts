@@ -19,14 +19,14 @@ import type { Piece } from './units'
 import type { HwpRecord } from '../../../../../../hwp/src/main/hwp5-file'
 
 /** Where the header of a paragraph has its counts; the top bit of the first is a flag */
-const COUNT_FLAG = 0x80000000
-const SHAPES_AT = 12
-const RANGES_AT = 14
-const LINES_AT = 16
-const COUNTS_END = 18
+export const COUNT_FLAG = 0x80000000
+export const SHAPES_AT = 12
+export const RANGES_AT = 14
+export const LINES_AT = 16
+export const COUNTS_END = 18
 
 // eslint-disable-next-line no-control-regex -- the characters that are controls in this format
-const UNWRITABLE = /[\u0000-\u001f]/
+export const UNWRITABLE = /[\u0000-\u001f]/
 
 /** New characters for a stretch of a paragraph, in positions of its text */
 interface Change {
@@ -49,7 +49,8 @@ function moved(changes: readonly Change[], position: number): number {
   return position + by
 }
 
-const childOf = (node: RecordNode, tag: number) => node.children.find((child) => child.tag === tag)
+export const childOf = (node: RecordNode, tag: number) =>
+  node.children.find((child) => child.tag === tag)
 
 /**
  * The records of a paragraph with its text changed: new content by the number of the
@@ -124,11 +125,14 @@ function changedParagraph(
   return out
 }
 
-/** New bytes for the sections that have a change in them, by their path */
-export function changedSections(
+/** New content by the number of the record; null for a record that goes */
+export type RecordContents = Map<number, Buffer | null>
+
+/** What the records of the sections change to when the text of these pieces does */
+export function changedRecords(
   changes: PieceChanges,
   paragraphs: ReadonlyMap<Piece, ParagraphRecord>,
-): Map<string, Buffer> {
+): Map<RecordStream, RecordContents> {
   const byParagraph = new Map<RecordNode, { stream: RecordStream; changes: Change[] }>()
   for (const [piece, own] of changes) {
     const { stream, node } = paragraphs.get(piece)!
@@ -140,15 +144,23 @@ export function changedSections(
       known.changes.push({ from: pieceAt + from, to: pieceAt + to, text, pieceAt })
     }
   }
-  const contents = new Map<RecordStream, Map<number, Buffer | null>>()
+  const contents = new Map<RecordStream, RecordContents>()
   for (const [node, { stream, changes: own }] of byParagraph) {
     own.sort((a, b) => a.from - b.from || a.to - b.to)
-    const known = contents.get(stream) ?? new Map<number, Buffer | null>()
+    const known: RecordContents = contents.get(stream) ?? new Map()
     contents.set(stream, known)
     for (const [index, content] of changedParagraph(stream, node, own)) known.set(index, content)
   }
+  return contents
+}
+
+/** New bytes for the sections that have a change in them, by their path */
+export function changedSections(
+  changes: PieceChanges,
+  paragraphs: ReadonlyMap<Piece, ParagraphRecord>,
+): Map<string, Buffer> {
   return new Map(
-    [...contents].map(([{ path, data, records }, own]) => {
+    [...changedRecords(changes, paragraphs)].map(([{ path, data, records }, own]) => {
       const chunks = records.map((record, n) => {
         const content = own.get(n)
         if (content === undefined) return data.subarray(record.start, record.end)

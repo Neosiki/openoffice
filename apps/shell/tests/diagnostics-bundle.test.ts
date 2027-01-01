@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import type { IpcMain } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
 import { LANGS } from '@genoffice/i18n'
-import { buildDiagnosticsPreview, buildDiagnosticsZip } from '../src/main/diagnostics-bundle'
+import {
+  buildDiagnosticsPreview,
+  buildDiagnosticsZip,
+  DIAGNOSTICS_CHANNELS,
+  registerDiagnosticsIpc,
+} from '../src/main/diagnostics-bundle'
 import { diagnosticsUiText } from '../src/renderer/src/i18n/strings-diagnostics'
 
 describe('diagnostics bundle whitelist and ZIP export', () => {
@@ -55,6 +62,39 @@ describe('diagnostics bundle whitelist and ZIP export', () => {
     expect(zip.readUInt32LE(0)).toBe(0x04034b50)
     expect(zip.toString('utf8')).toContain('app-info.json')
     expect(zip.toString('utf8')).toContain('crash-summary.jsonl')
+  })
+
+  it('names the file by the day on this PC, also before nine in Korea', async () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'Asia/Seoul'
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-01T08:00:00+09:00'))
+    try {
+      const handlers = new Map<string, () => unknown>()
+      const ipcMain = {
+        removeHandler: () => undefined,
+        handle: (channel: string, handler: () => unknown) => handlers.set(channel, handler),
+      } as unknown as IpcMain
+      const pickSavePath = vi.fn(async () => null)
+      registerDiagnosticsIpc(ipcMain, {
+        userDataDir: () => tmpdir(),
+        collectInput: () => ({
+          appVersion: '0.13.2',
+          platform: 'win32',
+          arch: 'x64',
+          osRelease: '10.0.22631',
+          uiLang: 'ko',
+          subscriptions: {},
+        }),
+        pickSavePath,
+      })
+      await handlers.get(DIAGNOSTICS_CHANNELS.saveZip)!()
+      expect(pickSavePath).toHaveBeenCalledWith('ieumoffice-diagnostics-2026-06-01.zip')
+    } finally {
+      vi.useRealTimers()
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
   })
 
   it('has native translations for all 22 languages', () => {

@@ -4,5 +4,5 @@ export const en = {
   homeAsking: '{count, plural, one {# question} other {# questions}}',
   homeStopped: '{count} stopped',
   homeMade: '{count, plural, one {# new document} other {# new documents}}',
-  homeWriting: 'Writing {count}',
+  homeWriting: '{count} in progress',
 }

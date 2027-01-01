@@ -680,6 +680,15 @@ describe('made and opened', () => {
     expect(app.documents()).toEqual([])
   })
 
+  it('is not new any more once the person checked what was changed in it', async () => {
+    await app.request(['A'])
+    await app.until(isDone(1))
+    await app.work.confirmed(app.id, 'other.md')
+    expect(app.documents()).toHaveLength(1)
+    await app.work.confirmed(app.id, 'A.md')
+    expect(app.documents()).toEqual([])
+  })
+
   /** Looks twice, as the app does, without the time between */
   const lookForFiles = async () => {
     await app.work.filesChanged()

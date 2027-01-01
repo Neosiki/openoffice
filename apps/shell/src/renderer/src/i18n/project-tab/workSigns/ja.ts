@@ -6,5 +6,5 @@ export const ja = {
   homeAsking: '質問 {count} 件',
   homeStopped: '停止 {count} 件',
   homeMade: '新しい文書 {count} 件',
-  homeWriting: '作成中 {count} 件',
+  homeWriting: '進行中 {count} 件',
 } satisfies Record<keyof typeof en, string>

@@ -6,5 +6,5 @@ export const he = {
   homeAsking: '{count, plural, one {שאלה אחת} two {שתי שאלות} other {# שאלות}}',
   homeStopped: 'נעצרו: {count}',
   homeMade: '{count, plural, one {מסמך חדש אחד} two {שני מסמכים חדשים} other {# מסמכים חדשים}}',
-  homeWriting: 'בכתיבה: {count}',
+  homeWriting: 'בעבודה: {count}',
 } satisfies Record<keyof typeof en, string>

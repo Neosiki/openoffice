@@ -39,6 +39,14 @@ describe('parseCompatibilityMode', () => {
     )
   })
 
+  it('reads single-quoted compatibilityMode attributes', async () => {
+    expect(
+      await compatOf(
+        `<w:compatSetting w:name='compatibilityMode' w:uri='http://schemas.microsoft.com/office/word' w:val='15'/>`,
+      ),
+    ).toBe(15)
+  })
+
   it('reads overrideTableStyleFontSizeAndJustification', async () => {
     const parsed = async (compat: string) =>
       parseDocx(

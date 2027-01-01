@@ -28,8 +28,6 @@ vi.mock('electron', () => ({
 }))
 
 async function desktopApi(): Promise<DesktopApi> {
-  // What Electron adds to a preload's process.
-  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   return exposed['desktopApi'] as DesktopApi
 }
@@ -67,10 +65,6 @@ describe('a block request', () => {
     const api = await desktopApi()
     invoke.mockReset().mockResolvedValue({ columns: [] })
     await expect(api.readWorkbookBlock!(block)).rejects.toThrow('Invalid workbook block response')
-  })
-
-  it('tells the page how much memory the computer has, in bytes', async () => {
-    expect((await desktopApi()).systemMemoryBytes).toBe(16 * 1024 ** 3)
   })
 })
 

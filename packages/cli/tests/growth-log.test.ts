@@ -53,7 +53,7 @@ describe('buildSnapshot', () => {
     expect(snapshot.updateChecks).toBe(271)
   })
 
-  it('adds mobile store and Microsoft Store installs into totalDownloads and per-platform installs', () => {
+  it('adds mobile store, Microsoft Store, and mirror installs into totalDownloads and per-platform installs', () => {
     const withStores = buildSnapshot({
       releases: RELEASES,
       stars: 4,
@@ -61,12 +61,20 @@ describe('buildSnapshot', () => {
       date: '2026-10-17',
       mobile: { ios: 42, android: 15 },
       msStore: 30,
+      mirror: { windows: 12, macos: 3, linux: 2, updateChecks: 40 },
     })
-    expect(withStores.totalDownloads).toBe(284)
-    expect(withStores.installs.windows).toBe(203)
+    expect(withStores.totalDownloads).toBe(301)
+    expect(withStores.installs.windows).toBe(215)
     expect(withStores.installs.msStore).toBe(30)
+    expect(withStores.installs.macos).toBe(21)
+    expect(withStores.installs.linux).toBe(8)
+    expect(withStores.installs.mirrorWindows).toBe(12)
+    expect(withStores.installs.mirrorMacos).toBe(3)
+    expect(withStores.installs.mirrorLinux).toBe(2)
+    expect(withStores.installs.mirror).toBe(17)
     expect(withStores.installs.ios).toBe(42)
     expect(withStores.installs.android).toBe(15)
+    expect(withStores.updateChecks).toBe(311)
   })
 
   it('ignores support files such as .blockmap', () => {
@@ -111,6 +119,10 @@ describe('buildSummary', () => {
       msStoreInstalls: 0,
       macosInstalls: 18,
       linuxInstalls: 6,
+      mirrorWindowsInstalls: 0,
+      mirrorMacosInstalls: 0,
+      mirrorLinuxInstalls: 0,
+      mirrorInstalls: 0,
       iosInstalls: 0,
       androidInstalls: 0,
       updateChecks: 271,

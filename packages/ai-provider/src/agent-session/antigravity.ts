@@ -17,16 +17,17 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  type AcpClient,
   AcpRpcRejection,
   antigravityAcpLaunchArgs,
+  antigravityLoginRefusal,
   antigravityMcpConfigDir,
+  type AntigravityMcpServer,
   attachAcpClient,
   isAcpAuthRequiredError,
+  openAntigravitySession,
   parseAntigravityModels,
-  parseAntigravityTier,
   writeAntigravityMcpConfig,
-  type AcpClient,
-  type AntigravityMcpServer,
 } from '../antigravity-acp'
 import { aiEffortOf } from '../effort'
 import { AiRunError } from '../run-error'
@@ -530,7 +531,7 @@ export async function startAntigravityAgentSession(
 
     let sessionRes: unknown
     try {
-      sessionRes = await client.request('session/new', sessionNewParams, REQUEST_TIMEOUT_MS)
+      sessionRes = await openAntigravitySession(client, sessionNewParams, REQUEST_TIMEOUT_MS)
     } catch (error) {
       if (error instanceof AcpRpcRejection && isAcpAuthRequiredError(error.rpcError)) {
         throw new AiRunError('signed-out', 'Antigravity CLI is not signed in', {
@@ -550,14 +551,11 @@ export async function startAntigravityAgentSession(
     }
 
     // Verify subscription vs metered before accepting any user message
-    const login = parseAntigravityTier(sessionObj?._meta)
-    if (login.signedIn && login.loginMethod !== 'subscription' && !options.meteredAccepted) {
-      throw new AiRunError(
-        'metered-not-accepted',
-        'Antigravity login is not a verified subscription plan and metered usage was not accepted',
-        { provider: PROVIDER },
-      )
+    const refusal = antigravityLoginRefusal(sessionRes, options.meteredAccepted === true)
+    if (refusal?.kind === 'network-unreachable') {
+      throw new AgentProgramError({ type: 'no-answer', step: 'session/new' }, refusal.message)
     }
+    if (refusal) throw refusal
 
     // Apply requested model and effort when configured and supported
     const listedModels = parseAntigravityModels(sessionRes)

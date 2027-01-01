@@ -108,12 +108,16 @@ export function openOle2Container(bytes: Uint8Array, limits: Ole2Limits): Ole2Op
   }
 
   const streams = new Map<string, Uint8Array>()
+  // OLE2 compares stream names without regard to case; keep the stored spelling
+  // for listings and resolve lookups through a lowercase index.
+  const byLowerCase = new Map<string, string>()
   const paths = container.FullPaths ?? []
   for (let index = 0; index < paths.length; index++) {
     const entry = container.FileIndex[index]
     if (!entry || entry.type !== 2) continue
     const name = streamNameOf(paths[index] ?? '', entry.name)
-    if (!name || cfbProducerStream(name) || streams.has(name)) continue
+    const lower = name.toLowerCase()
+    if (!name || cfbProducerStream(name) || byLowerCase.has(lower)) continue
     const content = toOwnedBytes(entry.content)
     if (content.length > limits.maxStreamBytes) {
       return failure(
@@ -122,12 +126,16 @@ export function openOle2Container(bytes: Uint8Array, limits: Ole2Limits): Ole2Op
       )
     }
     streams.set(name, content)
+    byLowerCase.set(lower, name)
   }
 
   return {
     ok: true,
     container: {
-      stream: (name) => streams.get(name),
+      stream: (name) => {
+        const stored = streams.has(name) ? name : byLowerCase.get(name.toLowerCase())
+        return stored === undefined ? undefined : streams.get(stored)
+      },
       streams: () => [...streams.keys()].sort(),
     },
   }
