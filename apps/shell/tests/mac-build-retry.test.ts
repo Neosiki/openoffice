@@ -4,12 +4,14 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
 
 /**
  * The Mac build lives through a dropped connection: build/mac-notarize.cjs
- * against a stand-in for xcrun, and tools/retry-on-network-error.mjs around a
- * command that fails. The real notarization is proved by the macOS build.
+ * against a stand-in for xcrun, tools/retry-on-network-error.mjs around a
+ * command that fails, and the packaging hook when the bundled Python cannot be
+ * prepared. The real notarization is proved by the macOS build.
  */
 
 interface Ran {
@@ -186,7 +188,81 @@ describe('tools/retry-on-network-error.mjs', () => {
     expect(ran.stderr).toContain('npm error code ECONNRESET')
   })
 
-  it('does not run it again for any other failure', () => {
-    expect(attempt('npm error code EUSAGE', 2)).toMatchObject({ code: 196, tries: 1 })
+  it.each([
+    '[bundled-python] fetch failed (ENOTFOUND)',
+    '[bundled-python] terminated (UND_ERR_SOCKET)',
+    '[bundled-python] download failed (503): https://github.com/x.tar.gz',
+    "pip._vendor.urllib3.exceptions.ReadTimeoutError: HTTPSConnectionPool(host='files.pythonhosted.org', port=443): Read timed out.",
+    'ERROR: HTTP error 502 while getting https://files.pythonhosted.org/x.whl',
+  ])('knows a dropped connection while the bundled Python is prepared: %s', (message) => {
+    expect(attempt(message, 2)).toMatchObject({ code: 0, tries: 2 })
+  })
+
+  it.each([
+    'npm error code EUSAGE',
+    '[bundled-python] no pinned Python runtime for darwin-x64',
+    '[bundled-python] download failed (404): https://github.com/x.tar.gz',
+    '[bundled-python] SHA-256 mismatch for https://github.com/x.tar.gz: expected 503a, got 502b',
+  ])('does not run it again for any other failure: %s', (message) => {
+    expect(attempt(message, 2)).toMatchObject({ code: 196, tries: 1 })
+  })
+})
+
+describe('packaging when the bundled Python cannot be prepared', () => {
+  /** Runs the real beforePack hook with a prepare script that fails. */
+  async function pack(electronPlatformName: string, packEnv: Record<string, string> = {}) {
+    const commands: string[][] = []
+    const removed: string[] = []
+    const warnings: string[] = []
+    const configModule = { exports: {} as { beforePack: (context: object) => Promise<void> } }
+    runInNewContext(readFileSync(join(SHELL, 'electron-builder.cjs'), 'utf8'), {
+      module: configModule,
+      __dirname: SHELL,
+      process: { platform: electronPlatformName, arch: 'x64', env: packEnv, execPath: 'node' },
+      console: { log: () => {}, warn: (text: string) => warnings.push(text) },
+      require: (id: string) => {
+        if (id === 'node:fs') {
+          return { ...require(id), rmSync: (path: string) => removed.push(path) }
+        }
+        if (id !== 'node:child_process') return require(id)
+        return {
+          execFileSync: (_file: string, args: string[]) => {
+            commands.push(args)
+            throw new Error('the command failed')
+          },
+        }
+      },
+    })
+    // the hook goes on to checks that need a built app, so a pack that gets
+    // past Python still ends with an error here, only another one
+    const error = await configModule.exports.beforePack({ electronPlatformName, arch: 1 }).then(
+      () => '',
+      (reason: Error) => reason.message,
+    )
+    const python = commands.find((args) => args.some((arg) => /prepare-bundled-python/.test(arg)))
+    return { error, warnings: warnings.join(''), removed, python: python!.join(' ') }
+  }
+
+  it.each(['darwin', 'win32'])('stops a %s pack after the retries', async (platform) => {
+    const ran = await pack(platform)
+    expect(ran.python).toMatch(
+      /retry-on-network-error\.mjs --delays [\d,]+ node .*prepare-bundled-python\.mjs --platform \w+ --arch x64$/,
+    )
+    expect(ran.error).toContain(`the bundled Python runtime for ${platform}-x64 could not be`)
+    expect(ran.removed[0]).toContain(`${platform}-x64`)
+  })
+
+  it('lets a Linux pack go on without it', async () => {
+    const ran = await pack('linux')
+    expect(ran.python).toContain('retry-on-network-error.mjs')
+    expect(ran.error).not.toContain('bundled Python')
+    expect(ran.warnings).toContain('ships WITHOUT Python')
+  })
+
+  it('goes on at once when the builder allows a pack without it', async () => {
+    const ran = await pack('darwin', { IEUM_ALLOW_NO_PYTHON: '1' })
+    expect(ran.python).not.toContain('retry-on-network-error.mjs')
+    expect(ran.error).not.toContain('bundled Python')
+    expect(ran.warnings).toContain('ships WITHOUT Python')
   })
 })
