@@ -11,6 +11,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { closeAndSaveVideo, launchShell, waitForPageWithUrl } from './helpers'
 
+// on a PC without the font (the CI's Linux) the menu marks its entry
+const FONT = '맑은 고딕'
+const ENTRY = new RegExp(`^${FONT}(PC에 없음)?$`)
 const BLANK = join(__dirname, '..', 'apps/hwp/src/renderer/assets/blank.hwp')
 
 test('a font pressed in the font menu is taken, whichever page its entry came from', async () => {
@@ -43,7 +46,7 @@ test('a font pressed in the font menu is taken, whichever page its entry came fr
     // the app page's own button, put where the font's entry stood
     const ownObject = await frame
       .locator('.font-picker-option')
-      .filter({ hasText: /^맑은 고딕$/ })
+      .filter({ hasText: ENTRY })
       .evaluate((entry: HTMLElement) => {
         const made = window.parent.document.createElement('button')
         made.className = entry.className
@@ -57,14 +60,14 @@ test('a font pressed in the font menu is taken, whichever page its entry came fr
 
     const place = (await frame
       .locator('.font-picker-option')
-      .filter({ hasText: /^맑은 고딕$/ })
+      .filter({ hasText: ENTRY })
       .boundingBox())!
     await hwp.mouse.move(place.x + 30, place.y + place.height / 2)
     await hwp.mouse.down()
     await expect(menu).toBeVisible()
     await hwp.mouse.up()
     await expect(menu).toHaveCount(0)
-    await expect(fontBox).toHaveValue('맑은 고딕')
+    await expect(fontBox).toHaveValue(FONT)
 
     // a press outside still closes the menu and changes nothing
     await fontBox.click()
