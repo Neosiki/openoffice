@@ -1082,13 +1082,17 @@ function startHwpDocument(
     }
   }
 
-  /** Flow view: pick a picture and put it in line at the caret. */
-  const insertFlowPicture = async () => {
+  /** Pick a picture and put it in line at the caret of the view that is shown. */
+  const insertPickedPicture = async () => {
     const file = await pickImageFile()
     if (!file) return
     try {
       const picture = await readPicture(file)
-      if (!flowRef.current?.insertPicture(picture)) {
+      const inserted =
+        kept.get().hwpLayout === 'flow'
+          ? flowRef.current?.insertPicture(picture)
+          : await hwpEditorRef.current?.insertPicture(picture)
+      if (!inserted) {
         showToast({ message: tNow('insertImageNeedsCaret'), tone: 'error' })
       }
     } catch {
@@ -1584,7 +1588,7 @@ function startHwpDocument(
                 {
                   id: 'image',
                   label: tNow('insertImage'),
-                  onPress: () => void insertFlowPicture(),
+                  onPress: () => void insertPickedPicture(),
                 },
                 { id: 'memos', label: tNow('memoAdd'), onPress: openMemos },
                 {
@@ -1669,7 +1673,11 @@ function startHwpDocument(
             title: tNow('fmtGroupInsert'),
             items: [
               hwp('insertTable', 'insertTable'),
-              { ...hwp('insertImage', 'insertImage'), id: 'image' },
+              {
+                id: 'image',
+                label: tNow('insertImage'),
+                onPress: () => void insertPickedPicture(),
+              },
               {
                 id: 'pageNumber',
                 label: tNow('pageNumber'),

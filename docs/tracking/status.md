@@ -326,6 +326,9 @@ Windows에서 Rust `xlsx-engine` 458개, 엔진 10개(`docx-engine`·`doc2docx`�
 **새 소식에 넣을 것.** 앱의 "이번 판에서 바뀐 것"(`apps/mobile/src/renderer/home/help/whatsNew.ts`, 22개 언어)과 두 스토어의 새 기능 글에 쓴다. 쓰기 전에 `git log --first-parent 7002c0bb9..origin/main`으로 빠진 것이 없는지 본다.
 
 - 넣지 않음(화면에 보이는 변화가 없다): Solar Free의 저장 허용 헤더를 `X-Collect-Log-Payload: true`로 바꾸고, 다른 AI의 답이 섞인 대화에는 붙이지 않는다(결정 0239 9항). 이 버전이 나가야 휴대폰에서 동의한 사람의 대화가 다시 저장된다.
+- 한글 문서의 쪽 보기에서 [표 넣기]를 눌러도 아무 일이 없던 것을 고쳤다. 줄과 칸을 고르는 창이 뜬다(iPhone·Android, 의견 575행).
+- 한글 문서의 쪽 보기에서 [그림 넣기]로 고른 그림이 커서 자리에 바로 들어간다. 전에는 그림을 고른 뒤 쪽을 한 번 더 눌러야 했다(iPhone·Android).
+- iPhone에서 한글 문서를 인쇄하거나 PDF로 내보낼 때 가는 표 선이 군데군데 빠지던 것을 고쳤다. 실제 iPhone에서 세 가지를 모두 확인한다.
 
 **스토어에 낼 때.**
 
