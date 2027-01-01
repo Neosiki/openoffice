@@ -11,6 +11,19 @@ Každý editor může vyvolat panel AI: vyberte něco, zadejte pokyn a sledujte 
 - **Zastavit**: kdykoli přeruší právě probíhající krok.
 - **Fronta**: zatímco odpověď běží, Enter zařadí zprávu do fronty, místo aby ji zahodil — pruh nad polem je počítá; rozbalte ho pro úpravu, odebrání, přeřazení, pauzu nebo vymazání. Další zpráva se pošle sama koncem tahu; Esc tahu i nadále ukončuje.
 
+## Diktování místo psaní
+
+To, co řeknete, se převádí na text v tomto počítači. Váš hlas se nikam neposílá ani se neukládá jako soubor.
+
+- Klikněte na **mikrofon** vedle tlačítka pro odeslání a mluvte. Slova se objevují v poli během řeči; světlejší se ještě mohou změnit.
+- **✓** nebo Enter zapíše poslední slova a diktování ukončí. Nic se neodešle samo: text si přečtěte, opravte a teprve pak odešlete.
+- **×** odstraní jen to, co jste právě řekli. Když začnete psát nebo kliknete do pole, diktování skončí a viditelná slova zůstanou.
+- Poprvé se aplikace zeptá, zda má stáhnout soubor pro převod řeči na text (386 MB). Pokud jste už převáděli nahrávky na text v hlasové poznámce, nic dalšího se nestahuje.
+- Čeština zatím není podporovaná, proto se vás aplikace napoprvé zeptá, jakým jazykem budete mluvit; později ho změníte kliknutím pravým tlačítkem na mikrofon. Rozumí angličtině, korejštině, japonštině, čínštině, francouzštině, němčině, italštině, španělštině, portugalštině, řečtině, nizozemštině, polštině, vietnamštině a arabštině.
+- Diktování skončí samo po 60 sekundách bez řeči nebo když je okno skryté. Během nahrávání diktovat nelze.
+- Pokud mikrofon nelze použít, povolte ho v nastavení systému: ve Windows v části Soukromí a zabezpečení ▸ Mikrofon, a to i pro desktopové aplikace; na Macu v části Soukromí a zabezpečení ▸ Mikrofon.
+- Tlačítko mikrofonu není v režimu agenta, vedle hlasové poznámky ani na počítačích s Windows a procesorem ARM.
+
 ## Která AI odpovídá
 
 - Seznam modelů ve spodní části panelu ukazuje používanou AI a umožňuje zvolit jinou: nejprve vaše předplatná, potom poskytovatele s klíčem, které jste nastavili.

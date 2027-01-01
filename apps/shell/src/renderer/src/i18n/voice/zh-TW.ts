@@ -18,7 +18,8 @@ export const zhTW = {
   openOne: '開啟 {name}',
   deleteOne: '刪除 {name}',
   models: '語音轉文字模型',
-  modelsDesc: '把錄音轉成文字的模型在這台電腦上佔用 {size}。刪除後，下次需要時會重新下載。',
+  modelsDesc:
+    '把錄音和語音輸入轉成文字的模型在這台電腦上佔用 {size}。刪除後，下次需要時會重新下載。',
   modelsDelete: '刪除模型',
   modelsConfirm: '要刪除語音轉文字模型嗎？正在轉文字的會停止。錄音和文字會保留。',
   modelsFailed: '無法刪除模型。',

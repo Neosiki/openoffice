@@ -11,6 +11,19 @@ Her düzenleyici AI panelini çağırabilir: bir şey seçin, bir yönerge verin
 - **Durdur**: geçerli turu istediğiniz an kesin.
 - **Sıraya alma**: bir yanıt akarken Enter mesajınızı sıraya alır — girişin üstündeki bir şerit bunları sayar; düzenlemek, kaldırmak, yeniden sıralamak, duraklatmak veya temizlemek için açın. Tur bitince sıradaki mesaj kendini gönderir; Esc yine turu durdurur.
 
+## Yazmak yerine dikte etmek
+
+Söyledikleriniz bu bilgisayarda metne çevrilir. Sesiniz hiçbir yere gönderilmez ve dosya olarak saklanmaz.
+
+- Gönder düğmesinin yanındaki **mikrofona** basıp konuşun. Siz konuştukça sözcükler giriş alanında belirir; soluk olanlar hâlâ değişebilir.
+- **✓** veya Enter son sözcükleri yazar ve dikteyi bitirir. Hiçbir şey kendiliğinden gönderilmez: okuyun, düzeltin, sonra gönderin.
+- **×** yalnızca az önce söylediklerinizi siler. Yazmaya başlar veya giriş alanına tıklarsanız dikte biter ve gördüğünüz sözcükler kalır.
+- İlk seferde konuşmayı metne çeviren dosyanın (386 MB) indirilip indirilmeyeceği sorulur. Bir sesli notta kayıtları daha önce metne çevirdiyseniz indirilecek başka bir şey yoktur.
+- Türkçe henüz desteklenmiyor; bu yüzden ilk seferde hangi dilde konuşacağınız sorulur. Dili sonradan mikrofona sağ tıklayarak değiştirebilirsiniz. İngilizce, Korece, Japonca, Çince, Fransızca, Almanca, İtalyanca, İspanyolca, Portekizce, Yunanca, Felemenkçe, Lehçe, Vietnamca ve Arapça desteklenir.
+- 60 saniye konuşulmazsa veya pencere gizlenirse dikte kendiliğinden biter. Kayıt yapılırken dikte edemezsiniz.
+- Mikrofon kullanılamıyorsa sistem ayarlarından izin verin: Windows'ta Gizlilik ve güvenlik ▸ Mikrofon bölümünde, masaüstü uygulamaları dahil; Mac'te Gizlilik ve Güvenlik ▸ Mikrofon bölümünde.
+- Ajan modunda, sesli notun yanında ve ARM işlemcili Windows bilgisayarlarda mikrofon düğmesi yoktur.
+
 ## Hangi AI yanıtlıyor
 
 - Panelin altındaki model listesi kullanılan AI’ı gösterir ve başka birini seçmenizi sağlar: önce abonelikleriniz, sonra kurduğunuz anahtar sağlayıcılar.

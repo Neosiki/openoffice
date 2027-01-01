@@ -19,7 +19,7 @@ export const de = {
   deleteOne: '{name} löschen',
   models: 'Transkriptionsmodelle',
   modelsDesc:
-    'Die Modelle, die Aufnahmen in Text umwandeln, belegen {size} auf diesem Computer. Nach dem Löschen werden sie beim nächsten Bedarf erneut heruntergeladen.',
+    'Die Modelle, die Aufnahmen und Diktate in Text umwandeln, belegen {size} auf diesem Computer. Nach dem Löschen werden sie beim nächsten Bedarf erneut heruntergeladen.',
   modelsDelete: 'Modelle löschen',
   modelsConfirm:
     'Transkriptionsmodelle löschen? Eine laufende Transkription wird angehalten. Aufnahmen und Text bleiben.',

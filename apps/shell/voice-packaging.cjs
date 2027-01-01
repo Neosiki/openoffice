@@ -91,7 +91,7 @@ function voiceParts({ released, winArm64 = false }) {
     ],
     macInfo: {
       NSMicrophoneUsageDescription:
-        'The microphone is used to record voice notes and to show the sound level before you start. The app does not send recordings anywhere by itself.',
+        'The microphone is used to record voice notes and slide narration, to show the sound level before you start, and to write down on this computer what you dictate to the AI. The app does not send recordings anywhere by itself.',
     },
     macEntitlements: 'build/entitlements.mac.voice.plist',
     debDepends: ['libasound2 | libasound2t64'],

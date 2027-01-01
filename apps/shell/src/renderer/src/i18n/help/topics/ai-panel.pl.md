@@ -11,6 +11,19 @@ Każdy edytor może przywołać panel AI: zaznacz coś, wydaj polecenie i obserw
 - **Zatrzymaj**: w każdej chwili przerywa bieżącą turę.
 - **Kolejka**: gdy odpowiedź się generuje, Enter odkłada wiadomość do kolejki zamiast ją porzucać — pasek nad polem wprowadzania je liczy; rozwiń, aby edytować, usuwać, zmieniać kolejność, wstrzymać lub wyczyścić. Następna wiadomość wyśle się sama po zakończeniu tury; Esc nadal przerywa turę.
 
+## Dyktowanie zamiast pisania
+
+To, co mówisz, jest zamieniane na tekst na tym komputerze. Głos nie jest nigdzie wysyłany ani zapisywany jako plik.
+
+- Kliknij **mikrofon** obok przycisku wysyłania i mów. Słowa pojawiają się w polu w trakcie mówienia; te jaśniejsze mogą się jeszcze zmienić.
+- **✓** lub Enter zapisuje ostatnie słowa i kończy dyktowanie. Nic nie wysyła się samo: przeczytaj tekst, popraw go i dopiero wtedy wyślij.
+- **×** usuwa tylko to, co właśnie zostało powiedziane. Gdy zaczniesz pisać lub klikniesz pole, dyktowanie się kończy, a widoczne słowa zostają.
+- Za pierwszym razem pojawia się pytanie o pobranie pliku zamieniającego mowę na tekst (386 MB). Jeśli nagrania w notatce głosowej były już zamieniane na tekst, nie trzeba niczego pobierać.
+- Rozpoznawany jest język, w którym wyświetlana jest aplikacja; kliknij mikrofon prawym przyciskiem, aby wybrać inny. Obsługiwane są: polski, angielski, koreański, japoński, chiński, francuski, niemiecki, włoski, hiszpański, portugalski, grecki, niderlandzki, wietnamski i arabski.
+- Dyktowanie kończy się samo po 60 sekundach bez mowy lub gdy okno jest ukryte. Nie można dyktować podczas nagrywania.
+- Jeśli mikrofonu nie można użyć, zezwól na to w ustawieniach systemu: w Windows w sekcji Prywatność i zabezpieczenia ▸ Mikrofon, także dla aplikacji klasycznych; na Macu w sekcji Prywatność i ochrona ▸ Mikrofon.
+- Przycisku mikrofonu nie ma w trybie agenta, obok notatki głosowej ani na komputerach z Windows i procesorem ARM.
+
 ## Które AI odpowiada
 
 - Lista modeli u dołu panelu pokazuje używane AI i pozwala wybrać inne: najpierw twoje subskrypcje, potem skonfigurowanych dostawców z kluczem.

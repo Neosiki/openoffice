@@ -19,7 +19,7 @@ export const vi = {
   deleteOne: 'Xóa {name}',
   models: 'Mô hình chép lời',
   modelsDesc:
-    'Các mô hình chuyển bản ghi thành chữ chiếm {size} trên máy tính này. Nếu xóa, chúng sẽ được tải lại khi cần.',
+    'Các mô hình chuyển bản ghi và lời đọc chính tả thành chữ chiếm {size} trên máy tính này. Nếu xóa, chúng sẽ được tải lại khi cần.',
   modelsDelete: 'Xóa các mô hình',
   modelsConfirm:
     'Xóa các mô hình chép lời? Việc chép lời đang chạy sẽ dừng. Bản ghi và văn bản vẫn còn.',

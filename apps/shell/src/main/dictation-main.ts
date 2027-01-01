@@ -38,14 +38,6 @@ import {
   type Dictating,
 } from '@genoffice/speech'
 
-/**
- * An installed app offers dictation once a person has tried it with a real
- * microphone. With this go: the help topic of the AI panel, PRIVACY.md and the
- * site's policy, what the settings say about the speech models, and what a Mac
- * says when it asks for the microphone (voice-packaging.cjs).
- */
-const RELEASED = false
-
 /** The page sends a tenth of a second at a time; nothing that is much more comes from it. */
 const MOST_SAMPLES = 16_000
 
@@ -80,7 +72,7 @@ async function mayUseMicrophone(): Promise<boolean> {
   return status !== 'denied' && status !== 'restricted'
 }
 
-export function registerDictationIpc(isOffered = !app.isPackaged || RELEASED): void {
+export function registerDictationIpc(): void {
   let current: Session | null = null
   const downloads = new Map<number, AbortController>()
 
@@ -91,7 +83,7 @@ export function registerDictationIpc(isOffered = !app.isPackaged || RELEASED): v
     current?.page === event.sender ? current : null
 
   ipcMain.handle(DICTATION_CHANNELS.state, async (): Promise<DictationState> => {
-    const available = isOffered && speech().available()
+    const available = speech().available()
     const missing = available ? await speech().models.missing([TRANSCRIBE_MODEL]) : []
     const missingBytes = missing.reduce((sum, { bytes }) => sum + bytes, 0)
     return { available, missingBytes, languages: SPEECH_LANGUAGES }
@@ -99,7 +91,7 @@ export function registerDictationIpc(isOffered = !app.isPackaged || RELEASED): v
 
   ipcMain.handle(DICTATION_CHANNELS.getModel, async (event): Promise<DictationResult> => {
     const { sender } = event
-    if (!isOffered || !isPage(event)) return { ok: false, reason: 'failed' }
+    if (!isPage(event)) return { ok: false, reason: 'failed' }
     const stop = new AbortController()
     downloads.get(sender.id)?.abort()
     downloads.set(sender.id, stop)
@@ -126,7 +118,7 @@ export function registerDictationIpc(isOffered = !app.isPackaged || RELEASED): v
     DICTATION_CHANNELS.start,
     async (event, language: unknown): Promise<DictationResult> => {
       const page = event.sender
-      if (!isOffered || !isPage(event) || typeof language !== 'string') {
+      if (!isPage(event) || typeof language !== 'string') {
         return { ok: false, reason: 'failed' }
       }
       if (isMicrophoneLent((id) => id !== current?.page.id)) return { ok: false, reason: 'busy' }

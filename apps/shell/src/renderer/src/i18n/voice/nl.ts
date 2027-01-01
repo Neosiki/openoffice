@@ -19,7 +19,7 @@ export const nl = {
   deleteOne: '{name} verwijderen',
   models: 'Transcriptiemodellen',
   modelsDesc:
-    'De modellen die opnamen omzetten in tekst gebruiken {size} op deze computer. Als je ze verwijdert, worden ze opnieuw gedownload zodra ze weer nodig zijn.',
+    'De modellen die opnamen en dictaten omzetten in tekst gebruiken {size} op deze computer. Als je ze verwijdert, worden ze opnieuw gedownload zodra ze weer nodig zijn.',
   modelsDelete: 'De modellen verwijderen',
   modelsConfirm:
     'De transcriptiemodellen verwijderen? Een transcriptie die bezig is, stopt. Opnamen en tekst blijven.',
