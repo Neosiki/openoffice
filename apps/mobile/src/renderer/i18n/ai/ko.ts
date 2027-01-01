@@ -118,6 +118,8 @@ export const ko = {
     '기기 보안 열쇠가 바뀌어 저장해 둔 AI 연결 정보를 지웠습니다. 다시 연결해 주세요.',
   aiKeyStoreUnavailable: '잠시 확인할 수 없습니다. 다시 시도해 주세요.',
   aiKeyStoreSaveBlocked: '지금은 저장할 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+  aiFreeSolarKeyStore:
+    '기기의 보안 저장소를 지금 쓸 수 없어 Solar Free를 시작하지 못했습니다. 기기의 잠금을 풀고 잠시 뒤 다시 시도해 주세요. 계속되면 기기를 다시 시작해 주세요.',
   aiPlaceholderAsk: '문서에 대해 묻기',
   aiNewChat: '새 대화',
   aiNewChatTitle: '새 대화를 시작할까요?',

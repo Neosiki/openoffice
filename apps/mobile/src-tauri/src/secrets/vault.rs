@@ -157,6 +157,13 @@ impl SealedVault {
         })
     }
 
+    /// Checks that a slot could be sealed now: the device key store hands out the master
+    /// key. Callers ask before a request whose answer must be sealed and cannot be had
+    /// again for free. Touches no slot.
+    pub fn ensure_master_key(&self) -> MobileResult<()> {
+        self.cipher().map(|_| ())
+    }
+
     pub fn write_sealed<T: Serialize>(&self, name: &str, value: &T) -> MobileResult<()> {
         let path = self.item_path(name)?;
         fs::create_dir_all(&self.dir).map_err(|e| {

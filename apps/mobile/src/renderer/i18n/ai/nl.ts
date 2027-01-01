@@ -126,6 +126,8 @@ export const nl = {
     'De beveiligingssleutel van het apparaat is gewijzigd, dus de opgeslagen AI-verbindingsgegevens zijn verwijderd. Maak opnieuw verbinding.',
   aiKeyStoreUnavailable: 'Kan nu niet controleren. Probeer het opnieuw.',
   aiKeyStoreSaveBlocked: 'Kan nu niet opslaan. Probeer het zo opnieuw.',
+  aiFreeSolarKeyStore:
+    'Solar Free kon niet starten omdat de beveiligde opslag van het apparaat nu niet beschikbaar is. Ontgrendel het apparaat en probeer het zo opnieuw. Blijft het gebeuren, start het apparaat dan opnieuw op.',
   aiPlaceholderAsk: 'Stel een vraag',
   aiNewChat: 'Nieuwe chat',
   aiNewChatTitle: 'Een nieuwe chat beginnen?',

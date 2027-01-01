@@ -128,6 +128,8 @@ export const de = {
   aiKeyStoreUnavailable: 'Kann gerade nicht geprüft werden. Bitte versuche es erneut.',
   aiKeyStoreSaveBlocked:
     'Kann gerade nicht gespeichert werden. Bitte versuche es gleich noch einmal.',
+  aiFreeSolarKeyStore:
+    'Solar Free konnte nicht gestartet werden, weil der sichere Speicher des Geräts gerade nicht verfügbar ist. Entsperre das Gerät und versuche es gleich noch einmal. Wenn es weiter auftritt, starte das Gerät neu.',
   aiPlaceholderAsk: 'Frage stellen',
   aiNewChat: 'Neuer Chat',
   aiNewChatTitle: 'Neuen Chat beginnen?',

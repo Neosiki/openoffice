@@ -79,7 +79,9 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
   let snapshot = options.snapshot ?? snapshotOf()
   let token = options.token ?? false
   const commands: Array<{ command: string; args?: Record<string, unknown> }> = []
+  /** requests that left the phone */
   const relayStarts: RelayStart[] = []
+  const keyStore: { error: string | null } = { error: null }
   const replies: Reply[] = []
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const emit = (event: string, payload: unknown) => {
@@ -119,6 +121,11 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
         case 'mobile_ai_relay_start': {
           const start = args as unknown as RelayStart
           relayStarts.push(start)
+          // Rust asks the key store before an install request and sends nothing when it fails
+          if (keyStore.error && start.url.endsWith('/v1/installs')) {
+            relayStarts.pop()
+            throw { code: 'INTERNAL_ERROR', messageKey: keyStore.error }
+          }
           const reply = replies.shift()
           if (!reply) throw { code: 'INTERNAL_ERROR', messageKey: 'test.noReply' }
           // Rust's install handling: the token is sealed and the answer carries the placeholder
@@ -154,6 +161,7 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
     commands,
     relayStarts,
     replies,
+    keyStore,
     snapshot: () => snapshot,
     hasToken: () => token,
   }
@@ -290,6 +298,37 @@ describe('turning Solar Free on', () => {
     expect(JSON.parse(rust.relayStarts[1]!.body!)).toEqual({
       pow: { challenge: 'ieum-office.8.1796480000.abc.def', solution: '114' },
     })
+  })
+
+  it.each(['mobile.vault.keystoreUnavailable', 'mobile.vault.keyError'])(
+    'says the key store failed, not the network (%s), and goes on once it answers',
+    async (messageKey) => {
+      const rust = makeFakeRust()
+      const { bridge, settings } = bind(rust)
+      rust.keyStore.error = messageKey
+      const failed = await bridge.enable()
+      expect(failed).toMatchObject({ ok: false, keyStoreFailed: true })
+      expect(rust.relayStarts).toHaveLength(0)
+      expect(settings().freePartnerOn).not.toBe(true)
+
+      rust.keyStore.error = null
+      rust.replies.push(
+        json(200, { token: FREE_SOLAR_TOKEN_PLACEHOLDER, daily_limit: 100 }),
+        json(200, { limit: 100, remaining: 100, resets_at: 4102444800 }),
+      )
+      expect((await bridge.enable()).ok).toBe(true)
+    },
+  )
+
+  it('another failure after a key store failure is not blamed on the key store', async () => {
+    const rust = makeFakeRust()
+    const { bridge } = bind(rust)
+    rust.keyStore.error = 'mobile.vault.keystoreUnavailable'
+    await bridge.enable()
+    rust.keyStore.error = 'mobile.ai.networkError'
+    const failed = await bridge.enable()
+    expect(failed).toMatchObject({ ok: false, code: 'network' })
+    expect(failed.keyStoreFailed).toBeUndefined()
   })
 
   it('sends nothing while AI is off on the phone', async () => {

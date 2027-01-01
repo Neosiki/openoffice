@@ -232,7 +232,8 @@ export const es = {
     'Se agotó la cuota de Solar Free de este mes. Podrá usarlo de nuevo el mes que viene.',
   errSolarShared:
     'El uso gratuito está limitado en esta red porque hoy se usó desde varias redes. Sigue funcionando en las redes que ya usó hoy.',
-  errSolarTooNew: 'El uso gratuito está limitado por un tiempo. Inténtelo de nuevo en unas horas.',
+  errSolarTooNew:
+    'El uso gratuito está limitado por ahora. Puede durar hasta un día desde que se empieza a usar. Si elimina la aplicación y la vuelve a instalar, la espera comienza de nuevo.',
   errSolarRevoked:
     'Se retiró el permiso de uso gratuito. Vuelva a activar Solar Free en Configuración → IA.',
   errSolarRegion:

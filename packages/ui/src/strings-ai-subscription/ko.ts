@@ -217,7 +217,8 @@ export const ko = {
   errSolarMonth: '이번 달 Solar Free 제공량이 모두 소진되었습니다. 다음 달에 다시 쓸 수 있습니다.',
   errSolarShared:
     '오늘은 여러 네트워크에서 사용되어 이 네트워크에서는 무료 사용이 제한되었습니다. 오늘 쓰던 네트워크에서는 계속 쓸 수 있습니다.',
-  errSolarTooNew: '무료 사용이 잠시 제한되었습니다. 몇 시간 뒤에 다시 시도하세요.',
+  errSolarTooNew:
+    '무료 사용이 잠시 제한되었습니다. 새로 시작한 뒤 최대 하루 동안 제한될 수 있습니다. 앱을 지우고 다시 설치하면 기다리는 시간이 다시 시작됩니다.',
   errSolarRevoked: '무료 사용 권한이 해제되었습니다. 설정 → AI에서 Solar Free를 다시 켜 보세요.',
   errSolarRegion: '지금은 해외에서 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
   errSolarNetwork: '지금 쓰는 네트워크(클라우드·호스팅)에서는 Solar Free를 쓸 수 없습니다.',

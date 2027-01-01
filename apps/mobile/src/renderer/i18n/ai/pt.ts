@@ -124,6 +124,8 @@ export const pt = {
     'A chave de segurança do dispositivo mudou, então os dados de conexão de IA salvos foram apagados. Conecte-se novamente.',
   aiKeyStoreUnavailable: 'Não é possível verificar agora. Tente novamente.',
   aiKeyStoreSaveBlocked: 'Não é possível salvar agora. Tente novamente em instantes.',
+  aiFreeSolarKeyStore:
+    'Não foi possível iniciar o Solar Free porque o armazenamento seguro do aparelho não está disponível agora. Desbloqueie o aparelho e tente novamente em instantes. Se continuar, reinicie o aparelho.',
   aiPlaceholderAsk: 'Faça uma pergunta',
   aiNewChat: 'Nova conversa',
   aiNewChatTitle: 'Iniciar uma nova conversa?',

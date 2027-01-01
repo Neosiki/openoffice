@@ -230,7 +230,8 @@ export const ms = {
     'Kuota Solar Free bulan ini sudah habis. Anda boleh menggunakannya semula bulan depan.',
   errSolarShared:
     'Penggunaan percuma dihadkan pada rangkaian ini kerana hari ini ia digunakan dari beberapa rangkaian. Ia masih boleh digunakan pada rangkaian yang telah anda gunakan hari ini.',
-  errSolarTooNew: 'Penggunaan percuma dihadkan buat seketika. Cuba lagi dalam beberapa jam.',
+  errSolarTooNew:
+    'Penggunaan percuma dihadkan buat sementara. Had ini boleh berlangsung sehingga sehari selepas mula digunakan. Jika anda membuang dan memasang semula aplikasi, masa menunggu bermula semula.',
   errSolarRevoked:
     'Kebenaran penggunaan percuma telah ditarik balik. Hidupkan semula Solar Free di Tetapan → AI.',
   errSolarRegion:

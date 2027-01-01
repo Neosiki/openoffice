@@ -123,6 +123,8 @@ export const en = {
     'Your device’s security key changed, so the saved AI connection details were deleted. Please connect again.',
   aiKeyStoreUnavailable: 'Can’t check right now. Please try again.',
   aiKeyStoreSaveBlocked: 'Can’t save right now. Please try again in a moment.',
+  aiFreeSolarKeyStore:
+    'Solar Free could not start because this device’s secure storage is not available right now. Unlock the device and try again in a moment. If it keeps happening, restart the device.',
   aiPlaceholderAsk: 'Ask about this document',
   aiNewChat: 'New chat',
   aiNewChatTitle: 'Start a new chat?',
