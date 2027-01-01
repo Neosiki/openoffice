@@ -34,6 +34,8 @@ const MOBILE_STORE_PATH = join(ROOT, MOBILE_STORE_DAILY_FILE)
 const MS_STORE_PATH = join(ROOT, MS_STORE_DAILY_FILE)
 
 const TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || ''
+const MIRROR_STATS_URL =
+  process.env.IEUM_MIRROR_STATS_URL || 'https://ieumoffice.com/api/mirror-stats'
 
 const api = async (path) => {
   const response = await fetch(`https://api.github.com${path}`, {
@@ -46,6 +48,28 @@ const api = async (path) => {
     throw new Error(`GitHub API ${path} failed: ${response.status} ${await response.text()}`)
   }
   return response.json()
+}
+
+async function fetchMirrorStats(fallback) {
+  try {
+    const response = await fetch(MIRROR_STATS_URL, {
+      headers: { Accept: 'application/json', 'User-Agent': 'ieumoffice-growth' },
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const data = await response.json()
+    return {
+      windows: Math.max(fallback.windows, Math.trunc(Number(data?.windows ?? 0) || 0)),
+      macos: Math.max(fallback.macos, Math.trunc(Number(data?.macos ?? 0) || 0)),
+      linux: Math.max(fallback.linux, Math.trunc(Number(data?.linux ?? 0) || 0)),
+      updateChecks: Math.max(
+        fallback.updateChecks,
+        Math.trunc(Number(data?.updateChecks ?? 0) || 0),
+      ),
+    }
+  } catch (err) {
+    console.warn(`Mirror stats fetch failed (${err?.message ?? err}); keeping previous totals.`)
+    return fallback
+  }
 }
 
 function localDate() {
@@ -70,11 +94,25 @@ try {
   // first run: start with an empty Microsoft Store daily cache
 }
 
-const [releases, repo, mobileSync, msStoreSync] = await Promise.all([
+let previousMirror = { windows: 0, macos: 0, linux: 0, updateChecks: 0 }
+try {
+  const prevLatest = JSON.parse(readFileSync(LATEST_PATH, 'utf8'))
+  previousMirror = {
+    windows: Math.max(0, Math.trunc(Number(prevLatest?.mirrorWindowsInstalls ?? 0) || 0)),
+    macos: Math.max(0, Math.trunc(Number(prevLatest?.mirrorMacosInstalls ?? 0) || 0)),
+    linux: Math.max(0, Math.trunc(Number(prevLatest?.mirrorLinuxInstalls ?? 0) || 0)),
+    updateChecks: 0,
+  }
+} catch {
+  // no previous summary yet
+}
+
+const [releases, repo, mobileSync, msStoreSync, mirrorStats] = await Promise.all([
   api(`/repos/${GROWTH_REPO}/releases?per_page=100`),
   api(`/repos/${GROWTH_REPO}`),
   syncMobileStoreStats({ state: mobileStoreState }),
   syncMsStoreStats({ state: msStoreState }),
+  fetchMirrorStats(previousMirror),
 ])
 
 const snapshot = buildSnapshot({
@@ -84,6 +122,7 @@ const snapshot = buildSnapshot({
   date: localDate(),
   mobile: mobileSync.totals,
   msStore: msStoreSync.total,
+  mirror: mirrorStats,
 })
 
 let history = []
@@ -99,8 +138,9 @@ writeFileSync(LATEST_PATH, JSON.stringify(buildSummary(snapshot), null, 2) + '\n
 
 console.log(
   `Recorded ${snapshot.date}: ${snapshot.totalDownloads} downloads ` +
-    `(windows ${snapshot.installs.windows} [msStore ${snapshot.installs.msStore}], ` +
-    `macos ${snapshot.installs.macos}, linux ${snapshot.installs.linux}, ` +
+    `(windows ${snapshot.installs.windows} [msStore ${snapshot.installs.msStore}, mirror ${snapshot.installs.mirrorWindows}], ` +
+    `macos ${snapshot.installs.macos} [mirror ${snapshot.installs.mirrorMacos}], ` +
+    `linux ${snapshot.installs.linux} [mirror ${snapshot.installs.mirrorLinux}], ` +
     `ios ${snapshot.installs.ios}, android ${snapshot.installs.android}), ` +
     `${snapshot.updateChecks} update checks, ${snapshot.stars} stars.`,
 )

@@ -168,8 +168,8 @@ export async function calculatesOnOpen(bytes: Buffer): Promise<boolean> {
 }
 
 function stubBrowser(): void {
-  vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0))
-  vi.stubGlobal('cancelIdleCallback', clearTimeout)
+  // No stub for requestIdleCallback: Univer brings its own where there is none, and
+  // its row-height loop reads the deadline that one hands over.
   vi.stubGlobal(
     'ResizeObserver',
     class {

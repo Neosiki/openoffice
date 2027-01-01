@@ -17,6 +17,10 @@ export interface GrowthSnapshot {
     msStore?: number
     macos: number
     linux: number
+    mirrorWindows?: number
+    mirrorMacos?: number
+    mirrorLinux?: number
+    mirror?: number
     ios?: number
     android?: number
   }
@@ -35,6 +39,7 @@ export function buildSnapshot(input: {
   date: string
   mobile?: { ios?: number; android?: number }
   msStore?: number
+  mirror?: { windows?: number; macos?: number; linux?: number; updateChecks?: number }
 }): GrowthSnapshot
 
 export function mergeSnapshot<T>(history: T[], snapshot: T): T[]
@@ -46,6 +51,10 @@ export function buildSummary(snapshot: GrowthSnapshot): {
   msStoreInstalls: number
   macosInstalls: number
   linuxInstalls: number
+  mirrorWindowsInstalls: number
+  mirrorMacosInstalls: number
+  mirrorLinuxInstalls: number
+  mirrorInstalls: number
   iosInstalls: number
   androidInstalls: number
   updateChecks: number

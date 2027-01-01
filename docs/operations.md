@@ -212,7 +212,7 @@ GitHub Actions에서 만든다.
 
 - **준비.** 패키징(`electron-builder`의 `beforePack`)이 대상마다 `node tools/prepare-bundled-python.mjs --platform <운영체제> --arch <CPU>`를 돌린다. 결과는 `apps/shell/python-runtime/<운영체제>-<CPU>`(git에 넣지 않음)이고, 설치본의 `resources/python`으로 복사된다. 손으로 미리 돌려 둘 수도 있다.
 - **처음 한 번은 인터넷이 필요하다.** 런타임 묶음과 꾸러미를 받는다. 받은 것은 `apps/shell/python-runtime/.cache`에 두고, 같은 고정 파일로 다시 돌리면 아무것도 받지 않는다. 다른 운영체제·CPU 판을 만들 때는 이 PC용 런타임을 먼저 받아 pip를 돌린다.
-- **실패하면.** Windows는 패키징이 멈춘다(`IEUM_ALLOW_NO_PYTHON=1`이면 Python 없이 만든다). macOS·Linux는 경고를 내고 Python 없이 만든다. 그 판은 대체 스킬로 돈다. 빌드 기록에서 `WARNING: the bundled Python runtime`을 찾아본다.
+- **실패하면.** 연결이 끊긴 것이면 다섯 번까지 시도한다(`tools/retry-on-network-error.mjs`). 그래도 안 되면 Windows와 macOS는 패키징이 멈춘다(`IEUM_ALLOW_NO_PYTHON=1`이면 다시 시도하지 않고 Python 없이 만든다). Linux는 경고를 내고 Python 없이 만든다. 그 판은 대체 스킬로 돈다. Linux 빌드 기록에서 `WARNING: the bundled Python runtime`을 찾아본다.
 - **macOS 서명.** 서명 뒤 검사가 Python의 모든 Mach-O 파일을 `codesign --verify --strict`로 본다. 배포판(`GENOFFICE_MAC_SIGN=1`)은 Developer ID와 강화 런타임까지 본다. Mac 빌드 워크플로는 Python의 CPU 종류도 확인한다.
 - **판 올리기.**
   1. `bundled-python.lock.json`의 `python`·`release`와 런타임 주소·SHA-256, 꾸러미의 `version`을 고친다. 꾸러미를 더하면 그것이 기대는 꾸러미도 함께 적는다.

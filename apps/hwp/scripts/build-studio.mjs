@@ -32,6 +32,7 @@ import {
   CELL_EDITS_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
+  FRAME_ELEMENTS_MODULE,
   HANGUL_FACES_MODULE,
   HANCOM_KEYS_MODULE,
   HEADER_FOOTER_CELLS_MODULE,
@@ -107,6 +108,7 @@ const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
 const HEADER_FOOTER_CELLS = join(PLUGIN_DIR, 'header-footer-cells.mjs')
 const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
+const FRAME_ELEMENTS = join(PLUGIN_DIR, 'frame-elements.mjs')
 const CELL_EDITS = join(PLUGIN_DIR, 'cell-edits.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
@@ -283,6 +285,7 @@ async function buildStudio() {
         [TEXTBOX_EDIT_MODULE]: TEXTBOX_EDIT,
         [RULER_MARKS_MODULE]: RULER_MARKS,
         [SPLIT_WINDOW_MODULE]: SPLIT_WINDOW,
+        [FRAME_ELEMENTS_MODULE]: FRAME_ELEMENTS,
         [WHEEL_ZOOM_MODULE]: WHEEL_ZOOM,
       },
     },

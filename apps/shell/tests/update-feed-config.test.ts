@@ -20,14 +20,17 @@ const ROOT = join(SHELL, '../..')
 
 /** The packaging config as a build host with this environment would load it
  * (same approach as product-identity.test.ts). */
-function loadBuilderConfig(env: Record<string, string> = {}) {
+function loadBuilderConfig(
+  env: Record<string, string> = {},
+  modules: (id: string) => unknown = () => undefined,
+) {
   const configModule = { exports: {} as ReturnType<typeof require> }
   runInNewContext(readFileSync(join(SHELL, 'electron-builder.cjs'), 'utf8'), {
     module: configModule,
     __dirname: SHELL,
     process: { platform: 'win32', arch: 'x64', env: { ...env } },
     require: (id: string) =>
-      id === 'node:fs' ? { ...require(id), existsSync: () => true } : require(id),
+      modules(id) ?? (id === 'node:fs' ? { ...require(id), existsSync: () => true } : require(id)),
   })
   return configModule.exports
 }
@@ -112,12 +115,24 @@ describe('macOS signing (decision 0196)', () => {
     expect(config.dmg.sign).toBe(false)
   })
 
-  it('with GENOFFICE_MAC_SIGN=1 signs with the Developer ID, hardened runtime on, and notarizes', () => {
-    const config = loadBuilderConfig({ GENOFFICE_MAC_SIGN: '1' })
+  it('with GENOFFICE_MAC_SIGN=1 signs with the Developer ID, hardened runtime on, and notarizes', async () => {
+    const notarize = vi.fn(async () => {})
+    const config = loadBuilderConfig({ GENOFFICE_MAC_SIGN: '1' }, (id) => {
+      if (id.endsWith('mac-notarize.cjs')) return { notarize }
+      // a package without the bundled Python, so there is nothing for codesign to check
+      if (id === 'node:fs') return { ...require(id), existsSync: () => false }
+      return undefined
+    })
     // no fixed identity: electron-builder takes the one in CSC_LINK
     expect(config.mac.identity).toBeUndefined()
     expect(config.mac.hardenedRuntime).toBe(true)
-    expect(config.mac.notarize).toBe(true)
+    // not electron-builder's own: a dropped connection ends it (build/mac-notarize.cjs)
+    expect(config.mac.notarize).toBe(false)
+    const pack = { appOutDir: 'out', packager: { appInfo: { productFilename: 'IeumOffice' } } }
+    await config.afterSign({ ...pack, electronPlatformName: 'darwin' })
+    expect(notarize).toHaveBeenCalledExactlyOnceWith(join('out', 'IeumOffice.app'))
+    await config.afterSign({ ...pack, electronPlatformName: 'win32' })
+    expect(notarize).toHaveBeenCalledOnce()
     // the microphone, for the recorder and the processes of the app, once voice notes are released
     const voice = require(join(SHELL, 'voice-packaging.cjs')).voiceReleased()
     expect(config.mac.entitlements).toBe(
