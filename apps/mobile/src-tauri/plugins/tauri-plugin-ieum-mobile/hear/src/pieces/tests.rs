@@ -100,15 +100,20 @@ fn pieces_leave_no_hole_and_the_last_ends_with_the_note() {
 
 #[test]
 fn a_piece_ends_between_two_turns_when_people_take_them() {
-    let turns = talk(&[(1, 0, 14_000), (2, 15_000, 24_000), (1, 26_000, 80_000)]);
+    let turns = talk(&[(1, 0, 14_000), (2, 15_000, 24_000), (1, 24_800, 80_000)]);
     let pieces = run(&sound(80, &[]), &turns, 0, &[], &mut Counts::default());
-    assert_eq!(pieces[0].end_ms, 25_000);
+    assert_eq!(pieces[0].end_ms, 24_400);
     // The one turn that is left is longer than a piece.
     assert!(pieces[1].end_ms > 45_000);
     // Not in a turn that another one only interrupts.
-    let turns = talk(&[(1, 0, 26_000), (2, 12_000, 13_000), (2, 28_000, 40_000)]);
+    let turns = talk(&[(1, 0, 26_000), (2, 12_000, 13_000), (2, 26_600, 40_000)]);
     let pieces = run(&sound(40, &[]), &turns, 0, &[], &mut Counts::default());
-    assert_eq!(pieces[0].end_ms, 27_000);
+    assert_eq!(pieces[0].end_ms, 26_300);
+    // Where nobody was found for longer somebody may speak: there it ends where it is quiet.
+    let turns = talk(&[(1, 0, 20_000), (2, 28_000, 60_000)]);
+    let pcm = sound(60, &[(21.0, 21.5)]);
+    let end = run(&pcm, &turns, 0, &[], &mut Counts::default())[0].end_ms;
+    assert!(end > 21_000 && end < 21_500, "{end}");
 }
 
 #[test]
@@ -124,8 +129,9 @@ fn no_piece_goes_across_a_break() {
 fn every_voice_is_heard_by_itself_and_nothing_where_nobody_speaks() {
     let turns = talk(&[(1, 1000, 3000), (2, 3500, 5000), (1, 9000, 9500)]);
     let mut ear = Counts::default();
-    let pieces = run(&sound(20, &[]), &turns, 0, &[], &mut ear);
-    assert_eq!(ear.lengths, [2300, 1800, 800]);
+    let pcm = &sound(20, &[(5.0, 9.0)])[..19 * RATE / 2];
+    let pieces = run(pcm, &turns, 0, &[], &mut ear);
+    assert_eq!(ear.lengths, [2300, 1800, 650]);
     assert_eq!((pieces.len(), pieces[0].text.as_str()), (1, "1 2 3"));
     let places: Vec<_> = pieces[0].words.iter().map(|w| w.start_ms).collect();
     assert_eq!(places, [850, 3350, 8850]);
@@ -152,6 +158,47 @@ fn a_voice_goes_on_over_its_pauses_but_not_over_another() {
         (1, 6000, 7000),
     ]);
     assert_eq!(turns_of(&turns), joined);
+}
+
+#[test]
+fn one_voice_is_not_heard_twice_where_another_is_found_for_a_few_flashes() {
+    let flash = |i: u64| (2, 1000 + i * 400, 1060 + i * 400);
+    let found: Vec<_> = [(1, 0, 5000)]
+        .into_iter()
+        .chain((0..9).map(flash))
+        .collect();
+    assert_eq!(turns_of(&talk(&found)), talk(&[(1, 0, 5000)]));
+    // A short word alone is one.
+    let word = talk(&[(1, 0, 1000), (2, 1500, 1580)]);
+    assert_eq!(turns_of(&word), word);
+}
+
+#[test]
+fn what_nobody_was_given_is_heard_when_it_is_long_enough_and_as_loud_as_speech() {
+    let heard = |pcm: &[f32], turns: &[(i32, u64, u64)], from_ms| {
+        let mut ear = Counts::default();
+        let pieces = run(pcm, &talk(turns), from_ms, &[], &mut ear);
+        (ear.lengths, pieces[0].text.clone())
+    };
+    let two = [(1, 0, 3000), (2, 9000, 12_000)];
+    let mut pcm = sound(12, &[(3.0, 5.0), (7.0, 9.0)]);
+    assert_eq!(
+        heard(&pcm, &two, 0),
+        (vec![3150, 3150, 5700], "1 3 2".into())
+    );
+    // Softly, somebody else is meant; for a moment, it is no speech.
+    pcm[4 * RATE..8 * RATE].iter_mut().for_each(|x| *x /= 5.0);
+    assert_eq!(heard(&pcm, &two, 0).0, [3150, 3150]);
+    let pcm = sound(12, &[(3.0, 5.0), (5.3, 9.0)]);
+    assert_eq!(heard(&pcm, &two, 0).0, [3150, 3150]);
+    assert_eq!(heard(&sound(5, &[]), &[(1, 0, 4000)], 0).0, [4150]);
+
+    // A piece without a turn goes by the one before.
+    let one = [(1, 0, 20_000)];
+    let mut pcm: Vec<f32> = sound(50, &[]).iter().map(|x| x / 100.0).collect();
+    assert!(!heard(&pcm, &one, 30_000).0.is_empty());
+    pcm[..20 * RATE].iter_mut().for_each(|x| *x *= 100.0);
+    assert!(heard(&pcm, &one, 30_000).0.is_empty());
 }
 
 struct Says<F>(F);
@@ -219,13 +266,14 @@ fn words_are_put_together_from_syllables_but_not_where_there_are_no_spaces() {
 fn somebody_far_away_is_brought_up_and_a_knock_does_not_count() {
     let loudest = |pcm: &[f32]| pcm.iter().fold(0f32, |most, x| most.max(x.abs()));
     let near = sound(2, &[]);
-    assert_eq!(evened(&near), near);
+    let even_out = |pcm: &[f32]| evened(pcm, loudness_of(pcm));
+    assert_eq!(even_out(&near), near);
     let mut far: Vec<f32> = near.iter().map(|x| x / 50.0).collect();
-    assert!(loudest(&evened(&far)) > 5.0 * loudest(&far));
+    assert!(loudest(&even_out(&far)) > 5.0 * loudest(&far));
     let hardly: Vec<f32> = near.iter().map(|x| x / 1e6).collect();
-    assert!(loudest(&evened(&hardly)) < 0.001);
+    assert!(loudest(&even_out(&hardly)) < 0.001);
     far[1000..1200].fill(0.9);
-    let even = evened(&far);
+    let even = even_out(&far);
     assert!(even[20_000].abs() > far[20_000].abs() && loudest(&even) <= 1.0);
-    assert_eq!(evened(&[0.1; 5]), [0.1; 5]);
+    assert_eq!(even_out(&[0.1; 5]), [0.1; 5]);
 }
