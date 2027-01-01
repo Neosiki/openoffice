@@ -47,7 +47,7 @@ describe('who said a word', () => {
   it('is the nearest voice when nobody was heard there', () => {
     const note = join('1@0-1000 2@5000-6000', '하나@0-900 둘@1400-1800 셋@4600-4900 넷@5000-5900')
     expect(lines(note)).toEqual(['A: 하나 둘', 'B: 셋 넷'])
-    expect(lines(join('2@5000-6000', '앞@1000-1500 뒤@9000-9500'))).toEqual(['A: 앞', 'A: 뒤'])
+    expect(lines(join('2@5000-6000', '앞@1000-1500 뒤@12000-12500'))).toEqual(['A: 앞', 'A: 뒤'])
   })
 
   it('is one voice for words nobody was heard under that were said in one breath', () => {
@@ -89,10 +89,17 @@ describe('a quick change of voice', () => {
 })
 
 describe('where a turn ends', () => {
-  it('ends at a long pause', () => {
-    expect(lines(join('1@0-9000', '가@0-900 나@2800-3000 다@5000-5500'))).toEqual([
-      'A: 가 나',
+  it('ends at a long pause after a sentence', () => {
+    expect(lines(join('1@0-20000', '가.@0-900 나.@5800-6000 다@11000-11500'))).toEqual([
+      'A: 가. 나.',
       'A: 다',
+    ])
+  })
+
+  it('goes on while somebody thinks in the middle of a sentence', () => {
+    expect(lines(join('1@0-40000', '직접@0-900 확인@10800-11000 못해서@21000-21500'))).toEqual([
+      'A: 직접 확인',
+      'A: 못해서',
     ])
   })
 
@@ -137,11 +144,11 @@ describe('speaking at the same time', () => {
   it('is marked on the turns it happens in', () => {
     const { turns } = join(
       '1@0-4000 2@3000-9000',
-      '가@0-900 나.@1000-1900 다@3000-3900 라@4100-4900 마@8000-8900',
+      '가@0-900 나.@1000-1900 다@3000-3900 라.@4100-4900 마@9900-10000',
     ).transcript
     expect(turns.map(({ text, overlap }) => [text, overlap])).toEqual([
       ['가 나. 다', true],
-      ['라', false],
+      ['라.', false],
       ['마', false],
     ])
   })
