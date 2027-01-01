@@ -219,7 +219,7 @@ test('one value changes in every document, without an AI', async () => {
       await row(tab, POST).getByRole('button', { name: /^확인/ }).click()
       await expect(tab.locator('ins', { hasText: '3월 21일 일요일' })).toBeVisible()
       await tab.getByRole('button', { name: '되돌리기', exact: true }).click()
-      await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+      await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
       expect(await readFile(join(dir, POST))).toEqual(before)
     })
 
@@ -418,6 +418,8 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Space')
     await tabTo(tab, /^1개 넣기$/)
     await keyboard.press('Enter')
+    // it is left once the value is saved; the value itself can also be read before that
+    await expect(tab.getByRole('button', { name: '1개 넣기' })).toHaveCount(0)
     await expect(tab.getByText('2027년 3월 13일(토)').first()).toBeVisible()
 
     await tabTo(tab, /^고치기/)
@@ -438,7 +440,7 @@ test('the keyboard alone goes all the way', async () => {
     await keyboard.press('Enter')
     await tabTo(tab, /^되돌리기$/)
     await keyboard.press('Enter')
-    await expect(tab.getByText('맞추기를 되돌렸습니다.')).toBeVisible()
+    await expect(tab.getByText('고치기 전으로 되돌렸습니다.')).toBeVisible()
     const back = await Promise.all(MADE.map((name) => same(dir, name)))
     expect(back.filter(Boolean)).toHaveLength(1)
 
@@ -767,11 +769,14 @@ for (const name of [REPORT, BUDGET, DECK, NOTICE, POST] as const) {
       await page.waitForTimeout(3_000)
       const text = await textOf(file, WORK)
       if (name === NOTICE || name === POST) {
-        // these see that their file is another one, and ask: the words stay in the editor
-        expect(result).toMatchObject({ changed: 1, reopen: 'stuck' })
-        expect(text).toContain(ALIGNED[name])
+        // these see that their file is another one, and ask: the words stay in the editor, and
+        // the alignment gives way to them
+        expect(result).toMatchObject({ changed: 0, refused: 'unsaved' })
+        expect(text).not.toContain(ALIGNED[name])
         expect((await recorded(app)).boxes).toHaveLength(1)
         await expect(editor.getByText(EDITED).first()).toBeVisible()
+        await save(app, editor, name)
+        await expect.poll(() => textOf(file, WORK)).toContain(EDITED)
       } else {
         // the others write what the person has: the alignment says that it did not come through
         expect(result).toMatchObject({ changed: 0, refused: 'changed-since' })
@@ -803,7 +808,9 @@ const propose = (value: string) => ({
 /** In an editor's AI panel or the one of the project's tab */
 async function send(page: Page, text: string): Promise<void> {
   const panel = page.locator('.ai-composer, .kb-ask').first()
-  await panel.locator('textarea').fill(text)
+  const field = panel.locator('textarea')
+  await field.fill(text)
+  await expect(field).toHaveValue(text)
   await panel.locator('.ai-send-btn').click()
 }
 
@@ -873,6 +880,8 @@ test('what a document hides goes into no request, saved or not', async () => {
     await editor.locator('.doc-editor').getByText('시민회관').first().click({ button: 'right' })
     await editor.getByText('선택한 부분을 AI에서 숨기기').first().click()
     await editor.getByRole('dialog').getByRole('button').last().click()
+    // the document takes the keyboard back a frame later, and would take the question with it
+    await expect(editor.locator('.doc-editor').first()).toBeFocused()
     isWithheld(await asked(editor, '다시, 언제야?'))
     isWithheld(await asked(tab, '다시, 언제야?'))
 

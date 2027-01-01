@@ -112,6 +112,8 @@ export const zh = {
   aiVaultResetNotice: '设备的安全密钥已更改，已保存的 AI 连接信息已被删除。请重新连接。',
   aiKeyStoreUnavailable: '暂时无法确认。请重试。',
   aiKeyStoreSaveBlocked: '暂时无法保存。请稍后重试。',
+  aiFreeSolarKeyStore:
+    '设备的安全存储暂时无法使用，未能启动 Solar Free。请解锁设备，稍后重试。如果问题持续，请重启设备。',
   aiPlaceholderAsk: '询问这份文档',
   aiNewChat: '新对话',
   aiNewChatTitle: '开始新对话？',

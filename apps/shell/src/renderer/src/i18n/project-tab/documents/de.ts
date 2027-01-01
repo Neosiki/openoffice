@@ -3,7 +3,7 @@ import type { en } from './en'
 export const de = {
   pickTitle: 'Wählen Sie die Dokumente, die einheitlich bleiben sollen',
   pickLead:
-    'Gemeinsame Inhalte wie Daten, Orte und Beträge werden zwischen den gewählten Dokumenten angeglichen. Die übrigen Dateien bleiben Referenzdokumente und werden nie geändert.',
+    'Gemeinsame Inhalte wie Daten, Orte und Beträge werden zwischen den gewählten Dokumenten angeglichen. Die übrigen Dateien bleiben Referenzdokumente und werden nicht angeglichen.',
   pickLater: 'Das können Sie später für jedes Dokument ändern.',
   pickSkip: 'Überspringen',
   pickCancel: 'Abbrechen',

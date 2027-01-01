@@ -127,6 +127,14 @@ export function mergeQcPages(
   }
 }
 
+/**
+ * A page left the deck (a generated page removed again, or the original of a
+ * redone page): it leaves the pending-QC set and the pages after it move back one.
+ */
+export function dropQcPage(prev: number[], index: number): number[] {
+  return prev.filter((p) => p !== index).map((p) => (p > index ? p - 1 : p))
+}
+
 /** Only the two tools the QC pass needs: fresh geometry reads + atomic layout scripts */
 const QC_TOOL_ALLOWLIST = new Set(['read_slide', 'execute_slide_script'])
 

@@ -11,6 +11,19 @@ Elke editor kan het AI-paneel oproepen: selecteer iets, geef een instructie en z
 - **Stop**: onderbreek de huidige beurt op elk moment.
 - **Wachtrij**: terwijl een antwoord binnenstroomt, zet Enter uw bericht in de wachtrij in plaats van het weg te gooien — een strook boven het invoerveld telt ze; open hem om te bewerken, verwijderen, herordenen, pauzeren of wissen. Het volgende bericht verstuurt zichzelf wanneer de beurt eindigt; Esc stopt nog steeds de beurt.
 
+## Dicteren in plaats van typen
+
+Wat u zegt, wordt op deze computer omgezet in tekst. Uw stem wordt nergens naartoe gestuurd en niet als bestand bewaard.
+
+- Klik op de **microfoon** naast de verzendknop en spreek. De woorden verschijnen in het invoerveld terwijl u spreekt; lichte woorden kunnen nog veranderen.
+- **✓** of Enter schrijft de laatste woorden op en beëindigt het dicteren. Er wordt niets vanzelf verzonden: lees het na, verbeter het en verstuur het dan.
+- **×** haalt alleen weg wat u zojuist zei. Als u typt of in het invoerveld klikt, stopt het dicteren en blijven de zichtbare woorden staan.
+- De eerste keer wordt gevraagd of een bestand dat spraak omzet in tekst (ongeveer 40 MB per taal) mag worden gedownload. Hebt u al opnamen in dezelfde taal in een spraaknotitie in tekst omgezet, dan hoeft er niets meer te worden gedownload.
+- Er wordt geluisterd naar de weergavetaal van de app; klik met de rechtermuisknop op de microfoon om een andere te kiezen. Alle 22 talen van de app zijn mogelijk.
+- Het dicteren stopt vanzelf na 60 seconden zonder spraak of wanneer het venster verborgen is. Tijdens een opname kunt u niet dicteren.
+- Als de microfoon niet kan worden gebruikt, sta dat dan toe in de systeeminstellingen: in Windows bij Privacy en beveiliging ▸ Microfoon, ook voor bureaublad-apps; op een Mac bij Privacy en beveiliging ▸ Microfoon.
+- Er is geen microfoonknop in de agentmodus en naast een spraaknotitie.
+
 ## Welke AI antwoordt
 
 - De modellenlijst onder in het paneel toont de AI die in gebruik is en laat je een andere kiezen: eerst je abonnementen, daarna de providers met een sleutel die je hebt ingesteld.

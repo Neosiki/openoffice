@@ -16,14 +16,18 @@
  *   (`NETWORK_PAUSE_MS`), or until the host says the network changed
  *   (`networkChanged`); after that the person's next request tries once more
  *   with the same token. No new token is asked for.
+ * - `token_too_new` is about the token's age and ends within a day, or sooner when
+ *   the service lifts it. `status()` keeps the reason until a chat works again;
+ *   the person's next request is still sent, as nothing tells when it is over.
  * - Per-minute limits and a busy service are waited out by `aiFetch` on the
  *   chat schedule (Retry-After first); a failing model service is tried twice
  *   more after a growing pause.
  * - The token is never logged, never put in an error message and never
  *   handed to a renderer: `status()` has no token.
- * - A request that carries the token carries `X-Data-Collection: allow` only
- *   while the person has ticked both consent boxes (`setDataConsent`), read
- *   at the moment it is sent; otherwise no such header at all.
+ * - A chat request carries `X-Collect-Log-Payload: true` only while the person
+ *   has ticked both consent boxes (`setDataConsent`), read at the moment it is
+ *   sent, and only when its caller says that every AI answer in it is Solar's;
+ *   otherwise no such header at all.
  */
 import { aiFetch, type AiFetchWatch } from '../fetch'
 import {
@@ -123,7 +127,7 @@ const STOP_MESSAGES: Record<FreePartnerStopCode, string> = {
   address_daily_limit: "This network's free use for today is used up.",
   budget_exhausted: "This month's free AI allowance is used up.",
   token_shared: 'The free AI was used from too many networks today to work on this one.',
-  token_too_new: 'The free AI is limited for a while. Try again later.',
+  token_too_new: 'The free AI can be limited for up to a day after it is first started.',
   token_revoked: 'Free use was withdrawn and could not be started again.',
   region_not_allowed: 'The free AI cannot be started from this country right now.',
   network_not_eligible: 'The free AI cannot be used on this network.',
@@ -158,6 +162,15 @@ function logRefusal(status: number, code: string | undefined, body: string): voi
   )
 }
 
+/**
+ * One log line for a token request the service refused: the status and the code,
+ * nothing else of the answer. Without it a report that the free AI cannot be
+ * started (after a reinstall, say) cannot be traced to its cause.
+ */
+function logInstallRefusal(status: number, code: string | undefined): void {
+  console.warn(`[free-ai] install refused status=${status} code=${code ?? 'none'}`)
+}
+
 export function freePartnerStop(code: FreePartnerStopCode, until?: number): AiRunError {
   return new AiRunError('free-ai', STOP_MESSAGES[code], {
     freeCode: code,
@@ -184,6 +197,12 @@ export class FreePartnerClient {
   private chatHold: { code: FreePartnerStopCode; until?: number } | undefined
   /** holds token requests until `until` */
   private installHold: { code: FreePartnerStopCode; until?: number } | undefined
+  /**
+   * The service refused the token for its age: told in `status()` until this time
+   * (a day after the first refusal, when no token is too new any more), a chat that
+   * works or a new token. It holds no request back.
+   */
+  private tooNewUntil: number | undefined
   /** a new token was had and no request has worked with it yet */
   private reissuedSinceSuccess = false
   private installing: Promise<string> | null = null
@@ -223,7 +242,10 @@ export class FreePartnerClient {
 
   /** where the free AI stands, for the screens: never the token */
   status(): FreePartnerStatus {
-    const hold = this.activeHold(this.chatHold) ?? this.activeHold(this.installHold)
+    const hold =
+      this.activeHold(this.chatHold) ??
+      this.activeHold(this.installHold) ??
+      (this.isTooNew() ? { code: 'token_too_new' as const } : undefined)
     const quota = this.quota && this.quota.resetsAt > this.now() ? this.quota : undefined
     const consent = this.dataConsent
     return {
@@ -343,10 +365,11 @@ export class FreePartnerClient {
 
   /**
    * A chat request's headers with the token, and the consent header only when
-   * both boxes are ticked. Only chat requests carry it: the quota check never does.
+   * both boxes are ticked and every AI answer in the request is Solar's. Only
+   * chat requests carry it: the quota check never does.
    */
-  private authorized(init: RequestInit, token: string): RequestInit {
-    return withBearer(init, token, freePartnerDataAllowed(this.dataConsent))
+  private authorized(init: RequestInit, token: string, solarOnly: boolean): RequestInit {
+    return withBearer(init, token, solarOnly && freePartnerDataAllowed(this.dataConsent))
   }
 
   /**
@@ -434,12 +457,16 @@ export class FreePartnerClient {
         await this.deps.store.write(this.baseUrl, token)
         this.hasToken = true
         this.installHold = undefined
+        this.tooNewUntil = undefined
         return token
       }
       const code = freePartnerErrorCodeOf(text)
       const action = freePartnerActionOf(response.status, code)
       if (action.kind === 'pow') {
-        if (round === MAX_POW_ROUNDS) break
+        if (round === MAX_POW_ROUNDS) {
+          logInstallRefusal(response.status, code)
+          break
+        }
         let parsed: unknown
         try {
           parsed = JSON.parse(text)
@@ -463,6 +490,7 @@ export class FreePartnerClient {
         body = { pow: { challenge: challenge.challenge, solution } }
         continue
       }
+      logInstallRefusal(response.status, code)
       if (code === 'store_unavailable' || code === 'upstream_unavailable') {
         throw freePartnerStop('unavailable')
       }
@@ -504,6 +532,16 @@ export class FreePartnerClient {
     this.changed()
   }
 
+  private isTooNew(): boolean {
+    return this.tooNewUntil !== undefined && this.tooNewUntil > this.now()
+  }
+
+  private noteTooNew(): void {
+    if (this.isTooNew()) return
+    this.tooNewUntil = this.now() + DAY_MS
+    this.changed()
+  }
+
   private noteQuota(quota: FreePartnerQuota | null): void {
     if (!quota) return
     this.quota = quota
@@ -531,7 +569,10 @@ export class FreePartnerClient {
     const text = await response.text().catch(() => '')
     if (!response.ok) {
       // a broken token is dealt with by the next chat (one new token); the quota does not ask for one
-      if (freePartnerErrorCodeOf(text) === 'partner_disabled') this.holdChat('partner_disabled')
+      const code = freePartnerErrorCodeOf(text)
+      if (code === 'partner_disabled') this.holdChat('partner_disabled')
+      // right after turn-on this is the first to hear it: the screens say so at once
+      if (code === 'token_too_new') this.noteTooNew()
       return null
     }
     let body: unknown
@@ -552,8 +593,15 @@ export class FreePartnerClient {
    * and every answer code handled as the API says. Resolves with a
    * successful response for the protocol to read; throws `AiRunError`
    * ('free-ai') for a stop, and a busy error once the waits are spent.
+   *
+   * `solarOnly`: the caller knows that no other AI's answer, nor one of unknown
+   * origin, is in the request. Left out, the request is not to be kept.
    */
-  async chat(init: RequestInit, onWait?: (ms: number) => void): Promise<Response> {
+  async chat(
+    init: RequestInit,
+    onWait?: (ms: number) => void,
+    solarOnly = false,
+  ): Promise<Response> {
     const signal = (init.signal ?? undefined) as AbortSignal | undefined
     if (!this.enabled) throw new AiRunError('not-connected', 'The free AI is turned off.')
     const hold = this.activeHold(this.chatHold)
@@ -572,9 +620,13 @@ export class FreePartnerClient {
     let reissued = false
     let backoff = 0
     for (;;) {
-      const response = await this.fetch(url, this.authorized(init, token), watch)
+      const response = await this.fetch(url, this.authorized(init, token, solarOnly), watch)
       if (response.ok) {
         this.reissuedSinceSuccess = false
+        if (this.tooNewUntil !== undefined) {
+          this.tooNewUntil = undefined
+          this.changed()
+        }
         this.noteQuota(freePartnerQuotaFromHeaders(response.headers))
         return response
       }
@@ -633,6 +685,9 @@ export class FreePartnerClient {
         case 'partner_disabled':
           // asked again when the app starts next
           this.holdChat(action.stop)
+          break
+        case 'token_too_new':
+          this.noteTooNew()
           break
       }
       const held = this.activeHold(this.chatHold)

@@ -13,12 +13,18 @@
  */
 import { formatShortcutCommand } from './excel-format-shortcuts'
 
-export const MODAL_MASK_SELECTOR = '.dialog-backdrop'
+/// What covers the whole window: the editor's own dialogs, and the shared ones
+/// of packages/ui (password and pictures, print, picture viewer).
+export const MODAL_MASK_SELECTOR =
+  '.dialog-backdrop, .gs-imgdlg-mask, .gs-pl-mask, .gs-imgview-mask'
 
 export function isModalOpen(root: Pick<Document, 'querySelector'> | null = document): boolean {
   if (!root) return false
   return root.querySelector(MODAL_MASK_SELECTOR) !== null
 }
+
+export const focusIsLost = (): boolean =>
+  document.activeElement === null || document.activeElement === document.body
 
 export type GlobalShortcutAction =
   | { readonly kind: 'dialog'; readonly dialog: 'formatCells' | 'goTo' }

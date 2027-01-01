@@ -6,7 +6,19 @@
  * text stays selectable and searchable in vector PDFs across Android and iOS, with per-character
  * font fallback across Latin, Hangul, CJK, and monospace runs.
  */
-import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import {
+  PDFDocument,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setLineWidth,
+  setStrokingColor,
+  setTextRenderingMode,
+  TextRenderingMode,
+  type PDFFont,
+  type PDFImage,
+  type PDFPage,
+} from 'pdf-lib'
 import {
   defaultFaceSpecs,
   FaceResolver,
@@ -14,6 +26,7 @@ import {
   loadFace,
   parseFontFamilyList,
   pdfLibFontkit,
+  type FaceSpec,
   type LoadedFace,
 } from '../sheets/pdf/fonts'
 import {
@@ -28,6 +41,7 @@ import {
 import { PdfFileWriter } from './pdfFile'
 import { drawSvgOn, pixelsOf } from './svgCanvas'
 import { TextLayerWriter } from './textLayerPdf'
+import { thinLinesOnPixels } from './thinLines'
 import { canvasToBlob } from '../../tools/engine/canvasBlob'
 
 /** A4 dimensions in PDF points (72 pt / inch). */
@@ -38,6 +52,8 @@ const PX_TO_PT = 0.75
 const MAX_RASTER_PIXELS = 2_400_000
 const RASTER_SCALE = 2
 const RASTER_QUALITY = 0.88
+/** The color of the text of an HTML or Markdown PDF. */
+const TEXT_COLOR = rgb(0.08, 0.08, 0.08)
 
 export interface RasterPdfPageInput {
   readonly bytes: Uint8Array
@@ -71,26 +87,57 @@ export interface SvgRasterOptions {
 
 let cachedFacesPromise: Promise<LoadedFace[]> | null = null
 
+async function fetchFace(spec: FaceSpec): Promise<LoadedFace> {
+  const response = await fetch(spec.url)
+  if (!response.ok) {
+    throw new Error(`Font ${spec.id} unavailable (${response.status}).`)
+  }
+  return loadFace(spec, new Uint8Array(await response.arrayBuffer()))
+}
+
 async function getBundledFaces(): Promise<LoadedFace[]> {
   if (!cachedFacesPromise) {
     cachedFacesPromise = defaultFaceSpecs()
-      .then((specs) =>
-        Promise.all(
-          specs.map(async (spec) => {
-            const response = await fetch(spec.url)
-            if (!response.ok) {
-              throw new Error(`Font ${spec.id} unavailable (${response.status}).`)
-            }
-            return loadFace(spec, new Uint8Array(await response.arrayBuffer()))
-          }),
-        ),
-      )
+      .then((specs) => Promise.all(specs.map(fetchFace)))
       .catch((err) => {
         cachedFacesPromise = null
         throw err
       })
   }
   return cachedFacesPromise
+}
+
+/**
+ * Serif (Myeongjo) names in the font lists of a Hangul page; the first is in every serif list of
+ * the engine. The sheet fonts know no Korean serif: they give Batang to the gothic face.
+ */
+const KOREAN_SERIF = [
+  'batang',
+  '바탕',
+  'haansoft batang',
+  '한컴바탕',
+  'hcr batang',
+  '함초롬바탕',
+  'nanummyeongjo',
+  'nanum myeongjo',
+  '나눔명조',
+  'noto serif kr',
+  'noto serif cjk kr',
+  'genoffice serif kr',
+]
+
+let cachedSerifPromise: Promise<LoadedFace> | null = null
+
+async function getSerifFace(): Promise<LoadedFace> {
+  cachedSerifPromise ??= import('../../assets/fonts/GenOfficeSerifKR-Regular-subset.woff2?url')
+    .then(({ default: url }) =>
+      fetchFace({ id: 'korean-serif', families: KOREAN_SERIF, bold: false, url }),
+    )
+    .catch((err) => {
+      cachedSerifPromise = null
+      throw err
+    })
+  return cachedSerifPromise
 }
 
 /** Strips AI-redaction HTML span wrappers while preserving the underlying visible text. */
@@ -568,6 +615,8 @@ function extractFlowItems(root: Element, win: Window | null, hasRealLayout: bool
 
 interface GlyphRun {
   readonly face: LoadedFace
+  /** Bold text in a face that has no bold: thickened when drawn, as the browser does. */
+  readonly syntheticBold: boolean
   readonly text: string
 }
 
@@ -588,9 +637,14 @@ function splitIntoFontRuns(
   let currentFace: LoadedFace | null = null
   let buffer = ''
 
+  const runOf = (face: LoadedFace, value: string): GlyphRun => ({
+    face,
+    syntheticBold: bold && !face.spec.bold,
+    text: value,
+  })
   const flush = () => {
     if (buffer && currentFace) {
-      runs.push({ face: currentFace, text: buffer })
+      runs.push(runOf(currentFace, buffer))
       buffer = ''
     }
   }
@@ -598,7 +652,7 @@ function splitIntoFontRuns(
   for (const ch of text) {
     if (ch === '\n') {
       flush()
-      runs.push({ face: currentFace ?? fallbackFace, text: '\n' })
+      runs.push(runOf(currentFace ?? fallbackFace, '\n'))
       continue
     }
     const cp = ch.codePointAt(0) ?? 0x20
@@ -627,8 +681,8 @@ function splitIntoFontRuns(
 }
 
 interface MeasuredAtom {
-  readonly face: LoadedFace
   readonly font: PDFFont
+  readonly syntheticBold: boolean
   readonly text: string
   readonly width: number
   readonly isBreak: boolean
@@ -680,6 +734,7 @@ function measureSafeWidth(font: PDFFont, text: string, sizePt: number): number {
 
 interface PlacedLinePiece {
   readonly font: PDFFont
+  readonly syntheticBold: boolean
   readonly text: string
   readonly width: number
 }
@@ -693,12 +748,17 @@ function wrapAtomsIntoLines(
   let current: PlacedLinePiece[] = []
   let lineWidth = 0
 
-  const pushPiece = (font: PDFFont, text: string, width: number) => {
+  const pushPiece = ({ font, syntheticBold }: MeasuredAtom, text: string, width: number) => {
     const prev = current[current.length - 1]
-    if (prev && prev.font === font) {
-      current[current.length - 1] = { font, text: prev.text + text, width: prev.width + width }
+    if (prev && prev.font === font && prev.syntheticBold === syntheticBold) {
+      current[current.length - 1] = {
+        font,
+        syntheticBold,
+        text: prev.text + text,
+        width: prev.width + width,
+      }
     } else {
-      current.push({ font, text, width })
+      current.push({ font, syntheticBold, text, width })
     }
     lineWidth += width
   }
@@ -721,7 +781,7 @@ function wrapAtomsIntoLines(
       lineWidth + atom.width <= maxWidthPt ||
       (current.length === 0 && atom.width <= maxWidthPt)
     ) {
-      pushPiece(atom.font, atom.text, atom.width)
+      pushPiece(atom, atom.text, atom.width)
       continue
     }
     if (current.length > 0) {
@@ -729,7 +789,7 @@ function wrapAtomsIntoLines(
       if (atom.isSpace) continue
     }
     if (atom.width <= maxWidthPt) {
-      pushPiece(atom.font, atom.text, atom.width)
+      pushPiece(atom, atom.text, atom.width)
       continue
     }
     // Single token wider than the whole line (e.g. a long URL): split by character.
@@ -738,7 +798,7 @@ function wrapAtomsIntoLines(
       if (lineWidth + w > maxWidthPt && current.length > 0) {
         finishLine()
       }
-      pushPiece(atom.font, ch, w)
+      pushPiece(atom, ch, w)
     }
   }
   if (current.length > 0) lines.push(current)
@@ -893,15 +953,16 @@ export async function renderHtmlToPdfBytes(
       missingGlyphs += missing
       for (const gr of glyphRuns) {
         const font = await getPdfFont(gr.face)
+        const { syntheticBold } = gr
         if (gr.text === '\n') {
-          atoms.push({ face: gr.face, font, text: '\n', width: 0, isBreak: true, isSpace: false })
+          atoms.push({ font, syntheticBold, text: '\n', width: 0, isBreak: true, isSpace: false })
           continue
         }
         const tokens = item.isCodeBlock ? [...gr.text] : tokenizeForWrap(gr.text)
         for (const token of tokens) {
           atoms.push({
-            face: gr.face,
             font,
+            syntheticBold,
             text: token,
             width: measureSafeWidth(font, token, item.fontSizePt),
             isBreak: false,
@@ -921,13 +982,23 @@ export async function renderHtmlToPdfBytes(
       cursorY -= lineHeight
       let drawX = DEFAULT_MARGIN_PT + item.indentPt
       for (const piece of line) {
+        if (piece.syntheticBold) {
+          // drawText sets neither of these, so the letters it fills are outlined as well.
+          page.pushOperators(
+            pushGraphicsState(),
+            setStrokingColor(TEXT_COLOR),
+            setLineWidth(item.fontSizePt / 30),
+            setTextRenderingMode(TextRenderingMode.FillAndOutline),
+          )
+        }
         page.drawText(piece.text, {
           x: drawX,
           y: cursorY,
           size: item.fontSizePt,
           font: piece.font,
-          color: rgb(0.08, 0.08, 0.08),
+          color: TEXT_COLOR,
         })
+        if (piece.syntheticBold) page.pushOperators(popGraphicsState())
         drawX += piece.width
       }
     }
@@ -1006,6 +1077,63 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /**
+ * The names the Korean serif face has to answer for so that the serif text of `svg` gets it:
+ * one for each font list, as every rule carries the whole font file. `gothic`: the names of the
+ * Korean gothic face. The engine ends its gothic lists with the serif names, so a list is serif
+ * only when a serif name comes first in it.
+ */
+export function koreanSerifNames(svg: string, gothic: readonly string[]): string[] {
+  const lists = new Set<string>()
+  for (const [, attr, style] of svg.matchAll(/\bfont-family(?:="([^"]*)"|\s*:\s*([^;"<}]*))/g)) {
+    lists.add((attr ?? style ?? '').replace(/&(?:apos|quot|#39|#34);/g, "'").toLowerCase())
+  }
+  const names = new Set<string>()
+  for (const list of lists) {
+    const families = parseFontFamilyList(list)
+    const first = families.find((name) => KOREAN_SERIF.includes(name) || gothic.includes(name))
+    if (first === undefined || !KOREAN_SERIF.includes(first)) continue
+    names.add(KOREAN_SERIF.find((name) => families.includes(name)) ?? first)
+  }
+  return [...names].sort()
+}
+
+/** The faces a Hangul page picture needs, each with the names it answers for there. */
+export async function facesForSvg(
+  svg: string,
+  bundled: readonly LoadedFace[],
+  loadSerif: () => Promise<LoadedFace>,
+): Promise<LoadedFace[]> {
+  const faces = bundled
+    // The page pictures take rare syllables from the device's fonts, as the screen does.
+    .filter((face) => face.spec.id !== 'hangul')
+    .map((face) =>
+      face.spec.id === 'korean'
+        ? withFamilies(
+            face,
+            face.spec.families.filter((name) => !KOREAN_SERIF.includes(name)),
+          )
+        : face,
+    )
+  const gothic = faces.find((face) => face.spec.id === 'korean')?.spec.families ?? []
+  const serifNames = koreanSerifNames(svg, gothic)
+  const serif = serifNames.length > 0 ? [withFamilies(await loadSerif(), serifNames)] : []
+  const lowerSvg = svg.toLowerCase()
+  const matched = [
+    ...faces.filter((face) => face.spec.families.some((name) => lowerSvg.includes(name))),
+    ...serif,
+  ]
+  if (matched.length > 0) return matched
+  const plain = faces.filter(
+    (f) => !f.spec.bold && f.spec.families.some((fam) => /sans|serif|gothic|malgun/i.test(fam)),
+  )
+  return plain.length > 0 ? plain : faces.slice(0, 2)
+}
+
+function withFamilies(face: LoadedFace, families: readonly string[]): LoadedFace {
+  return { ...face, spec: { ...face.spec, families } }
+}
+
+/**
  * Builds inline `@font-face` CSS containing only the bundled faces referenced by `svg`
  * (or the core sans/serif faces as fallback). Uses a caller-scoped cache so multi-MB
  * base64 strings are garbage-collected as soon as the export completes.
@@ -1015,21 +1143,10 @@ async function getInlineFontFaceCssForSvg(
   cache?: Map<string, string>,
 ): Promise<string> {
   try {
-    // The page pictures take rare syllables from the device's fonts, as the screen does.
-    const faces = (await getBundledFaces()).filter((face) => face.spec.id !== 'hangul')
-    const lowerSvg = svg.toLowerCase()
-    const matched = faces.filter((face) =>
-      face.spec.families.some((fam) => lowerSvg.includes(fam.toLowerCase())),
-    )
-    const chosen =
-      matched.length > 0
-        ? matched
-        : faces.filter(
-            (f) =>
-              !f.spec.bold && f.spec.families.some((fam) => /sans|serif|gothic|malgun/i.test(fam)),
-          )
-    const finalFaces = chosen.length > 0 ? chosen : faces.slice(0, 2)
-    const key = finalFaces.map((f) => f.spec.id).join('|')
+    const finalFaces = await facesForSvg(svg, await getBundledFaces(), getSerifFace)
+    const key = finalFaces
+      .map(({ spec }) => (spec.id === 'korean-serif' ? spec.families.join() : spec.id))
+      .join('|')
     const hit = cache?.get(key)
     if (hit !== undefined) return hit
     const css = fontFaceCss(
@@ -1089,7 +1206,7 @@ export async function renderSvgPageToJpeg(
  * where the text has spaces) is null. `fontCss`: the fonts it needs, as data.
  */
 export async function svgPageToJpeg(
-  svg: string,
+  pageSvg: string,
   fontCss: string,
   safeW: number,
   safeH: number,
@@ -1102,6 +1219,7 @@ export async function svgPageToJpeg(
   const scale = Math.max(1, Math.min(RASTER_SCALE, maxScale))
   const pixelW = Math.max(1, Math.round(safeW * scale))
   const pixelH = Math.max(1, Math.round(safeH * scale))
+  const svg = thinLinesOnPixels(pageSvg, pixelW, pixelH)
 
   const canvas = document.createElement('canvas')
   canvas.width = pixelW

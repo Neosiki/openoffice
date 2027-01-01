@@ -4080,6 +4080,7 @@ function parseTextBody(
     ...((flow.numCol ?? 1) > 1 ? { numCol: flow.numCol, spcCol: flow.spcCol ?? 0 } : {}),
     ...(extrusion3d ? { extrusion3d } : {}),
     ...(bodyScene3d ? { scene3d: bodyScene3d } : {}),
+    ...(bodyPr['a:flatTx'] !== undefined ? { flatText: true as const } : {}),
     ...(txWarp ? { txWarp } : {}),
   }
 }
@@ -4566,7 +4567,7 @@ function parseRun(r: any, ctx: ParseContext, dflt?: LevelTextStyle): TextRun {
   if (outlineInherited) outline = { ...dflt!.outline! }
   const runShadow = parseShadow(rPr, ctx) ?? dflt?.shadow
   const runGlow = parseGlow(rPr, ctx)
-  const reflection = rPr['a:effectLst']?.['a:reflection'] != null
+  const reflection = parseReflection(rPr)
   const uAttr = rPr['@_u']
   const strikeAttr = rPr['@_strike']
   const hasStrike = strikeAttr !== undefined && strikeAttr !== 'noStrike'
@@ -4675,7 +4676,7 @@ function parseRun(r: any, ctx: ParseContext, dflt?: LevelTextStyle): TextRun {
     ...(runShadow ? { shadow: runShadow } : {}),
     ...(gradient ? { gradient } : {}),
     ...(runGlow ? { glow: runGlow } : {}),
-    ...(reflection ? { reflection: true } : {}),
+    ...(reflection ? { reflection } : {}),
     ...(hlink && (hlink['@_r:id'] != null || hlinkNamedAction)
       ? {
           hyperlinkRId: String(hlink['@_r:id'] ?? ''),

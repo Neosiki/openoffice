@@ -53,9 +53,16 @@ export interface PageSource {
   compressed: boolean
 }
 
+function rawNodeText(raw: string, text: boolean): string {
+  if (text) return decodeXmlText(raw)
+  // CDATA is markup to the tree walker (`text: false`) but still page content.
+  if (raw.startsWith('<![CDATA[') && raw.endsWith(']]>')) return raw.slice(9, -3)
+  return ''
+}
+
 export function textContent(element: XmlElement): string {
   return element.children
-    .map((child) => (child.type === 'raw' && child.text ? decodeXmlText(child.raw) : ''))
+    .map((child) => (child.type === 'raw' ? rawNodeText(child.raw, child.text) : ''))
     .join('')
     .trim()
 }

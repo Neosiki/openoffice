@@ -15,6 +15,8 @@
  * unchanged.
  */
 
+import { isA1Reference } from './goto'
+
 /** one worksheet of the open workbook, as the read context reports it */
 export interface SheetRef {
   readonly id: string
@@ -182,10 +184,13 @@ function findSheetId(value: unknown): string | undefined {
  * single cell to focus, so they yield undefined (sheet-only focus).
  */
 export function primaryCellOf(ops: readonly unknown[]): string | undefined {
+  // The bridge activates this sheet separately. Never borrow an address from another tab.
+  const sheetId = primarySheetId(ops)
   for (const op of ops) {
     if (typeof op !== 'object' || op === null) continue
     const record = op as Record<string, unknown>
     if (!addressesAnySheet(record)) continue
+    if (sheetId !== undefined && findSheetId(record) !== sheetId) continue
     for (const key of ['address', 'range', 'target', 'source']) {
       const value = record[key]
       if (typeof value !== 'string' || value.trim() === '') continue
@@ -221,7 +226,7 @@ function primaryCellStart(value: string): string | undefined {
   const first = firstRaw.includes('!') ? (firstRaw.split('!').pop()?.trim() ?? '') : firstRaw
   if (first === '') return undefined
   // A plain cell ("B2", "$A$1").
-  if (/^\$?[A-Za-z]+\$?\d+$/.test(first)) return first
+  if (/^\$?[A-Za-z]+\$?\d+$/.test(first) && isA1Reference(first)) return first
   // A whole-column range ("A:C", "$B:$D"): focus the top of the first column.
   // Both sides must be short column labels; a bare defined name without a
   // colon has no single cell, so it yields undefined.
@@ -230,7 +235,7 @@ function primaryCellStart(value: string): string | undefined {
     const second = secondRaw.includes('!') ? (secondRaw.split('!').pop()?.trim() ?? '') : secondRaw
     const firstCol = /^\$?([A-Za-z]{1,3})$/.exec(first)?.[1]
     const secondCol = /^\$?([A-Za-z]{1,3})$/.exec(second)?.[1]
-    if (firstCol && secondCol) return `${firstCol}1`
+    if (firstCol && secondCol && isA1Reference(firstCol + ':' + secondCol)) return `${firstCol}1`
   }
   return undefined
 }

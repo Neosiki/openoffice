@@ -3589,6 +3589,21 @@ body.vib .slide-list {
   color: var(--color-text-secondary);
 }
 
+.ai-tpl-notice-action {
+  margin-inline-start: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ai-tpl-notice-action:hover {
+  text-decoration: underline;
+}
+
 /* ── AI element edit queue ─────────────────────────────────────────────── */
 
 /* Anchored annotation popover: fixed-size, mounted at the app root so the
@@ -5396,6 +5411,14 @@ body.vib .slide-list {
 
 .rb-size-menu {
   min-width: 64px;
+}
+
+.rb-font-menu button.nested {
+  padding-left: 32px;
+}
+
+.rb-font-menu .gs-font-row:has(.gs-font-weights) > button:first-child {
+  padding-right: 32px;
 }
 
 .rb-font-menu button.on,
@@ -10568,6 +10591,24 @@ body.show-curtain::after {
   grid-template-columns: repeat(3, max-content);
 }
 
+/* three rows beside the big buttons of the tab */
+.rb-wordart {
+  gap: 0;
+}
+.rb-wordart .rb-small {
+  padding: 2px 8px;
+}
+
+.rb-pic-effects-grid > .rb-fx-thumb {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  color: var(--text-secondary);
+}
+.rb-pic-effects-grid > .rb-fx-thumb:hover {
+  color: var(--text);
+}
+
 .rb-pic-size-col {
   gap: 2px;
 }
@@ -11840,4 +11881,169 @@ body.show-curtain::after {
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+/* ── 3D models: the handles over a picked one, and its live drawing while one is held ── */
+
+.m3d {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.m3d.panning {
+  outline: 1px dashed var(--accent);
+}
+
+.m3d-live {
+  position: absolute;
+  inset: 0;
+}
+
+.m3d.panning .m3d-live {
+  overflow: hidden;
+}
+
+.m3d-live canvas {
+  position: absolute;
+}
+
+.m3d-pan {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.m3d-handle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.m3d-turn {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+}
+
+.m3d.turning .m3d-turn {
+  cursor: grabbing;
+}
+
+.m3d-zoom {
+  top: 50%;
+  left: 100%;
+  transform: translate(14px, -50%);
+  cursor: ns-resize;
+}
+
+.m3d-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+}
+
+.rb-menu.m3d-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
+}
+
+.rb-menu.m3d-views button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Insert › Screenshot ── */
+
+.modal.screenshot-dlg {
+  width: 560px;
+  max-width: calc(100vw - 48px);
+}
+
+.modal.screenshot-dlg.screenshot-clipping {
+  width: min(960px, calc(100vw - 48px));
+}
+
+.screenshot-dlg .screenshot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.screenshot-dlg .screenshot-grid button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.screenshot-dlg .screenshot-grid button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-strong);
+}
+
+.screenshot-dlg .screenshot-grid button.capturing {
+  opacity: 0.6;
+}
+
+.screenshot-dlg .screenshot-grid img {
+  width: 100%;
+  height: 84px;
+  object-fit: contain;
+}
+
+.screenshot-dlg .screenshot-grid span {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screenshot-dlg .screenshot-clip {
+  position: relative;
+  line-height: 0;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  border: 1px solid var(--border);
+}
+
+.screenshot-dlg .screenshot-clip img {
+  width: 100%;
+  max-height: calc(100vh - 260px);
+  object-fit: fill;
+}
+
+.screenshot-dlg .screenshot-clip-rect {
+  position: absolute;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  pointer-events: none;
 }

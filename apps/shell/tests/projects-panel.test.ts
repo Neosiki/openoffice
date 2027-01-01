@@ -329,9 +329,9 @@ describe('the work handed to the AI', () => {
   it('stands before what the documents left, without what is 0', async () => {
     await render({ bridge: fakeBridge().api })
     expect(count('new')).toBe(
-      '1 question · 2 stopped · 3 new documents · 5 old places · 3 documents to check · Writing 2',
+      '1 question · 2 stopped · 3 new documents · 5 old places · 3 documents to check · 2 in progress',
     )
-    expect(count('old')).toBe('Writing 1')
+    expect(count('old')).toBe('1 in progress')
     expect(count('pin-a')).toBeUndefined()
   })
 

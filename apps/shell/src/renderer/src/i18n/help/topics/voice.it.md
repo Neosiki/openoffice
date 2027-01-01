@@ -26,8 +26,8 @@ Una nota vocale registra una riunione, un'intervista o una lezione e la trasform
 
 ## Trasformarla in testo
 
-- La prima volta ti viene chiesto se scaricare i modelli vocali, circa 500 MB. Dopo funziona senza internet.
-- Capisce 14 lingue, tra cui inglese, coreano, giapponese e cinese, e distingue fino a 8 persone.
+- La prima volta ti viene chiesto se scaricare i modelli vocali, circa 150 MB. Dopo funziona senza internet. Per una lingua nuova si scarica una sola volta il suo modello, circa 40 MB.
+- Capisce tutte le 22 lingue in cui può essere mostrata l’app e distingue fino a 8 persone. Scegli la lingua parlata nella schermata iniziale; all’inizio è quella dell’app.
 - Il tempo necessario dipende dal tuo computer. Intanto puoi continuare a lavorare e correggere il testo già presente.
 - Un computer collegato alla corrente e con memoria libera a sufficienza (almeno 16 GB in tutto) comincia già durante la registrazione. Così anche una registrazione lunga ha il suo testo poco dopo la fine.
 - Il testo non è perfetto. Nomi, numeri e punti in cui più persone parlano insieme sono spesso sbagliati. Premi l'ora accanto a un paragrafo per ascoltare da lì.

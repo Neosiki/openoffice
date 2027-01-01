@@ -21,9 +21,6 @@ export const pl = {
     'GenOffice nie może używać mikrofonu. Zezwól na to w ustawieniach telefonu.',
   voiceOpenSettings: 'Otwórz ustawienia',
   voiceLanguage: 'Język mowy',
-  voiceLanguageAuto: 'Wykryj automatycznie',
-  voiceLanguageUnknown:
-    'Mowy w języku aplikacji ({name}) nie można zamienić na tekst. Nadal możesz ją nagrać, a inne języki są zamieniane na tekst.',
   voiceNoEngine:
     'Ten telefon nie może zamieniać mowy na tekst. Wyślij notatkę na komputer, aby tam powstał tekst.',
   voiceStartRecording: 'Rozpocznij nagrywanie',

@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { BrowserWindow, Menu, Tray, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, Tray, ipcMain, screen, shell } from 'electron'
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
 import { safeExternalUrl } from '@genoffice/electron-utils'
@@ -180,6 +180,29 @@ function destroyQuickLookWindow(): void {
   if (wasFilePanel) {
     deps?.onFilePanelStateChanged?.({ open: false, path: null })
   }
+}
+
+/**
+ * The window is only hidden when a preview closes, so the next one shows at once.
+ * It must not be what keeps the app running: with every other window gone it goes
+ * too, and the app ends the way it does without it.
+ */
+function dropPreviewLeftAlone(): void {
+  if (!win || win.isDestroyed() || currentFilePath !== null) return
+  if (BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed())) return
+  destroyQuickLookWindow()
+}
+
+let watchingOthers = false
+
+function watchOtherWindows(): void {
+  if (watchingOthers) return
+  watchingOthers = true
+  const watch = (other: BrowserWindow): void => {
+    other.once('closed', () => setImmediate(dropPreviewLeftAlone))
+  }
+  BrowserWindow.getAllWindows().forEach(watch)
+  app.on('browser-window-created', (_event, other) => watch(other))
 }
 
 function fromQuickLookWindow(event: IpcMainInvokeEvent): boolean {
@@ -395,6 +418,7 @@ export function closeQuickLookWindow(options?: { restoreFocus?: boolean }): void
     hideTimer = null
     if (currentFilePath === null && targetWin && !targetWin.isDestroyed()) {
       targetWin.hide()
+      dropPreviewLeftAlone()
     }
   }, EXIT_ANIMATION_MS)
   if (prevSource === 'file-panel' && hadFocus && options?.restoreFocus !== false) {
@@ -424,6 +448,7 @@ function createQuickLookBrowserWindow(
   fileName: string,
   bounds: QuickLookRect | null,
 ): BrowserWindow {
+  watchOtherWindows()
   const next = new BrowserWindow({
     width: bounds?.width ?? QUICK_LOOK_DEFAULT_WIDTH,
     height: bounds?.height ?? QUICK_LOOK_DEFAULT_HEIGHT,

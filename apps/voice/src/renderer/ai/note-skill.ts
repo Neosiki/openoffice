@@ -209,8 +209,13 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 export function timeOf(value: unknown): number | undefined {
   const parts = /^(?:(\d+):)?(\d{1,3}):(\d{2})$/.exec(textOf(value).trim())
   if (!parts) return undefined
-  const [, hours = '0', minutes, seconds] = parts
-  return ((Number(hours) * 60 + Number(minutes)) * 60 + Number(seconds)) * 1_000
+  const [, hours, minutes, seconds] = parts
+  const h = Number(hours ?? 0)
+  const m = Number(minutes)
+  const s = Number(seconds)
+  if (s > 59) return undefined
+  if (hours !== undefined && m > 59) return undefined
+  return ((h * 60 + m) * 60 + s) * 1_000
 }
 
 export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {

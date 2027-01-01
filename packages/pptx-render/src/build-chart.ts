@@ -4717,6 +4717,9 @@ function buildScatterNode(
     model.catAxis?.min == null,
     model.catAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.catAxis?.majorUnit,
   )
   const yTicksR = ppTicks(
     model.valAxis?.min ?? yMin - (yMin < 0 ? yPad : 0),
@@ -4724,6 +4727,9 @@ function buildScatterNode(
     model.valAxis?.min == null,
     model.valAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.valAxis?.majorUnit,
   )
 
   const pad = Math.max(4, box.w * 0.01)
@@ -4921,7 +4927,7 @@ function buildScatterNode(
   const smooth = st.startsWith('smooth')
   const defaultMarker = st !== 'line' && st !== 'smooth' && st !== 'none'
   const lineW = defaultLineWidthPx(model, vp.scale)
-  const markerR = Math.max(2, ptToPx(3, vp.scale))
+  const defaultMarkerR = Math.max(2, ptToPx(3, vp.scale))
   // Bubble: largest bubble diameter = 25% of the smaller plot side × bubbleScale%; radius ∝ √size
   const maxBubbleSize = Math.max(
     ...model.series.flatMap((s) => (s.bubbleSizes ?? []).map((v) => Math.abs(v ?? 0))),
@@ -4935,6 +4941,9 @@ function buildScatterNode(
     const pts = points[si]!
     const bubbles = ser.bubbleSizes
     const showMarker = ser.marker ?? defaultMarker
+    const markerR = ser.markerSizePt
+      ? Math.max(2, ptToPx(ser.markerSizePt / 2, vp.scale))
+      : defaultMarkerR
     const flat: number[] = []
     const at: PickPoint[] = []
     // the "category name" of an X Y point is its X value
@@ -5001,18 +5010,20 @@ function buildScatterNode(
       }
     })
     const joined = hasLine && !ser.noLine && !bubbles?.length && flat.length >= 4
+    const serLineW = ser.lineWidthPt ? Math.max(1, ptToPx(ser.lineWidthPt, vp.scale)) : lineW
     if (!bubbles?.length)
       pickLine(node, row, at, {
         line: joined,
-        widthPx: lineW,
+        widthPx: serLineW,
         markerR: showMarker ? markerR : 0,
       })
     if (joined) {
       node.polylines.push({
         points: flat,
         color,
-        widthPx: lineW,
+        widthPx: serLineW,
         ...(smooth || ser.smooth ? { smooth: true } : {}),
+        ...(ser.dash ? { dash: dashArray(ser.dash, serLineW) } : {}),
       })
     }
   })
@@ -5247,6 +5258,9 @@ function buildRadarNode(
     model.valAxis?.min == null,
     model.valAxis?.max == null,
     true,
+    undefined,
+    false,
+    model.valAxis?.majorUnit,
   )
 
   const pad = Math.max(6, Math.min(box.w, box.h) * 0.03)

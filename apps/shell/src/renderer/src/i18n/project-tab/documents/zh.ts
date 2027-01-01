@@ -2,7 +2,7 @@ import type { en } from './en'
 
 export const zh = {
   pickTitle: '选择要保持一致的文档',
-  pickLead: '所选文档之间会统一日期、地点、金额等共用内容。其余文件作为参考资料，不会被修改。',
+  pickLead: '所选文档之间会统一日期、地点、金额等共用内容。其余文件作为参考资料，不会参与统一。',
   pickLater: '之后可以逐个文档更改。',
   pickSkip: '跳过',
   pickCancel: '取消',

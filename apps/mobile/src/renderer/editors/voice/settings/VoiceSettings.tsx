@@ -24,8 +24,8 @@ export default function VoiceSettings({ host, onBytes }: VoiceSettingsProps) {
   const [licenses, setLicenses] = useState<string | null>(null)
   useEffect(() => void board.look(), [board])
 
-  const { have } = engine.models
-  useEffect(() => onBytes?.(have), [have, onBytes])
+  const { kept } = engine.models
+  useEffect(() => onBytes?.(kept), [kept, onBytes])
   const remove = async () => {
     setBusy(true)
     try {
@@ -53,9 +53,9 @@ export default function VoiceSettings({ host, onBytes }: VoiceSettingsProps) {
         <ListRow
           variant="settings"
           title={t('voiceSetModels')}
-          subtitle={have > 0 ? formatBytes(have, lang) : t('voiceSetModelsNone')}
+          subtitle={kept > 0 ? formatBytes(kept, lang) : t('voiceSetModelsNone')}
           trailing={
-            have > 0 ? (
+            kept > 0 ? (
               <Button variant="ghost" onClick={() => setAsking(true)}>
                 {t('voiceSetModelsDelete')}
               </Button>

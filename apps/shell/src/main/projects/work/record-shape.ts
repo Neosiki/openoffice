@@ -39,6 +39,7 @@ const shape =
     isObject(value) && Object.entries(fields).every(([key, fits]) => fits(value[key]))
 
 const isFormat = oneOf('hwpx', 'hwp', 'docx', 'xlsx', 'pptx', 'md')
+const isWait = oneOf('unsaved', 'held', 'detached', 'ai-busy', 'recovery', 'same-document')
 const texts = listOf(isText)
 const asked = {
   id: isText,
@@ -47,7 +48,22 @@ const asked = {
   from: texts,
   after: texts,
   what: isText,
+  how: maybe(oneOf('new', 'edit', 'copy')),
+  base: maybe(isText),
+  summary: maybe(isText),
+  sourceChanges: maybe(
+    listOf(
+      shape({
+        ...{ path: isText, difference: isText },
+        now: maybe(shape({ hash: isText, version: shape({ mtimeMs: isNumber, size: isNumber }) })),
+      }),
+    ),
+  ),
 }
+/** One to change or to copy is nothing without the document it is made from */
+const hasItsBase: Fits = (value) =>
+  isObject(value) && (value.how === undefined || value.how === 'new' || value.base !== undefined)
+const isAsked: Fits = (value) => shape(asked)(value) && hasItsBase(value)
 const work = { chatId: isText, said: isText, answer: maybe(isText), drive: maybe(isTrue) }
 
 const isValue = shape({
@@ -67,7 +83,15 @@ const isPlan = shape({
   ...work,
   id: isText,
   at: isNumber,
-  documents: listOf(shape(asked)),
+  documents: listOf(isAsked),
+  cannot: maybe(
+    listOf(
+      shape({
+        ...{ id: isText, path: isText, how: oneOf('edit', 'copy'), why: isText },
+        document: maybe(isAsked),
+      }),
+    ),
+  ),
   values: listOf(isValue),
   off: texts,
   alwaysAsks: isFlag,
@@ -86,14 +110,20 @@ const STATES: Record<string, Fits> = {
         'app-closed',
         'ai-off',
         'folder',
+        'gone',
+        'cannot',
         'drive',
         'limit',
         'connection',
         'failed',
       ),
+      cannot: maybe(isText),
     }),
   }),
-  done: shape({ path: isText, seen: isFlag }),
+  done: shape({
+    ...{ path: isText, seen: isFlag },
+    changed: maybe(shape({ made: isNumber, left: isNumber })),
+  }),
 }
 const isState: Fits = (value) =>
   isObject(value) &&
@@ -123,14 +153,19 @@ const isJobShape = shape({
   drive: maybe(isTrue),
   madeAt: maybe(isNumber),
   landing: maybe(shape({ name: isText, format: isFormat, hash: isText, said: isText })),
+  ready: maybe(shape({ said: isText })),
+  takenUp: maybe(isTrue),
+  waited: maybe(listOf(isWait)),
 })
+
+const isJob: Fits = (job) => isJobShape(job) && hasItsBase(job) && hasItsQuestion(job)
 
 const isOrder = shape({
   ...work,
   id: isText,
   at: isNumber,
   values: texts,
-  jobs: listOf((job) => isJobShape(job) && hasItsQuestion(job)),
+  jobs: listOf(isJob),
   closed: maybe(isTrue),
 })
 

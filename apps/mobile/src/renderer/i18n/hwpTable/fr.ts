@@ -62,5 +62,6 @@ export const fr = {
     'Des lignes au-dessus ou dans la sélection dépassent la hauteur enregistrée. Sélectionnez tout le tableau.',
   errNoRoom: 'Le texte ne tient pas dans une hauteur de ligne égale.',
   errNestedRefused: 'Cette action n’est pas disponible dans un tableau imbriqué.',
+  errNoTablePlace: 'Impossible d’insérer un tableau ici. Touchez le texte, puis réessayez.',
   errGeneric: 'Impossible de modifier la structure du tableau.',
 } as const satisfies Record<keyof typeof zh, string>

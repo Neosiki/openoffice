@@ -11,6 +11,7 @@ import {
   HISTORY_LIMIT,
   loadHistory,
   pushHistory,
+  REPLACE_HISTORY_KEY,
 } from '../src/renderer/find-replace-session'
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } {
@@ -23,6 +24,20 @@ function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<str
 }
 
 describe('history', () => {
+  it.each([FIND_HISTORY_KEY, REPLACE_HISTORY_KEY])(
+    'preserves significant whitespace in %s',
+    (key) => {
+      const storage = memoryStorage()
+      pushHistory(storage, key, ' item ')
+      expect(loadHistory(storage, key)).toEqual([' item '])
+      pushHistory(storage, key, 'item ')
+      pushHistory(storage, key, 'item')
+      expect(loadHistory(storage, key)).toEqual(['item', 'item ', ' item '])
+      pushHistory(storage, key, ' item ')
+      expect(loadHistory(storage, key)).toEqual([' item ', 'item', 'item '])
+    },
+  )
+
   it('round-trips committed queries, newest first, deduplicated', () => {
     const storage = memoryStorage()
     pushHistory(storage, FIND_HISTORY_KEY, 'alpha')

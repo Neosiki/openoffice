@@ -116,6 +116,7 @@ export const tr = {
   saveStateDirty: 'Kaydedilmedi',
   saveStateSaving: 'Kaydediliyor…',
   saveStateFailed: 'Kaydedilemedi',
+  doneSaveCancelled: 'Kaydetme iptal edildi. Değişiklikleriniz henüz bir dosyaya kaydedilmedi.',
   readonlyShareNotice: 'Geçici paylaşılan dosyaların üzerine yazılamaz. Farklı kaydet kullanın.',
   hwpTrackingDroppedNotice: 'Belge geçerli metinle açıldı; değişiklik geçmişi kaydedilmeyecek.',
   hwpProtectedSaveError: 'Parola korumalı veya dağıtım HWP belgeleri kaydedilemez.',

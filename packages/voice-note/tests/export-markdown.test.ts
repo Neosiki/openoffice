@@ -252,6 +252,17 @@ describe('noteToMarkdown', () => {
       [],
     )
   })
+
+  it.each(SAID)('keeps every line of a memo as characters: %s', (said) => {
+    const text = [...said].filter((character) => character >= ' ').join('')
+    // the lines after the first go on inside the point of the list, each at its own start
+    const note = noteOf({ items: [item('i', 'memo', 0, `메모\n${said}\n${said}`)] })
+    const blocks = parse(noteToMarkdown(note, { ...LABELS, title: '' }, ALL))
+    expect(blocks.map((block) => block.type)).toEqual(['heading', 'bulletList'])
+    const point = blocks[1]!.content![0]!
+    expect(point.content!.map((block) => block.type)).toEqual(['paragraph'])
+    expect(plain(point)).toBe(`00:00 메모\n${text}\n${text}`)
+  })
 })
 
 describe('noteToPlainText', () => {

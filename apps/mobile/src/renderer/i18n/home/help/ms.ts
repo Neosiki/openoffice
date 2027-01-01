@@ -149,6 +149,26 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew109PdfRead:
+    'Membaca PDF: lihat dua halaman sebelah-menyebelah, jadikan kertas krim atau gelap, atau paparkan teks sahaja. Aplikasi juga boleh membaca dengan kuat menggunakan suara pada peranti anda.',
+  homeHelpNew109PdfStudy:
+    'Menulis dan belajar dalam PDF: ada pen berus, pen garis putus, lebih banyak kertas nota dan gambar. Tukar tulisan tangan kepada teks dan tutup perkara yang ingin dihafal dengan pita. Jika anda merakam sambil menulis, ketik tulisan semasa mendengar untuk mendengar bunyi dari saat itu.',
+  homeHelpNew109Drive:
+    'Google Drive: sambungkan dalam Tetapan untuk membuka dan mengedit fail yang anda pilih dalam Drive. Apabila disimpan, fail dimuat naik semula ke Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: dalam buku kerja yang mempunyai terlalu banyak nilai, membuat asal perubahan dan kemudian menyimpan boleh memadamkan nilai sesetengah sel. Masalah ini telah dibaiki. Sila semak sama ada terdapat nilai yang hilang dalam fail yang pernah disimpan begitu.',
+  homeHelpNew109SheetTouch:
+    'Excel: mengetik sel dua kali selalunya tidak membukanya, dan Tampal dalam menu sel tidak berfungsi. Kedua-duanya telah dibaiki.',
+  homeHelpNew109Voice:
+    'Nota suara: memo yang ditulis semasa merakam dipaparkan di antara teks, dan transkrip boleh dijadikan fail teks, Excel atau CSV. Jika tiada bunyi masuk, anda boleh bertukar kepada mikrofon lain.',
+  homeHelpNew109Scan:
+    'Imbasan: teks dalam PDF yang diimbas boleh dikenal pasti pada peranti supaya anda dapat mencari dan menyalinnya. Aplikasi juga boleh tertutup semasa mengimbas banyak halaman. Masalah ini telah dibaiki.',
+  homeHelpNew109PdfLarge:
+    'PDF: skrin tidak lagi tersekat beberapa saat apabila anda menulis dalam dokumen besar atau menyimpannya. Sebaik sahaja mula mengedit, pen yang terakhir digunakan terus boleh menulis.',
+  homeHelpNew109Hwp:
+    'HWP: pilih penjajaran terus dari bar alat. Teks yang dipadam semasa perubahan dijejaki dahulu dipaparkan dan disimpan sebagai teks biasa. Masalah ini telah dibaiki.',
+  homeHelpNew109IosHangul:
+    'iPhone dan iPad: tulisan Korea yang ditaip dalam sel Excel menjadi bercelaru. Masalah ini telah dibaiki. Jika masih berlaku, beritahu kami melalui penghantaran maklum balas.',
   homeHelpNew108Voice:
     'Baharu: nota suara. Rakam mesyuarat atau perbualan dan baca siapa berkata apa. Penukaran kepada teks dilakukan pada peranti; model pertuturan (kira-kira 640 MB) dimuat turun sekali sahaja.',
   homeHelpNew108PdfInk:

@@ -8,6 +8,8 @@ Pemilih font tiap editor menggabungkan: font yang terpasang di komputer + kandid
 
 Setiap font dalam daftar sudah terpasang di PC ini atau disertakan bersama aplikasi. Tidak ada yang diunduh.
 
+Di Docs, Sheets, dan Slides, font yang punya beberapa ketebalan memiliki panah di kanan namanya. Klik panah itu untuk menampilkan ketebalannya di bawah, seperti Light, Medium, atau Black, lalu pilih salah satu untuk teks. Anda juga bisa mengetik namanya di kotak font, misalnya "Noto Sans KR Light". Word, Excel, dan PowerPoint memakai nama yang sama untuk ketebalan, jadi file terbuka dengan ketebalan yang sama di PC yang memiliki font itu. Bold biasa mungkin tidak ada di daftar: gunakan tombol **Tebal**.
+
 ## Memasang file font (Slides)
 
 - Di bagian bawah daftar font Slides, **Instal file font…** menambahkan file font yang sudah Anda miliki: .ttf, .otf, .ttc, atau .otc.

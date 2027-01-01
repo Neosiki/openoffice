@@ -27,6 +27,7 @@ import { ACP_TOOL_BRIDGE_KEY } from '@genoffice/electron-utils/acp-tool-channels
 import { acpToolBridge } from '@genoffice/electron-utils/acp-tool-bridge'
 import { userSkillsBridge } from '@genoffice/electron-utils/user-skills-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { VERSION_TIMELINE_BRIDGE_KEY } from '@genoffice/electron-utils/version-timeline-channels'
 import { versionTimelineBridge } from '@genoffice/electron-utils/version-timeline-bridge'
@@ -77,11 +78,15 @@ import { INTEGRATIONS_CHANNELS } from '../shared/integrations-api'
 import type {
   IntegrationsApi,
   IntegrationsStatus,
+  McpCheckResult,
+  ProgramRow,
   SkillInstallState,
 } from '../shared/integrations-api'
 import { RESULT_STORE_CHANNELS } from '../shared/result-store-api'
 import { DRIVE_CHANNELS } from '../shared/drive-api'
 import type { DriveApi, DriveUiState } from '../shared/drive-api'
+import { WEBDAV_CHANNELS } from '../shared/webdav-api'
+import type { WebDavApi, WebDavServerInfo } from '../shared/webdav-api'
 import { MCP_SERVERS_CHANNELS, MCP_SERVERS_SETTINGS_KEY } from '../shared/mcp-servers-api'
 import type { McpServersApi, McpServersSettingsView } from '../shared/mcp-servers-api'
 import type { ResultStoreApi } from '../shared/result-store-api'
@@ -868,6 +873,22 @@ const integrationsApi: IntegrationsApi = {
   async copyText(text) {
     await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.copyText, text)
   },
+  async connectProgram(id, opts) {
+    return (await ipcRenderer.invoke(
+      INTEGRATIONS_CHANNELS.connectProgram,
+      id,
+      opts ?? {},
+    )) as ProgramRow
+  },
+  async disconnectProgram(id) {
+    return (await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.disconnectProgram, id)) as ProgramRow
+  },
+  async checkMcp() {
+    return (await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.checkMcp)) as McpCheckResult
+  },
+  async openAgentsHelp(id) {
+    await ipcRenderer.invoke(INTEGRATIONS_CHANNELS.openAgentsHelp, id)
+  },
 }
 contextBridge.exposeInMainWorld('aiOfficeIntegrations', integrationsApi)
 
@@ -907,6 +928,31 @@ const driveApi: DriveApi = {
   pickOpen: () => ipcRenderer.invoke(DRIVE_CHANNELS.pickOpen),
 }
 contextBridge.exposeInMainWorld('aiOfficeDrive', driveApi)
+
+// WebDAV servers: add and remove them, browse a folder, open a file. Main keeps
+// the passwords; this bridge carries server lists, folder listings and paths.
+const webdavApi: WebDavApi = {
+  servers: () => ipcRenderer.invoke(WEBDAV_CHANNELS.servers) as Promise<WebDavServerInfo[]>,
+  onServersChanged(listener) {
+    const handler = (_event: IpcRendererEvent, servers: WebDavServerInfo[]) => listener(servers)
+    ipcRenderer.on(WEBDAV_CHANNELS.serversChanged, handler)
+    return () => {
+      ipcRenderer.removeListener(WEBDAV_CHANNELS.serversChanged, handler)
+    }
+  },
+  add: (request) => ipcRenderer.invoke(WEBDAV_CHANNELS.add, request),
+  setPassword: (id, password) => ipcRenderer.invoke(WEBDAV_CHANNELS.setPassword, id, password),
+  certificate: (id) => ipcRenderer.invoke(WEBDAV_CHANNELS.certificate, id),
+  trustCertificate: (id, fingerprint) =>
+    ipcRenderer.invoke(WEBDAV_CHANNELS.trustCertificate, id, fingerprint),
+  keptCopies: (id) => ipcRenderer.invoke(WEBDAV_CHANNELS.kept, id),
+  async remove(id) {
+    await ipcRenderer.invoke(WEBDAV_CHANNELS.remove, id)
+  },
+  list: (id, path) => ipcRenderer.invoke(WEBDAV_CHANNELS.list, id, path),
+  open: (id, path) => ipcRenderer.invoke(WEBDAV_CHANNELS.open, id, path),
+}
+contextBridge.exposeInMainWorld('aiOfficeWebDav', webdavApi)
 
 // The person's MCP servers in Settings → Integrations (user MCP spec 4). Only
 // this window gets these calls, and main answers them for this window only;
@@ -1392,6 +1438,7 @@ contextBridge.exposeInMainWorld('aiOfficeVideoAddon', videoAddonApi)
 // (EditorChoiceApi in ../shared/editor-choice)
 // Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
 contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, appChoiceBridge())
 
 // Home's launch recovery list (crash recovery spec 6): the rows the main

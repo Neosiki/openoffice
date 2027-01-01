@@ -20,9 +20,6 @@ export const he = {
   voiceMicrophoneDenied: 'ל-GenOffice אין הרשאה להשתמש במיקרופון. אשרו זאת בהגדרות הטלפון.',
   voiceOpenSettings: 'פתיחת ההגדרות',
   voiceLanguage: 'שפת הדיבור',
-  voiceLanguageAuto: 'זיהוי אוטומטי',
-  voiceLanguageUnknown:
-    'לא ניתן לתמלל דיבור בשפת האפליקציה ({name}). עדיין אפשר להקליט אותו, ושפות אחרות מתומללות.',
   voiceNoEngine: 'הטלפון הזה לא יכול לתמלל דיבור. שלחו את ההערה למחשב כדי לתמלל אותה שם.',
   voiceStartRecording: 'התחלת הקלטה',
   voiceStarting: 'מתחיל',

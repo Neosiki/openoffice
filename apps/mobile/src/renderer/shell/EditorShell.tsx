@@ -35,6 +35,10 @@ import {
   type IconSize,
 } from '../ds'
 import {
+  IconAlignCenter,
+  IconAlignJustify,
+  IconAlignLeft,
+  IconAlignRight,
   DocTypeIcon,
   IconBack,
   IconBold,
@@ -212,6 +216,8 @@ export interface EditorShellProps {
   readonly formatOpen?: boolean
   /** Optional: told each time the format sheet should open or close. */
   readonly onFormatOpenChange?: (open: boolean) => void
+  /** Optional: told when the [+] insert sheet opens, for an editor that has a sheet of its own up. */
+  readonly onInsertOpen?: () => void
   /** Explicit items for the [+] insert sheet; defaults to any 'insert' group from `formatGroups`. */
   readonly insertItems?: readonly EditorQuickActionItem[]
   /** Format-specific rows for the More sheet (e.g. Markdown to HWP, Find/Replace). */
@@ -278,13 +284,17 @@ const ACTION_ICONS: Readonly<Record<string, ComponentType<IconProps>>> = {
   image: IconImage,
   fontSmaller: IconTextSmaller,
   fontBigger: IconTextBigger,
+  alignLeft: IconAlignLeft,
+  alignCenter: IconAlignCenter,
+  alignRight: IconAlignRight,
+  alignJustify: IconAlignJustify,
   flowView: IconFlowView,
   pageView: IconPageView,
   fitWidth: IconFitWidth,
 }
 
 /** The shell's own icon for a known action id, or null (the caller then shows the text). */
-function actionIcon(id: string, size: IconSize = 'm'): ReactNode {
+export function actionIcon(id: string, size: IconSize = 'm'): ReactNode {
   const Drawn = ACTION_ICONS[id]
   return Drawn ? <Drawn size={iconPx(size)} /> : null
 }
@@ -370,6 +380,7 @@ export function EditorShell({
   formatGroups = [],
   formatOpen: formatOpenProp,
   onFormatOpenChange,
+  onInsertOpen,
   insertItems,
   moreItems = [],
   morePairs = [],
@@ -554,7 +565,10 @@ export function EditorShell({
     formatGroups.filter((group) => group.id === 'insert').flatMap((group) => group.items)
 
   const toggleInsertSheet = () => {
-    if (!insertOpen) setFormatOpen(false)
+    if (!insertOpen) {
+      setFormatOpen(false)
+      onInsertOpen?.()
+    }
     setInsertOpen(!insertOpen)
   }
 

@@ -27,7 +27,7 @@ Projekt otwiera się we własnej karcie, w której utrzymujesz zgodność dokume
 Otwórz projekt w sekcji **Projekty** na stronie głównej albo przyciskiem **Otwórz projekt** w panelu AI. Po lewej jest czat projektu, a pośrodku Twoje dokumenty.
 
 - **Dokumenty, które tworzysz**, są ze sobą uzgadniane. Za pierwszym razem karta prosi o ich wybranie. **Pomiń** odkłada to na później. Dopóki wybrano mniej niż dwa, wybór otwiera ponownie **Wybierz dokumenty** w części **Wspólne treści**, a potem przycisk **Dokumenty**. Po wybraniu dokumenty, które AI tworzy w tym projekcie, oraz dokumenty z folderu, które edytujesz i zapisujesz w aplikacji, dołączają same.
-- **Materiały źródłowe** to pozostałe pliki. Ujednolicanie nigdy ich nie zmienia. Aby przenieść dokument na drugą listę, przeciągnij wiersz lub użyj jego menu. Zostanie tam, gdzie go umieścisz.
+- **Materiały źródłowe** to pozostałe pliki. Ujednolicanie nigdy ich nie zmienia, a AI zmienia je tylko wtedy, gdy naciśniesz **Rozpocznij** w planie. Aby przenieść dokument na drugą listę, przeciągnij wiersz lub użyj jego menu. Zostanie tam, gdzie go umieścisz.
 - Każdy wiersz mówi, co jeszcze zostało: stare miejsca, zmienione miejsca do sprawdzenia albo **Nie można ujednolicić** i powód, na przykład hasło, niezapisane zmiany lub inny program używający pliku. Strona główna pokazuje te liczby obok nazwy projektu.
 - Kartę można ustawić obok dokumentu w widoku podzielonym, ale nie da się jej przenieść do osobnego okna.
 
@@ -63,8 +63,8 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 
 ## Zmienione miejsca i wycofywanie
 
-- Aplikacja przechowuje kopię sprzed każdego ujednolicenia. Naciśnij **Sprawdź** w wierszu dokumentu, aby zobaczyć zmienione miejsca.
-- **Wycofaj** przywraca plik do stanu sprzed ostatniego ujednolicenia, także po zamknięciu aplikacji. Jeśli dokument był potem edytowany, aplikacja najpierw zapyta, bo te zmiany też przepadną. Wspólne treści zachowują swoją wartość. **Cofnij wycofanie** przywraca ujednolicenie.
+- Aplikacja przechowuje kopię dokumentu sprzed każdej zmiany, czy to po ujednoliceniu, czy po zmianach wprowadzonych przez AI. Naciśnij **Sprawdź** w wierszu dokumentu, aby zobaczyć zmienione miejsca.
+- **Wycofaj** przywraca plik do stanu sprzed ostatniej zmiany, także po zamknięciu aplikacji. Jeśli dokument był potem edytowany, aplikacja najpierw zapyta, bo te poprawki też przepadną. Wspólne treści zachowują swoją wartość. **Cofnij wycofanie** przywraca zmianę.
 - **Sprawdzone** usuwa kopie. Po 30 dniach i tak zostaną usunięte.
 - Po otwarciu dokumentu zmienione miejsca są oznaczone na żółto, dopóki nie naciśniesz **Sprawdzone** lub **Wycofaj** albo nie wyślesz w nim nowej prośby do AI. Oznaczenia nigdy nie są zapisywane, drukowane ani eksportowane. Niektóre miejsca, na przykład nagłówki i stopki, nie mają oznaczenia.
 
@@ -83,9 +83,9 @@ Na koniec aplikacja czyta dokumenty jeszcze raz i podaje, co zostało. Poniższy
 
 ## Zlecanie pracy
 
-Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na podstawie zeszłorocznych warsztatów wiosennych”. AI podzieli pracę na dokumenty, a aplikacja napisze je jako nowe pliki. Dokumenty, które już masz, pozostaną bez zmian. Jednorazowo można zlecić do ośmiu dokumentów Hangul, Word, Excel, PowerPoint i Markdown.
+Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na podstawie zeszłorocznych warsztatów wiosennych”. AI podzieli pracę na dokumenty, a aplikacja napisze je w tle. Mogą to być nowe dokumenty albo zmiany w tych, które już masz, co opisuje poniżej część **Zmienianie dokumentów, które już masz**. Jednorazowo można zlecić do dwunastu dokumentów Hangul, Word, Excel, PowerPoint i Markdown.
 
-- Gdy dokumentów jest co najmniej dwa albo są wartości do wspólnych treści, najpierw otwiera się **Sprawdź przed rozpoczęciem**. Przyciskiem **Pomiń** usuniesz z planu niepotrzebny dokument, a przyciskiem **Edytuj** zmienisz datę lub miejsce. Potem naciśnij **Rozpocznij**. Wcześniej nic nie jest pisane. Pojedynczy dokument zaczyna się od razu.
+- Gdy dokumentów jest co najmniej dwa, gdy są wartości do wspólnych treści albo gdy ma zostać zmieniony dokument, który już masz, najpierw otwiera się **Sprawdź przed rozpoczęciem**. Przyciskiem **Pomiń** usuniesz z planu niepotrzebny dokument, a przyciskiem **Edytuj** zmienisz datę lub miejsce. Potem naciśnij **Rozpocznij**. Wcześniej nic nie jest pisane. Pojedynczy nowy dokument zaczyna się od razu.
 - **Po kolei** kończy jeden dokument, zanim zacznie następny. **Jednocześnie** kończy się szybciej, ale szybciej zużywa też limit subskrypcji. Gdy na komputerze zabraknie pamięci, pozostałe dokumenty czekają. Darmowe AI, AI na własnym komputerze, Antigravity i GitHub Copilot piszą po jednym dokumencie.
 - Pisanie trwa, także gdy otwierasz inne dokumenty lub zamkniesz kartę projektu. Wiersze w części **Dokumenty, które tworzysz** pokazują, na jakim etapie jest każdy z nich, a **Zatrzymaj** go zatrzymuje.
 - Gdy czegoś nie ma w żadnym z plików, AI pyta raz dla każdego dokumentu. Naciśnij **Odpowiedz** w jego wierszu. To, co zostawisz bez odpowiedzi, zostaje w dokumencie jako ○○○.
@@ -94,6 +94,19 @@ Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na pods
 - Gotowy dokument ma oznaczenie **Nowy dokument**, dopóki go nie otworzysz. Otwórz go i sprawdź, czy to, co napisało AI, się zgadza.
 - AI, które pisze dokumenty, czyta tylko pliki tego projektu. Nie może szukać w internecie ani dodawać zdjęć i nie używa Twoich serwerów MCP ani umiejętności.
 - Nowe dokumenty są zapisywane na górze folderu projektu. To, co już napisano, i Twoje odpowiedzi zostają tylko na tym komputerze, dopóki dokument nie powstanie.
+
+## Zmienianie dokumentów, które już masz
+
+Napisz w czacie projektu na przykład: „Obiad będzie w formie bufetu, uwzględnij to w dokumentach”, a AI znajdzie dokumenty, które o tym wspominają, i je zmieni. Przed zmianą dokumentu, który już masz, zawsze pojawia się plan, nawet gdy chodzi o jeden, i nic się nie zmienia, dopóki nie naciśniesz **Rozpocznij**.
+
+- Poproś o „tegoroczne sprawozdanie na podstawie zeszłorocznego”, a AI zmieni kopię. Stary dokument zostanie taki, jaki jest, a formatowanie, tabele i obrazy zostaną zachowane w nowym. W planie możesz przełączyć **Zmień kopię** na **Napisz od nowa**.
+- AI zmienia tekst, akapity i wiersze tabel, a w plikach Excel wartości, formuły i wiersze. Nie może zmieniać formatowania, obrazów, wykresów ani kolumn tabeli, ani dodawać nowych tabel czy slajdów. W tym celu otwórz dokument i zmień to w nim.
+- Gdy AI pracuje nad dokumentem, możesz dalej w nim pisać i go zapisywać. Jeśli są w nim niezapisane zmiany, AI czeka, aż go zapiszesz. Jeśli ma go otwartego inny program, na przykład Word, AI czeka, aż zostanie tam zamknięty. Przy wstawianiu zmian otwarty dokument otwiera się ponownie i wcześniejszych kroków nie można już w nim cofnąć.
+- Gdy praca się skończy, naciśnij **Sprawdź** w wierszu dokumentu, aby obejrzeć każde miejsce zmienione przez AI. Jeśli wszystko się zgadza, naciśnij **Sprawdzone**. Jeśli nie, naciśnij **Wycofaj**.
+- Miejsca, które w tym czasie samodzielnie poprawisz i zapiszesz, zostają w Twojej wersji. W części **Niewstawione** widać obok siebie Twój tekst i tekst AI, a **Użyj tekstu AI** zmienia tylko to jedno miejsce. Gdy aplikacja nie znajdzie miejsca na jakiś tekst, użyj **Kopiuj tekst** i wstaw go samodzielnie.
+- Dokumenty, których nie można zmienić, są wymienione w planie wraz z powodem. Dokument ze śledzeniem zmian, z częściami ukrytymi przed AI, z hasłem lub podpisem albo niepobrany na ten komputer nie jest ani zmieniany, ani kopiowany. W przypadku pliku tylko do odczytu można zmienić jedynie kopię.
+- Nie zmienia się też dokument, który samodzielnie dodasz do materiałów źródłowych. Aby na to pozwolić, naciśnij w planie **Przenieś do dokumentów, które tworzysz**. Każdy materiał źródłowy, który AI zmieni, trafia do dokumentów, które tworzysz.
+- Gdy plik, który AI przeczytało na potrzeby jednego z tych dokumentów, później się zmieni, poinformuje o tym wiersz dokumentu. **Zaktualizuj** przygotowuje plan uwzględnienia zmian i nic się nie zmienia, dopóki nie naciśniesz **Rozpocznij**. Po wybraniu **Zostaw bez zmian** aplikacja nie będzie już o tej zmianie przypominać.
 
 ## Instrukcje i pamięć
 
@@ -128,7 +141,7 @@ Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na pods
 **Ustawienia** u góry karty projektu otwierają następujące części.
 
 - **Ogólne**: nazwa (jej zmiana nie zmienia nazwy folderu), ścieżka folderu, **Otwórz w Eksploratorze plików** (na Macu **Pokaż w Finderze**), stan oraz to, czy AI czyta `AGENTS.md` i `CLAUDE.md` i prowadzi pamięć. Gdy projekt jest używany bez instrukcji, widać przycisk **Użyj też instrukcji**.
-- **Zlecanie pracy**: czy pokazywać plan przed rozpoczęciem, kolejność pisania i liczba dokumentów pisanych jednocześnie, czy nie usypiać komputera podczas pisania, oraz powiadomienia. W części **Wybór AI** możesz wybrać jedno AI do rozmowy w tym projekcie, a inne do pisania dokumentów. Te ustawienia zostają tylko na tym komputerze.
+- **Zlecanie pracy**: czy pokazywać plan przed rozpoczęciem (przed zmianą dokumentu, który już masz, pojawia się zawsze), kolejność pisania i liczba dokumentów pisanych jednocześnie, czy nie usypiać komputera podczas pisania, oraz powiadomienia. W części **Wybór AI** możesz wybrać jedno AI do rozmowy w tym projekcie, a inne do pisania dokumentów. Te ustawienia zostają tylko na tym komputerze.
 - **Instrukcje**: pole instrukcji oraz `AGENTS.md` i `CLAUDE.md` czytane razem z nim.
 - **Pamięć**: lista notatek, **Edytuj całość** i **Uporządkuj**.
 - **Pliki**: pliki widoczne dla AI i te przed nim ukryte. Kliknij nazwę pliku, aby go otworzyć.
@@ -139,7 +152,7 @@ Napisz w czacie projektu na przykład: „Przygotuj tegoroczne dokumenty na pods
 
 - Instrukcje, pamięć, wspólne treści i rozmowy są przechowywane jako pliki tekstowe w folderze `.ieumoffice` wewnątrz folderu projektu. Gdy przeniesiesz folder lub skopiujesz go na inny komputer, wędrują razem z nim. Na innym komputerze wybierz go raz przez **Dodaj folder** w panelu AI albo **Użyj istniejącego folderu** na ekranie Projekty strony głównej.
 - Folder `.ieumoffice` powstaje dopiero wtedy, gdy jest coś do zapisania. Jego pliki możesz otworzyć i edytować w Notatniku.
-- Kopie sprzed ujednolicenia zostają na tym komputerze, a nie w folderze, więc na innym komputerze nie da się go wycofać.
+- Kopie sprzed zmiany zostają na tym komputerze, a nie w folderze, więc na innym komputerze nie da się jej wycofać. Na tym komputerze zostaje też tekst plików, które AI przeczytało, tworząc lub zmieniając dokument, aby aplikacja mogła zauważyć, że któryś z nich się zmienił.
 - To, co wpisujesz w rozmowie, może trafić do pamięci. Aby czegoś tam nie zostawić, usuń to przyciskiem **Usuń** w wierszu „Zapamiętano” albo wyłącz pamięć.
 - Jeśli wybierzesz jako projekt folder synchronizowany, jego instrukcje, pamięć i rozmowy też trafią do tej usługi. Aplikacja informuje o tym raz, przy pierwszym wyborze.
 - W folderze udostępnionym, z którego korzysta kilka osób, pamięć i rozmowy mogą się wymieszać.

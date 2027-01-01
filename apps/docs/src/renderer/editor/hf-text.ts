@@ -62,7 +62,8 @@ export function hfEditText(value: HeaderFooter): string {
 /**
  * Map edited lines back onto the part: each line keeps its original
  * paragraph's format and first-run styling (extra lines reuse the last
- * template), cells rows are spliced back at their original positions.
+ * template), cells rows are spliced back at their original positions. A paragraph
+ * the text has no line for goes, but its pictures stay: they are not in the text.
  */
 export function applyHfText(value: HeaderFooter | null, text: string): HeaderFooter {
   const base = value ?? { text: '' }
@@ -90,6 +91,11 @@ export function applyHfText(value: HeaderFooter | null, text: string): HeaderFoo
   for (const p of paras) {
     if (p.cells) nextParas.push(p)
     else if (ei < edited.length) nextParas.push(edited[ei++])
+    else {
+      const { leading, trailing } = hfPictureRuns(p.runs)
+      if (leading.length + trailing.length > 0)
+        nextParas.push({ ...p, runs: [...leading, ...trailing] })
+    }
   }
   nextParas.push(...edited.slice(ei))
   const nextText = edited.map((p) => p.runs.map((r) => r.text).join('')).join('')

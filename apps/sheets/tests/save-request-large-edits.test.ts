@@ -57,8 +57,6 @@ const EMPTY: WorkbookSaveRequest = {
 
 /** The request as the main process gets it, or the error that refuses the save. */
 async function save(changes: Partial<WorkbookSaveRequest>): Promise<WorkbookSaveRequest> {
-  // What Electron adds to a preload's process.
-  Object.assign(process, { getSystemMemoryInfo: () => ({ total: 16 * 1024 * 1024 }) })
   await import('../src/preload/index')
   const answer = new Error('the main process has the request')
   invoke.mockReset().mockRejectedValue(answer)

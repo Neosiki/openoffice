@@ -19,6 +19,27 @@ import type { PrintWorksheet } from '../src/renderer/print-html'
 import type { PrintVisualSnapshot } from '../src/renderer/print-visuals'
 
 describe('decodeHeaderFooter', () => {
+  it.each([
+    ['&LResearch&', { left: 'Research&' }],
+    ['&C&', { center: '&' }],
+    ['&RRef &q &j', { right: 'Ref &q &j' }],
+  ] as const)('preserves literal characters in %s', (encoded, expected) => {
+    expect(decodeHeaderFooter(encoded)).toEqual(expected)
+  })
+
+  it('keeps unknown-code casing and a terminal ampersand through print rendering', () => {
+    const decoded = decodeHeaderFooter('&LRef &q &')
+    expect(
+      renderHeaderFooterSection(decoded?.left ?? '', {
+        page: 1,
+        total: 1,
+        date: new Date(2026, 0, 1),
+        fileName: 'Book.xlsx',
+        sheetName: 'Sheet1',
+      }),
+    ).toBe('Ref &amp;q &amp;')
+  })
+
   it('splits left/center/right sections and keeps resolvable field codes', () => {
     expect(decodeHeaderFooter('&L&A&CSeite &P von &N')).toEqual({
       left: '&A',

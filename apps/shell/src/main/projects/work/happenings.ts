@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { ProjectId } from '@genoffice/project-store'
-import type { WorkStop } from '@genoffice/project-store/work-api'
+import type { WorkNote, WorkStop } from '@genoffice/project-store/work-api'
 import type { ProjectGuide } from '../project-guide'
 import { alwaysAsks } from './ai'
 import type { ClosingJob, ClosingOutcome } from './closing'
@@ -55,10 +55,16 @@ export class WorkHappenings {
   private async follow(event: WorkEvent): Promise<void> {
     const { conversation } = this.deps
     switch (event.kind) {
-      case 'started':
-        return conversation.note(event, { note: 'started', count: event.count })
+      case 'started': {
+        const { count, changed } = event
+        return conversation.note(event, { note: 'started', count, ...(changed && { changed }) })
+      }
       case 'made':
         return this.made(event)
+      case 'waits': {
+        const { id, name } = event
+        return conversation.note(event, { note: 'waits', id, name, for: event.for })
+      }
       case 'asking': {
         const { id, name, count } = event
         return conversation.note(event, { note: 'asking', id, name, count })
@@ -70,21 +76,30 @@ export class WorkHappenings {
       }
       case 'finished': {
         const count = event.made.length
-        if (count > 1) await conversation.note(event, { note: 'all-made', count })
+        const { changed } = event
+        if (count > 1) {
+          await conversation.note(event, {
+            ...{ note: 'all-made', count },
+            ...(changed !== undefined && { changed }),
+          })
+        }
         if (count > 0 && event.answer !== undefined) this.close(event, event.answer)
       }
     }
   }
 
   private async made(event: Of<'made'>): Promise<void> {
-    const { projectId, job, path, said, drive, asHwpx } = event
+    const { projectId, job, path, said, drive, asHwpx, changed } = event
     const { conversation, guide, log, marks } = this.deps
     const root = guide.projectRoot(projectId)
     const { id } = job
+    const note: WorkNote & { path: string } = changed
+      ? { note: 'changed', id, path, ...changed }
+      : { note: 'made', id, path, ...(asHwpx && { asHwpx }) }
     if (root !== null) {
       try {
         const chat = await conversation.ofDocument(
-          { projectId, id, path },
+          { projectId, note },
           {
             format: asHwpx ? 'hwpx' : job.format,
             docPath: join(root, ...path.split('/')),
@@ -97,7 +112,7 @@ export class WorkHappenings {
         log('[work] a document has no conversation of its own', error)
       }
     }
-    await conversation.note(event, { note: 'made', id, path, ...(asHwpx && { asHwpx }) })
+    await conversation.note(event, note)
   }
 
   /** Does not hold up the lines behind it */

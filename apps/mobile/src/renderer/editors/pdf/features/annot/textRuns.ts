@@ -130,7 +130,18 @@ export function caretAt(
   const [u] = runLocalPoint(run, x, y)
   const n = run.str.length
   const offset = Math.round((Math.min(Math.max(u, 0), run.width) / run.width) * n)
-  return { run: best, offset: Math.min(Math.max(offset, 0), n) }
+  return { run: best, offset: snapCaretOffset(run.str, offset) }
+}
+
+/** A UTF-16 offset that is not inside a surrogate pair. */
+function snapCaretOffset(text: string, offset: number): number {
+  const at = Math.min(Math.max(offset, 0), text.length)
+  if (at <= 0 || at >= text.length) return at
+  const unit = text.charCodeAt(at)
+  if (unit < 0xdc00 || unit > 0xdfff) return at
+  const before = at - 1
+  const after = at + 1
+  return at - before < after - at ? before : after
 }
 
 const before = (a: TextCaret, b: TextCaret): boolean =>

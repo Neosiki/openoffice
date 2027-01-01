@@ -248,7 +248,8 @@ export class OnSave {
     )
     const notice = document?.notice
     const isOffered = notice?.view.link ? answer !== 'align' : answer !== 'open'
-    if (!document || !notice || !isOffered) return false
+    const isOfAi = answer === 'stop' || answer === 'check'
+    if (!document || !notice || !isOffered || isOfAi) return false
     // a second press finds nothing any more
     this.setNotice(document, null)
     const { projectId, relPath } = notice

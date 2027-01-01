@@ -10,6 +10,7 @@ import type { en as shared } from './shared/en'
 import type { en as shell } from './shell/en'
 import type { en as suggest } from './suggest/en'
 import type { en as work } from './work/en'
+import type { en as workEdit } from './workEdit/en'
 import type { en as workPanel } from './workPanel/en'
 import type { en as workSigns } from './workSigns/en'
 
@@ -36,6 +37,8 @@ export interface ProjectTabKeys {
   notice: keyof typeof notice
   /** documents handed to the AI: the plan, how far they are, its questions */
   work: keyof typeof work
+  /** the same for documents that exist: changing them, what was left, sources that changed */
+  workEdit: keyof typeof workEdit
   /** the same in the AI panel and the settings; drafting the instructions */
   workPanel: keyof typeof workPanel
   /** its signs outside the project's tab: on the tab strip and in home's list */

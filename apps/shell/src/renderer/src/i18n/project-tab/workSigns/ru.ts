@@ -7,5 +7,5 @@ export const ru = {
   homeStopped: 'Остановлено: {count}',
   homeMade:
     '{count, plural, one {# новый документ} few {# новых документа} many {# новых документов}}',
-  homeWriting: 'Пишется: {count}',
+  homeWriting: 'В работе: {count}',
 } satisfies Record<keyof typeof en, string>

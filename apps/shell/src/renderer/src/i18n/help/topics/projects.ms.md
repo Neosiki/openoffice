@@ -27,7 +27,7 @@ Projek dibuka dalam tabnya sendiri, tempat anda memastikan dokumen bagi satu ker
 Buka projek daripada **Projek** di Laman Utama atau dengan **Buka projek** dalam panel AI. Sembang projek berada di sebelah kiri dan dokumen anda di tengah.
 
 - **Dokumen yang anda buat** dipastikan selaras antara satu sama lain. Pada kali pertama, tab meminta anda memilihnya. **Langkau** menangguhkannya. Selagi kurang daripada dua dipilih, **Pilih dokumen** di bawah **Kandungan bersama** membuka pilihan itu semula. Selepas itu, gunakan butang **Dokumen**. Setelah anda memilih, dokumen yang dibuat oleh AI dalam projek ini dan dokumen dalam folder yang anda sunting dan simpan dalam aplikasi akan masuk dengan sendirinya.
-- **Dokumen rujukan** ialah fail yang selebihnya. Penyelarasan tidak pernah mengubahnya. Seret baris atau gunakan menunya untuk memindahkan dokumen antara dua senarai. Dokumen kekal di tempat anda meletakkannya.
+- **Dokumen rujukan** ialah fail yang selebihnya. Penyelarasan tidak pernah mengubahnya, dan AI juga tidak mengubahnya melainkan anda menekan **Mula** dalam sesuatu rancangan. Seret baris atau gunakan menunya untuk memindahkan dokumen antara dua senarai. Dokumen kekal di tempat anda meletakkannya.
 - Setiap baris menunjukkan apa yang masih perlu dibuat: tempat lama, tempat yang diubah untuk disemak, atau **Tidak dapat diselaraskan** berserta sebabnya, seperti kata laluan, perubahan yang belum disimpan atau program lain yang sedang menggunakan fail itu. Laman Utama memaparkan bilangannya di sebelah nama projek.
 - Tab ini boleh diletakkan di sebelah dokumen dalam paparan terbahagi, tetapi tidak boleh dipindahkan ke tetingkap berasingan.
 
@@ -63,8 +63,8 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 
 ## Tempat yang diubah dan cara mengembalikannya
 
-- Aplikasi menyimpan salinan dari sebelum setiap penyelarasan. Tekan **Semak** pada baris dokumen untuk melihat tempat yang diubah.
-- **Kembalikan** mengembalikan fail kepada keadaan sebelum penyelarasan terakhir, walaupun selepas aplikasi ditutup. Jika anda menyunting dokumen selepas itu, aplikasi bertanya dahulu kerana suntingan itu turut hilang. Kandungan bersama mengekalkan nilainya. **Buat asal pengembalian** memulihkan penyelarasan itu.
+- Aplikasi menyimpan salinan dokumen dari sebelum setiap perubahan, sama ada anda menyelaraskannya atau meminta AI mengubahnya. Tekan **Semak** pada baris dokumen untuk melihat tempat yang diubah.
+- **Kembalikan** mengembalikan fail kepada keadaan sebelum perubahan terakhir, walaupun selepas aplikasi ditutup. Jika anda menyunting dokumen selepas itu, aplikasi bertanya dahulu kerana suntingan itu turut hilang. Kandungan bersama mengekalkan nilainya. **Buat asal pengembalian** memulihkan perubahan itu.
 - **Selesai menyemak** memadamkan salinan. Salinan juga dipadamkan selepas 30 hari.
 - Apabila anda membuka dokumen, tempat yang diubah ditanda kuning sehingga anda menekan **Selesai menyemak** atau **Kembalikan**, atau menghantar permintaan baharu kepada AI di situ. Tanda ini tidak pernah disimpan, dicetak atau dieksport. Sesetengah tempat, seperti pengepala dan pengaki, tidak mendapat tanda.
 
@@ -83,9 +83,9 @@ Setelah selesai, aplikasi membaca semula dokumen dan menyatakan apa yang tinggal
 
 ## Menyerahkan kerja
 
-Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan bengkel musim bunga tahun lepas". AI membahagikan kerja itu kepada beberapa dokumen, dan aplikasi menulisnya sebagai fail baharu. Dokumen sedia ada tidak diubah. Anda boleh menyerahkan sehingga lapan dokumen Hangul, Word, Excel, PowerPoint dan Markdown sekali gus.
+Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan bengkel musim bunga tahun lepas". AI membahagikan kerja itu kepada beberapa dokumen, dan aplikasi menulisnya di latar belakang. Hasilnya boleh jadi dokumen baharu, atau perubahan pada dokumen sedia ada seperti yang diterangkan dalam bahagian **Mengubah dokumen sedia ada** di bawah. Anda boleh menyerahkan sehingga dua belas dokumen Hangul, Word, Excel, PowerPoint dan Markdown sekali gus.
 
-- Jika ada dua dokumen atau lebih, atau ada nilai untuk kandungan bersama, skrin **Semak dahulu sebelum bermula** dibuka terlebih dahulu. Tekan **Keluarkan** pada dokumen yang anda tidak mahu dan **Edit** untuk menukar tarikh atau tempat, kemudian tekan **Mula**. Sebelum itu tiada apa-apa yang ditulis. Jika hanya satu dokumen, penulisannya terus bermula.
+- Jika ada dua dokumen atau lebih, ada nilai untuk kandungan bersama, atau ada dokumen sedia ada yang akan diubah, skrin **Semak dahulu sebelum bermula** dibuka terlebih dahulu. Tekan **Keluarkan** pada dokumen yang anda tidak mahu dan **Edit** untuk menukar tarikh atau tempat, kemudian tekan **Mula**. Sebelum itu tiada apa-apa yang ditulis. Jika hanya satu dokumen baharu, penulisannya terus bermula.
 - **Satu demi satu** menyiapkan satu dokumen sebelum dokumen seterusnya. **Serentak** lebih cepat siap, tetapi had langganan anda juga lebih cepat habis, dan dokumen lain menunggu jika memori PC tidak mencukupi. AI percuma, AI pada PC anda sendiri, Antigravity dan GitHub Copilot menulis satu dokumen pada satu masa.
 - Penulisan diteruskan semasa anda membuka dokumen lain atau menutup tab projek. Baris di bawah **Dokumen yang anda buat** menunjukkan sejauh mana kemajuan setiap dokumen, dan **Henti** menghentikannya.
 - Jika ada perkara yang tiada dalam mana-mana fail, AI bertanya sekali bagi setiap dokumen. Tekan **Jawab** pada barisnya. Yang tidak anda jawab ditulis sebagai ○○○ dalam dokumen.
@@ -94,6 +94,19 @@ Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan be
 - Dokumen yang siap ditandakan **Dokumen baharu** sehingga anda membukanya. Buka dan semak sama ada apa yang ditulis oleh AI itu betul.
 - AI yang menulis dokumen hanya membaca fail projek ini. AI itu tidak boleh mencari di web atau menambah foto, dan tidak menggunakan pelayan MCP atau kemahiran anda.
 - Dokumen baharu disimpan di bahagian atas folder projek. Bahagian yang sudah ditulis dan jawapan anda kekal pada PC ini sahaja sehingga dokumen itu siap.
+
+## Mengubah dokumen sedia ada
+
+Dalam sembang projek, tulis contohnya "Makan tengah hari kini bufet, masukkan perkara itu ke dalam dokumen", dan AI mencari dokumen yang menyebutnya lalu mengubahnya. Sebelum dokumen sedia ada diubah, rancangan sentiasa ditunjukkan, walaupun untuk satu dokumen sahaja, dan tiada apa-apa berubah sehingga anda menekan **Mula**.
+
+- Minta "laporan tahun ini berdasarkan laporan tahun lepas", dan AI mengubah salinannya. Dokumen lama kekal seperti sedia ada, dan format, jadual serta gambarnya dikekalkan dalam dokumen baharu. Dalam rancangan, anda boleh bertukar daripada **Ubah salinannya** kepada **Tulis baharu**.
+- AI mengubah teks, perenggan dan baris jadual, dan dalam fail Excel nilai, formula serta baris. AI tidak boleh mengubah format, gambar, carta atau lajur jadual, dan tidak boleh menambah jadual atau slaid baharu. Untuk itu, buka dokumen dan ubah di sana.
+- Anda boleh terus menulis dalam dokumen dan menyimpannya semasa AI mengerjakannya. Jika ada perubahan yang belum disimpan, AI menunggu sehingga anda menyimpannya. Jika program lain seperti Word sedang membukanya, AI menunggu sehingga dokumen itu ditutup di sana. Apabila perubahan dimasukkan, dokumen yang sedang anda buka akan dibuka semula, dan apa yang anda lakukan di dalamnya sebelum itu tidak boleh dibuat asal lagi.
+- Apabila siap, tekan **Semak** pada baris dokumen untuk melihat setiap tempat yang diubah oleh AI. Jika betul, tekan **Selesai menyemak**. Jika tidak, tekan **Kembalikan**.
+- Tempat yang anda sendiri sunting dan simpan sementara itu kekal seperti yang anda tulis. Di bawah **Tidak dimasukkan**, tulisan anda dan tulisan AI ditunjukkan bersebelahan, dan **Guna tulisan AI** mengubah tempat itu sahaja. Jika aplikasi tidak menemukan tempat untuk sesuatu teks, gunakan **Salin teks** dan masukkannya sendiri.
+- Dokumen yang tidak boleh diubah disenaraikan dalam rancangan bersama sebabnya. Dokumen dengan perubahan yang dijejaki, dengan bahagian yang disembunyikan daripada AI, dengan kata laluan atau tandatangan, atau yang belum dimuat turun ke PC ini tidak diubah dan tidak disalin. Bagi fail baca sahaja, hanya salinannya boleh diubah.
+- Dokumen yang anda sendiri jadikan dokumen rujukan juga tidak diubah. Tekan **Pindahkan ke dokumen yang anda buat** dalam rancangan untuk membenarkannya. Setiap dokumen rujukan yang diubah oleh AI berpindah ke dokumen yang anda buat.
+- Jika fail yang dibaca oleh AI untuk salah satu dokumen ini berubah kemudian, baris dokumen memberitahu anda. **Kemas kini** membuat rancangan untuk memasukkan perubahan itu, dan tiada apa-apa berubah sehingga anda menekan **Mula**. Dengan **Biarkan seadanya**, anda tidak diberitahu lagi tentang perubahan itu.
 
 ## Arahan dan ingatan
 
@@ -128,7 +141,7 @@ Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan be
 **Tetapan** di bahagian atas tab projek membuka perkara berikut.
 
 - **Umum**: nama (menamakan semula projek tidak menamakan semula folder), laluan folder, **Buka dalam File Explorer** (pada Mac **Tunjukkan dalam Finder**), statusnya, serta sama ada AI membaca `AGENTS.md` dan `CLAUDE.md` dan menyimpan ingatan. Jika projek digunakan tanpa arahan, **Guna arahan juga** dipaparkan.
-- **Menyerahkan kerja**: sama ada rancangan ditunjukkan sebelum bermula, urutan penulisan dan bilangan dokumen yang ditulis serentak, sama ada PC dihalang daripada tidur semasa menulis, serta pemberitahuan. Di bawah **AI yang digunakan**, anda boleh memilih satu AI untuk sembang projek ini dan AI lain untuk menulis dokumen. Tetapan ini kekal pada PC ini sahaja.
+- **Menyerahkan kerja**: sama ada rancangan ditunjukkan sebelum bermula (sebelum dokumen sedia ada diubah, rancangan sentiasa ditunjukkan), urutan penulisan dan bilangan dokumen yang ditulis serentak, sama ada PC dihalang daripada tidur semasa menulis, serta pemberitahuan. Di bawah **AI yang digunakan**, anda boleh memilih satu AI untuk sembang projek ini dan AI lain untuk menulis dokumen. Tetapan ini kekal pada PC ini sahaja.
 - **Arahan**: kotak arahan, serta `AGENTS.md` dan `CLAUDE.md` yang dibaca bersamanya.
 - **Ingatan**: senarai nota, **Sunting semua** dan **Kemaskan**.
 - **Fail**: fail yang dilihat oleh AI dan fail yang dijauhkan daripadanya. Klik nama fail untuk membukanya.
@@ -139,7 +152,7 @@ Dalam sembang projek, tulis contohnya "Sediakan dokumen tahun ini berdasarkan be
 
 - Arahan, ingatan, kandungan bersama dan perbualan disimpan sebagai fail teks dalam folder `.ieumoffice` di dalam folder projek. Jika folder itu dialihkan atau disalin ke PC lain, semuanya ikut bersama. Pada PC lain, pilih folder itu sekali dengan **Tambah folder** dalam panel AI atau **Guna folder sedia ada** pada skrin Projek di Laman Utama.
 - Folder `.ieumoffice` hanya dicipta apabila ada sesuatu untuk ditulis. Anda boleh membuka dan menyunting failnya dalam Notepad.
-- Salinan dari sebelum penyelarasan kekal pada PC ini dan bukan dalam folder, jadi penyelarasan itu tidak boleh dikembalikan dari PC lain.
+- Salinan dari sebelum perubahan kekal pada PC ini dan bukan dalam folder, jadi perubahan itu tidak boleh dikembalikan dari PC lain. Teks fail yang dibaca oleh AI untuk membuat atau mengubah dokumen juga kekal pada PC ini, supaya aplikasi tahu apabila salah satu daripadanya berubah.
 - Apa yang anda taip dalam perbualan boleh masuk ke dalam ingatan. Untuk mengelakkan sesuatu disimpan, padamkannya dengan **Padam** pada baris "Diingati", atau matikan ingatan.
 - Jika anda memilih folder yang disegerakkan sebagai projek, arahan, ingatan dan perbualannya turut dimuat naik ke perkhidmatan itu. Aplikasi memberitahu anda sekali, pada kali pertama anda memilihnya.
 - Dalam folder kongsi yang digunakan oleh beberapa orang, ingatan dan perbualan boleh bercampur.

@@ -49,6 +49,11 @@ describe('htmlLabelToText', () => {
   ])('%s', (html, text) => {
     expect(htmlLabelToText(html)).toBe(text)
   })
+
+  it('leaves an out-of-range numeric character reference unchanged', () => {
+    expect(htmlLabelToText('A&#x110000;B')).toBe('A&#x110000;B')
+    expect(htmlLabelToText('A&#1114112;B')).toBe('A&#1114112;B')
+  })
 })
 
 describe('readDiagramTable', () => {
@@ -70,6 +75,15 @@ describe('readDiagramTable', () => {
     expect(byId.get('a')!.label).toBe('Start\nhere & now')
     expect(byId.get('b')!.label).toBe('plain <b>')
     expect(byId.get('u')!.label).toBe('Linked x')
+  })
+
+  it('reads a page whose HTML label holds an out-of-range character reference', () => {
+    const file = open(
+      mxfile(page('p', 'P', model(vertex('v', 'A&amp;#x110000;B', 'html=1;', '0,0,10,10')))),
+    )
+    const table = readDiagramTable(file.state)
+    if ('code' in table) throw new Error(table.message)
+    expect(table.page.shapes.find((shape) => shape.id === 'v')!.label).toBe('A&#x110000;B')
   })
 
   it('reports shape names, geometry, colours and parents', () => {

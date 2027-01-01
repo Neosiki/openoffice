@@ -64,7 +64,7 @@ workflows:
 
       - name: Install dependencies
         # dependency install scripts never see the signing secrets
-        script: env -u MAC_CSC_LINK -u MAC_CSC_KEY_PASSWORD -u IOS_CERTIFICATE -u IOS_CERTIFICATE_PASSWORD -u IOS_MOBILE_PROVISION -u APP_STORE_CONNECT_KEY_P8 -u APP_STORE_CONNECT_KEY_ID -u APP_STORE_CONNECT_ISSUER_ID -u GENOFFICE_GOOGLE_CLIENT_ID -u GENOFFICE_GOOGLE_CLIENT_SECRET npm ci
+        script: env -u MAC_CSC_LINK -u MAC_CSC_KEY_PASSWORD -u IOS_CERTIFICATE -u IOS_CERTIFICATE_PASSWORD -u IOS_MOBILE_PROVISION -u APP_STORE_CONNECT_KEY_P8 -u APP_STORE_CONNECT_KEY_ID -u APP_STORE_CONNECT_ISSUER_ID -u GENOFFICE_GOOGLE_CLIENT_ID -u GENOFFICE_GOOGLE_CLIENT_SECRET node tools/retry-on-network-error.mjs npm ci
 
       - name: Build apps and the sidecars for both CPUs
         script: |
@@ -282,7 +282,10 @@ workflows:
         working_directory: apps/mobile
         script: |
           set -euo pipefail
-          [ -n "${IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID:-}" ] || echo "IEUM_MOBILE_GOOGLE_IOS_CLIENT_ID is not set; this build ships without Google Drive" >&2
+          # xcodebuild gets none of this step's own variables from the Tauri CLI: cargo reads this one
+          # from a file that is there for the build only.
+          trap 'node scripts/ios-google-client.mjs remove' EXIT
+          node scripts/ios-google-client.mjs write
           build_number=$((BUILD_NUMBER + BUILD_NUMBER_OFFSET))
           echo "BUILD_VERSION=$build_number" >> "$CM_ENV"
           config="{\"build\":{\"beforeBuildCommand\":\"\"},\"bundle\":{\"iOS\":{\"bundleVersion\":\"$build_number\"}}}"
@@ -319,6 +322,9 @@ workflows:
           test "$bundle_id" = "com.ieumoffice.mobile"
           test "$build" = "$BUILD_VERSION"
           test -f "$app/PrivacyInfo.xcprivacy"
+          # The app is built without Google Drive in silence when its client id does not get there.
+          program="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          node scripts/ios-google-client.mjs check "$program"
           codesign -d --entitlements :- "$app" > "$work/entitlements.plist"
           debuggable="$(/usr/libexec/PlistBuddy -c 'Print :get-task-allow' "$work/entitlements.plist" 2>/dev/null || true)"
           if [ "$debuggable" = "true" ]; then

@@ -50,10 +50,15 @@ export interface QuickSwitcherController {
 
 const MAX_PER_GROUP = 12
 
+/** One spelling for case and for Hangul in pieces, which file names from a Mac have */
+export function foldForSearch(text: string): string {
+  return text.normalize('NFC').toLowerCase()
+}
+
 function matches(query: string, ...fields: Array<string | undefined>): boolean {
   if (!query) return true
-  const q = query.toLowerCase()
-  return fields.some((f) => f && f.toLowerCase().includes(q))
+  const q = foldForSearch(query)
+  return fields.some((f) => f && foldForSearch(f).includes(q))
 }
 
 /**

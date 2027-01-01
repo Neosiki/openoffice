@@ -169,12 +169,17 @@ export function builtDocumentName(raw: unknown, fallback: string): string {
   const given = typeof raw === 'string' ? raw : ''
   const base = given
     .replace(NOT_IN_FILE_NAMES, ' ')
+    .trim()
     .replace(/\.hwpx?$/i, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s.]+|[\s.]+$/g, '')
     .slice(0, MAX_BUILT_NAME_CHARS)
-    .trim()
-  return `${base || fallback}.hwpx`
+    // half of an emoji that the cut went through
+    .replace(/[\ud800-\udbff]$/, '')
+    .replace(/[\s.]+$/, '')
+  // Windows takes CON and "CON.hwpx" for the same device
+  const safe = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(base) ? `_${base}` : base
+  return `${safe || fallback}.hwpx`
 }
 
 /** Whether a request to place a built document has the right shape */

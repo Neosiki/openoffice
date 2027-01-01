@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isOnAnotherHost } from '@genoffice/electron-utils/network-path'
 import { ensureDom } from '../dom'
 import { assertAllowed, stripBom, type PathContext } from '../fs'
 import { imageSize } from './image-size'
@@ -96,7 +97,7 @@ async function loadLocalImage(src: string, images?: MarkdownImageSource) {
   }
   const path = candidates
     .map((c) => (isAbsolute(c) ? c : resolve(dirname(images.file), c)))
-    .find((c) => existsSync(c))
+    .find((c) => !isOnAnotherHost(c, [images.file]) && existsSync(c))
   if (!path) return null
   assertAllowed(path, images.ctx.env, 'read')
   const bytes = new Uint8Array(readFileSync(path))

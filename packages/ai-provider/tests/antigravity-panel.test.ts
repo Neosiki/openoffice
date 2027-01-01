@@ -57,6 +57,7 @@ let mcpUrl = ''
 let mcpAuth = ''
 let rpcSeq = 100
 let promptCount = 0
+let sessionCount = 0
 const pending = new Map()
 
 function send(obj) {
@@ -109,6 +110,12 @@ rl.on('line', async (line) => {
     if (panel) {
       mcpUrl = panel.serverUrl
       mcpAuth = panel.headers?.Authorization ?? ''
+    }
+    sessionCount++
+    // the program could not reach Google: a session with neither a plan nor models
+    if (mode === 'plan-unread' || (mode === 'plan-unread-once' && sessionCount === 1)) {
+      send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-unread', configOptions: [] } })
+      return
     }
     const tierId = mode === 'metered-tier' ? 'unknown-paygo-tier' : 'g1-ultra-tier'
     send({
@@ -320,7 +327,7 @@ rl.on('line', async (line) => {
       return
     }
 
-    if (mode === 'multi-turn') {
+    if (mode === 'multi-turn' || mode === 'plan-unread-once') {
       const hasImage = blocks.some((b) => b.type === 'image')
       const textBlock = blocks.find((b) => b.type === 'text')?.text ?? ''
       send({
@@ -662,5 +669,48 @@ describe('streamAntigravityPanel', () => {
     expect(caught).toBeInstanceOf(AiRunError)
     expect((caught as AiRunError).kind).toBe('metered-not-accepted')
     expect(fake.removedTemps).toEqual(fake.createdTemps)
+  })
+
+  it('says the plan could not be read, not that the login is metered, and sends nothing', async () => {
+    const fake = await createFakePanelAcpServer('plan-unread')
+    await expect(
+      streamAntigravityPanel(
+        { apiKey: '', model: '' },
+        'System.',
+        [{ role: 'user', text: 'Hi' }],
+        [],
+        {
+          sessionId: 'tab-unread',
+          signal: new AbortController().signal,
+          onDelta: () => undefined,
+          onToolCall: () => undefined,
+          onAcpNativeDone: () => undefined,
+        },
+        fake.deps,
+      ),
+    ).rejects.toMatchObject({ kind: 'network-unreachable', provider: 'antigravity' })
+    expect(fake.removedTemps).toEqual(fake.createdTemps)
+  })
+
+  it('asks for the plan once more and goes on when it is there', async () => {
+    const fake = await createFakePanelAcpServer('plan-unread-once')
+    let text = ''
+    await streamAntigravityPanel(
+      { apiKey: '', model: '' },
+      'System.',
+      [{ role: 'user', text: 'Hi' }],
+      [],
+      {
+        signal: new AbortController().signal,
+        onDelta: (chunk) => {
+          text += chunk
+        },
+        onToolCall: () => undefined,
+        onAcpNativeDone: () => undefined,
+      },
+      fake.deps,
+    )
+    // the first prompt the program was given
+    expect(text).toContain('turn=1;')
   })
 })

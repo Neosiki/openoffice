@@ -314,6 +314,7 @@ export {
   freePartnerDataConsentInForce,
   freePartnerOn,
   nextFreePartnerDataConsent,
+  solarAnswer,
 } from './free-partner'
 export type {
   FreePartnerDataConsent,

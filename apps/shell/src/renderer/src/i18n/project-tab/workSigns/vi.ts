@@ -6,5 +6,5 @@ export const vi = {
   homeAsking: '{count} câu hỏi',
   homeStopped: '{count} đã dừng',
   homeMade: '{count} tài liệu mới',
-  homeWriting: 'Đang viết {count}',
+  homeWriting: 'Đang làm {count}',
 } satisfies Record<keyof typeof en, string>

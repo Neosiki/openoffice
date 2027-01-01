@@ -8,6 +8,15 @@ import type { AiComposerSkills } from './use-composer-skills'
 import { useComposerPickers, type AiComposerDocs } from './use-doc-mention'
 import { useImeEnterGuard } from './ime-enter'
 import { markAiEscapeHandled } from './use-ai-escape-stop'
+import { windowDictation } from './dictation/bridge'
+import {
+  DictationButton,
+  dictationKey,
+  DictationNoticeLine,
+  DictationRow,
+  DictationWords,
+} from './dictation/DictationParts'
+import { useDictation } from './dictation/use-dictation'
 
 // Keep in sync with the CSS `max-height` on `.ai-input-box textarea` (7 lines à 24px)
 const MAX_TEXTAREA_HEIGHT = 168
@@ -22,6 +31,7 @@ const MAX_TEXTAREA_HEIGHT = 168
  * ↑/↓/Enter/Tab/Esc first (that Esc never stops a run) and picks become chips.
  * With `docs`, an `@` opens the document list the same way; a pick attaches
  * the document and puts `@<name>` in the text. Only one of the two lists opens.
+ * Where the shell offers dictation, a microphone stands before the send button.
  */
 export function AiComposer({
   value,
@@ -130,6 +140,14 @@ export function AiComposer({
   }, [value, ref])
 
   const resolvedLang: Lang = lang ?? skills?.lang ?? 'en'
+  const dictation = useDictation({
+    bridge: windowDictation(),
+    lang: resolvedLang,
+    value,
+    onChange,
+    textareaRef: ref,
+  })
+  const isDictating = dictation !== null && dictation.phase !== 'off'
   const useTwoZoneFooter = footerEnd !== undefined || showSkillButton
   const skillButtonLabel = aiPanelText(resolvedLang, 'skillButtonLabel')
 
@@ -167,8 +185,13 @@ export function AiComposer({
   )
 
   const box = (
-    <div className="ai-input-box" data-ai-composer="true">
+    <div
+      className="ai-input-box"
+      data-ai-composer="true"
+      data-dictating={isDictating ? 'true' : undefined}
+    >
       {queueStrip}
+      {dictation && <DictationNoticeLine dictation={dictation} lang={resolvedLang} />}
       {header}
       {picker.chipRow}
       {picker.popup}
@@ -196,6 +219,10 @@ export function AiComposer({
         }}
         onBlur={picker.onBlur}
         onKeyDown={(e) => {
+          if (dictationKey(dictation, e)) {
+            if (e.key === 'Escape') markAiEscapeHandled(e.nativeEvent)
+            return
+          }
           // an open skill or document list takes ↑/↓/Enter/Tab/Esc first; its Esc never stops a run
           if (picker.onKeyDown(e)) {
             if (e.key === 'Escape') markAiEscapeHandled(e.nativeEvent)
@@ -226,47 +253,56 @@ export function AiComposer({
           if (text && onPasteText?.(text)) e.preventDefault()
         }}
       />
-      <div className="ai-input-footer">
-        {useTwoZoneFooter ? (
-          <>
-            <div className="ai-input-footer-start">
-              {footerStart}
-              {showSkillButton && skills && (
-                <button
-                  type="button"
-                  className="ai-composer-icon-btn ai-skill-trigger-btn"
-                  aria-haspopup="listbox"
-                  aria-expanded={Boolean(picker.manualOpen)}
-                  onClick={() => picker.toggleSkillMenu?.()}
-                  data-tip={skillButtonLabel}
-                  aria-label={skillButtonLabel}
-                >
-                  <IconSlash size={15} />
-                </button>
+      {isDictating ? (
+        <>
+          <DictationWords dictation={dictation} />
+          <DictationRow dictation={dictation} lang={resolvedLang} />
+        </>
+      ) : (
+        <div className="ai-input-footer">
+          {useTwoZoneFooter ? (
+            <>
+              <div className="ai-input-footer-start">
+                {footerStart}
+                {showSkillButton && skills && (
+                  <button
+                    type="button"
+                    className="ai-composer-icon-btn ai-skill-trigger-btn"
+                    aria-haspopup="listbox"
+                    aria-expanded={Boolean(picker.manualOpen)}
+                    onClick={() => picker.toggleSkillMenu?.()}
+                    data-tip={skillButtonLabel}
+                    aria-label={skillButtonLabel}
+                  >
+                    <IconSlash size={15} />
+                  </button>
+                )}
+              </div>
+              {!iconOnly && (
+                <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
+                  {busy ? hintBusy : hintIdle}
+                </span>
               )}
-            </div>
-            {!iconOnly && (
-              <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
-                {busy ? hintBusy : hintIdle}
-              </span>
-            )}
-            <div className="ai-input-footer-end">
-              {footerEnd}
+              <div className="ai-input-footer-end">
+                {footerEnd}
+                {dictation && <DictationButton dictation={dictation} lang={resolvedLang} />}
+                {sendOrStopButton}
+              </div>
+            </>
+          ) : (
+            <>
+              {footerStart}
+              {!iconOnly && (
+                <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
+                  {busy ? hintBusy : hintIdle}
+                </span>
+              )}
+              {dictation && <DictationButton dictation={dictation} lang={resolvedLang} />}
               {sendOrStopButton}
-            </div>
-          </>
-        ) : (
-          <>
-            {footerStart}
-            {!iconOnly && (
-              <span className="ai-input-hint" title={busy ? undefined : hintIdleTitle}>
-                {busy ? hintBusy : hintIdle}
-              </span>
-            )}
-            {sendOrStopButton}
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
   const hasFooterBelow = footerBelow !== null && footerBelow !== undefined && footerBelow !== false

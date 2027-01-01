@@ -164,13 +164,18 @@ import { registerResultStoreIpc } from './result-store-ipc'
 import { VersionTimelineStore } from '@genoffice/electron-utils'
 import { registerVersionTimelineIpc } from './version-timeline-ipc'
 import { registerDiagnosticsIpc } from './diagnostics-bundle'
-import { openQuickSwitcherWindow, registerQuickSwitcherIpc } from './quick-switcher-window'
+import {
+  openQuickSwitcherWindow,
+  registerQuickSwitcherIpc,
+  foldForSearch,
+} from './quick-switcher-window'
 import { quickSwitcherCommandText } from '../shared/quick-switcher-commands-i18n'
 import { registerGenerateEditorIpc } from './generate/generate-editor-ipc'
 import { openGenerateWindowForDocument } from './generate/generate-window'
 import { builtinCraftDirFor } from './user-skills/builtin-craft-dir'
 import { FEEDBACK_SURVEY_URL, feedbackDetails, feedbackText, platformLabel } from './feedback'
 import { registerDriveIpc, type DriveService } from './drive/drive-ipc'
+import { registerWebDavIpc, type WebDavService } from './webdav/webdav-ipc'
 import { registerEditorChoiceIpc, type EditorChoiceService } from './editor-choice-main'
 import { createEditorGate, installEditorGate, whenReady, type OpenOrigin } from './editor-gate'
 import { aiOffRefusalText, watchAiFeatures } from './ai-off-main'
@@ -190,6 +195,7 @@ import {
   type EditorItemId,
 } from '../shared/editor-choice'
 import { startMcpHub } from './mcp-client/hub-app'
+import { registerDictationIpc } from './dictation-main'
 import { refuseMicrophoneEverywhere } from './microphone-gate'
 import type { McpHub } from './mcp-client/hub'
 import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
@@ -215,6 +221,13 @@ import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import {
+  createWebOpen,
+  isWebOpenLink,
+  listenForWebOpenLinks,
+  markFromWeb,
+  takeLaunchLink,
+} from './web-open'
 
 import {
   buildDocsMenu,
@@ -380,7 +393,9 @@ import {
   setMarkdownDocxExportedHook,
   setMarkdownFileSavedHook,
   setMarkdownHwpExport,
+  setMarkdownOpenMindMapHook,
 } from '../../../markdown/src/main/markdown-main'
+import { mindMapTreeToOutline } from './mindmap-from-tree'
 import {
   configureHwpRuntime,
   editorTakes,
@@ -950,6 +965,9 @@ if (!app.isPackaged) {
   app.setAppUserModelId(PRODUCT_APP_ID)
 }
 
+// before anything reads an option: a launch by a web page's link has none (web-open.ts)
+const launchLink = takeLaunchLink(process.argv)
+
 /**
  * `--headless-export <file> --to <format> --out <path> [--json]`: one document, no
  * window, one stdout line, then exit. Parsed at module scope so the dock icon
@@ -1292,6 +1310,8 @@ function publishRecentFileSettings(): void {
 }
 /** Google Drive (decision 0033); registered once this instance holds the single-instance lock */
 let driveService: DriveService | null = null
+/** WebDAV servers: copies of their files and the sync of saves */
+let webdavService: WebDavService | null = null
 /** the person's own MCP servers (user MCP spec 5.1); started once the app is ready */
 let mcpHub: McpHub | null = null
 const OPEN_DOCUMENTS_PATH = () => join(app.getPath('userData'), OPEN_DOCUMENTS_FILE)
@@ -6325,7 +6345,7 @@ function collectProjectFilesForQuickSwitcher(
   query: string,
   limit = 40,
 ): Array<{ path: string; relPath: string; name: string }> {
-  const q = query.trim().toLowerCase()
+  const q = foldForSearch(query.trim())
   const out: Array<{ path: string; relPath: string; name: string }> = []
   const walk = (root: string, rootLabel: string, dir: string, depth: number): void => {
     if (out.length >= limit || depth > 3) return
@@ -6345,7 +6365,7 @@ function collectProjectFilesForQuickSwitcher(
       }
       if (!entry.isFile()) continue
       const rel = `${rootLabel}/${relative(root, full).replace(/\\/g, '/')}`
-      if (q && !entry.name.toLowerCase().includes(q) && !rel.toLowerCase().includes(q)) continue
+      if (q && !foldForSearch(entry.name).includes(q) && !foldForSearch(rel).includes(q)) continue
       out.push({ path: full, relPath: rel, name: entry.name })
     }
   }
@@ -6926,6 +6946,19 @@ function createShellWindow(): void {
   setMarkdownDocxExportedHook((path) => {
     openMadeDocument(path)
   })
+  // the AI mind map card's "make a GenOffice mind map": a new, unsaved map tab
+  // from the card's tree; the map editor has to be on (spec 7.3)
+  setMarkdownOpenMindMapHook(async (wc, tree) => {
+    if (!(await entrances.editorEntrance('mindmap'))) return false
+    if (wc.isDestroyed()) return false
+    revealShellWindow()
+    const tabs = ensureTabManager()
+    const contents = tabs.webContentsForTab(tabs.openMindmapFromOutline(mindMapTreeToOutline(tree)))
+    if (!contents) return false
+    driveService?.documents.madeIn(contents, wc.id)
+    followOpenerProject(contents, { kind: 'window', webContentsId: wc.id })
+    return true
+  })
   // markdown → Hangul: the Word editor's converter with the look of a Hangul
   // document, since the bytes the Markdown editor hands over have no Word layout
   setMarkdownHwpExport({
@@ -7207,6 +7240,11 @@ function openDocumentPath(filePath: string, origin: OpenOrigin = 'user'): boolea
   const viaDrive = driveService?.reopen(filePath)
   if (viaDrive) {
     void viaDrive.catch(() => routeDocumentPath(filePath))
+    return true
+  }
+  const viaWebDav = webdavService?.reopen(filePath)
+  if (viaWebDav) {
+    void viaWebDav.catch(() => routeDocumentPath(filePath))
     return true
   }
   const opened = routeDocumentPath(filePath)
@@ -7979,6 +8017,7 @@ function trackProjectContents(contents: WebContents): void {
     projectBundles.forget(id)
     projectWork.forget(id)
     forgetAiRun(id)
+    projectBundles.aiChanged()
   })
   contents.on('did-start-navigation', (details) => {
     if (!details.isMainFrame || details.isSameDocument) return
@@ -7987,6 +8026,7 @@ function trackProjectContents(contents: WebContents): void {
     projectBundles.forget(id)
     projectWork.forget(id)
     forgetAiRun(id)
+    projectBundles.aiChanged()
   })
 }
 
@@ -8023,7 +8063,7 @@ const projectWorkspace = createProjectWorkspace({
 })
 
 /** The projects' linked documents: the shared content, aligning, taking back */
-const projectBundles = new ProjectBundles({
+const projectBundles: ProjectBundles = new ProjectBundles({
   guide: () => projectFolderServices().guide,
   scopes: () => projectFolderServices().scopes,
   settingsPath: APP_SETTINGS_PATH,
@@ -8047,16 +8087,24 @@ const projectBundles = new ProjectBundles({
   alignMarksChanged: (path) => projectFolderIpc?.alignMarksChanged(path),
   letGoOfFile: letGoOfDeckFile,
   projectShownAnew: (projectId) => projectWork.sharedChanged(projectId),
+  changesConfirmed: (projectId, path) => projectWork.changesConfirmed(projectId, path),
+  documentsRead: (projectId, folder) => projectWork.documentsRead(projectId, folder),
+  aligning: (projectId, path) => projectWork.aligning(projectId, path),
+  aiNotices: () => projectWork.notices,
+  runSheet: (...about) => projectWork.runSheet(...about),
 })
 
 /** The documents a person handed to the AI in a project */
-const projectWork = new ShellProjectWork({
+const projectWork: ShellProjectWork = new ShellProjectWork({
   settingsPath: APP_SETTINGS_PATH,
   aiSettingsPath: () => join(app.getPath('userData'), 'ai-settings.json'),
   readAiSettings: () => readStoredAiSettings(),
   projects: () => projectFolderServices(),
   projectIpc: () => projectFolderIpc,
   bundles: () => projectBundles.service,
+  reviser: () => projectBundles.reviser,
+  index: () => (ensureFileIndexer() ? fileIndexStore : null),
+  refreshIndex: () => fileIndexer?.refresh(),
   placer: newDocuments,
   files: projectFileLister,
   resolveCloudOnly: projectListCloudOnly,
@@ -8079,6 +8127,9 @@ const projectWork = new ShellProjectWork({
   track: trackProjectContents,
   send: sendToContents,
   quitIsOff: () => resetSheetsShuttingDown(),
+  showChanges: (projectId, path) =>
+    void projectWorkspace.open(projectId, { view: 'changes', path }),
+  noticesChanged: () => projectBundles.saveNotices.update(),
   language: () => currentLang(),
 })
 
@@ -8144,6 +8195,7 @@ function registerProjectFolderChannels(): void {
     },
     noteRun: (sender, active) => {
       noteAiRun(sender, active)
+      projectBundles.aiChanged()
       if (!active) projectWork.runEnded()
     },
     firstChatOf: (projectId) => projectWork.firstChat(projectId),
@@ -12181,7 +12233,27 @@ app.on('open-file', (event, filePath) => {
   else openLaunchPaths([filePath])
 })
 
+// Document links from web pages (web-open.ts): an event on macOS, an argument elsewhere
+const webOpen = createWebOpen({
+  lang: () => currentLang(),
+  window: () => shellWindow,
+  reveal: revealShellWindow,
+  save: async (name, bytes) => {
+    const path = await writeInDefaultSaveFolder(name, bytes)
+    await markFromWeb(path)
+    return path
+  },
+  openPaths: openLaunchPaths,
+})
+listenForWebOpenLinks(webOpen)
+if (launchLink) webOpen.receive(launchLink)
+
 app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+  const link = argv.find(isWebOpenLink)
+  if (link) {
+    webOpen.receive(link)
+    return
+  }
   const paths = collectLaunchPaths(argv, additionalData)
   revealShellWindow()
   if (launchListGate.blocking()) deferredLaunchPaths.push(...paths)
@@ -12676,6 +12748,17 @@ app.whenReady().then(async () => {
     madeFromDrive: (path) => projectWork.isFromDrive(path),
     markFile: (path) => projectWork.markFromDrive(path),
     taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId),
+  })
+  webdavService = registerWebDavIpc({
+    userData: () => app.getPath('userData'),
+    lang: () => currentLang(),
+    window: () => shellWindow,
+    // a server copy opens like any local file; the WebDAV service already chose the copy
+    openPath: (path) => routeDocumentPath(path),
+    isOpen: (path) =>
+      (tabManager?.openFilePaths() ?? []).some(
+        (open) => resolve(open).toLowerCase() === resolve(path).toLowerCase(),
+      ),
   })
   // The person's own MCP servers: one connection per server for every window;
   // Settings changes them through a channel only the shell window may use.
@@ -13172,6 +13255,7 @@ app.whenReady().then(async () => {
   installUiScale()
   installPointerSize(app)
   installTabShortcuts()
+  registerDictationIpc()
   createShellWindow()
   if (voiceNotesOn()) {
     installVoiceShell({
@@ -13335,8 +13419,10 @@ app.whenReady().then(async () => {
       const paths = deferredLaunchPaths
       deferredLaunchPaths = []
       if (paths.length > 0) openLaunchPaths(paths)
+      webOpen.start()
     },
   })
+  if (!launchListGate.blocking()) webOpen.start()
   // macOS and Linux announce a shutdown here (Windows through the window session-end)
   // (the typings omit the event; preventDefault asks the OS to wait for the copies)
   const onShutdown = (event?: { preventDefault?: () => void }): void => {
@@ -13430,6 +13516,7 @@ function releaseAppResources(): void {
   stopAgentSessions()
   void closeAcpPanelSessions()
   driveService?.stop()
+  webdavService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
   stopVideoEditor()

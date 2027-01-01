@@ -19,8 +19,11 @@ export interface Piece {
   afterDigit?: boolean
 }
 
-/** A piece, or a character that is an element of its own (a tab, a line break) and never changes */
-export type Run = Piece | { fixed: string }
+/**
+ * A piece, or a character that is an element of its own (a tab, a line break) and never
+ * changes. `nameOf`: it is the name a table cell has as a field, and this is the cell.
+ */
+export type Run = Piece | { fixed: string; nameOf?: Span }
 
 export interface Span {
   part: string
@@ -109,7 +112,7 @@ export class Characters {
   }
 }
 
-const isFixed = (run: Run): run is { fixed: string } => 'fixed' in run
+const isFixed = (run: Run): run is Exclude<Run, Piece> => 'fixed' in run
 
 export const textOf = (runs: readonly Run[]): string =>
   runs.map((run) => (isFixed(run) ? run.fixed : run.text)).join('')

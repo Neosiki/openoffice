@@ -13,6 +13,7 @@ import {
   isChatOnlyProvider,
   localEndpointTimeoutMs,
   maxOutputTokensOf,
+  solarAnswer,
   streamForProvider,
   type AiStreamChunk,
   type AiStreamRequest,
@@ -191,7 +192,12 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
         onUsage: (usage) => out.push({ requestId, type: 'usage', usage }),
         ...subscriptionStreamCallbacks(requestId, out.push),
       },
-      localTimeoutMs === undefined ? undefined : { timeoutMs: localTimeoutMs },
+      localTimeoutMs === undefined && !request.solarOnly
+        ? undefined
+        : {
+            ...(localTimeoutMs === undefined ? {} : { timeoutMs: localTimeoutMs }),
+            ...(request.solarOnly ? { solarOnly: true } : {}),
+          },
     )
     if (lateRefusal) {
       out.push(lateRefusal)
@@ -202,10 +208,11 @@ export async function runAiTurn(request: AiStreamRequest, caller: AiTurnCaller):
       type: 'done',
       ...(stopReason !== undefined ? { stopReason } : {}),
       ...(acpNative ? { acpNative: true } : {}),
+      ...solarAnswer(provider, config.model),
     })
   } catch (err) {
     if (controller.signal.aborted) {
-      out.push(lateRefusal ?? { requestId, type: 'done' })
+      out.push(lateRefusal ?? { requestId, type: 'done', ...solarAnswer(provider, config.model) })
     } else {
       out.push(aiStreamErrorChunk(requestId, err))
     }

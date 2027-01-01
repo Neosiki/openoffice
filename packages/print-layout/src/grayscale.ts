@@ -134,7 +134,14 @@ async function rotateLandscapeFacesJs(
   let rotated = 0
   for (const page of doc.getPages()) {
     // the visible box decides the orientation, as in the arranged layout
-    const { width, height } = page.getCropBox()
+    const media = page.getMediaBox()
+    const crop = page.getCropBox()
+    const left = Math.max(media.x, crop.x)
+    const bottom = Math.max(media.y, crop.y)
+    const right = Math.min(media.x + media.width, crop.x + crop.width)
+    const top = Math.min(media.y + media.height, crop.y + crop.height)
+    const width = right > left && top > bottom ? right - left : media.width
+    const height = right > left && top > bottom ? top - bottom : media.height
     const angle = (((Math.round(page.getRotation().angle / 90) % 4) + 4) % 4) * 90
     const shown = angle % 180 === 0 ? { w: width, h: height } : { w: height, h: width }
     if (shown.w > shown.h) {

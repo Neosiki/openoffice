@@ -1,6 +1,6 @@
 # 0301 — 새 문서 여럿을 프로젝트에서 맡기고, 앱이 창 없이 계획에 적힌 것까지만 쓴다
 
-상태: 정함(2026-12-28). 결정 [0287](0287-project-as-linked-documents.md)의 2단계다. [0192](0192-antigravity-chat-only.md)의 5항과 [0267](0267-copilot-subscription-trial.md)의 1항을 고친다. 계획은 [`docs/plans/project-workspace.md`](../../plans/project-workspace.md)에 있다.
+상태: 정함(2026-12-28). 결정 [0287](0287-project-as-linked-documents.md)의 2단계다. [0192](0192-antigravity-chat-only.md)의 5항과 [0267](0267-copilot-subscription-trial.md)의 1항을 고친다. 1항(새 문서만 만든다)은 결정 [0307](0307-change-documents-in-a-project.md)이 고친다(2026-12-29). 계획은 [`docs/plans/project-workspace.md`](../../plans/project-workspace.md)에 있다.
 
 ## 맥락
 

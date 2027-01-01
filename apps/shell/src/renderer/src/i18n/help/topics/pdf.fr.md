@@ -7,6 +7,7 @@ L’éditeur PDF a cinq onglets de ruban : **Accueil / Annoter / Édition / Page
 - Barre latérale gauche : les **Vignettes** (cliquez pour sauter, la plage visible est mise en évidence) ou les **Signets** (le sommaire, lorsqu’il existe).
 - Zoom : le contrôle de ratio en bas à droite ; ctrl+molette règle le zoom par crans.
 - Zoom à l’ouverture : **À l’ouverture**, dans l’onglet Affichage, choisit la vue de départ d’un PDF que l’on ouvre : ajuster à la largeur, ajuster à la page, ou un zoom de 50 % à 200 %. Un PDF dont vous avez changé le zoom vous-même se rouvre à ce zoom.
+- Couleur du papier : **Couleur du papier**, dans l’onglet Affichage, propose **Blanc**, **Crème** et **Sombre**. Le choix est conservé pour les PDF ouverts ensuite. Il ne change que l’affichage à l’écran, pas le fichier enregistré ni l’impression.
 - Déplacer l'affichage : activez l'**Outil Main** (onglets Accueil et Affichage) et faites glisser pour déplacer la page dans tous les sens. Tant qu'il est actif, le glissement ne sélectionne pas de texte et un simple clic suit toujours un lien. Glisser avec le bouton du milieu (molette) enfoncé déplace l'affichage sans l'outil. Échap ou un autre outil le désactive. Sans texte sélectionné, H l'active ou le désactive. Un simple clic du bouton central lance le défilement automatique.
 - Rotation : page par page ou pour toutes les pages depuis le menu Pages ; les rotations sont réécrites à l’enregistrement.
 - Recherche : ctrl+F en texte intégral, toutes les occurrences sont mises en évidence.

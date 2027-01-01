@@ -60,6 +60,11 @@ describe('routing a link', () => {
       kind: 'outside',
       url: 'mailto:someone@example.com',
     })
+    expect(routeLink('//cdn.example.com/extra', IN_ONE, BASE, SPINE)).toEqual({
+      kind: 'outside',
+      url: 'https://cdn.example.com/extra',
+    })
+    expect(openableLink('https://cdn.example.com/extra')).toBe('https://cdn.example.com/extra')
     // another view's book is outside this one
     expect(routeLink('epub-asset://ffff/OEBPS/text/one.xhtml', IN_ONE, BASE, SPINE).kind).toBe(
       'outside',

@@ -10,6 +10,7 @@ import type { HomeHost } from '../src/renderer/home/homeHost'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { driveStrings } from '../src/renderer/i18n/drive'
 import { DriveSection } from '../src/renderer/settings/sections/DriveSection'
+import { availablePage } from '../src/renderer/settings/settingsPages'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -276,6 +277,22 @@ describe('the settings page', () => {
     const drive = useDriveState(host.client)
     return drive && <DriveSection host={host} drive={drive} aiEnabled openSessionId="open" />
   }
+
+  it('is not there in a build without Drive, and nothing is asked or told', async () => {
+    const { host, calls } = backend(null)
+    await render(
+      <>
+        <Page host={host} />
+        <DriveLayer host={host} />
+      </>,
+    )
+    expect(document.body.textContent).toBe('')
+    expect(calls('take_notices')).toEqual([])
+    expect(host.showToast).not.toHaveBeenCalled()
+    const page = { aiEnabled: true, freeSolarOn: false, hasClient: true }
+    expect(availablePage('drive', { ...page, hasDrive: false })).toBe('root')
+    expect(availablePage('drive', { ...page, hasDrive: true })).toBe('drive')
+  })
 
   it('connects only after the training item was confirmed', async () => {
     const { host, calls } = backend(OFF)

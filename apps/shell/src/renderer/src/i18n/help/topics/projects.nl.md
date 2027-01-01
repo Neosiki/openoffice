@@ -27,7 +27,7 @@ Een project opent in een eigen tabblad. Daar houd je de documenten van één klu
 Open een project via **Projecten** op Start of met **Het project openen** in een AI-paneel. Links staat de projectchat en in het midden staan je documenten.
 
 - **Documenten die je maakt** worden onderling gelijk gehouden. De eerste keer vraagt het tabblad welke dat zijn. Met **Overslaan** stel je dat uit. Zolang er minder dan twee zijn gekozen, opent **Documenten kiezen** onder **Gemeenschappelijke inhoud** de keuze weer, daarna de knop **Documenten**. Na het kiezen komen documenten die de AI in dit project maakt, en documenten uit de map die je in de app bewerkt en opslaat, er vanzelf bij.
-- **Referentiedocumenten** zijn de overige bestanden. Bij het gelijktrekken worden ze nooit gewijzigd. Sleep een rij of gebruik het menu ervan om een document naar de andere lijst te verplaatsen. Het blijft staan waar je het neerzet.
+- **Referentiedocumenten** zijn de overige bestanden. Bij het gelijktrekken worden ze nooit gewijzigd, en AI wijzigt ze alleen als je in een plan op **Beginnen** klikt. Sleep een rij of gebruik het menu ervan om een document naar de andere lijst te verplaatsen. Het blijft staan waar je het neerzet.
 - Elke rij zegt wat er nog te doen is: oude plekken, gewijzigde plekken om te controleren, of **Kan niet gelijkgetrokken worden** met de reden, zoals een wachtwoord, wijzigingen die niet zijn opgeslagen of een ander programma dat het bestand gebruikt. Start toont die aantallen naast de naam van het project.
 - Je kunt het tabblad in een gesplitste weergave naast een document zetten, maar niet naar een eigen venster verplaatsen.
 
@@ -63,8 +63,8 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 
 ## Gewijzigde plekken en terugdraaien
 
-- De app bewaart een kopie van vóór elke keer gelijktrekken. Klik op **Controleren** in de rij van het document om de gewijzigde plekken te zien.
-- **Terugdraaien** zet het bestand terug zoals het was voor de laatste keer gelijktrekken, ook nadat de app is gesloten. Heb je het document daarna bewerkt, dan vraagt de app het eerst, want die bewerkingen verdwijnen ook. De gemeenschappelijke inhoud houdt haar waarde. **Toch weer gelijktrekken** brengt de wijziging terug.
+- De app bewaart een kopie van een document van vóór elke wijziging, of je het nu hebt gelijkgetrokken of door de AI hebt laten wijzigen. Klik op **Controleren** in de rij van het document om de gewijzigde plekken te zien.
+- **Terugdraaien** zet het bestand terug zoals het was vóór de laatste wijziging, ook nadat de app is gesloten. Heb je het document daarna bewerkt, dan vraagt de app het eerst, want die bewerkingen verdwijnen ook. De gemeenschappelijke inhoud houdt haar waarde. **Terugdraaien ongedaan maken** brengt de wijziging terug.
 - **Klaar met controleren** verwijdert de kopieën. Na 30 dagen worden ze hoe dan ook verwijderd.
 - Open je het document, dan zijn de gewijzigde plekken geel gemarkeerd tot je op **Klaar met controleren** of **Terugdraaien** klikt of daar een nieuwe vraag aan de AI stuurt. De markeringen worden nooit opgeslagen, afgedrukt of geëxporteerd. Sommige plekken, zoals kop- en voetteksten, krijgen geen markering.
 
@@ -83,9 +83,9 @@ Na afloop leest de app de documenten opnieuw en zegt ze wat er over is. Naar het
 
 ## Werk overdragen
 
-Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis van de voorjaarsworkshop van vorig jaar'. De AI verdeelt het werk over documenten en de app schrijft die als nieuwe bestanden. Documenten die je al hebt, worden niet gewijzigd. Je kunt tot acht Hangul-, Word-, Excel-, PowerPoint- en Markdown-documenten tegelijk overdragen.
+Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis van de voorjaarsworkshop van vorig jaar'. De AI verdeelt het werk over documenten en de app schrijft die op de achtergrond. Dat kunnen nieuwe documenten zijn of wijzigingen in documenten die je al hebt, zoals hieronder bij **Bestaande documenten wijzigen** staat. Je kunt tot twaalf Hangul-, Word-, Excel-, PowerPoint- en Markdown-documenten tegelijk overdragen.
 
-- Bij twee of meer documenten, of als er waarden voor de gemeenschappelijke inhoud zijn, opent eerst **Controleer dit voordat het begint**. Gebruik **Weghalen** voor een document dat je niet wilt en **Bewerken** voor een datum of een plaats, en klik dan op **Beginnen**. Daarvoor wordt er niets geschreven. Eén document begint meteen.
+- Bij twee of meer documenten, als er waarden voor de gemeenschappelijke inhoud zijn of als een bestaand document wordt gewijzigd, opent eerst **Controleer dit voordat het begint**. Gebruik **Weghalen** voor een document dat je niet wilt en **Bewerken** voor een datum of een plaats, en klik dan op **Beginnen**. Daarvoor wordt er niets geschreven. Eén nieuw document begint meteen.
 - **Na elkaar** maakt een document af voordat het volgende begint. **Tegelijk** is sneller klaar, maar dan is de limiet van je abonnement ook sneller bereikt, en de andere documenten wachten als de pc weinig geheugen over heeft. Gratis AI's, AI's op je eigen pc, Antigravity en GitHub Copilot schrijven één document tegelijk.
 - Het schrijven gaat door terwijl je andere documenten opent of het tabblad van het project sluit. De rijen onder **Documenten die je maakt** laten zien hoe ver elk document is, en met **Stoppen** stop je het.
 - Staat iets in geen enkel bestand, dan vraagt de AI er één keer per document naar. Klik op **Antwoorden** in de rij van het document. Wat je openlaat, blijft in het document staan als ○○○.
@@ -94,6 +94,19 @@ Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis va
 - Een document dat klaar is, heeft het label **Nieuw document** tot je het opent. Open het en controleer of klopt wat de AI heeft geschreven.
 - De AI die de documenten schrijft, leest alleen de bestanden van dit project. Ze kan niet op het web zoeken of foto's toevoegen, en ze gebruikt geen van je MCP-servers of vaardigheden.
 - Nieuwe documenten worden bovenin de projectmap opgeslagen. Wat er tot dan toe is geschreven en je antwoorden blijven alleen op deze pc, tot het document is gemaakt.
+
+## Bestaande documenten wijzigen
+
+Zeg in de projectchat bijvoorbeeld 'De lunch is nu een buffet, verwerk dat in de documenten', en de AI zoekt de documenten waar dat in staat en wijzigt ze. Voordat een bestaand document wordt gewijzigd, zie je altijd eerst het plan, ook bij maar één document, en er verandert niets tot je op **Beginnen** klikt.
+
+- Vraag om 'het verslag van dit jaar op basis van dat van vorig jaar', en de AI wijzigt een kopie. Het oude document blijft zoals het is, en de opmaak, tabellen en afbeeldingen blijven in het nieuwe behouden. In het plan kun je van **Kopie wijzigen** overstappen op **Nieuw schrijven**.
+- De AI wijzigt tekst, alinea's en tabelrijen, en in Excel-bestanden waarden, formules en rijen. Opmaak, afbeeldingen, grafieken en tabelkolommen kan ze niet wijzigen, en nieuwe tabellen of dia's kan ze niet toevoegen. Open daarvoor het document en pas het daar aan.
+- Je kunt in het document blijven schrijven en het opslaan terwijl de AI eraan werkt. Staan er wijzigingen in die niet zijn opgeslagen, dan wacht de AI tot je opslaat. Is het in een ander programma zoals Word geopend, dan wacht de AI tot het daar is gesloten. Als de wijzigingen erin gaan, wordt een geopend document opnieuw geopend. Eerdere stappen in dat document kun je daarna niet meer ongedaan maken.
+- Als het klaar is, klik je op **Controleren** in de rij van het document om elke plek te bekijken die de AI heeft gewijzigd. Klopt het, klik dan op **Klaar met controleren**. Zo niet, klik dan op **Terugdraaien**.
+- Plekken die je intussen zelf hebt bewerkt en opgeslagen, blijven zoals jij ze hebt geschreven. Onder **Niet ingevoegd** zie je jouw tekst en die van de AI naast elkaar, en **Tekst van AI gebruiken** wijzigt alleen die plek. Vindt de app geen plek voor een tekst, gebruik dan **Tekst kopiëren** en zet hem er zelf in.
+- Documenten die niet kunnen worden gewijzigd, staan met de reden in het plan. Een document met bijgehouden wijzigingen, met delen die voor AI verborgen zijn, met een wachtwoord of handtekening, of een document dat niet op deze pc is gedownload, wordt niet gewijzigd en ook niet gekopieerd. Van een alleen-lezenbestand kan alleen een kopie worden gewijzigd.
+- Een document dat je zelf tot referentiedocument hebt gemaakt, wordt ook niet gewijzigd. Klik in het plan op **Naar de documenten die je maakt** om het toe te staan. Elk referentiedocument dat de AI wijzigt, gaat naar de documenten die je maakt.
+- Verandert er later een bestand dat de AI voor een van deze documenten heeft gelezen, dan zie je dat in de rij van het document. **Bijwerken** maakt een plan dat de wijzigingen overneemt, en er verandert niets tot je op **Beginnen** klikt. Met **Zo laten** krijg je over die wijziging geen melding meer.
 
 ## Instructies en geheugen
 
@@ -128,7 +141,7 @@ Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis va
 **Instellingen**, bovenin het tabblad van het project, opent het volgende.
 
 - **Algemeen**: de naam (die wijzigen hernoemt de map niet), het pad van de map, **Openen in Verkenner** (op een Mac **Tonen in Finder**), de status, en of de AI `AGENTS.md` en `CLAUDE.md` leest en geheugen bijhoudt. Wordt het project zonder instructies gebruikt, dan staat er **Instructies ook gebruiken**.
-- **Werk overdragen**: of het plan wordt getoond voordat het begint, de volgorde van schrijven en hoeveel documenten tegelijk, of de pc wakker blijft tijdens het schrijven, en meldingen. Onder **AI om te gebruiken** kun je voor de chat van dit project een andere AI kiezen dan voor het schrijven van documenten. Deze instellingen blijven alleen op deze pc.
+- **Werk overdragen**: of het plan wordt getoond voordat het begint (voordat een bestaand document wordt gewijzigd, zie je het altijd), de volgorde van schrijven en hoeveel documenten tegelijk, of de pc wakker blijft tijdens het schrijven, en meldingen. Onder **AI om te gebruiken** kun je voor de chat van dit project een andere AI kiezen dan voor het schrijven van documenten. Deze instellingen blijven alleen op deze pc.
 - **Instructies**: het vak voor instructies, en de `AGENTS.md` en `CLAUDE.md` die erbij worden gelezen.
 - **Geheugen**: de lijst met notities, **Alles bewerken** en **Opruimen**.
 - **Bestanden**: de bestanden die de AI ziet en die welke ervoor verborgen zijn. Klik op een bestandsnaam om het bestand te openen.
@@ -139,7 +152,7 @@ Zeg in de projectchat bijvoorbeeld 'Maak de documenten voor dit jaar op basis va
 
 - Instructies, geheugen, gemeenschappelijke inhoud en chats worden als tekstbestanden bewaard in een map `.ieumoffice` binnen de projectmap. Verplaats je de map of kopieer je hem naar een andere pc, dan gaan ze mee. Kies hem op die andere pc één keer met **Map toevoegen** in een AI-paneel of met **Bestaande map gebruiken** op het scherm Projecten van Start.
 - De map `.ieumoffice` wordt pas gemaakt als er iets te schrijven is. Je kunt de bestanden erin openen en bewerken in Kladblok.
-- De kopieën van vóór het gelijktrekken blijven op deze pc en staan niet in de map. Op een andere pc kun je dat gelijktrekken dus niet terugdraaien.
+- De kopieën van vóór een wijziging blijven op deze pc en staan niet in de map. Op een andere pc kun je die wijziging dus niet terugdraaien. Ook de tekst van de bestanden die de AI heeft gelezen om een document te maken of te wijzigen blijft op deze pc, zodat de app kan merken dat een daarvan verandert.
 - Wat je in een chat typt, kan in het geheugen terechtkomen. Wil je iets erbuiten houden, verwijder het dan met **Wissen** op de regel 'Onthouden' of zet het geheugen uit.
 - Kies je een gesynchroniseerde map als project, dan worden de instructies, het geheugen en de chats ook naar die dienst geüpload. De app meldt dat één keer, de eerste keer dat je de map kiest.
 - In een gedeelde map die door meerdere mensen wordt gebruikt, kunnen geheugen en chats door elkaar raken.

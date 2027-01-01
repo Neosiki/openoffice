@@ -16,6 +16,10 @@
  * its tokens and limits are apart from PC's. A stop that is about the network
  * ends when the webview says the connection changed (`networkChanged`).
  *
+ * A device key store that does not answer is the phone's own failure, which PC's
+ * stop codes do not know: the client reports it as `network`, and `enable` marks it
+ * (`keyStoreFailed`) so the start sheet does not blame the internet connection.
+ *
  * Rules kept from PC: nothing is sent before the person presses to turn it on;
  * nothing at all while AI is off on the phone; turning it on saves the switch
  * (and selects it) only once a token was had; turning it off moves the
@@ -54,6 +58,18 @@ import {
   type MobileClient,
   type MobileFreePartnerDataConsent,
 } from '@genoffice/mobile-bridge/transport'
+import { aiFetch } from './net/providerFetch'
+import { messageKeyOf } from './settingsText'
+
+/** What `enable` answers on the phone */
+export type MobileFreeSolarEnableResult = FreePartnerEnableResult & {
+  /** the device key store did not answer, so no token could be had or kept */
+  readonly keyStoreFailed?: true
+}
+
+export interface MobileFreeSolarBridge extends FreeSolarBridge {
+  enable(): Promise<MobileFreeSolarEnableResult>
+}
 
 export interface MobileFreeSolarHost {
   readonly client: MobileClient
@@ -75,11 +91,19 @@ interface Runtime {
   synced: { on: boolean; consent: string } | null
   /** the person's press to turn it on, while it runs */
   enabling: AbortController | null
+  /** the key store failed since the last press began */
+  readonly keyStore: { failed: boolean }
 }
 
 let runtime: Runtime | null = null
 
 const POW_EXPIRED = 'mobile.ai.freePowExpired'
+
+/** Rust's refusals when the master key cannot be had (`is_master_key_error`) */
+const KEY_STORE_ERRORS: ReadonlySet<string> = new Set([
+  'mobile.vault.keystoreUnavailable',
+  'mobile.vault.keyError',
+])
 
 /** Solar Free's consent as saved, in PC's shape. */
 export const storedFreeSolarConsent = (
@@ -139,9 +163,23 @@ export function bindMobileFreeSolar(host: MobileFreeSolarHost): () => void {
     return () => undefined
   }
   const listeners = new Set<(status: FreePartnerStatus) => void>()
-  const store = createMobileFreeSolarTokenStore(host.client)
+  const keyStore = { failed: false }
+  const watchKeyStore = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      return await work
+    } catch (err) {
+      if (KEY_STORE_ERRORS.has(messageKeyOf(err) ?? '')) keyStore.failed = true
+      throw err
+    }
+  }
+  const tokens = createMobileFreeSolarTokenStore(host.client)
   const free = new FreePartnerClient({
-    store,
+    store: {
+      read: (baseUrl) => watchKeyStore(tokens.read(baseUrl)),
+      write: (baseUrl, token) => watchKeyStore(tokens.write(baseUrl, token)),
+      clear: () => tokens.clear(),
+    },
+    fetch: (url, init, watch) => watchKeyStore(aiFetch(url, init, watch)),
     baseUrl: FREE_PARTNER_MOBILE_BASE_URL,
     solvePow: async (challenge) => {
       try {
@@ -167,7 +205,7 @@ export function bindMobileFreeSolar(host: MobileFreeSolarHost): () => void {
   })
   setFreePartnerClient(free)
   bindMobileAiRelay(host.client)
-  const mine: Runtime = { host, free, listeners, synced: null, enabling: null }
+  const mine: Runtime = { host, free, listeners, synced: null, enabling: null, keyStore }
   runtime = mine
   const unwatch = watchNetwork(() => free.networkChanged())
   return () => {
@@ -219,7 +257,7 @@ async function save(
  * The person pressed to turn it on: a token is asked for (with any proof of
  * work), and only when one was had are the switch and the selection saved.
  */
-async function enable(): Promise<FreePartnerEnableResult> {
+async function enable(): Promise<MobileFreeSolarEnableResult> {
   const rt = runtime
   if (!rt || !rt.host.aiEnabled()) {
     return { ok: false, code: 'unavailable', status: statusNow() }
@@ -229,8 +267,13 @@ async function enable(): Promise<FreePartnerEnableResult> {
   rt.enabling = attempt
   try {
     bindMobileAiRelay(rt.host.client)
+    rt.keyStore.failed = false
     const result = await rt.free.enable(attempt.signal)
-    if (!result.ok) return result
+    if (!result.ok) {
+      return rt.keyStore.failed && result.code === 'network'
+        ? { ...result, keyStoreFailed: true }
+        : result
+    }
     // closed while the token was on its way: the person did not go through with it
     if (attempt.signal.aborted) {
       rt.free.disable()
@@ -296,7 +339,7 @@ async function setDataConsent(next: FreePartnerDataConsent): Promise<FreePartner
  * The person's own Upstage key is not offered here: on the phone it is a key
  * provider like the others (Settings → AI → keys).
  */
-export function mobileFreeSolarBridge(): FreeSolarBridge | undefined {
+export function mobileFreeSolarBridge(): MobileFreeSolarBridge | undefined {
   const rt = runtime
   if (!rt) return undefined
   return {

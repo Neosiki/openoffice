@@ -17,58 +17,49 @@ fn sound(seconds: usize, quiet: &[(f64, f64)]) -> Vec<f32> {
         .collect()
 }
 
-fn heard(text: &str, samples: usize) -> Heard {
-    let words = text.split(' ').filter(|w| !w.is_empty()).enumerate();
-    Heard {
+fn talk(turns: &[(i32, u64, u64)]) -> Vec<Stretch> {
+    let turn = |&(voice, start_ms, end_ms): &(i32, u64, u64)| Stretch {
+        voice,
+        start_ms,
+        end_ms,
+    };
+    turns.iter().map(turn).collect()
+}
+
+fn token(text: &str, from_ms: u64, to_ms: u64, joined: bool) -> Token {
+    Token {
         text: text.into(),
-        stretches: vec![(0, (samples / PER_MS) as i64, text.into())],
-        words: words
-            .map(|(i, w)| (i as i64 * 100, i as i64 * 100 + 50, w.into(), 0))
-            .collect(),
+        from_ms,
+        to_ms,
+        joined,
     }
 }
 
-type Transcribe<'a> = Box<dyn FnMut(&[f32], usize) -> Result<Heard, Trouble> + 'a>;
-
-/// `transcribe` is also told how often it was asked before.
-struct Fake<'a> {
-    asked: Vec<usize>,
-    speech: Option<Vec<Span>>,
-    transcribe: Transcribe<'a>,
+/// Hears every part as one word, in its first tenth of a second: how many there were.
+#[derive(Default)]
+struct Counts {
+    lengths: Vec<usize>,
 }
 
-impl Fake<'_> {
-    fn new<'a>(f: impl FnMut(&[f32], usize) -> Result<Heard, Trouble> + 'a) -> Fake<'a> {
-        Fake {
-            asked: vec![],
-            speech: None,
-            transcribe: Box::new(f),
-        }
-    }
-    fn parts<'a>() -> Fake<'a> {
-        Fake::new(|pcm, n| Ok(heard(&format!("part {}", n + 1), pcm.len())))
-    }
-    fn saying(text: &str) -> Fake<'_> {
-        Fake::new(move |pcm, _| Ok(heard(text, pcm.len())))
+impl Ear for Counts {
+    fn hear(&mut self, pcm: &[f32]) -> Result<Vec<Token>, Trouble> {
+        self.lengths.push(pcm.len() / PER_MS);
+        Ok(vec![token(&self.lengths.len().to_string(), 0, 100, false)])
     }
 }
 
-impl Ear for Fake<'_> {
-    fn transcribe(&mut self, pcm: &[f32]) -> Result<Heard, Trouble> {
-        self.asked.push(pcm.len());
-        (self.transcribe)(pcm, self.asked.len() - 1)
-    }
-    fn find_speech(&mut self, pcm: &[f32]) -> Result<Vec<Span>, Trouble> {
-        Ok(self.speech.clone().unwrap_or_else(|| vec![(0, pcm.len())]))
-    }
-}
-
-fn run(pcm: &[f32], from_ms: u64, gaps: &[u64], skip: bool, ear: &mut Fake) -> Vec<Piece> {
+fn run(
+    pcm: &[f32],
+    turns: &[Stretch],
+    from_ms: u64,
+    gaps: &[u64],
+    ear: &mut dyn Ear,
+) -> Vec<Piece> {
     let duration_ms = (pcm.len() / PER_MS) as u64;
     let note = Note {
         duration_ms,
         gaps,
-        skip_silence: skip,
+        turns,
     };
     let mut read = |a: u64, b: u64| Ok(pcm[a as usize * PER_MS..b as usize * PER_MS].to_vec());
     let (mut at, mut out) = (from_ms, Vec::new());
@@ -77,6 +68,10 @@ fn run(pcm: &[f32], from_ms: u64, gaps: &[u64], skip: bool, ear: &mut Fake) -> V
         at = out.last().unwrap().end_ms;
     }
     out
+}
+
+fn ends(pieces: &[Piece]) -> Vec<u64> {
+    pieces.iter().map(|p| p.end_ms).collect()
 }
 
 #[test]
@@ -88,7 +83,8 @@ fn a_piece_ends_where_it_is_quiet() {
 #[test]
 fn pieces_leave_no_hole_and_the_last_ends_with_the_note() {
     let pcm = sound(100, &[(25.0123, 25.4), (50.0, 50.4)]);
-    let whole = run(&pcm, 0, &[], false, &mut Fake::parts());
+    let one = talk(&[(1, 0, 100_000)]);
+    let whole = run(&pcm, &one, 0, &[], &mut Counts::default());
     assert_eq!(whole[0].start_ms, 0);
     assert!(whole.windows(2).all(|two| two[0].end_ms == two[1].start_ms));
     assert_eq!(whole.last().unwrap().end_ms, 100_000);
@@ -97,191 +93,187 @@ fn pieces_leave_no_hole_and_the_last_ends_with_the_note() {
 
     // The same for whoever begins at the end of an earlier one.
     for (i, piece) in whole.iter().enumerate().take(whole.len() - 1) {
-        let rest = run(&pcm, piece.end_ms, &[], false, &mut Fake::parts());
-        let ends = |pieces: &[Piece]| pieces.iter().map(|p| p.end_ms).collect::<Vec<_>>();
+        let rest = run(&pcm, &one, piece.end_ms, &[], &mut Counts::default());
         assert_eq!(ends(&rest), ends(&whole[i + 1..]));
     }
 }
 
 #[test]
+fn a_piece_ends_between_two_turns_when_people_take_them() {
+    let turns = talk(&[(1, 0, 14_000), (2, 15_000, 24_000), (1, 24_800, 80_000)]);
+    let pieces = run(&sound(80, &[]), &turns, 0, &[], &mut Counts::default());
+    assert_eq!(pieces[0].end_ms, 24_400);
+    // The one turn that is left is longer than a piece.
+    assert!(pieces[1].end_ms > 45_000);
+    // Not in a turn that another one only interrupts.
+    let turns = talk(&[(1, 0, 26_000), (2, 12_000, 13_000), (2, 26_600, 40_000)]);
+    let pieces = run(&sound(40, &[]), &turns, 0, &[], &mut Counts::default());
+    assert_eq!(pieces[0].end_ms, 26_300);
+    // Where nobody was found for longer somebody may speak: there it ends where it is quiet.
+    let turns = talk(&[(1, 0, 20_000), (2, 28_000, 60_000)]);
+    let pcm = sound(60, &[(21.0, 21.5)]);
+    let end = run(&pcm, &turns, 0, &[], &mut Counts::default())[0].end_ms;
+    assert!(end > 21_000 && end < 21_500, "{end}");
+}
+
+#[test]
 fn no_piece_goes_across_a_break() {
     let gaps = [0, 20_000, 20_040, 45_000, 60_000];
-    let pieces = run(&sound(60, &[]), 0, &gaps, false, &mut Fake::parts());
-    let ends: Vec<u64> = pieces.iter().map(|p| p.end_ms).collect();
-    assert_eq!(ends, [20_000, 20_040, 45_000, 60_000]);
+    let one = talk(&[(1, 0, 60_000)]);
+    let pieces = run(&sound(60, &[]), &one, 0, &gaps, &mut Counts::default());
+    assert_eq!(ends(&pieces), [20_000, 20_040, 45_000, 60_000]);
     assert_eq!(pieces[1].text, "");
 }
 
 #[test]
-fn silence_gives_no_text() {
-    for skip in [true, false] {
-        let mut ear = Fake::parts();
-        ear.speech = Some(vec![]);
-        let pieces = run(&sound(30, &[]), 0, &[], skip, &mut ear);
-        assert_eq!((pieces.len(), pieces[0].text.as_str()), (1, ""));
-        assert!(ear.asked.is_empty());
+fn every_voice_is_heard_by_itself_and_nothing_where_nobody_speaks() {
+    let turns = talk(&[(1, 1000, 3000), (2, 3500, 5000), (1, 9000, 9500)]);
+    let mut ear = Counts::default();
+    let pcm = &sound(20, &[(5.0, 9.0)])[..19 * RATE / 2];
+    let pieces = run(pcm, &turns, 0, &[], &mut ear);
+    assert_eq!(ear.lengths, [2300, 1800, 650]);
+    assert_eq!((pieces.len(), pieces[0].text.as_str()), (1, "1 2 3"));
+    let places: Vec<_> = pieces[0].words.iter().map(|w| w.start_ms).collect();
+    assert_eq!(places, [850, 3350, 8850]);
+
+    let mut ear = Counts::default();
+    let pieces = run(&sound(70, &[]), &[], 0, &[], &mut ear);
+    assert!(ear.lengths.is_empty() && pieces.iter().all(|p| p.text.is_empty()));
+    assert_eq!(pieces.last().unwrap().end_ms, 70_000);
+}
+
+#[test]
+fn a_voice_goes_on_over_its_pauses_but_not_over_another() {
+    let turns = talk(&[
+        (1, 0, 1000),
+        (1, 2000, 3000),
+        (2, 3100, 3200),
+        (1, 3300, 4000),
+        (1, 6000, 7000),
+    ]);
+    let joined = talk(&[
+        (1, 0, 3000),
+        (2, 3100, 3200),
+        (1, 3300, 4000),
+        (1, 6000, 7000),
+    ]);
+    assert_eq!(turns_of(&turns), joined);
+}
+
+#[test]
+fn one_voice_is_not_heard_twice_where_another_is_found_for_a_few_flashes() {
+    let flash = |i: u64| (2, 1000 + i * 400, 1060 + i * 400);
+    let found: Vec<_> = [(1, 0, 5000)]
+        .into_iter()
+        .chain((0..9).map(flash))
+        .collect();
+    assert_eq!(turns_of(&talk(&found)), talk(&[(1, 0, 5000)]));
+    // A short word alone is one.
+    let word = talk(&[(1, 0, 1000), (2, 1500, 1580)]);
+    assert_eq!(turns_of(&word), word);
+}
+
+#[test]
+fn what_nobody_was_given_is_heard_when_it_is_long_enough_and_as_loud_as_speech() {
+    let heard = |pcm: &[f32], turns: &[(i32, u64, u64)], from_ms| {
+        let mut ear = Counts::default();
+        let pieces = run(pcm, &talk(turns), from_ms, &[], &mut ear);
+        (ear.lengths, pieces[0].text.clone())
+    };
+    let two = [(1, 0, 3000), (2, 9000, 12_000)];
+    let mut pcm = sound(12, &[(3.0, 5.0), (7.0, 9.0)]);
+    assert_eq!(
+        heard(&pcm, &two, 0),
+        (vec![3150, 3150, 5700], "1 3 2".into())
+    );
+    // Softly, somebody else is meant; for a moment, it is no speech.
+    pcm[4 * RATE..8 * RATE].iter_mut().for_each(|x| *x /= 5.0);
+    assert_eq!(heard(&pcm, &two, 0).0, [3150, 3150]);
+    let pcm = sound(12, &[(3.0, 5.0), (5.3, 9.0)]);
+    assert_eq!(heard(&pcm, &two, 0).0, [3150, 3150]);
+    assert_eq!(heard(&sound(5, &[]), &[(1, 0, 4000)], 0).0, [4150]);
+
+    // A piece without a turn goes by the one before.
+    let one = [(1, 0, 20_000)];
+    let mut pcm: Vec<f32> = sound(50, &[]).iter().map(|x| x / 100.0).collect();
+    assert!(!heard(&pcm, &one, 30_000).0.is_empty());
+    pcm[..20 * RATE].iter_mut().for_each(|x| *x *= 100.0);
+    assert!(heard(&pcm, &one, 30_000).0.is_empty());
+}
+
+struct Says<F>(F);
+impl<F: FnMut(&[f32]) -> Result<Vec<Token>, Trouble>> Ear for Says<F> {
+    fn hear(&mut self, pcm: &[f32]) -> Result<Vec<Token>, Trouble> {
+        self.0(pcm)
     }
 }
 
 #[test]
-fn silence_is_taken_out_when_the_language_is_held_and_words_keep_their_places() {
-    let speech = vec![(5 * RATE, 7 * RATE), (20 * RATE, 25 * RATE)];
-    let mut ear = Fake::new(|_, _| {
-        let word = |from, to, text: &str| (from, to, text.to_owned(), 0);
-        Ok(Heard {
-            text: "a b c".into(),
-            stretches: vec![(0, 7000, "a b c".into())],
-            words: vec![
-                word(500, 900, "a"),
-                word(1800, 2300, "b"),
-                word(6900, 7200, "c"),
-            ],
+fn what_two_say_at_once_is_told_in_the_order_it_was_said() {
+    let mut ear = Says(|pcm: &[f32]| {
+        Ok(if pcm.len() > 5 * RATE {
+            vec![token("a", 0, 100, false), token("c", 5000, 5100, false)]
+        } else {
+            vec![token("b", 200, 300, false)]
         })
     });
-    ear.speech = Some(speech.clone());
-    let pieces = run(&sound(30, &[]), 0, &[], true, &mut ear);
-    assert_eq!(ear.asked, [7 * RATE]);
-    let places: Vec<_> = pieces[0]
-        .words
-        .iter()
-        .map(|w| (w.start_ms, w.end_ms))
-        .collect();
-    assert_eq!(places, [(5_500, 5_900), (6_800, 7_000), (24_900, 25_000)]);
-    assert_eq!(pieces[0].end_ms, 30_000);
-
-    let mut ear = Fake::parts();
-    ear.speech = Some(speech);
-    run(&sound(30, &[]), 0, &[], false, &mut ear);
-    assert_eq!(ear.asked, [30 * RATE]);
-}
-
-fn circles() -> String {
-    ["뿡,"; 300].join(" ")
-}
-
-#[test]
-fn circles_are_recognised_by_what_is_said() {
-    assert!(runs_in_circles(&format!("그래서 {}", circles())));
-    assert!(runs_in_circles(&"샘플을 또 샘플을 ".repeat(20)));
-    assert!(runs_in_circles(&"这个".repeat(15)));
-    assert!(!runs_in_circles(
-        "네, 네, 네, 네. 맞아요, 맞아요. 하하하하하"
-    ));
+    let turns = talk(&[(1, 0, 9000), (2, 2000, 3000)]);
     assert_eq!(
-        shortened(&format!("그래서 {} 끝", circles())),
-        "그래서 뿡, 뿡, 뿡, 끝"
+        run(&sound(10, &[]), &turns, 0, &[], &mut ear)[0].text,
+        "a b c"
     );
 }
 
 #[test]
-fn the_good_stretches_are_kept_and_the_bad_one_is_heard_again() {
-    let mut ear = Fake::new(|pcm, n| {
-        if n > 0 {
-            return Ok(heard(&format!("again {}", n + 1), pcm.len()));
-        }
-        Err(Trouble::Cut(Box::new(Heard {
-            text: String::new(),
-            stretches: vec![
-                (0, 30_000, "first".into()),
-                (30_000, 60_000, format!("그래서 {}", circles())),
-                (60_000, 80_000, "last".into()),
-            ],
-            words: vec![
-                (100, 900, "first".into(), 0),
-                (30_100, 30_900, "그래서".into(), 1),
-                (60_100, 60_900, "last".into(), 2),
-            ],
-        })))
-    });
-    let said = hear_piece(&sound(80, &[]), &mut ear).unwrap();
-    assert_eq!(ear.asked[0], 80 * RATE);
-    assert_eq!(ear.asked[1..].iter().sum::<usize>(), 30 * RATE);
-    assert!(ear.asked[1..].iter().all(|n| *n <= 12 * RATE));
-    assert_eq!(said.text, "first again 2 again 3 again 4 again 5 last");
-    let words: Vec<_> = said.words.iter().map(|w| w.text.as_str()).collect();
-    assert_eq!(words.join(" "), said.text);
-    assert!(said.words.windows(2).all(|two| two[0].from <= two[1].from));
-    assert_eq!(said.words[1].from, 30 * RATE);
-}
-
-#[test]
-fn a_piece_is_not_lost_when_nothing_helps() {
-    let text = format!("네 {} \u{fffd}", circles());
-    let mut ear = Fake::new(|pcm, _| {
-        Err(Trouble::Cut(Box::new(Heard {
-            words: vec![],
-            ..heard(&text, pcm.len())
-        })))
-    });
-    let said = hear_piece(&sound(40, &[]), &mut ear).unwrap();
-    assert!(
-        said.text.starts_with("네 뿡, 뿡, 뿡, 네 뿡, 뿡, 뿡,"),
-        "{}",
-        said.text
-    );
-    assert!(said.text.chars().all(|c| "네뿡, ".contains(c)));
-
-    let mut ear = Fake::new(|_, _| Err(Trouble::Cut(Box::default())));
-    assert_eq!(
-        hear_piece(&sound(40, &[]), &mut ear).unwrap(),
-        Said::default()
-    );
-}
-
-#[test]
-fn an_engine_that_stopped_by_itself_is_asked_again() {
-    let text = circles();
-    let mut ear = Fake::new(|pcm, n| {
-        Ok(heard(
-            if n == 0 { text.as_str() } else { "fine" },
-            pcm.len(),
-        ))
-    });
-    assert_eq!(
-        hear_piece(&sound(10, &[]), &mut ear).unwrap().text,
-        "fine fine fine"
-    );
-}
-
-#[test]
-fn an_engine_that_fails_on_a_moment_loses_that_moment_only() {
-    let mut ear = Fake::new(|pcm, _| {
-        if pcm
-            .windows(51)
-            .step_by(100)
-            .any(|w| w.iter().all(|x| *x == 0.0))
-        {
-            return Err(Trouble::Engine);
-        }
-        Ok(heard("fine", pcm.len()))
-    });
-    let said = hear_piece(&sound(30, &[(10.0, 12.0)]), &mut ear).unwrap();
-    assert!(said.text.starts_with("fine fine"));
-
-    let mut ear = Fake::new(|_, _| Err(Trouble::Engine));
+fn an_engine_that_fails_or_is_stopped_ends_the_piece() {
+    let note = Note {
+        duration_ms: 1000,
+        gaps: &[],
+        turns: &talk(&[(1, 0, 1000)]),
+    };
+    let mut read = |_, _| Ok(sound(1, &[]));
+    let mut stopped = Says(|_: &[f32]| Err(Trouble::Stopped));
     assert!(matches!(
-        hear_piece(&sound(30, &[]), &mut ear),
-        Err(Trouble::Engine)
-    ));
-}
-
-#[test]
-fn being_stopped_is_not_a_failure_to_work_around() {
-    let mut ear = Fake::new(|_, _| Err(Trouble::Stopped));
-    assert!(matches!(
-        hear_piece(&sound(30, &[]), &mut ear),
+        next_piece(&note, 0, &mut read, &mut stopped),
         Err(Trouble::Stopped)
     ));
-    assert_eq!(ear.asked.len(), 1);
 }
 
 #[test]
-fn a_word_that_is_none_is_left_out() {
-    let mut ear = Fake::saying("yes  ");
-    ear.transcribe = Box::new(|pcm, _| {
-        let mut odd = heard("yes", pcm.len());
-        odd.words.push((1, 2, " ".into(), 0));
-        Ok(odd)
-    });
-    assert_eq!(hear_piece(&sound(5, &[]), &mut ear).unwrap().words.len(), 1);
+fn words_are_put_together_from_syllables_but_not_where_there_are_no_spaces() {
+    let korean = vec![
+        token("합", 0, 100, false),
+        token("계", 100, 200, true),
+        token("줄", 300, 400, false),
+        token(".", 400, 400, true),
+    ];
+    assert_eq!(
+        words_of(korean),
+        [token("합계", 0, 200, false), token("줄.", 300, 400, false)]
+    );
+    let chinese = vec![
+        token("合", 0, 100, true),
+        token("计", 100, 200, true),
+        token("。", 200, 200, true),
+    ];
+    assert_eq!(
+        words_of(chinese),
+        [token("合", 0, 100, false), token("计。", 100, 200, true)]
+    );
+}
+
+#[test]
+fn somebody_far_away_is_brought_up_and_a_knock_does_not_count() {
+    let loudest = |pcm: &[f32]| pcm.iter().fold(0f32, |most, x| most.max(x.abs()));
+    let near = sound(2, &[]);
+    let even_out = |pcm: &[f32]| evened(pcm, loudness_of(pcm));
+    assert_eq!(even_out(&near), near);
+    let mut far: Vec<f32> = near.iter().map(|x| x / 50.0).collect();
+    assert!(loudest(&even_out(&far)) > 5.0 * loudest(&far));
+    let hardly: Vec<f32> = near.iter().map(|x| x / 1e6).collect();
+    assert!(loudest(&even_out(&hardly)) < 0.001);
+    far[1000..1200].fill(0.9);
+    let even = even_out(&far);
+    assert!(even[20_000].abs() > far[20_000].abs() && loudest(&even) <= 1.0);
+    assert_eq!(even_out(&[0.1; 5]), [0.1; 5]);
 }

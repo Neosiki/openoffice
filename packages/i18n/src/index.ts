@@ -58,7 +58,8 @@ export function normalizeLang(raw: string | null | undefined): Lang {
   const value = raw?.trim().toLowerCase()
   if (!value) return 'en'
   // traditional-script Chinese variants must win over the generic 'zh' prefix
-  if (/^zh[-_](tw|hk|mo|hant)/.test(value)) return 'zh-TW'
+  // cht is the older Windows/.NET culture name for Traditional Chinese
+  if (/^zh[-_](tw|hk|mo|hant|cht)/.test(value)) return 'zh-TW'
   for (const lang of LANGS) {
     if (lang === 'en' || lang === 'zh-TW') continue
     if (value === lang || value.startsWith(`${lang}-`) || value.startsWith(`${lang}_`)) return lang

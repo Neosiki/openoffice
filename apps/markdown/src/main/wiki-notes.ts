@@ -61,7 +61,8 @@ export async function listWikiNotes(
         })
         if (out.length >= cap) break
       }
-      if (out.length >= cap || depth + 1 > MAX_DEPTH) continue
+      if (out.length >= cap) return out
+      if (depth + 1 > MAX_DEPTH) continue
       for (const sub of listing.dirs) {
         if (SKIP_DIRS.has(sub)) continue
         next.push({ dir: join(dir, sub), depth: depth + 1 })

@@ -64,6 +64,9 @@ export const pl = {
     'Program {provider} uruchomił się z włączonymi własnymi narzędziami, więc ze względów bezpieczeństwa zatrzymano działanie.',
   errMeteredNotAccepted:
     'Połączenie {provider} jest rozliczane za zużycie i nie zostało jeszcze dopuszczone. Aby z niego korzystać, wybierz „Użyj mimo to” w ustawieniach połączenia.',
+  errSafetyNotConfirmed:
+    'Nie udało się potwierdzić ustawień bezpieczeństwa {provider}, więc nie uruchomiono go.',
+  errReasonLabel: 'Powód:',
   errNeedsUpdate:
     'Program {provider} jest zbyt stary dla tej funkcji. Zaktualizuj go i spróbuj ponownie.',
   errHeadlessLimit: 'Osiągnięto godzinny limit żądań automatycznych.',
@@ -226,7 +229,8 @@ export const pl = {
     'Limit Solar Free na ten miesiąc się wyczerpał. Znów możesz korzystać w przyszłym miesiącu.',
   errSolarShared:
     'Darmowe użycie w tej sieci jest ograniczone, bo dziś korzystano z kilku sieci. W sieciach używanych już dzisiaj nadal działa.',
-  errSolarTooNew: 'Darmowe użycie jest chwilowo ograniczone. Spróbuj ponownie za kilka godzin.',
+  errSolarTooNew:
+    'Darmowe użycie jest chwilowo ograniczone. Może to potrwać do jednego dnia od pierwszego uruchomienia. Usunięcie i ponowne zainstalowanie aplikacji rozpoczyna czekanie od nowa.',
   errSolarRevoked:
     'Uprawnienie do darmowego użycia zostało cofnięte. Włącz ponownie Solar Free w Ustawienia → AI.',
   errSolarRegion:

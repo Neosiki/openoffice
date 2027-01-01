@@ -78,6 +78,18 @@ describe('the undo history', () => {
     expect(history.dirty).toBe(false)
   })
 
+  it('does not drop redo when an edit leaves the note as it was', () => {
+    const history = new NoteHistory(sampleNote())
+    history.edit(renameSpeaker(history.note, 'b', 'Z'))
+    history.undo()
+    expect(history.canRedo).toBe(true)
+    expect(history.edit({ ...history.note })).toBe(false)
+    expect(history.canRedo).toBe(true)
+    expect(history.canUndo).toBe(false)
+    history.redo()
+    expect(history.note.transcript.speakers.find((speaker) => speaker.id === 'b')?.name).toBe('Z')
+  })
+
   it('knows whether the person has something to save', () => {
     const history = new NoteHistory(sampleNote())
     const rename = (name: string, group?: string) =>

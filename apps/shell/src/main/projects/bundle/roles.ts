@@ -165,6 +165,44 @@ export class Roles {
     return this.join(path, sources, isAsked)
   }
 
+  /** The person has a document changed that nobody decided about: it is one they make */
+  async takeUp(projectId: ProjectId, relPath: string): Promise<BundleDone & { isNew: boolean }> {
+    let isNew = false
+    const { status } = await this.deps.guide.updateBundle(projectId, (bundle) => {
+      isNew = this.entryOf(bundle, relPath) === undefined
+      return isNew ? withEntry(bundle, undefined, { path: relPath, role: 'made', by: 'app' }) : null
+    })
+    return { status, isNew: isNew && status === 'ok' }
+  }
+
+  /** Takes `takeUp` back, unless somebody decided about the document since */
+  async letGo(projectId: ProjectId, relPath: string): Promise<BundleDone> {
+    const { status } = await this.deps.guide.updateBundle(projectId, (bundle) => {
+      const now = this.entryOf(bundle, relPath)
+      if (now?.role !== 'made' || now.by === 'person' || now.madeFrom) return null
+      return { ...bundle, documents: bundle.documents.filter((each) => each !== now) }
+    })
+    return { status }
+  }
+
+  /** An AI changed the document, from these files too; what it was made from stays */
+  async changed(
+    projectId: ProjectId,
+    relPath: string,
+    sources: readonly string[],
+  ): Promise<BundleDone> {
+    const { status } = await this.deps.guide.updateBundle(projectId, (bundle) => {
+      const now = this.entryOf(bundle, relPath)
+      const known = new Set([relPath, ...(now?.madeFrom ?? [])].map(this.keyOf))
+      const more = sources.filter((path) => !known.has(this.keyOf(path)))
+      if (now && more.length === 0) return null
+      const madeFrom = [...(now?.madeFrom ?? []), ...new Set(more)]
+      const entry: StoredBundleDocument = now ?? { path: relPath, role: 'made', by: 'app' }
+      return withEntry(bundle, now, { ...entry, ...(madeFrom.length > 0 && { madeFrom }) })
+    })
+    return { status }
+  }
+
   private async join(
     path: string,
     sources: readonly string[] | null,

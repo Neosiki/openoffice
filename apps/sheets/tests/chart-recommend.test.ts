@@ -49,6 +49,24 @@ describe('recommendCharts', () => {
     expect(result?.parsed.categories).toEqual(['2019', '2020', '2021', '2022', '2023'])
   })
 
+  it('does not take codes with a number for dates', () => {
+    const first = (labels: string[]) =>
+      recommendCharts([['Name', 'Sales'], ...labels.map((label, at) => [label, at + 5])])?.items[0]
+    for (const labels of [
+      ['A-1', 'A-2', 'A-3'],
+      ['Team-1', 'Team-2', 'Team-3'],
+    ])
+      expect(first(labels)?.reason, labels[0]).not.toBe('time')
+    for (const labels of [
+      ['2026-01-05', '2026-01-06', '2026-01-07'],
+      ['Jan-24', 'Feb-24', 'Mar-24'],
+      ['Aug-24', 'Sept-24', 'Oct-24'],
+      ['FY-2024', 'FY-2025', 'FY-2026'],
+      ['Mon 3/2/2026', 'Tue 3/3/2026', 'Wed 3/4/2026'],
+    ])
+      expect(first(labels), labels[0]).toEqual({ kind: 'line', reason: 'time' })
+  })
+
   it('puts scatter first for two bare numeric columns', () => {
     const rows: (string | number)[][] = [['X', 'Y']]
     for (let index = 0; index < 10; index++) rows.push([index * 2, index * index])

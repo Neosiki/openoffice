@@ -26,6 +26,7 @@ on:
       - tools/prepare-voice.mjs
       - tools/check-voice-packaged.mjs
       - vendor/speech-kit/**
+      - vendor/tinyasr/**
 
 concurrency:
   group: linux-build-${{ github.ref }}
@@ -245,6 +246,171 @@ jobs:
             xvfb-run --auto-servernum -- "$exe" --headless-export "$work/$input" --to pdf --out "$work/$input.pdf" --json --no-sandbox
             test -s "$work/$input.pdf"
           done
+
+      # The other checks run the app with --no-sandbox, which also gives the
+      # renderers back what the sandbox takes away: a preload that reads /proc
+      # worked here and left the spreadsheet editor blank on people's PCs
+      # (#1473). So the app is run once more as people start it, for every
+      # format that can be exported without a window. Its log is printed on a
+      # failure: a preload that stops is named there. A book prints from a window
+      # without scripts, so the preload of its editor is not run; neither are those
+      # of the image, PDF, video and voice tabs, which have no such export.
+      - name: Every editor that exports opens in the sandbox
+        run: |
+          set -euo pipefail
+          unset ELECTRON_DISABLE_SANDBOX
+          dir="$PWD/apps/shell/release/linux-unpacked"
+          exe="$dir/ieumoffice"
+          work="$RUNNER_TEMP/sandboxed"
+          mkdir -p "$work"
+
+          cp apps/docs/tests/pagination-corpus/docx/simple.docx "$work/text.docx"
+          cp packages/pptx-engine/tests/fixtures/01_standard_business.pptx "$work/deck.pptx"
+          cp apps/hwp/tests/fixtures/cell-line-break-form.hwpx "$work/form.hwpx"
+          cp apps/mindmap/tests/fixtures/freemind-1.0.mm "$work/map.mm"
+          cp e2e/assets/diagram/sample.drawio "$work/diagram.drawio"
+          printf 'name,count\napple,3\npear,5\n' > "$work/table.csv"
+          printf '# Sandbox\n\nHello.\n' > "$work/note.md"
+          printf '<!doctype html><title>Sandbox</title><p>Hello.</p>\n' > "$work/page.html"
+          node "$dir/resources/cli/genoffice.cjs" create --type whiteboard --out "$work/board.whiteboard" --force --json \
+            --template '{"schemaVersion":1,"pages":[{"key":"p1","blocks":[{"type":"title","key":"t","text":"Hello"}]}]}'
+          python3 - "$work/book.epub" <<'PY'
+          import sys, zipfile
+          page = '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Hello</title></head><body>%s</body></html>'
+          with zipfile.ZipFile(sys.argv[1], 'w') as book:
+              book.writestr('mimetype', 'application/epub+zip')
+              book.writestr('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+              book.writestr('book.opf', '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:00000000-0000-4000-8000-000000000001</dc:identifier><dc:title>Hello</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>')
+              book.writestr('nav.xhtml', page % '<nav epub:type="toc"><ol><li><a href="c1.xhtml">Hello</a></li></ol></nav>')
+              # enough pages that its window is not gone at once
+              book.writestr('c1.xhtml', page % ('<h1>Hello</h1>' + '<p>Hello.</p>' * 2000))
+          PY
+
+          # Watches the renderers of the app until it is told to stop, then says
+          # whether the sandbox held them. Two signs, so that a window that lives
+          # for a moment is judged as well as one that stays:
+          # - a renderer started without the sandbox has --no-sandbox among its
+          #   switches from its first moment on (Electron and Chromium add it)
+          # - one inside it has more seccomp filters than a process of this shell
+          # Looks every few milliseconds and says how far apart its looks were.
+          # Exit: 0 all held; 3 no renderer was seen; 4 one asked for the sandbox
+          # and was gone before a filter was seen; 5 one ran without the sandbox.
+          cat > "$work/watch.py" <<'PY'
+          import os, re, signal, sys, time
+          exe, proc = sys.argv[1], os.environ.get('WATCH_PROC', '/proc')
+          stop = []
+          signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
+
+          def read(pid, name):
+              try:
+                  with open(f'{proc}/{pid}/{name}', 'rb') as file:
+                      return file.read().decode('utf-8', 'replace')
+              except OSError:
+                  return ''
+
+          def filters(pid):
+              found = re.search(r'^Seccomp_filters:\s*(\d+)', read(pid, 'status'), re.M)
+              return int(found.group(1)) if found else None
+
+          own = filters('self')
+          if own is None:
+              print('this kernel does not report Seccomp_filters, so the sandbox cannot be checked')
+              sys.exit(5)
+          others, app, renderers, looks, gap, last = set(), set(), {}, 0, 0.0, time.monotonic()
+          while not stop:
+              now = time.monotonic()
+              looks, gap, last = looks + 1, max(gap, now - last), now
+              pids = {name for name in os.listdir(proc) if name.isdigit()}
+              others &= pids
+              for pid in pids - others:
+                  # a renderer is forked from a process of the app and named after it
+                  switches = read(pid, 'cmdline').replace('\0', ' ')
+                  if exe not in switches:
+                      if switches:
+                          others.add(pid)
+                      continue
+                  app.add(pid)
+                  if '--type=renderer' not in switches:
+                      continue
+                  seen = renderers.setdefault(pid, {'first': now, 'most': 0, 'free': False})
+                  seen['last'] = now
+                  seen['most'] = max(seen['most'], filters(pid) or 0)
+                  seen['free'] = seen['free'] or '--no-sandbox' in switches
+              time.sleep(0.005)
+
+          code, lines = 0 if renderers else 3, []
+          for pid, seen in sorted(renderers.items(), key=lambda item: item[1]['first']):
+              if seen['free']:
+                  code, verdict = 5, 'started with --no-sandbox'
+              elif seen['most'] > own:
+                  verdict = 'in the sandbox'
+              else:
+                  code, verdict = max(code, 4), 'NO FILTER SEEN'
+              lines.append(f"  renderer {pid}: {verdict}, {seen['most']} filters, seen for {seen['last'] - seen['first']:.2f} s")
+          held = sum(not seen['free'] and seen['most'] > own for seen in renderers.values())
+          print(f'{held} of {len(renderers)} renderers in the sandbox')
+          print('\n'.join(lines + [f'  {len(app)} processes of the app, {looks} looks at most {gap * 1000:.0f} ms apart, {own} filters outside']))
+          sys.exit(code)
+          PY
+
+          # one export: sets problem (empty when all is well), again (worth another
+          # try) and the files $log and $seen
+          open_in_sandbox() {
+            local input="$1" out="$work/$1.pdf" status=0 verdict=0 watcher
+            log="$work/$input.log"
+            seen="$work/$input.renderers"
+            problem=""
+            again=""
+            rm -f "$out"
+            python3 "$work/watch.py" "$exe" > "$seen" 2>&1 &
+            watcher=$!
+            # A page without its preload waits for minutes; an export takes seconds.
+            # The logging puts what the renderers print, preload errors too, on stderr.
+            ELECTRON_ENABLE_LOGGING=1 xvfb-run --auto-servernum -- \
+              timeout -k 10 90 "$exe" --headless-export "$work/$input" --to pdf --out "$out" --json > "$log" 2>&1 || status=$?
+            kill "$watcher" 2>/dev/null || true
+            wait "$watcher" || verdict=$?
+            pkill -f -- "$dir/ieumoffice" || true
+
+            case "$status" in
+              0) ;;
+              124 | 137) problem="; it did not finish in 90 seconds" ;;
+              *) problem="; it ended with $status" ;;
+            esac
+            [ "$(head -c 5 "$out" 2>/dev/null)" = "%PDF-" ] || problem="$problem; no PDF was written"
+            ! grep -q 'Unable to load preload script' "$log" || problem="$problem; its preload stopped"
+            # nothing seen, or a renderer that ended as it began: the only failures
+            # that can be bad luck, so the only ones tried again
+            [ -n "$problem" ] || case "$verdict" in 3 | 4) again=yes ;; esac
+            case "$verdict" in
+              0) ;;
+              3) problem="$problem; no renderer was seen, so the sandbox was not checked" ;;
+              4) problem="$problem; a renderer was not seen in the sandbox" ;;
+              5) problem="$problem; a renderer ran without the sandbox" ;;
+              *) problem="$problem; the watcher ended with $verdict" ;;
+            esac
+          }
+
+          failed=0
+          for input in table.csv text.docx deck.pptx form.hwpx note.md page.html map.mm diagram.drawio board.whiteboard book.epub; do
+            began=$SECONDS
+            for try in 1 2 3; do
+              open_in_sandbox "$input"
+              [ -n "$again" ] || break
+              echo "$input, try $try: ${problem#; }"
+              cat "$seen"
+            done
+            echo "$input: $((SECONDS - began)) s, $(head -n 1 "$seen")"
+            if [ -n "$problem" ]; then
+              failed=1
+              echo "::error::$input in the sandbox: ${problem#; }"
+              echo "::group::log of $input"
+              cat "$seen"
+              tail -n 200 "$log"
+              echo "::endgroup::"
+            fi
+          done
+          [ "$failed" -eq 0 ]
 
       # A desktop session starts programs with an open-file soft limit of 1024.
       # Chromium forks its zygote before any app code runs, and every renderer

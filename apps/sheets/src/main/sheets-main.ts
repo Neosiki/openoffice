@@ -22,6 +22,7 @@ import {
 } from 'node:fs/promises'
 import { refreshCsvDigest } from './csv-digest'
 import { createServer } from 'node:http'
+import { totalmem } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve as resolvePath, extname } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -29,15 +30,12 @@ import {
   app,
   BrowserWindow,
   clipboard,
-  desktopCapturer,
   dialog,
   ipcMain,
   Menu,
   net,
-  screen,
   session as electronSession,
   shell,
-  systemPreferences,
   utilityProcess,
   webContents,
   WebContentsView,
@@ -54,6 +52,7 @@ import {
   abortOnDestroyed,
   appMenuLabels,
   buildPrintableHtml,
+  captureScreenSource,
   configuredAuthorName,
   configuredDefaultSaveDir,
   confirmOverwriteIfConflicted,
@@ -64,6 +63,7 @@ import {
   isHeadlessMode,
   isModifiedSince,
   isPathOpenElsewhere,
+  listScreenSources,
   printHtmlToPdf,
   recordDiskState,
   safeExternalUrl,
@@ -149,6 +149,7 @@ import {
   setAiProxyRouteResolver,
   setAiUserAgent,
   setRescueFetch,
+  solarAnswer,
   streamForProvider,
   type AiSettings,
   type AiStreamChunk,
@@ -255,6 +256,8 @@ import {
 } from '../shared/desktop-api'
 import { fillsToWrite, formulaResultsToWrite } from '../shared/cell-list'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
+import { OPENABLE_LINK_PROTOCOLS } from '../shared/link-protocols'
+import { systemMemoryArgument } from '../shared/system-memory'
 import {
   aiRunBlockChunk,
   aiSettingsFromStored,
@@ -3829,6 +3832,7 @@ export async function createSheetsWindow(
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {}),
     webPreferences: {
       preload: runtime.preloadPath,
+      additionalArguments: [systemMemoryArgument(totalmem())],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -3906,6 +3910,7 @@ export async function exportSheetsPdfHeadless(
     height: 900,
     webPreferences: {
       preload: runtime.preloadPath,
+      additionalArguments: [systemMemoryArgument(totalmem())],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -3951,6 +3956,7 @@ export function createSheetsView(
   const view = new WebContentsView({
     webPreferences: {
       preload: runtime.preloadPath,
+      additionalArguments: [systemMemoryArgument(totalmem())],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -4740,76 +4746,16 @@ export function registerSheetsIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.captureScreenSources, async (event) => {
     sessionFor(event)
-    // macOS gates desktopCapturer behind the Screen Recording permission and
-    // returns black frames instead of failing; surface a real denied state.
-    if (process.platform === 'darwin') {
-      const status = systemPreferences.getMediaAccessStatus('screen')
-      if (status !== 'granted' && status !== 'not-determined') {
-        return screenSourcesResultSchema.parse({ status: 'denied', sources: [] })
-      }
-    }
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 200 },
-      fetchWindowIcons: false,
-    })
-    if (
-      process.platform === 'darwin' &&
-      systemPreferences.getMediaAccessStatus('screen') !== 'granted'
-    ) {
-      return screenSourcesResultSchema.parse({ status: 'denied', sources: [] })
-    }
-    const selfWindow = hostWindowFor(event.sender)
-    const selfId = selfWindow?.getMediaSourceId()
-    return screenSourcesResultSchema.parse({
-      status: 'ok',
-      sources: sources
-        .filter((source) => source.id !== selfId)
-        .map((source) => ({
-          id: source.id,
-          name: source.name,
-          kind: source.id.startsWith('screen') ? 'screen' : 'window',
-          thumbnail: source.thumbnail.isEmpty() ? '' : source.thumbnail.toDataURL(),
-        })),
-    })
+    return screenSourcesResultSchema.parse(
+      await listScreenSources(hostWindowFor(event.sender)?.getMediaSourceId()),
+    )
   })
 
   ipcMain.handle(IPC_CHANNELS.captureScreenSource, async (event, input: unknown) => {
     sessionFor(event)
     const request = screenCaptureRequestSchema.parse(input)
-    // desktopCapturer only ever returns thumbnails, so a full-res capture is
-    // a re-listing with the thumbnail sized to the largest physical display.
-    const displays = screen.getAllDisplays()
-    const captureSize = {
-      width: Math.min(
-        4096,
-        Math.max(1920, ...displays.map((d) => Math.ceil(d.size.width * d.scaleFactor))),
-      ),
-      height: Math.min(
-        4096,
-        Math.max(1080, ...displays.map((d) => Math.ceil(d.size.height * d.scaleFactor))),
-      ),
-    }
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: captureSize,
-      fetchWindowIcons: false,
-    })
-    const source = sources.find((candidate) => candidate.id === request.id)
-    if (!source || source.thumbnail.isEmpty()) return null
-    let image = source.thumbnail
-    let png = image.toPNG()
-    if (png.length > 20 * 1024 * 1024) {
-      image = image.resize({ width: Math.round(image.getSize().width / 2) })
-      png = image.toPNG()
-    }
-    const { width, height } = image.getSize()
-    return screenCaptureResultSchema.parse({
-      mediaType: 'image/png',
-      base64: png.toString('base64'),
-      width,
-      height,
-    })
+    const captured = await captureScreenSource(request.id)
+    return captured && screenCaptureResultSchema.parse(captured)
   })
 
   ipcMain.handle(IPC_CHANNELS.readPivotDefinition, async (event, input: unknown) => {
@@ -5703,9 +5649,9 @@ export function registerSheetsIpc(): void {
 
   ipcMain.handle(IPC_CHANNELS.openExternal, async (event, url: unknown) => {
     sessionFor(event)
-    const validatedUrl = safeExternalUrl(url)
+    const validatedUrl = safeExternalUrl(url, { allowedProtocols: OPENABLE_LINK_PROTOCOLS })
     if (!validatedUrl) {
-      throw new Error('Only http(s) links can be opened.')
+      throw new Error('Only http(s) and mailto links can be opened.')
     }
     await shell.openExternal(validatedUrl)
   })
@@ -5943,47 +5889,56 @@ export function registerSheetsAiIpc(): void {
     try {
       let stopReason: string | undefined
       let acpNative = false
-      await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-        signal: controller.signal,
-        onDelta: (text) => send({ requestId, type: 'delta', text }),
-        onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
-        onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
-        // only a turn of the person's conversation may run on an ACP agent (decision 0192)
-        ...(request.interactive === true
-          ? {
-              onAcpToolCall: async (toolCall: AgentToolCall) => {
-                const callId = globalThis.crypto.randomUUID()
-                const pending = acpToolBroker.waitForResult({
-                  senderId: event.sender.id,
-                  requestId,
-                  callId,
-                  signal: controller.signal,
-                })
-                send({ requestId, type: 'acp-tool-call', callId, toolCall })
-                const result = await pending
-                return checkedToolResult(
-                  { senderId, provider, model: config.model },
-                  {
-                    id: toolCall.id,
-                    name: toolCall.name,
-                    output: result.output,
-                    ...(result.isError ? { isError: true } : {}),
-                  },
-                )
-              },
-              onAcpNativeDone: () => {
-                acpNative = true
-              },
-            }
-          : {}),
-        onActivity: ping,
-        onStopReason: (reason) => {
-          stopReason = reason
+      await streamForProvider(
+        provider,
+        config,
+        system,
+        messages,
+        tools,
+        maxTokens,
+        {
+          ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+          signal: controller.signal,
+          onDelta: (text) => send({ requestId, type: 'delta', text }),
+          onReasoningDelta: (text) => send({ requestId, type: 'reasoning', text }),
+          onToolCall: (toolCall) => send({ requestId, type: 'tool-call', toolCall }),
+          // only a turn of the person's conversation may run on an ACP agent (decision 0192)
+          ...(request.interactive === true
+            ? {
+                onAcpToolCall: async (toolCall: AgentToolCall) => {
+                  const callId = globalThis.crypto.randomUUID()
+                  const pending = acpToolBroker.waitForResult({
+                    senderId: event.sender.id,
+                    requestId,
+                    callId,
+                    signal: controller.signal,
+                  })
+                  send({ requestId, type: 'acp-tool-call', callId, toolCall })
+                  const result = await pending
+                  return checkedToolResult(
+                    { senderId, provider, model: config.model },
+                    {
+                      id: toolCall.id,
+                      name: toolCall.name,
+                      output: result.output,
+                      ...(result.isError ? { isError: true } : {}),
+                    },
+                  )
+                },
+                onAcpNativeDone: () => {
+                  acpNative = true
+                },
+              }
+            : {}),
+          onActivity: ping,
+          onStopReason: (reason) => {
+            stopReason = reason
+          },
+          onUsage: (usage) => send({ requestId, type: 'usage', usage }),
+          ...subscriptionStreamCallbacks(requestId, send),
         },
-        onUsage: (usage) => send({ requestId, type: 'usage', usage }),
-        ...subscriptionStreamCallbacks(requestId, send),
-      })
+        request.solarOnly ? { solarOnly: true } : undefined,
+      )
       // sheets tsconfig sets exactOptionalPropertyTypes: an explicit
       // `stopReason: undefined` is not assignable to AiStreamChunk, so only
       // include the property when a reason was actually reported.
@@ -5992,10 +5947,11 @@ export function registerSheetsAiIpc(): void {
         type: 'done',
         ...(stopReason !== undefined ? { stopReason } : {}),
         ...(acpNative ? { acpNative: true } : {}),
+        ...solarAnswer(provider, config.model),
       })
     } catch (err) {
       if (controller.signal.aborted) {
-        send({ requestId, type: 'done' })
+        send({ requestId, type: 'done', ...solarAnswer(provider, config.model) })
       } else {
         send(aiStreamErrorChunk(requestId, err))
       }
@@ -6174,6 +6130,7 @@ export function registerProjectIpc(): void {
         scope?: { label: string; text?: string }
         /** skill chips of a user message; the store bounds and filters them */
         skills?: unknown
+        ai?: unknown
       },
     ) => {
       if (args.role !== 'user' && args.role !== 'assistant') {
@@ -6193,6 +6150,7 @@ export function registerProjectIpc(): void {
       if (args.tools) msg.tools = args.tools
       if (args.attachments) msg.attachments = args.attachments
       if (args.scope) msg.scope = args.scope
+      if (args.ai === 'solar') msg.ai = 'solar'
       if (Array.isArray(args.skills)) msg.skills = args.skills as NonNullable<typeof msg.skills>
 
       getSheetsProjectStore().appendChatMessage(args.projectId, args.chatId, msg)

@@ -18,6 +18,7 @@ import {
   readMcpEntry,
   removeMcpEntry,
   writeMcpEntry,
+  type McpAgentId,
 } from '../src/agent-mcp'
 import {
   buildSkillZip,
@@ -27,7 +28,6 @@ import {
   SKILL_NAME,
   skillFilePath,
   uninstallSkill,
-  type AgentId,
   type SkillLedger,
 } from '../src/agent-skills'
 import { auditLogPath } from '../src/audit'
@@ -91,9 +91,11 @@ describe('registered names', () => {
 })
 
 describe("an upstream genoffice MCP entry in an agent's JSON config", () => {
-  const JSON_AGENTS: Array<[AgentId, string]> = [
+  const JSON_AGENTS: Array<[McpAgentId, string]> = [
+    ['claude-desktop', 'mcpServers'],
     ['claude-code', 'mcpServers'],
     ['cursor', 'mcpServers'],
+    ['vscode', 'servers'],
     ['gemini', 'mcpServers'],
     ['copilot', 'mcpServers'],
     ['opencode', 'mcp'],
@@ -197,7 +199,10 @@ describe('an upstream [mcp_servers.genoffice] table in the Codex config', () => 
       command: '/old/IeumOffice.app/Contents/Resources/cli/ieumoffice',
     })
     writeMcpEntry('codex', file, OURS)
-    expect(readFileSync(file, 'utf-8')).toBe(`${head}${tail}\n${table(OURS)}`)
+    // the person's variable in our own table stays with it
+    expect(readFileSync(file, 'utf-8')).toBe(
+      `${head}${tail}\n${table(OURS)}\n[mcp_servers.ieumoffice.env]\nBAR = "2"\n`,
+    )
     expect(removeMcpEntry('codex', file)).toBe(true)
     expect(readFileSync(file, 'utf-8')).toBe(head + tail)
   })

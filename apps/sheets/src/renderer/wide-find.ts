@@ -117,7 +117,10 @@ export function textTest(query: IFindQuery): (text: string) => boolean {
 /** What typing the text would put into the cell. */
 function typedValue(text: string, asText: boolean): Value {
   if (asText || text === '') return text === '' ? null : text
-  if (text.trim() !== '' && Number.isFinite(Number(text))) return Number(text)
+  // Spreadsheet entry treats JavaScript radix prefixes as text, as does lazy-find.
+  const trimmed = text.trim()
+  if (/^0[xbo]/i.test(trimmed)) return text
+  if (trimmed !== '' && Number.isFinite(Number(trimmed))) return Number(trimmed)
   const parsed = getNumfmtParseValueFilter(text)?.v
   return typeof parsed === 'number' ? parsed : text
 }

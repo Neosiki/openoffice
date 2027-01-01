@@ -18,7 +18,19 @@ export function collectOutline(editor: Editor): OutlineItem[] {
   const items: OutlineItem[] = []
   editor.state.doc.descendants((node, pos) => {
     if (node.type.name !== 'heading') return
-    const text = node.textContent.replace(/\s+/g, ' ').trim()
+    const text = node
+      .textBetween(0, node.content.size, '', (leaf) => {
+        if (leaf.type.name === 'hardBreak') return ' '
+        const label =
+          leaf.type.name === 'inlineMath'
+            ? leaf.attrs.latex
+            : leaf.type.name === 'image'
+              ? leaf.attrs.alt
+              : ''
+        return typeof label === 'string' ? label : ''
+      })
+      .replace(/\s+/g, ' ')
+      .trim()
     if (!text) return
     const level = node.attrs.level
     items.push({

@@ -1,17 +1,21 @@
 import type { QuestionCardAnswer } from '@genoffice/agent-core'
 import type { ProjectId } from '@genoffice/project-store'
 import type {
+  WaitsForDocument,
   WorkAi,
   WorkSettings,
   WorkSnapshot,
   WorkStop,
 } from '@genoffice/project-store/work-api'
-import type { WorkEntry } from './board'
+import type { BeginOptions, WorkEntry } from './board'
 import { WorkErrands, type Errand } from './errands'
 import type { WorkEvent } from './events'
+import { DocumentHolds } from './holds'
+import { keptDocuments } from './line'
 import { WorkPlaces, type HoldReason } from './places'
 import type { AskedWork, StoredJob } from './records'
-import { WorkRuns, type Connection, type RunsDeps, type Where } from './runs'
+import { stopsReady, WorkRuns, type Connection, type RunsDeps, type Where } from './runs'
+import type { HeldBy } from './types'
 
 /**
  * Decides what is written when. A change holds at once and is told about after it is on disk.
@@ -32,6 +36,7 @@ const PROGRAM_LOST: ReadonlySet<string> = new Set([
 export const MEMORY_LOOK_MS = 15_000
 
 export interface QueueDeps extends Omit<RunsDeps, 'now'> {
+  heldBy: HeldBy
   /** null: it cannot be used, and what waits for it stops */
   connectionOf(ai: WorkAi | null): Connection | null
   /** Why nothing may go on with it, as a run error's kind; null: it may, or nobody can say now */
@@ -45,11 +50,7 @@ export interface QueueDeps extends Omit<RunsDeps, 'now'> {
   }
 }
 
-export interface StartOptions {
-  /** Values of this work the AI may know, one line each */
-  values: string[]
-  ai: WorkAi | null
-}
+export type StartOptions = Omit<BeginOptions, 'planId'>
 
 const isAlive = ({ state }: StoredJob) => state.kind === 'writing' || state.kind === 'waiting'
 
@@ -57,6 +58,7 @@ export class WorkQueue {
   private readonly runs: WorkRuns
   private readonly places: WorkPlaces
   private readonly errands: WorkErrands
+  private readonly holds: DocumentHolds
   private held: ReadonlyMap<string, HoldReason> = new Map()
   private turn = 0
   private callOff: (() => void) | null = null
@@ -71,11 +73,27 @@ export class WorkQueue {
         stop: (stop, where) => this.stop(stop, where),
         look: () => this.look(),
         nextTurn: () => ++this.turn,
+        news: () => this.holds.news,
+        keepWaiting: (...args) => this.holds.keep(...args),
       },
     )
+    this.holds = new DocumentHolds({
+      heldBy: deps.heldBy,
+      waiting: (id) =>
+        board
+          .entries()
+          .find(({ job, dropped }) => job.id === id && !dropped && job.state.kind === 'waiting') ??
+        null,
+      after: (ms, call) => clock.after(ms, call),
+      kept: ({ projectId }) => board.tell(projectId),
+      look: () => this.look(),
+      log: (...args) => deps.log(...args),
+    })
     this.places = new WorkPlaces({
       ...{ board, runs: this.runs, memory, settings, now },
       connectionOf: ({ ai }) => deps.connectionOf(ai),
+      isKept: (id) => this.holds.all.has(id),
+      mayBegin: (entry) => entry.job.how !== 'edit' || this.holds.mayBegin(entry),
     })
     this.errands = new WorkErrands({
       ...{ runs: this.runs, now },
@@ -95,17 +113,15 @@ export class WorkQueue {
   }
 
   /** Starts work; with `planId` it was the project's plan */
-  async start(
-    projectId: ProjectId,
-    work: AskedWork,
-    options: StartOptions & { planId?: string },
-  ): Promise<void> {
+  async start(projectId: ProjectId, work: AskedWork, options: BeginOptions): Promise<void> {
     const { chatId, documents } = work
     if (documents.length === 0) return
     this.deps.board.begin(projectId, work, options)
+    const changed = documents.filter(({ how }) => how === 'edit').length
     await this.keepAndLook(projectId, {
       kind: 'started',
       ...{ projectId, chatId, count: documents.length },
+      ...(changed > 0 && { changed }),
     })
   }
 
@@ -141,12 +157,30 @@ export class WorkQueue {
    * Goes on with one stopped document, or with all of the project; with `ai` they are written
    * with that one from now on. false when none is stopped
    */
-  async resume(projectId: ProjectId, id?: string, ai?: WorkAi | null): Promise<boolean> {
-    const { board } = this.deps
-    const stopped = board
+  resume(projectId: ProjectId, id?: string, ai?: WorkAi | null): Promise<boolean> {
+    return this.goOn(projectId, this.stopped(projectId, id), ai)
+  }
+
+  /** The same for those whose changes only have to get into the document: it needs no AI */
+  resumeReady(projectId: ProjectId, id?: string): Promise<boolean> {
+    const ready = this.stopped(projectId, id).filter((job) => job.ready)
+    return this.goOn(projectId, ready)
+  }
+
+  /** The stopped documents of the project, or the one if it is */
+  stopped(projectId: ProjectId, id?: string): StoredJob[] {
+    return this.deps.board
       .record(projectId)
       .orders.flatMap(({ jobs }) => jobs)
       .filter((job) => job.state.kind === 'stopped' && (id === undefined || id === job.id))
+  }
+
+  private async goOn(
+    projectId: ProjectId,
+    stopped: readonly StoredJob[],
+    ai?: WorkAi | null,
+  ): Promise<boolean> {
+    const { board } = this.deps
     if (stopped.length === 0) return false
     for (const job of stopped) {
       board.advance({ projectId, job }, { type: 'resume' })
@@ -238,6 +272,17 @@ export class WorkQueue {
     this.callOff?.()
     this.callOff = null
     await this.stopForClosing()
+    this.holds.close()
+  }
+
+  /** Something changed that may have kept a document: one was saved, a tab was closed, a run ended */
+  documentFreed(): void {
+    if (!this.isClosed) this.holds.freed()
+  }
+
+  /** What keeps the document of this work, when it waits for it */
+  keptBy(id: string): WaitsForDocument | undefined {
+    return this.holds.all.get(id)
   }
 
   snapshot(projectId: ProjectId): WorkSnapshot {
@@ -248,6 +293,7 @@ export class WorkQueue {
       .orders.flatMap(({ jobs }) => jobs.filter(({ state }) => state.kind === 'waiting'))
     return board.snapshot(projectId, {
       held: this.held,
+      kept: this.holds.all,
       steps: this.runs.steps,
       oneByOne: settings.mode === 'turn' || waiting.every(({ ai }) => connectionOf(ai)?.single),
       settings,
@@ -265,10 +311,12 @@ export class WorkQueue {
     if (this.isClosed) return
     this.stopUnconnected()
     this.errands.begin()
+    this.holds.tidy()
+    this.putReadyIn()
     const before = this.held
     this.held = this.places.fill((entry, connection) => this.runs.begin(entry, connection))
     this.tellHeld(before)
-
+    for (const projectId of this.deps.board.ids()) this.tellWaiting(projectId)
     if (![...this.held.values()].includes('memory')) {
       this.callOff?.()
       this.callOff = null
@@ -278,6 +326,31 @@ export class WorkQueue {
       this.callOff = null
       this.look()
     })
+  }
+
+  /** What is made goes into its document as soon as that is free */
+  private putReadyIn(): void {
+    for (const entry of this.deps.board.entries()) {
+      const { job, dropped } = entry
+      const isDue = !dropped && job.ready && job.state.kind === 'waiting'
+      if (isDue && !this.holds.all.has(job.id) && !this.runs.isEnding(job.id)) {
+        this.runs.putIn(entry)
+      }
+    }
+  }
+
+  /** The conversation hears once of each reason that keeps a document */
+  private tellWaiting(projectId: ProjectId): void {
+    const { board } = this.deps
+    const events: WorkEvent[] = []
+    for (const [id, reason] of keptDocuments(board.record(projectId).orders, this.holds.all)) {
+      const entry = board.find(projectId, id)
+      if (!entry || entry.job.waited?.includes(reason)) continue
+      board.edit(projectId, id, (job) => ({ ...job, waited: [...(job.waited ?? []), reason] }))
+      const { chatId } = entry.order
+      events.push({ kind: 'waits', projectId, chatId, id, name: entry.job.name, for: reason })
+    }
+    if (events.length > 0) void board.keep(projectId, ...events)
   }
 
   private tellHeld(before: ReadonlyMap<string, HoldReason>): void {
@@ -334,9 +407,10 @@ export class WorkQueue {
       const { projectId, order, job, dropped } = entry
       const live = this.runs.of(job.id)
       if (live?.isLanding) {
-        live.wasHalted = true
+        if (!live.halted || stopsReady(stop)) live.halted = stop
         continue
       }
+      if (job.ready && !stopsReady(stop)) continue
       if (job.state.kind === 'asking' && isQuestionLeft) {
         if (isRunOver) this.runs.letGo(live)
         continue

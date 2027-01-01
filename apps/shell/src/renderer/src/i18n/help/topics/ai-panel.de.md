@@ -11,6 +11,19 @@ Jeder Editor kann den KI-Bereich aufrufen: Etwas auswählen, eine Anweisung gebe
 - **Stopp**: unterbrechen Sie den laufenden Durchgang jederzeit.
 - **Warteschlange**: Während eine Antwort läuft, stellt Enter Ihre Nachricht nicht ab, sondern in die Warteschlange — ein Streifen über dem Eingabefeld zählt sie; aufklappen zum Bearbeiten, Entfernen, Umsortieren, Pausieren oder Leeren. Die nächste Nachricht sendet sich selbst, wenn der Zug endet; Esc bricht weiterhin ab.
 
+## Diktieren statt tippen
+
+Was Sie sagen, wird auf diesem Computer in Text umgewandelt. Ihre Stimme wird nirgendwohin gesendet und nicht als Datei aufbewahrt.
+
+- Klicken Sie auf das **Mikrofon** neben der Senden-Schaltfläche und sprechen Sie. Die Wörter erscheinen beim Sprechen im Eingabefeld; blasse Wörter können sich noch ändern.
+- **✓** oder die Eingabetaste schreibt die letzten Wörter auf und beendet das Diktat. Nichts wird von selbst gesendet: Lesen Sie den Text durch, korrigieren Sie ihn und senden Sie ihn dann.
+- **×** entfernt nur, was Sie gerade gesagt haben. Wenn Sie tippen oder in das Eingabefeld klicken, endet das Diktat und die sichtbaren Wörter bleiben stehen.
+- Beim ersten Mal werden Sie gefragt, ob eine Datei zur Spracherkennung (etwa 40 MB je Sprache) heruntergeladen werden soll. Wenn Sie schon Aufnahmen in derselben Sprache in einer Sprachnotiz in Text umgewandelt haben, ist nichts weiter nötig.
+- Erkannt wird die Anzeigesprache der App; mit einem Rechtsklick auf das Mikrofon wählen Sie eine andere. Möglich sind alle 22 Anzeigesprachen der App.
+- Das Diktat endet von selbst, wenn 60 Sekunden lang nicht gesprochen wird oder das Fenster verdeckt ist. Während einer Aufnahme können Sie nicht diktieren.
+- Wenn das Mikrofon nicht verwendet werden kann, erlauben Sie es in den Systemeinstellungen: unter Windows bei Datenschutz und Sicherheit ▸ Mikrofon, auch für Desktop-Apps; auf dem Mac bei Datenschutz & Sicherheit ▸ Mikrofon.
+- Im Agentenmodus und neben einer Sprachnotiz gibt es keine Mikrofon-Schaltfläche.
+
 ## Welche KI antwortet
 
 - Die Modellliste unten im Bereich zeigt die verwendete KI und lässt Sie eine andere wählen: zuerst Ihre Abonnements, dann die Anbieter mit Schlüssel, die Sie eingerichtet haben.

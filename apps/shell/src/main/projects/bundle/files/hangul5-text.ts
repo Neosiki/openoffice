@@ -29,17 +29,31 @@ export interface ParagraphRecord {
   node: RecordNode
 }
 
+/** A cell of a table, by the records it is made of */
+export interface CellRecord {
+  stream: RecordStream
+  /** the control of its table */
+  table: RecordNode
+  head: RecordNode
+  paragraphs: RecordNode[]
+  where: PlaceWhere
+  /** how many units of the file are read when the cell begins, and when it ends */
+  units: { from: number; to: number }
+}
+
 /** What is known of the pieces of a file beside the units they are in */
 export interface HangulPieces {
   paragraphs: Map<Piece, ParagraphRecord>
+  /** the cells of all tables; those of a table inside of a cell come before that cell */
+  cells: CellRecord[]
   /** the text of the body with its tables and boxes, in the order it is read */
   shown: Piece[]
 }
 
-const FIELD_BEGIN = 3
-const FIELD_END = 4
-const TAB = 9
-const LINE_BREAK = 10
+export const FIELD_BEGIN = 3
+export const FIELD_END = 4
+export const TAB = 9
+export const LINE_BREAK = 10
 const HYPHEN = 24
 const FIRST_PLAIN = 32
 /** Controls of one code unit; every other one takes eight */
@@ -47,7 +61,7 @@ const SHORT = new Set([0, LINE_BREAK, 13, HYPHEN, 25, 26, 27, 28, 29, 30, 31])
 /** Long controls without a record of their own */
 const INLINE = new Set([4, 5, 6, 7, 8, TAB, 19, 20])
 /** Controls that stand for one character */
-const CHARACTERS: ReadonlyMap<number, string> = new Map([
+export const CHARACTERS: ReadonlyMap<number, string> = new Map([
   [TAB, '\t'],
   [LINE_BREAK, '\n'],
   [25, ' '],
@@ -99,14 +113,14 @@ function stringAt(data: Buffer, at: number, end: number): { text: string; end: n
 const childOf = (node: RecordNode, tag: number) => node.children.find((child) => child.tag === tag)
 
 /** Paragraphs that follow one another in one place: a cell, a box, a note */
-interface TextList {
+export interface TextList {
   head: RecordNode | null
   isMemo: boolean
   paragraphs: RecordNode[]
 }
 
 /** The paragraphs among sibling records. The header of a list stands before them, not above. */
-function listsOf(nodes: readonly RecordNode[]): TextList[] {
+export function listsOf(nodes: readonly RecordNode[]): TextList[] {
   const out: TextList[] = []
   let isMemo = false
   for (const node of nodes) {
@@ -163,7 +177,7 @@ interface Field extends Hold {
 }
 
 /** Which field begins each field end closes, by their positions; the others hold nothing */
-function pairFields(data: Buffer, paragraphs: readonly RecordNode[]): Map<number, number> {
+export function pairFields(data: Buffer, paragraphs: readonly RecordNode[]): Map<number, number> {
   const begun: { at: number; kind: number }[] = []
   const pairs = new Map<number, number>()
   // the end repeats three of the four letters of the beginning
@@ -198,7 +212,7 @@ const STORIES: Readonly<Record<string, PlaceArea>> = {
 }
 
 /** Where a cell says its row and its name, and where word art and an equation say their text */
-const CELL_ROW = 10
+export const CELL_ROW = 10
 const CELL_NAME = 49
 const WORD_ART_TEXT = 32
 const EQUATION_TEXT = 4
@@ -385,9 +399,19 @@ export class SectionText {
           row = own
         }
         this.rows.openCell()
-        if (head) this.addName(stringAt(data, head.body + CELL_NAME, head.end).text)
+        const from = this.list.size
+        if (head) {
+          const { text } = stringAt(data, head.body + CELL_NAME, head.end)
+          const { start, end } = head
+          this.list.addCellName(text, { part: this.stream.path, start, end })
+        }
         this.readParagraphs(paragraphs)
         this.rows.closeCell()
+        if (head) {
+          const { stream, where } = this
+          const units = { from, to: this.list.size }
+          this.found.cells.push({ stream, table: control, head, paragraphs, where, units })
+        }
       }
       if (row >= 0) this.rows.closeRow()
     })

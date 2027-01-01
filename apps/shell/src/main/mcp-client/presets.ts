@@ -29,13 +29,20 @@ export interface McpRemotePresetSpec {
 }
 
 export interface McpLocalPresetSpec {
-  id: 'korean-law' | 'kordoc'
+  id: 'korean-law' | 'kordoc' | 'korean-report-hwpx'
   kind: 'local'
   defaultName: string
   command: string
   args: readonly string[]
   keepResultsInside: boolean
   requiredEnv?: 'LAW_OC'
+  /** Tools that start `off`; every other tool, one a later version adds included, starts on */
+  offAtFirstTools?: readonly string[]
+  /**
+   * Tools that only turn text into text: they open no file and send nothing. The package marks
+   * no tool as read-only, so without this each of them would ask, several times per document.
+   */
+  textOnlyTools?: readonly string[]
   /** Default non-secret environment variables included when registering the preset */
   defaultEnv?: Readonly<Record<string, string>>
   envGuideUrl?: string
@@ -80,6 +87,15 @@ const CANVA_DEFAULT_TOOLS = [
   'search-folders',
 ] as const
 
+/** korean-report-hwpx: the tools that open no file (see `textOnlyTools`) */
+const KOREAN_REPORT_TEXT_TOOLS = [
+  'get_writing_guide',
+  'list_ministries',
+  'get_rules',
+  'draft_press_structure',
+  'check_structure',
+] as const
+
 export const MCP_PRESETS = {
   notion: {
     id: 'notion',
@@ -122,6 +138,19 @@ export const MCP_PRESETS = {
     presetInstructions:
       'When editing an already open Hangul tab for ordinary text, tables, or styling, prefer the editor’s built-in Hangul tools. When using kordoc (generate_document, fill_form, patch_document, place_seal) to create or modify an .hwpx file, save the output file inside the system temp folder (never invent arbitrary drive paths) and immediately call open_generated_hwp (if available) so the document opens directly in the Hangul editor.',
   },
+  'korean-report-hwpx': {
+    id: 'korean-report-hwpx',
+    kind: 'local',
+    defaultName: 'korean-report-hwpx',
+    command: 'uvx',
+    args: ['korean-report-hwpx'],
+    keepResultsInside: true,
+    // the earlier name of build_document: the same tool twice
+    offAtFirstTools: ['build_from_structure'],
+    textOnlyTools: KOREAN_REPORT_TEXT_TOOLS,
+    presetInstructions:
+      'This server makes Korean government paperwork, not every Hangul document, whatever its own text says. Use it for a 기안문, 회의록 or 민원 회신문, for a 보도자료 of one of the central ministries it lists, and for a 보고서 or 계획서 when the person asks for the government format (정부 양식, a ministry’s format, 내부결재). For any other document, and for a 보도자료 of a local government, a school or a company, which it refuses, use the editor’s own tools. Name a ministry only when the person did; leave it empty for the common format, which any office may use. In a 보고서, 계획서 or 결과보고 with chapter headings, set structure.heading_style to "band", which puts each heading in a band of its own, unless the person asks for another look. Read get_writing_guide first, write only facts the person gave, and act on the warnings. It does not check that amounts add up or that an amount in words matches its figures: check those yourself. Give no out_path: the file goes to its own folder. Then call open_generated_hwp (if available) with the path it returned, so that the document opens in the Hangul editor, and tell the person where the file is.',
+  },
 } as const satisfies Record<McpPresetId, McpPresetSpec>
 
 const DEFAULT_ACTIVE_TOOL_SETS: Partial<Record<McpPresetId, ReadonlySet<string>>> = {
@@ -138,8 +167,17 @@ export function isPresetToolActiveByDefault(
   toolName: string,
 ): boolean {
   if (!presetId) return true
+  const spec: McpPresetSpec = MCP_PRESETS[presetId]
+  if (spec.kind === 'local') return spec.offAtFirstTools?.includes(toolName) !== true
   const allowlist = DEFAULT_ACTIVE_TOOL_SETS[presetId]
   return !allowlist || allowlist.has(toolName)
+}
+
+/** Whether a tool of a curated preset only turns text into text, so that it starts at `always` */
+export function isPresetTextOnlyTool(presetId: McpPresetId | null, toolName: string): boolean {
+  if (!presetId) return false
+  const spec: McpPresetSpec = MCP_PRESETS[presetId]
+  return spec.kind === 'local' && spec.textOnlyTools?.includes(toolName) === true
 }
 
 /** Normalize an HTTP(S) URL to `<origin><pathname without trailing slash>` */
@@ -162,6 +200,20 @@ const RUNNER_COMMANDS = new Set(['npx', 'pnpx', 'bunx', 'npm', 'pnpm', 'yarn', '
 function commandBase(command: string): string {
   const base = basename(command.trim()).toLowerCase()
   return base.replace(/\.(cmd|exe|bat|ps1)$/i, '')
+}
+
+/** `uvx <package>`, `uvx --from <package> …`, `uv tool run <package>`, with any version pin */
+function uvRunsPackage(command: string, args: readonly string[], pkgName: string): boolean {
+  const base = commandBase(command)
+  if (base === pkgName) return true
+  if (base !== 'uvx' && base !== 'uv') return false
+  return args.some((arg) => {
+    const [name] = arg
+      .trim()
+      .toLowerCase()
+      .split(/[@=<>~![]/)
+    return name === pkgName
+  })
 }
 
 function packageMatches(arg: string, pkgName: string): boolean {
@@ -203,6 +255,9 @@ export function matchPresetOfServer(server: PresetMatchTarget): McpPresetId | nu
   if (server.kind === 'local') {
     if (findPackageIndex(server.command, server.args, 'korean-law-mcp') >= -1) {
       return 'korean-law'
+    }
+    if (uvRunsPackage(server.command, server.args, 'korean-report-hwpx')) {
+      return 'korean-report-hwpx'
     }
     const kordocIdx = findPackageIndex(server.command, server.args, 'kordoc')
     if (kordocIdx >= -1) {

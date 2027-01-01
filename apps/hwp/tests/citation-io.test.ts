@@ -146,6 +146,37 @@ describe('untrusted input guards and sanitization', () => {
   })
 })
 
+describe('encoding of an imported file', () => {
+  const [before, after] = ['@book{k, title = {', '}, year = {2020}}']
+  const titleOf = (bytes: Uint8Array): string | undefined =>
+    parseBibliographyFile(bytes, { filename: 'refs.bib' }).entries[0]?.title
+
+  it('reads the Korean Windows encoding', () => {
+    // "한글" in CP949
+    const bytes = Buffer.concat([
+      Buffer.from(before),
+      Buffer.from([0xc7, 0xd1, 0xb1, 0xdb]),
+      Buffer.from(after),
+    ])
+    expect(titleOf(bytes)).toBe('한글')
+  })
+
+  it('reads UTF-16 with a byte order mark', () => {
+    const bytes = Buffer.from(`\ufeff${before}한글${after}`, 'utf16le')
+    expect(titleOf(bytes)).toBe('한글')
+  })
+
+  it('still reads UTF-8, and a file with one broken byte', () => {
+    expect(titleOf(encodeUtf8WithBom(`${before}한글${after}`))).toBe('한글')
+    const broken = Buffer.concat([
+      Buffer.from(`${before}한글`),
+      Buffer.from([0xff]),
+      Buffer.from(after),
+    ])
+    expect(titleOf(broken)).toBe('한글\ufffd')
+  })
+})
+
 describe('BibTeX import and export', () => {
   it('parses standard BibTeX with nested braces, macros, concatenation, diacritics, and UTF-8 Korean', () => {
     const sample = encodeUtf8WithBom(`
@@ -545,6 +576,19 @@ describe('CSL JSON import and export', () => {
       language: 'en',
       tags: ['health'],
     })
+  })
+})
+
+describe('pages of a RIS record', () => {
+  it.each([
+    ['10', '20', '10-20'],
+    ['10-20', '20', '10-20'],
+    ['7', '7', '7'],
+    ['3-1', '3-20', '3-1-3-20'],
+    ['10', '', '10'],
+  ])('reads SP %s and EP %s as %s', (sp, ep, pages) => {
+    const res = parseRis(`TY  - JOUR\nTI  - T\nSP  - ${sp}\nEP  - ${ep}\nER  - `)
+    expect(res.entries[0]?.pages).toBe(pages)
   })
 })
 

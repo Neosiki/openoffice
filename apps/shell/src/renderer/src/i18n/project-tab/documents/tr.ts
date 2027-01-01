@@ -3,7 +3,7 @@ import type { en } from './en'
 export const tr = {
   pickTitle: 'Tutarlı kalacak belgeleri seçin',
   pickLead:
-    'Tarih, yer ve tutar gibi ortak içerik, seçtiğiniz belgelerde güncellenir. Diğer dosyalar başvuru belgesi olarak kalır ve hiçbir zaman değiştirilmez.',
+    'Tarih, yer ve tutar gibi ortak içerik, seçtiğiniz belgelerde güncellenir. Diğer dosyalar başvuru belgesi olarak kalır ve güncellenmez.',
   pickLater: 'Bunu daha sonra her belge için değiştirebilirsiniz.',
   pickSkip: 'Atla',
   pickCancel: 'İptal',

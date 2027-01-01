@@ -46,6 +46,18 @@ export default defineConfig({
         here,
         '../../packages/pptx-engine/src/preset-shape.ts',
       ),
+      '@genoffice/pptx-engine/text-warp': resolve(
+        here,
+        '../../packages/pptx-engine/src/text-warp.ts',
+      ),
+      '@genoffice/pptx-engine/glb-bounds': resolve(
+        here,
+        '../../packages/pptx-engine/src/glb-bounds.ts',
+      ),
+      '@genoffice/pptx-engine/model3d-view': resolve(
+        here,
+        '../../packages/pptx-engine/src/model3d-view.ts',
+      ),
       '@genoffice/pptx-engine/anim-presets': resolve(
         here,
         '../../packages/pptx-engine/src/anim-presets.ts',
@@ -92,6 +104,10 @@ export default defineConfig({
         '../../packages/pipelines/src/slides/writer-prompt.ts',
       ),
       '@genoffice/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
+      '@genoffice/pipelines/infographics': resolve(
+        here,
+        '../../packages/pipelines/src/infographics/index.ts',
+      ),
       '@genoffice/docx-engine/metafile': resolve(
         here,
         '../../packages/docx-engine/src/metafile.ts',

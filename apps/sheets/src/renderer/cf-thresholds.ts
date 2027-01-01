@@ -51,7 +51,7 @@ const NAME_DEPTH_LIMIT = 3
 
 // Cell reference with an optional sheet prefix; the second cell of a range
 // never carries a prefix.
-const SHEET_PREFIX = String.raw`(?:(?:'([^']+)'|([A-Za-z0-9_.]+))!)?`
+const SHEET_PREFIX = String.raw`(?:(?:'((?:[^']|'')+)'|([A-Za-z0-9_.]+))!)?`
 const CELL = String.raw`(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})`
 const RANGE_ARGUMENT = new RegExp(
   String.raw`^\s*${SHEET_PREFIX}${CELL}(?::${CELL})?\s*(?:,\s*(-?[0-9]+(?:\.[0-9]+)?)\s*)?$`,
@@ -103,7 +103,7 @@ export async function evaluateThresholdFormula(
       startColumn: Math.min(first.column, second.column),
       endColumn: Math.max(first.column, second.column),
     }
-    const values = await reader.readValues(quoted ?? bare ?? null, range)
+    const values = await reader.readValues(quoted?.replaceAll("''", "'") ?? bare ?? null, range)
     if (values === null) return null
     return aggregate(
       match[1]!.toUpperCase(),
@@ -118,7 +118,7 @@ export async function evaluateThresholdFormula(
     const [, quoted, bare, columnAnchor, column, rowAnchor, row] = match
     if (columnAnchor !== '$' || rowAnchor !== '$') return 0
     const cell = parseAddress(`${column!.toUpperCase()}${row}`)
-    const values = await reader.readValues(quoted ?? bare ?? null, {
+    const values = await reader.readValues(quoted?.replaceAll("''", "'") ?? bare ?? null, {
       startRow: cell.row,
       endRow: cell.row,
       startColumn: cell.column,
@@ -215,10 +215,13 @@ function aggregate(name: string, values: number[], k: number | undefined): numbe
       for (const value of values) if (value > high) high = value
       return values.length === 0 ? 0 : high
     }
-    case 'AVERAGE':
-      return values.length === 0
-        ? null
-        : values.reduce((sum, value) => sum + value, 0) / values.length
+    case 'AVERAGE': {
+      if (values.length === 0) return null
+      const sum = values.reduce((total, value) => total + value, 0)
+      return Number.isFinite(sum)
+        ? sum / values.length
+        : values.reduce((mean, value) => mean + value / values.length, 0)
+    }
     case 'MEDIAN':
       return percentileInc(
         [...values].sort((a, b) => a - b),

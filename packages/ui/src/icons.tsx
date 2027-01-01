@@ -232,6 +232,15 @@ export function IconRetry(props: IconProps) {
 }
 
 /** up-right jump arrow for clickable change rows */
+export function IconMicrophone(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5.8" y="1.8" width="4.4" height="7.6" rx="2.2" />
+      <path d="M3.4 7.6a4.6 4.6 0 0 0 9.2 0M8 12.2v2" />
+    </Svg>
+  )
+}
+
 export function IconArrowUpRight(props: IconProps) {
   return (
     <Svg {...props}>

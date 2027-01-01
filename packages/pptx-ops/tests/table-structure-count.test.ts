@@ -57,6 +57,13 @@ describe('tableStructure count', () => {
     expect(structure({ kind: 'insert-col', index: 2, before: true, count: 2 }).applied).toBe(true)
     expect(table().colWidths).toHaveLength(5)
   })
+
+  it('refuses a count that is not a positive integer and leaves the table as it was', () => {
+    expect(structure({ kind: 'delete-row', index: 1, count: 0 }).applied).toBe(false)
+    expect(structure({ kind: 'delete-row', index: 1, count: -2 }).applied).toBe(false)
+    expect(structure({ kind: 'insert-row', index: 0, count: 1.5 }).applied).toBe(false)
+    expect(table().rowHeights).toHaveLength(4)
+  })
 })
 
 describe('setFont on picked cells', () => {

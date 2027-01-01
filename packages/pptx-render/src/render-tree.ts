@@ -278,8 +278,10 @@ export interface GlyphRun {
   }
   /** Run glow (zero-offset canvas shadow) */
   glow?: { color: string; blurPx: number }
+  /** Shadow cast inside the letters: drawn on the text as outlines only (RenderTextLayout.art) */
+  innerShadow?: RenderShadow
   /** Run reflection: the renderer draws a faded mirrored copy below the baseline */
-  reflection?: boolean
+  reflection?: RenderReflection
   /** Extra per-char spacing spread in by justify alignment (px); draw-only, the editor ignores it and doesn't store it */
   justifyExtraPx?: number
   /** Super/subscript baseline shift (px, positive = up; <a:rPr baseline>), already baked into baselineY */
@@ -391,6 +393,12 @@ export interface ParaFormat {
   hangingPunct: boolean
 }
 
+/** The text with other lines, set where it stands. What was drawn of the ones it had goes. */
+export function withLines(text: RenderTextLayout, lines: TextLine[]): RenderTextLayout {
+  const { art: _drawn, ...rest } = text
+  return { ...rest, lines }
+}
+
 export interface RenderTextLayout {
   lines: TextLine[]
   /** Where the text starts, from each side of the box (px): the body's insets and what the
@@ -427,6 +435,11 @@ export interface RenderTextLayout {
   extrusion?: { color: string; dx: number; dy: number }
   /** WordArt envelope warp: the renderer bends glyphs along the preset's curves */
   txWarp?: { prst: string; adj?: Record<string, number> }
+  /** The letters as shapes (text-art.ts), to be drawn in place of the runs: warped text, and text
+   *  with effects that only its outlines can have. Boxes in the px of the lines */
+  art?: ShapeRenderNode[]
+  /** <a:flatTx>: the text does not turn with its shape */
+  flat?: true
   /** <a:bodyPr> scene3d/sp3d as the file has it (3-D rotation and bevel of the text) */
   scene3d?: Scene3DProps
 }
@@ -454,6 +467,11 @@ export interface ShapeRenderNode extends RenderNodeBase {
   polygonPoints?: number[]
   /** SVG path (local px, d format): custGeom / arc-style presets, fill + stroke */
   pathData?: string
+  /** What a slanted shadow and a reflection of it go by, when that is not the box: a line of text
+   *  casts its shadow from its line box and is reflected at its baseline (local px) */
+  base?: { x: number; y: number; w: number; h: number; stand: number }
+  /** How `pathData` is filled where it crosses itself (even-odd when absent) */
+  fillRule?: 'nonzero'
   /** Fill-only subpath (OOXML path stroke="0", e.g. an arc's pie sector) */
   fillPathData?: string
   /** Stroke-only subpath (OOXML path fill="none", e.g. arcs, brackets) */

@@ -3,7 +3,7 @@ import type { en } from './en'
 export const pt = {
   pickTitle: 'Escolha os documentos que devem ficar iguais entre si',
   pickLead:
-    'O conteúdo comum, como datas, locais e quantias, é uniformizado entre os documentos escolhidos. Os outros arquivos continuam como documentos de referência e nunca são alterados.',
+    'O conteúdo comum, como datas, locais e quantias, é uniformizado entre os documentos escolhidos. Os outros arquivos continuam como documentos de referência e não são uniformizados.',
   pickLater: 'Você pode mudar isso depois, em cada documento.',
   pickSkip: 'Pular',
   pickCancel: 'Cancelar',

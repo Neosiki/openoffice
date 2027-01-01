@@ -74,8 +74,9 @@ export const th = {
   appStatusEquationDisplayOnly: 'สมการนี้แสดงได้ แต่แก้ไขที่นี่ไม่ได้',
   appStatusVideoInserted: 'แทรกวิดีโอแล้ว (ฝังใน pptx เล่นได้ใน PowerPoint)',
   appStatusAudioInserted: 'แทรกเสียงแล้ว (ฝังใน pptx)',
-  appStatusModel3dInserted:
-    'ฝังโมเดล 3D แล้ว (พื้นที่วาดแสดงตัวแทนชั่วคราว ไฟล์โมเดลถูกเก็บไว้ใน pptx)',
+  appStatusModel3dInserted: 'แทรกโมเดล 3 มิติแล้ว: เลือกเพื่อหมุน (PowerPoint แสดงเป็น 3 มิติด้วย)',
+  appStatusModel3dNoPreview: 'ไม่สามารถวาดโมเดล 3 มิติที่นี่ได้ รูปภาพของโมเดลไม่เปลี่ยนแปลง',
+  appStatusModel3dUnreadable: 'ไม่สามารถอ่านโมเดล 3 มิติจากไฟล์นี้ได้',
   appStatusRecordingEmpty: 'การบันทึกว่างเปล่า จึงไม่มีการแทรก',
   appStatusRecordingInserted: 'แทรกการบันทึกหน้าจอลงในสไลด์ปัจจุบันแล้ว (ฝังเป็น webm)',
   appStatusRecording: 'กำลังบันทึกหน้าจอ… คลิก "บันทึกหน้าจอ" อีกครั้งเพื่อหยุดและแทรก',

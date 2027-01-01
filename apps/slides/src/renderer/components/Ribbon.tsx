@@ -101,6 +101,8 @@ import { shapeEffectSections } from '../effect-presets'
 import { PictureIcon } from './picture-icons'
 import { EffectsMenu } from './RibbonPictureMenus'
 import { DropButton, RibbonPictureTab } from './RibbonPictureTab'
+import { RibbonWordArtGroup } from './RibbonWordArt'
+import { RibbonModel3dTab } from './RibbonModel3dTab'
 import { RibbonPlaybackTab } from './RibbonPlaybackTab'
 import { RibbonTableDesignTab, RibbonTableLayoutTab } from './RibbonTableTabs'
 import { RibbonTransitionsTab } from './RibbonTransitionsTab'
@@ -486,6 +488,7 @@ const COLLAPSE_ORDER: Record<string, string[]> = {
   pictureFormat: ['picArrange', 'picStyles', 'picAdjust'],
   playback: ['pbStyles', 'pbEditing', 'pbOptions'],
   smartArtDesign: ['saLayouts', 'saStyles', 'saCreate'],
+  model3dFormat: ['m3dRotation', 'm3dViews'],
 }
 
 /** Bundled seamless texture-fill presets (tiled at natural size when applied). */
@@ -894,7 +897,9 @@ export function Ribbon({
   curAlign,
   table,
   pictures,
+  textEffects,
   media,
+  model3d,
   text,
   curRtl,
   curFontFamily,
@@ -960,6 +965,7 @@ export function Ribbon({
   onInsertMedia,
   onRecordAudio,
   onInsertModel3d,
+  onScreenshot,
   recording,
   onToggleScreenRecord,
   contextElementType,
@@ -1001,7 +1007,7 @@ export function Ribbon({
   const themeGrid = useContext(ColorPickerThemeContext)
   const contextTabs = contextTabsFor(
     contextElementType,
-    media ? 'media' : smartArt.node ? 'diagram' : null,
+    media ? 'media' : smartArt.node ? 'diagram' : model3d ? 'model3d' : null,
   )
 
   const [tab, setTab] = useState<MainTab | ContextTab>('home')
@@ -1434,6 +1440,7 @@ export function Ribbon({
     onInsertMedia,
     onRecordAudio,
     onInsertModel3d,
+    onScreenshot,
     onInsertSmartArt,
     smartArt,
     onInsertTable,
@@ -2541,6 +2548,8 @@ export function Ribbon({
               dropBorder: dropPictureBorder,
             }}
           />
+        ) : tab === 'model3dFormat' ? (
+          <RibbonModel3dTab rb={tabCtx} model={model3d} onAltText={pictures.altText} />
         ) : tab === 'playback' && media ? (
           <RibbonPlaybackTab rb={tabCtx} tab={media} />
         ) : tab === 'shapeFormat' ? (
@@ -2833,6 +2842,12 @@ export function Ribbon({
                 />
               </DropButton>
             </Group>
+            <div className="ribbon-sep" />
+            <RibbonWordArtGroup
+              rb={tabCtx}
+              tools={textEffects}
+              onFill={(hex, theme) => (editing ? onTextColor : onElementTextColor)(hex, theme)}
+            />
           </>
         ) : null}
       </div>

@@ -23,7 +23,7 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
-import { parseFileToText, type ParsedFile } from '@genoffice/file-parse'
+import { parseFileToText, decodeTextBytes, type ParsedFile } from '@genoffice/file-parse'
 import {
   createXmindDocumentFromOutline,
   OUTLINE_KIND_MARKS,
@@ -235,29 +235,6 @@ export async function buildDeck(ops: Op[]): Promise<Uint8Array> {
 
 // ---- the notice for a markdown source with withheld spans ----
 
-const FATAL_UTF8 = new TextDecoder('utf-8', { fatal: true })
-const WINDOWS_1252 = new TextDecoder('windows-1252')
-
-/** The file's own text, decoded the way the reader decodes a text file. */
-function decodeText(bytes: Uint8Array): string | null {
-  // UTF-32BE (00 00 FE FF) is not UTF-16BE (FE FF) and must not fall through
-  // to UTF-8 / windows-1252. UTF-32LE is the UTF-16LE BOM plus two NULs.
-  if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 0xfe && bytes[3] === 0xff) return null
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    if (bytes[2] === 0 && bytes[3] === 0) return null
-    return new TextDecoder('utf-16le').decode(bytes.subarray(2))
-  }
-  if (bytes[0] === 0xfe && bytes[1] === 0xff)
-    return new TextDecoder('utf-16be').decode(bytes.subarray(2))
-  const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-  const payload = bom ? bytes.subarray(3) : bytes
-  try {
-    return FATAL_UTF8.decode(payload)
-  } catch {
-    return WINDOWS_1252.decode(payload)
-  }
-}
-
 /** yes/no answers by path + size + mtime; never text */
 const noticeCache = new Map<string, boolean>()
 const NOTICE_CACHE_MAX = 32
@@ -293,7 +270,7 @@ export async function markdownRedactionNotice(
   let own: string | null
   try {
     parsed = await (deps.parse ?? parseFileToText)(path)
-    own = decodeText(await (deps.readBytes ?? readFile)(path))
+    own = decodeTextBytes(await (deps.readBytes ?? readFile)(path))
   } catch {
     return false
   }

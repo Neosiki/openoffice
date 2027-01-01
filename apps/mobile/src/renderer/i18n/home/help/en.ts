@@ -143,6 +143,26 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew109PdfRead:
+    'Reading PDFs: see two pages side by side, make the paper cream or dark, or show only the text. The app can also read aloud with a voice on your device.',
+  homeHelpNew109PdfStudy:
+    'Writing and studying in PDFs: brush and dashed pens, more note papers, and pictures. Turn handwriting into text and cover what you want to memorize with tape. If you record while you write, tap your writing while listening to hear the sound from that moment.',
+  homeHelpNew109Drive:
+    'Google Drive: connect it in Settings to open and edit the files you choose in Drive. Saving puts them back in Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: in workbooks with very many values, undoing a change and then saving could erase the values of some cells. This is fixed. Please check files you saved that way for missing values.',
+  homeHelpNew109SheetTouch:
+    'Excel: double-tapping a cell often did not open it, and Paste in the cell menu did nothing. Both are fixed.',
+  homeHelpNew109Voice:
+    'Voice notes: memos you write while recording appear within the text, and a transcript can be made into a text, Excel or CSV file. If no sound comes in, you can switch to another microphone.',
+  homeHelpNew109Scan:
+    'Scans: text in a scanned PDF can be recognized on your device, so you can search and copy it. The app could also close while scanning many pages. This is fixed.',
+  homeHelpNew109PdfLarge:
+    'PDF: the screen no longer freezes for seconds when you write in or save a large document. When you start editing, the pen you used last writes right away.',
+  homeHelpNew109Hwp:
+    'HWP: choose the alignment right from the toolbar. Text deleted while changes were tracked used to show and be saved as ordinary text. This is fixed.',
+  homeHelpNew109IosHangul:
+    'iPhone and iPad: Korean typed into an Excel cell came out garbled. This is fixed. If you still see it, please tell us with Send feedback.',
   homeHelpNew108Voice:
     'New: voice notes. Record a meeting or a conversation and read who said what. The writing down happens on your device; the speech models (about 640 MB) are downloaded once.',
   homeHelpNew108PdfInk:

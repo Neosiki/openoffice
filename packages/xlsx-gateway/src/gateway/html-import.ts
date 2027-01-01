@@ -83,6 +83,76 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   para: '\u00b6',
 }
 
+/// The names of U+00A0 to U+00FF in their order. Case tells the accented
+/// letters apart (Eacute, eacute).
+const LATIN1_ENTITIES = (
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo ' +
+  'not shy reg macr deg plusmn sup2 sup3 acute micro para middot ' +
+  'cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde ' +
+  'Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ' +
+  'ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc ' +
+  'Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil ' +
+  'egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ' +
+  'ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+).split(' ')
+
+/// Signs that tables of prices, statistics and catalogues use.
+const SIGN_ENTITIES: Readonly<Record<string, string>> = {
+  trade: '\u2122',
+  larr: '\u2190',
+  uarr: '\u2191',
+  rarr: '\u2192',
+  darr: '\u2193',
+  harr: '\u2194',
+  rArr: '\u21d2',
+  hArr: '\u21d4',
+  le: '\u2264',
+  ge: '\u2265',
+  ne: '\u2260',
+  asymp: '\u2248',
+  minus: '\u2212',
+  infin: '\u221e',
+  radic: '\u221a',
+  sum: '\u2211',
+  permil: '\u2030',
+  prime: '\u2032',
+  Prime: '\u2033',
+  dagger: '\u2020',
+  Dagger: '\u2021',
+  lsaquo: '\u2039',
+  rsaquo: '\u203a',
+  sbquo: '\u201a',
+  bdquo: '\u201e',
+  alpha: '\u03b1',
+  beta: '\u03b2',
+  gamma: '\u03b3',
+  delta: '\u03b4',
+  Delta: '\u0394',
+  mu: '\u03bc',
+  pi: '\u03c0',
+  sigma: '\u03c3',
+  Sigma: '\u03a3',
+  Omega: '\u03a9',
+  spades: '\u2660',
+  clubs: '\u2663',
+  hearts: '\u2665',
+  diams: '\u2666',
+  zwnj: '\u200c',
+  zwj: '\u200d',
+}
+
+function namedEntity(name: string): string | undefined {
+  if (Object.hasOwn(SIGN_ENTITIES, name)) return SIGN_ENTITIES[name]
+  const latin1 = LATIN1_ENTITIES.indexOf(name)
+  if (latin1 >= 0) return String.fromCharCode(0xa0 + latin1)
+  const lower = name.toLowerCase()
+  return Object.hasOwn(NAMED_ENTITIES, lower) ? NAMED_ENTITIES[lower] : undefined
+}
+
+/// Browsers read &#128; to &#159; as the windows-1252 characters old programs meant.
+const windows1252 = (code: number): string =>
+  new TextDecoder('windows-1252').decode(Uint8Array.of(code))
+
 export function decodeHtmlEntities(text: string): string {
   if (!text.includes('&')) return text
   return text.replace(
@@ -94,9 +164,10 @@ export function decodeHtmlEntities(text: string): string {
         if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match
         // Surrogates cannot be written directly into an XML text node.
         if (code >= 0xd800 && code <= 0xdfff) return match
+        if (code >= 0x80 && code <= 0x9f) return windows1252(code)
         return String.fromCodePoint(code)
       }
-      return NAMED_ENTITIES[body.toLowerCase()] ?? match
+      return namedEntity(body) ?? match
     },
   )
 }
@@ -574,18 +645,19 @@ export async function htmlTablesToXlsxBuffer(
   defaultSheetName = 'Sheet1',
 ): Promise<Buffer> {
   if (tables.length === 0) throw new Error('The HTML page has no tables.')
+  // Excel takes names that differ only in case for the same one
   const used = new Set<string>()
   const numberedBase = defaultSheetName.replace(/[0-9]+$/, '')
   const worksheets = tables.map((table, index) => {
     const base = table.name ?? (index === 0 ? defaultSheetName : `${numberedBase}${index + 1}`)
     let name = base
     let suffix = 2
-    while (used.has(name)) {
+    while (used.has(name.toLowerCase())) {
       const tail = ` (${suffix})`
       name = `${base.slice(0, cutSheetNameUnits(base, 31 - tail.length))}${tail}`
       suffix += 1
     }
-    used.add(name)
+    used.add(name.toLowerCase())
     return { name, rows: table.rows, merges: table.merges }
   })
   return xlsxBufferFromSheets(worksheets)

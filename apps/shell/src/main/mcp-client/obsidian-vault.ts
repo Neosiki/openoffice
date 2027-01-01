@@ -11,7 +11,11 @@ import {
 } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { tempPathBeside } from '@genoffice/electron-utils/atomic-write'
-import { ATTACHABLE_IMAGE_EXTS, ATTACHABLE_IMAGE_MAX_BYTES } from '@genoffice/file-parse'
+import {
+  ATTACHABLE_IMAGE_EXTS,
+  ATTACHABLE_IMAGE_MAX_BYTES,
+  hidingMarksOf,
+} from '@genoffice/file-parse'
 import { atomicWriteFile } from '../atomic-write'
 import {
   comparablePath,
@@ -390,11 +394,19 @@ export function extractFrontmatterAndTags(text: string): { frontmatter: string; 
   return { frontmatter, tags: [...tags] }
 }
 
+/**
+ * What a `[[...]]` points at, without its alias or size and its heading. Inside a table the
+ * pipe is written `\|`, so that it does not end the cell.
+ */
+function wikilinkTarget(inner: string): string {
+  return inner.split(/\\?\|/)[0]?.split('#')[0]?.trim() ?? ''
+}
+
 function extractWikilinks(text: string): string[] {
   const clean = stripCodeBlocks(text)
   const targets = new Set<string>()
   for (const match of clean.matchAll(/(?<!!)\[\[([^[\]\r\n]+)\]\]/g)) {
-    const raw = (match[1] ?? '').split('|')[0]?.split('#')[0]?.trim() ?? ''
+    const raw = wikilinkTarget(match[1] ?? '')
     if (raw) targets.add(raw)
   }
   return [...targets]
@@ -450,7 +462,7 @@ export function extractMarkdownImageRefs(text: string): MarkdownImageRef[] {
 
   // Obsidian wikilink embeds: ![[photo.png]] or ![[assets/photo.png|300]]
   for (const m of clean.matchAll(/!\[\[([^[\]\r\n]+)\]\]/g)) {
-    const inner = (m[1] ?? '').split('|')[0]?.split('#')[0]?.trim() ?? ''
+    const inner = wikilinkTarget(m[1] ?? '')
     if (inner) push(m[0], inner, true)
   }
   // Standard Markdown images: ![alt](path/to/image.png "title") or ![alt](<path with space.png>)
@@ -777,6 +789,22 @@ function insertUnderHeading(source: string, heading: string, content: string): s
   return lines.join(eol)
 }
 
+/**
+ * The text of a note about to be written back, byte order mark included, or null when it is
+ * not UTF-8. Such a note must not be decoded leniently: every byte that does not fit would
+ * be saved as a replacement character, and the words would be gone.
+ */
+function utf8TextOf(bytes: Buffer): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+const notUtf8 = (relPath: string): string =>
+  `${relPath} is not saved as UTF-8, so changing it here would damage its text. Ask the person to open it and save it as UTF-8 first.`
+
 // ---- 7 tool executors -------------------------------------------------------
 
 async function readNoteTextForAi(absPath: string, deps: ObsidianVaultDeps): Promise<string | null> {
@@ -799,6 +827,11 @@ async function readNoteTextForAi(absPath: string, deps: ObsidianVaultDeps): Prom
   }
 }
 
+/** One spelling for case and for Hangul in pieces, which vaults from a Mac have */
+function foldForSearch(text: string): string {
+  return text.normalize('NFC').toLowerCase()
+}
+
 export async function executeObsidianTool(
   toolName: string,
   input: Record<string, unknown>,
@@ -813,11 +846,12 @@ export async function executeObsidianTool(
     if (!picked.ok) return err(picked.error)
     const folderPrefix =
       typeof input.folder === 'string'
-        ? input.folder
-            .trim()
-            .replace(/\\/g, '/')
-            .replace(/^\/+|\/+$/g, '')
-            .toLowerCase()
+        ? foldForSearch(
+            input.folder
+              .trim()
+              .replace(/\\/g, '/')
+              .replace(/^\/+|\/+$/g, ''),
+          )
         : ''
     const tagFilter = normalizeTagFilter(input.tag)
     const limit = clampInt(input.limit, DEFAULT_LIST_LIMIT, 1, MAX_LIST_LIMIT)
@@ -827,7 +861,7 @@ export async function executeObsidianTool(
     for (const vault of picked.vaults) {
       const notes = await scanVaultNotes(vault.path, platform)
       for (const note of notes) {
-        if (folderPrefix && !note.relPath.toLowerCase().startsWith(`${folderPrefix}/`)) continue
+        if (folderPrefix && !foldForSearch(note.relPath).startsWith(`${folderPrefix}/`)) continue
         const text = await readNoteTextForAi(note.absPath, deps)
         const { tags } = text !== null ? extractFrontmatterAndTags(text) : { tags: [] as string[] }
         if (tagFilter && !tags.includes(tagFilter)) continue
@@ -862,7 +896,7 @@ export async function executeObsidianTool(
     if (!picked.ok) return err(picked.error)
     const tagFilter = normalizeTagFilter(input.tag)
     const limit = clampInt(input.limit, DEFAULT_SEARCH_LIMIT, 1, MAX_SEARCH_LIMIT)
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const terms = foldForSearch(query).split(/\s+/).filter(Boolean)
     const matches: {
       vault: string
       relPath: string
@@ -880,12 +914,12 @@ export async function executeObsidianTool(
         const { frontmatter, tags } =
           safeText !== null ? extractFrontmatterAndTags(safeText) : { frontmatter: '', tags: [] }
         if (tagFilter && !tags.includes(tagFilter)) continue
-        const text = safeText ?? ''
-        const lowerTitle = note.title.toLowerCase()
-        const lowerPath = note.relPath.toLowerCase()
-        const lowerFm = frontmatter.toLowerCase()
+        const text = (safeText ?? '').normalize('NFC')
+        const lowerTitle = foldForSearch(note.title)
+        const lowerPath = foldForSearch(note.relPath)
+        const lowerFm = foldForSearch(frontmatter)
         const lowerBody = text.toLowerCase()
-        const tagBlob = tags.map((t) => `#${t}`).join(' ')
+        const tagBlob = tags.map((t) => `#${t.normalize('NFC')}`).join(' ')
         let score = 0
         for (const term of terms) {
           const tClean = term.replace(/^#/, '')
@@ -1052,7 +1086,8 @@ export async function executeObsidianTool(
           `Note "${recheck.relPath}" is currently open in an editor tab. Edit it in the open tab instead.`,
         )
       }
-      const current = await readFile(recheck.absPath, 'utf8')
+      const current = utf8TextOf(await readFile(recheck.absPath))
+      if (current === null) return err(notUtf8(recheck.relPath))
       let next: string
       if (typeof input.heading === 'string' && input.heading.trim()) {
         const inserted = insertUnderHeading(current, input.heading, input.content as string)
@@ -1094,12 +1129,22 @@ export async function executeObsidianTool(
           `Note "${recheck.relPath}" is currently open in an editor tab. Edit it in the open tab instead.`,
         )
       }
+      // The AI read the hidden words of the note as their placeholders: writing the note
+      // anew would put the placeholders in their place, and a replacement could change
+      // words it never saw. Adding to the end (append_note) leaves them as they are.
+      const bytes = await readFile(recheck.absPath)
+      if ((await hidingMarksOf(recheck.absPath, bytes)) !== 'none') {
+        return err(
+          `${recheck.relPath} holds text hidden from the AI, which update_note would change or lose. Use append_note to add to it, or ask the person to edit it in its tab.`,
+        )
+      }
       let next: string
       if (hasReplace) {
         const oldText = input.old_text as string
         const newText = input.new_text as string
         if (!oldText) return err('old_text must not be empty.')
-        const current = await readFile(recheck.absPath, 'utf8')
+        const current = utf8TextOf(await readFile(recheck.absPath))
+        if (current === null) return err(notUtf8(recheck.relPath))
         const first = current.indexOf(oldText)
         if (first < 0) return err(`old_text was not found in ${recheck.relPath}.`)
         if (input.replace_all === true) {

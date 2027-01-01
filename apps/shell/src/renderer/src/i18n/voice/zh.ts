@@ -16,7 +16,8 @@ export const zh = {
   openOne: '打开 {name}',
   deleteOne: '删除 {name}',
   models: '语音转文字模型',
-  modelsDesc: '把录音转成文字的模型在这台电脑上占用 {size}。删除后，下次需要时会重新下载。',
+  modelsDesc:
+    '把录音和语音输入转成文字的模型在这台电脑上占用 {size}。删除后，下次需要时会重新下载。',
   modelsDelete: '删除模型',
   modelsConfirm: '要删除语音转文字模型吗？正在转文字的会停止。录音和文字会保留。',
   modelsFailed: '无法删除模型。',

@@ -4,11 +4,11 @@ GenOffice parla il Model Context Protocol, così un agente di programmazione pu�
 
 ## Registrarlo dall'app
 
-È in **Impostazioni ▸ Integrazioni** che si fa questa cosa. Il pannello ha due metà, e puoi usare una sola o entrambe.
+Si fa in **Impostazioni ▸ Integrazioni**, nella sezione **Usare GenOffice da altri programmi di IA**.
 
-**La skill.** Una riga per ogni agente di programmazione trovato su questa macchina — Claude Code, la cartella condivisa `~/.agents` (letta da Codex, Cursor, Gemini CLI, Copilot CLI e OpenCode), Windsurf —, ognuna con **Installa**, **Aggiorna** e **Disinstalla**, più **Installa in un'altra cartella…**, **Scarica skill (zip)** e **Copia percorso**. Se il tuo assistente non è in elenco, indica a GenOffice una cartella da cui legge `SKILL.md`, oppure salva lo zip e lascia che lo installi l'assistente. Skill e MCP possono stare fianco a fianco: l'assistente sceglie uno dei due, e fanno esattamente le stesse cose. Una copia installata in precedenza nella cartella di uno di questi cinque strumenti resta elencata sotto la riga della cartella condivisa e continua a essere aggiornata; quando la cartella condivisa ha la skill, puoi rimuovere quella copia.
+**Un clic per programma.** Ogni programma di IA trovato su questa macchina ha una riga: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Collega** mostra prima il file che scriverà, poi aggiunge GenOffice alle impostazioni MCP di quel programma. Se il programma legge le skill, installa anche la skill. **Scollega** toglie la voce MCP e lascia la skill. Se un altro programma usa già il nome `ieumoffice`, la riga offre **Sostituisci**. Se il file di impostazioni contiene commenti che l'app non può mantenere, la riga mostra la voce da incollare. **Verifica la connessione** avvia il server una volta, come farebbe un programma di IA, e dice quanti strumenti offre. Claude Desktop mostra gli strumenti di GenOffice dopo che lo chiudi del tutto e lo riapri; gli altri in una nuova conversazione o finestra.
 
-**MCP.** Sono offerti due percorsi: **Avviato dall'assistente (consigliato)**, dove aggiungi la configurazione mostrata al tuo client e l'assistente avvia da solo il server, e il **Server HTTP locale**, che l'app esegue al posto tuo. In entrambi i casi l'assistente finisce per parlare con GenOffice e tu non digiti mai un comando.
+**A mano.** **Configura a mano** contiene il resto: la sola skill (per agente, in un'altra cartella, come zip o con `npx`), il comando di Claude Code e il JSON da incollare, il **Server HTTP locale** che l'app può eseguire al posto tuo e la riga di comando `ieumoffice`. **Vedi la guida per ogni programma** apre la guida passo passo sul sito.
 
 ## Registrarlo dalla riga di comando
 

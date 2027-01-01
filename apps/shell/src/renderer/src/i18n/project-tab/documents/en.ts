@@ -1,7 +1,7 @@
 export const en = {
   pickTitle: 'Pick the documents to keep in line',
   pickLead:
-    'Shared content such as dates, places and amounts is aligned between the documents you pick. The other files stay reference documents and are never changed.',
+    'Shared content such as dates, places and amounts is aligned between the documents you pick. The other files stay reference documents and are not aligned.',
   pickLater: 'You can change this for each document later.',
   pickSkip: 'Skip',
   pickCancel: 'Cancel',

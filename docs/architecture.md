@@ -62,8 +62,9 @@ packages/voice-note    녹음 노트 파일과 고치기(ZIP 읽기·쓰기, 글
 packages/voice-recorder
                        녹음 프로그램 `ieum-voice-recorder`, 소리 파일을 푸는 `ieum-voice-tool`, 둘이 쓰는 Rust 핵심과
                        앱 쪽 연결 코드. 핵심은 Android와 iPhone도 함께 쓴다(결정 0260)
-packages/speech        받아쓰기와 화자 나누기. 모델 받기, 차례, 따로 뜨는 프로세스. 녹음 노트와 영상 편집기가 함께 쓴다.
-                       엔진은 vendor/speech-kit이 빌드할 때 받는다
+packages/speech        받아쓰기와 화자 나누기. 모델 받기, 차례, 따로 뜨는 프로세스. 녹음 노트, 말로 적기, 영상 편집기가 함께 쓴다.
+                       받아쓰는 엔진은 vendor/tinyasr이고 ieum-voice-tool에 들어 있다(결정 0315). 화자를 나누는 엔진은
+                       vendor/speech-kit이 빌드할 때 받는다
 packages/hwp5-wasm     HWP 5 OLE2 복합 문서 컨테이너 읽기·다시 쓰기·변경 추적 스트림 제거(Rust WebAssembly, 미리 빌드해 `pkg/`에 둠).
                        한글 편집기 저장 보정과 터미널 명령어(`hwp apply`)가 JS `cfb` 대신 기본으로 쓴다(결정 0156)
 packages/file-parse/native/parse-sidecar
@@ -129,7 +130,7 @@ EPUB 편집기 화면 ── epub:read-chapter·apply-edits·save 등 ──→ 
 
 1. **녹음.** 앱이 녹음기를 띄우고 통로로 붙는다. 녹음기는 자기를 한 번 더 띄워 앱과 떨어진다. 소리는 앱을 거치지 않고 녹음기가 바로 쓴다. 앱이 오류로 꺼지면 녹음기가 앱을 다시 띄우고, 새 앱은 `recorder.json`을 보고 같은 녹음에 붙는다. 녹음기가 꺼지면 앱이 같은 폴더로 다시 띄운다.
 2. **소리 파일 열기.** 압축된 소리는 바이트 그대로 노트에 넣고, 나머지는 Opus로 압축한다. PC는 엔진이 읽을 16kHz 소리를 임시 파일로 함께 만들고, 글로 다 옮기면 지운다. 휴대폰은 엔진이 노트의 소리를 바로 읽는다.
-3. **글로 옮기기.** 앱 전체에서 한 번에 하나다(영상 편집기의 자막도 같은 차례에 선다). 모델 하나를 프로세스 하나가 올리고, 그 프로세스가 끝난 뒤에 다음 모델을 올린다. 들은 것은 조각마다 `heard.json`에 먼저 쓰고 화면에 보인다. 탭이나 앱을 닫으면 멈추고, 노트를 다시 열면 된 데서부터 잇는다. 여유가 있는 PC는 녹음하는 동안 미리 해 둔다(`apps/voice/src/main/ahead.ts`). 받아쓴 조각은 `heard.json`에, 화자는 남아 있는 프로세스 하나에 쌓인다. 누가 말했는지는 소리가 다 있어야 말할 수 있어, 그 글은 녹음이 끝난 뒤에 노트에 들어간다.
+3. **글로 옮기기.** 앱 전체에서 한 번에 하나다(영상 편집기의 자막도 같은 차례에 선다). 모델 하나를 프로세스 하나가 올리고, 그 프로세스가 끝난 뒤에 다음 모델을 올린다. 들은 것은 조각마다 `heard.json`에 먼저 쓰고 화면에 보인다. 탭이나 앱을 닫으면 멈추고, 노트를 다시 열면 된 데서부터 잇는다. 여유가 있는 PC는 녹음하는 동안 미리 해 둔다(`apps/voice/src/main/ahead.ts`). 미리 하는 것은 화자 듣기이고, 들은 것은 남아 있는 프로세스 하나에 쌓인다. 글은 화자를 알아야 옮길 수 있어 녹음이 끝난 뒤에 옮긴다. 누가 말했는지는 소리가 다 있어야 말할 수 있어, 그 글은 녹음이 끝난 뒤에 노트에 들어간다.
 4. **저장.** 엔진이 들은 것과 사람이 고친 것을 따로 둔다. 들은 글은 묻지 않고 파일에 남기고, 사람이 고친 글은 사람이 저장할 때만 쓴다. 새 파일을 다 쓴 뒤 바꿔치기하고, 다시 열어 소리를 맞대어 본 다음에야 작업 폴더의 소리를 지운다.
 5. **문서와 AI.** 문서는 노트를 마크다운으로 만든 뒤 이미 있는 변환(워드, 한글)을 거친다. AI와 MCP에는 `noteTextForAi`가 만든 글만 간다.
 
@@ -266,7 +267,7 @@ AI 창(아홉 편집기, 프로젝트 탭)
 
 ## 문서 묶음이 지나는 길 (결정 0287)
 
-프로젝트의 문서들이 함께 쓰는 값을 한곳에 두고, 바뀌면 문서마다 옛 값을 찾아 사람이 누를 때 고친다. AI도 문서 엔진도 쓰지 않는다. 찾기와 새 바이트 만들기는 워커 스레드, 판단과 쓰기는 껍데기 앱 뒷단, 화면은 껍데기 렌더러의 프로젝트 탭이다.
+프로젝트의 문서들이 함께 쓰는 값을 한곳에 두고, 바뀌면 문서마다 옛 값을 찾아 사람이 누를 때 고친다. 맞추기에는 AI도 문서 엔진도 쓰지 않는다. 찾기와 새 바이트 만들기는 워커 스레드, 판단과 쓰기는 껍데기 앱 뒷단, 화면은 껍데기 렌더러의 프로젝트 탭이다.
 
 ```
 프로젝트 탭 (껍데기 렌더러 ?mode=project&project=<id>, src/renderer/src/project/)
@@ -281,7 +282,9 @@ apps/shell/src/main/projects/bundle/   (Electron을 가져오지 않는다)
  │   │      values/  날짜·시각·금액·글 찾기와 같은 표기로 쓰기(순수 함수)
  │   ├ suggest.ts · links.ts   되풀이되는 값, 이어진 엑셀 칸
  │   ├ for-ai.ts · proposals.ts   AI 요청에 붙일 공통 내용, AI의 제안
- │   └ aligner.ts → preview.ts · align.ts · revert.ts · standing.ts · document-write.ts · copies.ts · marks.ts
+ │   ├ aligner.ts → preview.ts · align.ts · revert.ts · standing.ts · document-write.ts · copies.ts · marks.ts
+ │   ├ revisions.ts → revise/   AI가 고친 것을 넣기, 넣지 않은 곳(아래 "있는 문서를 고칠 때")
+ │   └ freed.ts    문서가 비었을 수 있다고 알리기(저장, 탭 닫힘, AI가 끝남)
  └ on-save.ts    편집기에서 바꾼 공통 값 알아채기
 apps/shell/src/main/project-bundles.ts   탭·떼어 낸 창·복구 사본·색인·출처 기록을 이어 준다
 ```
@@ -289,17 +292,17 @@ apps/shell/src/main/project-bundles.ts   탭·떼어 낸 창·복구 사본·색
 **[N곳 맞추기]를 누르면**
 
 1. 화면은 미리 보기의 id와 고른 자리의 id만 보낸다. 뒷단은 기억해 둔 미리 보기에서 자리를 찾고, 공통 내용이 보인 때와 같은지 본다. 다르면 `stale`이고 다시 찾는다. 같은 프로젝트의 맞추기가 돌고 있으면 `busy`다.
-2. 문서마다 차례로, 그 문서의 쓰기 잠금을 잡는다(`withDocumentWriteLock`, 편집기의 저장이 쓰는 잠금). 탭이 다른 표기의 경로로 열었으면 그 잠금들도 함께 잡는다.
+2. 문서마다 차례로, 그 문서의 차례를 얻고(`DocumentWriter.inTurn`) 쓰기 잠금을 잡는다(`withDocumentWriteLock`, 편집기의 저장이 쓰는 잠금). 탭이 다른 표기의 경로로 열었으면 그 잠금들도 함께 잡는다.
 3. 지금 써도 되는 문서인지 본다(`standing.ts`). 안 되면 그 문서만 까닭과 함께 빠진다.
 4. 워커가 파일을 읽어 해시를 견주고, 글자를 바꾼 바이트를 만들어 다시 읽어 검사한다(`rewrite.ts`).
 5. 고치기 전 사본과 기록을 남긴다(`copies.ts`).
-6. 임시 파일에 쓴 뒤, 바꿔치기 직전에 3번과 해시를 한 번 더 보고 이름을 바꾼다. 기록에 마침을 표시하고 잠금을 놓는다.
-7. 그 문서를 보이는 탭을 모두 다시 연다(`TabManager.reopenFile`). 자리·나눈 칸·제목은 그대로이고 편집기만 새로 만든다. 그다음 잠금을 다시 잡아 해시를 견준다. 기다리던 저장이 옛 글을 다시 썼으면 탭을 또 열고 "그 사이 문서가 바뀌었다"로 답한다.
+6. 임시 파일에 쓴 뒤, 바꿔치기 직전에 3번과 해시를 한 번 더 보고 이름을 바꾼다. 잠금을 놓는다.
+7. 그 문서를 보이는 탭을 모두 다시 연다(`TabManager.reopenFile`). 자리·나눈 칸·제목은 그대로이고 편집기만 새로 만든다(`DocumentWriter.settle`). 쓰는 바로 그때 사람이 쓰기 시작해 다시 열지 못한 탭이 있으면 쓰기 전 바이트로 돌려놓고 "저장하지 않은 변경이 있다"로 답한다. 그다음 잠금을 다시 잡아 해시를 견준다. 저장이 옛 글을 다시 썼으면 탭을 또 열고 "그 사이 문서가 바뀌었다"로 답한다. 둘 다 아니면 기록에 마침을 표시한다.
 8. 확실한 곳인데 빠진 자리를 `kept`로 적고, 쓴 파일을 다시 읽어 남은 것을 센다. 편집기에 노란 표시를 다시 물으라고 알린다(`onAlignMarksChanged`).
 
-되돌리기도 2·3·6·7번을 같은 코드로 지난다.
+되돌리기도 2·3·6·7번을 같은 코드로 지난다. 차례는 앱이 고치는 것끼리만 지킨다. 7번이 끝나야 다음 것이 쓴다. 편집기의 저장은 차례를 기다리지 않고 쓰기 잠금만 잡는다.
 
-**저장에서 알림 줄까지.** 편집기 일곱의 뒷단이 저장에 성공할 때마다 `noteDocumentWritten`(`packages/electron-utils`)으로 경로, 창, 자동 저장인지를 알린다. 공통 내용이 있는 프로젝트의 만드는 문서는 열 때 값이 든 문단을 메모리에 기억해 두고, 사람이 저장했거나 자동 저장된 문서를 떠날 때 다시 읽어 견준다. 말할 것이 있으면 `save-notices.ts`가 그 탭의 편집기 화면을 줄 높이만큼 내리고(`TabManager.setLineAbove`), 껍데기 화면이 빈 자리에 줄을 그린다. 편집기는 이 줄을 모른다.
+**저장에서 알림 줄까지.** 편집기 일곱의 뒷단이 저장에 성공할 때마다 `noteDocumentWritten`(`packages/electron-utils`)으로 경로, 창, 자동 저장인지를 알린다. 공통 내용이 있는 프로젝트의 만드는 문서는 열 때 값이 든 문단을 메모리에 기억해 두고, 사람이 저장했거나 자동 저장된 문서를 떠날 때 다시 읽어 견준다. 말할 것이 있으면 `save-notices.ts`가 그 탭의 편집기 화면을 줄 높이만큼 내리고(`TabManager.setLineAbove`), 껍데기 화면이 빈 자리에 줄을 그린다. 편집기는 이 줄을 모른다. 맡긴 AI가 고치는 문서의 줄(`projects/work/notices.ts`)도 이 길을 쓴다. 한 탭에는 한 줄이고 공통 값의 줄이 먼저다.
 
 **노란 표시.** 편집기가 문서를 연 뒤 `projectFolderApi.alignMarks()`로 자기 문서의 확인하지 않은 자리를 묻고, 새로 쓴 글과 앞뒤 글자로 찾아(`locateAlignMarks`, 엑셀은 칸 주소로) 자기 표시로 그린다.
 
@@ -321,8 +324,12 @@ apps/shell/src/main/projects/work/   (Electron을 가져오지 않는다)
  │   └ runs.ts · errands.ts     도는 실행, 마무리 답의 자리
  ├ runner.ts → work-loop.ts → transport.ts   문서 하나의 실행(AgentLoop)
  │   │   brief.ts · ask.ts · reading.ts       지시문, 질문 카드, 읽기 도구
- │   └ writers/                               text.ts · workbook.ts · slides.ts
- ├ landing.ts                 파일을 폴더에 놓기(writeNewDocument)
+ │   └ writers/                               text.ts · workbook.ts · slides.ts · edit.ts(있는 문서와 복사본)
+ ├ bases.ts · holds.ts · apply.ts   있는 문서의 바탕 바이트, 문서가 비기를 기다리기, 다 고친 것을 넣기
+ ├ sources.ts · source-texts.ts · source-changes.ts   문서를 만든 자료의 그때 글, 바뀌었는지, 무엇이 달라졌는지
+ ├ landing.ts                 새 파일을 폴더에 놓기(writeNewDocument)
+ ├ written.ts                 끝난 문서의 역할·재료·드라이브 표시
+ ├ notices.ts                 고치는 문서의 편집기 위 한 줄
  └ happenings.ts → conversation.ts · closing.ts   대화의 줄, 문서의 대화, 마무리 답
 apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절전, 앱 종료를 이어 준다
 ```
@@ -337,6 +344,18 @@ apps/shell/src/main/project-work.ts   창, 변환기, 드라이브, 알림, 절�
 6. 파일의 해시를 기록에 적은 뒤 `writeNewDocument`로 폴더에 쓴다. 쓰자마자 앱이 꺼져도 다음에 켤 때 해시로 그 파일을 찾아 끝난 것으로 한다.
 7. 드라이브 표시, 최근 파일과 색인, 문서의 역할과 재료(`documentMade`)를 잇는다. 상태가 디스크에 적힌 뒤에 대화의 줄, 문서의 대화, 알림이 따라온다.
 8. 그 메시지의 문서가 모두 끝나고 답할 것이 있으면 마무리 답을 한 번 쓴다.
+
+**있는 문서를 고칠 때 (결정 0307)**
+
+1. `checkRequest`가 고치거나 복사할 문서를 디스크의 이름으로 찾고, `Revisions.mayChange`로 고칠 수 있는지 본다. 하나라도 고치는 것이면 계획이 된다. [시작]을 누르면 `mayChange`를 다시 보고, 역할을 정하지 않은 문서를 만드는 문서로 적는다(`taken-up.ts`).
+2. 자리가 나면 `holds.ts`가 문서가 비었는지 묻는다(`Revisions.heldBy`). 아니면 자리를 쓰지 않고 기다리며 다음 문서로 넘어간다. `bundle/freed.ts`가 저장·탭 닫힘·AI가 끝남을 알리면 다시 묻고, 알려 줄 것이 없는 까닭(다른 프로그램, 복구 사본)은 5초마다 묻는다.
+3. 실행을 시작하며 `bases.ts`가 지금 바이트를 `project-work/<프로젝트 id>/<일 id>.base`에 두고, `told-sources.ts`가 AI에게 줄 자료의 달라진 줄을 셈하고 드라이브 표시를 본다.
+4. `writers/edit.ts`가 두 도구를 준다. 문서를 번호 붙은 줄로 보이고(`revise/view.ts`), 바꾸기를 받을 때마다 `Reviser.revise`로 바탕에 해 본다. 읽기와 바꾸기는 맞추기와 같은 워커 스레드에서 한다(`WorkerPool` 하나를 `reader.ts`와 `reviser.ts`가 나눠 쓴다).
+5. `copy`는 이렇게 만든 바이트를 새 문서처럼 `landing.ts`로 쓴다. `edit`은 바꾸기 목록만 기록에 남기고(`ready`), 연결과 자리를 놓은 뒤 `apply.ts`가 `Revisions.land`를 부른다. 문서가 비어 있지 않으면 2번처럼 기다린다.
+6. `land`는 지금 파일을 읽어 바탕과 짝짓고(`match.ts`, `place.ts`), 사람이 고친 곳을 빼고 새 바이트를 만들어 확인한다. 엑셀의 명령어는 몇 분이 걸릴 수 있어 이 일은 쓰기 잠금을 놓고 한다. 그다음 잠금 안에서 써도 되는지와 해시를 다시 보고, 사본과 기록을 남기고 `DocumentWriter.replace`로 바꿔치기한다. 그사이 파일이 바뀌었으면 처음부터 세 번까지 다시 한다. [AI가 쓴 글로 바꾸기](`takeLeft`)도 같다. 그 뒤 탭을 다시 연다(`settle`). 쓰는 바로 그때 사람이 탭에서 쓰기 시작해 다시 열지 못하면 넣기 전 바이트로 돌려놓고 저장을 기다린다. 일 id를 기록(`<id>.work.json`)에 남겨 두 번 넣지 않는다.
+7. `written.ts`가 읽은 자료를 재료에 더하고 `sources.ts`에 넘긴다. 프로젝트 탭이 문서를 읽을 때마다 그 자료들을 색인의 글과 견준다.
+
+형식마다 문단과 표 줄을 더하고 빼는 것은 `bundle/files/lines/`에 있다. 엑셀의 글과 숫자는 그 자리에서 바꾸고, 식·빈 칸·행은 `writers/sheet-command.ts`가 앱에 든 명령어(`sheet apply`)를 임시 폴더의 사본에 돌린 뒤 `sheet-prove.ts`가 결과를 견준다.
 
 **물음을 기다리는 실행**은 살려 둔 채 자리만 내놓는다. 답이 오면 자리가 날 때 이어 가고, 실행이 끝나 있으면 기록으로 새로 시작한다. **앱을 닫을 때**는 `ask-before-closing.ts`가 창 닫기 문지기와 `before-quit`에서 먼저 묻고, 마지막 창이 사라졌을 때 멈춘다.
 
@@ -429,8 +448,9 @@ PDF 편집기 화면 ── pdfApi.structure.* ──→ 셸 메인(pdf-structur
 - 사용자 PC의 **Claude Code**(2.1.248 이상)와 **Codex** 프로그램. 없으면 구독 연결이 "설치되지 않음"이 되고 나머지 기능은 그대로 동작한다.
 - 무료 검색: Parallel의 무료 검색, 실패하면 DuckDuckGo.
 - GitHub 릴리스(`pblsketch/ieumoffice`): 자동 업데이트와 설치 파일 배포.
-- Hugging Face(`huggingface.co`): 녹음 노트와 영상 자막의 모델 파일. 사람이 받겠다고 했을 때 한 번 받는다(결정 0250, 0261). 영상 편집기는 설치본에서 꺼져 있다.
-- GitHub 릴리스(`pblsketch/ieumoffice-models`): 위 모델 파일의 사본. Hugging Face가 응답하지 않거나, 파일을 주지 않거나, 다른 파일을 줄 때만 같은 요청을 보낸다. 휴대폰은 말소리 찾는 모델까지 셋을 받고, PC는 그 모델을 빌드 때 `vendor/speech-kit/kit.json`대로 받으므로 사본을 쓰지 않는다.
+- Hugging Face(`huggingface.co`): 녹음 노트, 말로 적기, 영상 자막의 모델 파일. 사람이 받겠다고 했을 때 한 번 받는다(결정 0250, 0261, 0313, 0315). 영상 편집기는 설치본에서 꺼져 있다.
+- GitHub(`raw.githubusercontent.com`의 `dkaraush/tinyasr`): 받아쓰기 모델 가운데 같은 파일이 있는 언어의 사본. 쓰는 때는 아래와 같다.
+- GitHub 릴리스(`pblsketch/ieumoffice-models`): 화자 모델의 사본. Hugging Face가 응답하지 않거나, 파일을 주지 않거나, 다른 파일을 줄 때만 같은 요청을 보낸다. 휴대폰도 같다. 1.0.9까지의 휴대폰이 받던 파일도 거기 남겨 둔다.
 - 키 방식 제공자와 키 방식 검색·이미지 서비스, 파일 검색 재정렬 서비스, 마크다운 편집기의 이미지 올리기 대상: 사용자가 설정에 넣은 경우에만.
 - 사용자 MCP 서버(결정 0100): 사람이 등록한 서버에만, AI가 그 도구를 부를 때 닿는다. 내 PC 서버의 실행 환경은 사람이 "받기"를 눌렀을 때만 받는다. Node.js는 `nodejs.org`, uv는 `github.com/astral-sh/uv`의 릴리스, Python은 uv가 자기 목록대로 받는다(python-build-standalone 빌드).
 - 주소로 문서 읽기(`read_url`·`read-url`): 입력한 주소가 그 사이트로 간다. 비공개 GitHub 파일을 읽을 때의 GitHub 읽기 토큰은 `api.github.com`에만 실린다.

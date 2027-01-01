@@ -544,7 +544,7 @@ export function overlayShadowPath(
 export function shadowGeom(shape: ShapeRenderNode, outline: boolean): ShadowGeom {
   const { w, h } = shape.box
   const path = overlayShadowPath(shape, outline)
-  if (path) return { kind: 'path', data: path }
+  if (path) return { kind: 'path', data: path, ...(shape.fillRule ? { rule: shape.fillRule } : {}) }
   if (shape.polygonPoints) return { kind: 'polygon', points: shape.polygonPoints }
   const kind = presetToShapeKind(shape.presetGeometry)
   if (kind === 'ellipse') return { kind: 'ellipse', w, h }
@@ -595,7 +595,9 @@ export type ShadowGeom =
   | { kind: 'rect'; w: number; h: number; cornerRadius?: number }
   | { kind: 'ellipse'; w: number; h: number }
   | { kind: 'polygon'; points: number[] }
-  | { kind: 'path'; data: string }
+  | { kind: 'path'; data: string; rule?: 'nonzero' }
+
+const ruleOf = (g: ShadowGeom): CanvasFillRule => (g.kind === 'path' && g.rule) || 'evenodd'
 
 function geomPath2D(g: ShadowGeom): Path2D {
   const p = new Path2D()
@@ -654,9 +656,18 @@ export function shapeShadowOverlay(
   boxW: number,
   boxH: number,
   outlinePx?: number,
+  /** what the silhouette stands on and turns about, when that is not the box */
+  base?: ShapeRenderNode['base'],
 ): ShadowOverlay | null {
   if (!shadow || !isOverlayShadow(shadow) || boxW < 1 || boxH < 1) return null
-  const key = JSON.stringify([shadow, geom, Math.round(boxW * 4), Math.round(boxH * 4), outlinePx])
+  const key = JSON.stringify([
+    shadow,
+    geom,
+    Math.round(boxW * 4),
+    Math.round(boxH * 4),
+    outlinePx,
+    base,
+  ])
   const hit = shadowOverlayCache.get(key)
   if (hit !== undefined) return hit
   if (shadowOverlayCache.size > 200) shadowOverlayCache.clear()
@@ -670,7 +681,7 @@ export function shapeShadowOverlay(
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
       ctx.scale(dpr, dpr)
-      ctx.clip(path, 'evenodd')
+      ctx.clip(path, ruleOf(geom))
       // canvas shadow params live in device space (transforms don't apply to them)
       ctx.shadowColor = normalizeColor(shadow.color)
       ctx.shadowBlur = shadowSigma(shadow.blurPx) * 2 * dpr
@@ -696,7 +707,8 @@ export function shapeShadowOverlay(
     ctx.scale(dpr, dpr)
     // (a filter's lengths are in canvas pixels whatever the transform)
     if (shadow.blurPx) ctx.filter = `blur(${shadowSigma(shadow.blurPx) * dpr}px)`
-    const [ax, ay] = algnPoint(shadow.algn, boxW, boxH)
+    const [bx, by] = algnPoint(shadow.algn, base?.w ?? boxW, base?.h ?? boxH)
+    const [ax, ay] = [bx + (base?.x ?? 0), by + (base?.y ?? 0)]
     ctx.translate(pad + shadow.offsetX + ax, pad + shadow.offsetY + ay)
     ctx.transform(
       shadow.scaleX ?? 1,
@@ -713,7 +725,7 @@ export function shapeShadowOverlay(
       ctx.stroke(path)
     } else {
       ctx.fillStyle = normalizeColor(shadow.color)
-      ctx.fill(path, 'evenodd')
+      ctx.fill(path, ruleOf(geom))
     }
     return { canvas, x: -pad, y: -pad, w: boxW + 2 * pad, h: boxH + 2 * pad, under: true }
   }
@@ -773,7 +785,7 @@ export function shapeGlowOverlay(
     ctx.fillStyle = '#000'
     ctx.strokeStyle = '#000'
     // one opaque silhouette: the fill and the stroke overlap, and the colour comes after
-    if (opts.filled) ctx.fill(path, 'evenodd')
+    if (opts.filled) ctx.fill(path, ruleOf(geom))
     ctx.stroke(path)
     ctx.restore()
     ctx.globalCompositeOperation = 'source-in'
@@ -1434,6 +1446,8 @@ export function presetToShapeKind(preset: string | undefined): ShapeKind {
 /** Absolute positioning of one glyph run as Konva Text (relative to the text box top-left). */
 export interface GlyphDraw {
   text: string
+  /** Index of the layout line the run is on */
+  line?: number
   x: number
   /** Konva Text y = top, derived from the baseline: baselineY - ascent ≈ fontSize*0.8 */
   y: number
@@ -1473,6 +1487,7 @@ export interface GlyphDraw {
   scaleY?: number
   offsetX?: number
   offsetY?: number
+  skewX?: number
   /** Picture bullet: image data URL drawn in an x/y/imageW/imageH box instead of text */
   image?: string
   imageW?: number
@@ -1816,9 +1831,9 @@ export function glyphToDraw(run: GlyphRun): GlyphDraw {
 export function layoutGlyphs(text: RenderTextLayout | undefined): GlyphDraw[] {
   if (!text) return []
   const out: GlyphDraw[] = []
-  for (const line of text.lines) {
+  for (const [index, line] of text.lines.entries()) {
     for (const run of line.runs) {
-      const g = glyphToDraw(run)
+      const g: GlyphDraw = { ...glyphToDraw(run), line: index }
       // PowerPoint draws the highlight over the full line box (not just the glyph extent).
       // Vertical layouts are skipped entirely: their "lines" are full columns, so the
       // line box would paint a column-tall background.

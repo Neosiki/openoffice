@@ -128,3 +128,14 @@ describe('one engine on both sides', () => {
     expect(result.pages.every((p) => p.addedCount === 0 && p.removedCount === 0)).toBe(true)
   })
 })
+
+describe('Hangul stored as separate parts in one of the documents', () => {
+  it('is the same text', () => {
+    const text = '제1장 총칙\n이 규정은 café에 적용한다'
+    const result = compareDocuments(
+      [{ pageIndex: 0, text: text.normalize('NFD') }],
+      [{ pageIndex: 0, text }],
+    )
+    expect(result.equal).toBe(true)
+  })
+})

@@ -61,8 +61,8 @@ export function shortList<T extends Listed>(
   }
 }
 
-/** One document of the work, by the name it has or will have */
-export type HandedDocument = Pick<WorkDocument, 'name' | 'state'>
+/** One document of the work, by the name it has or will have; `base` is where a changed one is */
+export type HandedDocument = Pick<WorkDocument, 'name' | 'state' | 'how' | 'base'>
 
 /**
  * The documents as they stand now: those handed to the app first, then the others the person
@@ -76,11 +76,17 @@ export function documentsNow(
 ): ProjectDocumentNow[] {
   const onDisk = new Map(made.map((path) => [keyOf(path), path]))
   const told = handed
-    .map(({ name, state }) => {
-      const path = state.kind === 'done' ? state.path : name
+    .map(({ name, state, how, base }) => {
+      const own = how === 'edit' && base !== undefined ? base : name
+      const path = state.kind === 'done' ? state.path : own
       return { path: onDisk.get(keyOf(path)) ?? path, work: state }
     })
     .filter(({ path }) => isVisible(path))
+    // a document that was made and is changed now is told of once
+    .filter(
+      ({ path, work }, n, all) =>
+        work.kind !== 'done' || !all.slice(n + 1).some((one) => keyOf(one.path) === keyOf(path)),
+    )
   const named = new Set(told.map(({ path }) => keyOf(path)))
   return [...told, ...made.filter((path) => !named.has(keyOf(path))).map((path) => ({ path }))]
 }

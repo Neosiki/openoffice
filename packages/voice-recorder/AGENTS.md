@@ -2,7 +2,7 @@
 
 ## 맡은 범위
 
-녹음 노트의 소리를 맡는다. 소리를 디스크에 쓰는 일과 다시 푸는 일이 모두 여기 있다.
+녹음 노트의 소리를 맡는다. 소리를 디스크에 쓰는 일과 다시 푸는 일이 모두 여기 있다. 말을 글로 옮기는 엔진도 여기 프로그램에 들어 있다.
 
 - `native/core`: Rust 라이브러리 `ieum-voice-core`. PC 녹음기, Android 서비스(JNI), iPhone(C)이 함께 쓴다.
   - `recorder`: 소리 조각을 받아 작업 폴더에 쓴다. `machine`: 끊김·잠듦·답에 무엇을 할지 정하는 순수한 상태 기계.
@@ -11,6 +11,7 @@
   - `formats`, `mp3`, `convert`, `range`: 연 소리 파일을 풀고, 16kHz와 Opus로 바꾸고, 시각 범위를 꺼낸다. 열린 소리는 몇 번이고 다른 자리로 갈 수 있다(`Sound::seek`). webm은 처음 건너뛸 때 파일을 한 번 훑어 색인을 만든다.
   - `system`: 시스템의 AAC 해독기. 휴대폰에서만 쓴다. 해독기가 프레임 하나를 못 풀면 그만큼 무음으로 두고 새 해독기로 잇는다. 5초 동안 답이 없으면 포기하고, 세 번이면 소리가 거기서 끝난다.
 - `native/tool`: 앱이 부르는 명령줄 프로그램 `ieum-voice-tool`. 명령과 끝 코드는 `native/tool/src/main.rs` 맨 위에 있다.
+  - `hear`: 말을 글로 옮긴다(`vendor/tinyasr`, 결정 0315). 모델 하나를 올리고 표준 입력으로 소리를 받아 낱말과 시각을 준다. 표준 입력이 닫히면 끝난다. 주고받는 꼴은 `src/hear.rs` 맨 위에 있고, 부르는 쪽은 `packages/speech/host/ear.mjs` 하나다. 소리와 글을 파일이나 오류에 남기지 않는다.
 - `native/recorder`: PC 녹음기 프로그램 `ieum-voice-recorder`. 명령과 끝 코드는 `src/main.rs`, 앱과 주고받는 말은 `src/channel.rs`, 폴더와 `recorder.json`은 `src/home.rs` 맨 위가 기준이다.
   - `record`: 마이크·core·디스크·앱을 잇는 반복문. `microphone`과 `ring`: 마이크 열기와 콜백. `presence`: 앱을 다시 띄울지 정하는 순수한 상태 기계. `os`: 운영체제마다 다른 것(시계, 통로, 전원, 종료 신호, 혼자 남는 프로세스).
   - `listen`: 시작 화면의 마이크 목록과 소리 세기. 소리를 남기지 않는다.

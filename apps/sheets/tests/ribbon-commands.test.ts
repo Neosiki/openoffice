@@ -220,7 +220,7 @@ describe('handleRibbonCommand redo-or-repeat (Excel Ctrl+Y)', () => {
 })
 
 describe('in-cell editor inline formatting', () => {
-  function makeEditorHarness(editing: boolean) {
+  function makeEditorHarness(editing: boolean, fontSize = 11) {
     const cellWrites: Record<string, unknown[]> = {
       fontColor: [],
       fontWeight: [],
@@ -230,7 +230,7 @@ describe('in-cell editor inline formatting', () => {
     const inlineCommands: Array<{ id: string; params: unknown }> = []
     const range = {
       getCellStyleData: () => ({}),
-      getFontSize: () => 11,
+      getFontSize: () => fontSize,
       setFontColor: (value: unknown) => cellWrites.fontColor!.push(value),
       setFontWeight: (value: unknown) => cellWrites.fontWeight!.push(value),
       setFontFamily: (value: unknown) => cellWrites.fontFamily!.push(value),
@@ -242,6 +242,8 @@ describe('in-cell editor inline formatting', () => {
     }
     const contextService = {
       getContextValue: (key: string) => editing && key === EDITOR_ACTIVATED,
+      getActiveTextRange: () => null,
+      getCurrentUnitOfType: () => null,
     }
     const runtime = {
       univerAPI: {
@@ -304,6 +306,18 @@ describe('in-cell editor inline formatting', () => {
       { id: 'doc.command.set-inline-format-fontsize', params: { value: 14 } },
     ])
     expect(cellWrites.fontFamily).toHaveLength(0)
+    expect(cellWrites.fontSize).toHaveLength(0)
+  })
+
+  it.each([
+    [96, 'font-size-step:1'],
+    [6, 'font-size-step:-1'],
+  ] as const)('keeps %s pt when an inline size step has no next rung', (size, command) => {
+    const { ctx, cellWrites, inlineCommands } = makeEditorHarness(true, size)
+    handleRibbonCommand(ctx, command)
+    expect(inlineCommands).toEqual([
+      { id: 'doc.command.set-inline-format-fontsize', params: { value: size } },
+    ])
     expect(cellWrites.fontSize).toHaveLength(0)
   })
 })

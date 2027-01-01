@@ -22,13 +22,12 @@ count=$(xcrun llvm-objdump --macho --unwind-info "$out/ios-unwind-check" |
 echo "personality routines: $count"
 [[ $((count)) == 3 ]]
 
-# The detector of speech, from the pinned place in hear/src/models.rs.
-detector=$plugin/hear/src/models.rs
-value() { sed -n "/^pub const DETECT/,/^};/s/^ *$1: \"\(.*\)\",/\1/p" "$detector"; }
-model=$out/detect.gguf
-curl -fsSL --retry 3 -o "$model" "https://huggingface.co/handy-computer/$(value place)/$(value file)" ||
-  curl -fsSL --retry 3 -o "$model" "$(grep -oE 'https://github.com/[^"]*voice-models-1' "$detector" | head -1)/$(value file)"
-echo "$(value sha256)  $model" | shasum -a 256 -c
+# Any small model of the engine does (`models` in src/lib.rs): this one finds speech.
+file=silero-vad-v6.2-F32.gguf
+model=$out/small.gguf
+curl -fsSL --retry 3 -o "$model" "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/$file" ||
+  curl -fsSL --retry 3 -o "$model" "https://github.com/pblsketch/ieumoffice-models/releases/download/voice-models-1/$file"
+echo "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6  $model" | shasum -a 256 -c
 
 udid=${IEUM_SIMULATOR:-$(xcrun simctl list devices available -j |
   python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")][-1])')}

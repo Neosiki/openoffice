@@ -59,6 +59,9 @@ describe('normalizeLang', () => {
     expect(normalizeLang('zh-Hant-TW')).toBe('zh-TW')
     expect(normalizeLang('zh-HK')).toBe('zh-TW')
     expect(normalizeLang('zh-MO')).toBe('zh-TW')
+    // Older Windows / .NET cultures still report zh-CHT for Traditional Chinese.
+    expect(normalizeLang('zh-CHT')).toBe('zh-TW')
+    expect(normalizeLang('zh_CHT')).toBe('zh-TW')
   })
 
   it('maps ja/ko variants to ja/ko', () => {

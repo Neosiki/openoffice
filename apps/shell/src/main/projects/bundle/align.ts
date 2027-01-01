@@ -10,8 +10,9 @@ import type {
 } from '@genoffice/project-store/bundle-api'
 import { samePath } from '../paths'
 import type { AlignerDeps } from './aligner'
-import type { AlignRun, CopyStore } from './copies'
-import type { DocumentWriter } from './document-write'
+import type { StoredRun } from './copy-records'
+import type { CopyStore } from './copies'
+import { whyNotIn, type DocumentWriter } from './document-write'
 import { bundlePath, type BundleChange } from './file'
 import type { AlignMarks } from './marks'
 import {
@@ -27,7 +28,7 @@ import {
   type WrittenParagraphs,
 } from './preview'
 import { standing, type StandingAsk } from './standing'
-import type { DocumentLook, LookPlace, RewriteResult } from './types'
+import type { BundleDocument, DocumentLook, LookPlace, RewriteResult } from './types'
 
 /**
  * Writes the places the person ticked, one document after the other, each on its own: one
@@ -52,8 +53,15 @@ interface Press {
 }
 
 type Rewritten = Extract<RewriteResult, { status: 'ok' }>
-type Written = { made: Rewritten; run: AlignRun } | { why: DocumentRefusal }
+type Written = { made: Rewritten; run: StoredRun } | { why: DocumentRefusal }
 type Left = AlignedDocument['left']
+
+const askOf = ({ projectId, root }: Press, document: BundleDocument): StandingAsk => ({
+  projectId,
+  root,
+  document,
+  needsRole: true,
+})
 
 const NOTHING_LEFT: Left = { old: [], check: 0, manual: 0, near: 0 }
 
@@ -196,7 +204,9 @@ export class Alignment {
     for (const document of preview.documents) {
       const own = ticked.get(document)
       if (own) {
-        const aligned = await this.alignDocument(press, document, own)
+        const aligned = await this.parts.writer.inTurn(document.document.path, () =>
+          this.alignDocument(press, document, own),
+        )
         documents.push(aligned.result)
         kept += aligned.kept
       } else if (!document.refused && !document.written) {
@@ -206,6 +216,7 @@ export class Alignment {
     return { status: 'ok', documents, kept, references: preview.references }
   }
 
+  /** One turn of the document */
   private async alignDocument(
     press: Press,
     remembered: RememberedDocument,
@@ -231,12 +242,18 @@ export class Alignment {
     if ('why' in written) return refused(written.why)
 
     const { made, run } = written
-    const shown = await this.parts.writer.showAnew(document.path, made.afterHash)
-    // the text of that save is from before: nothing of this run is in the document
-    if (shown.overwritten) await this.parts.copies.drop(press.projectId, run)
-    this.parts.marks.changed(document.path)
-    if (shown.overwritten) {
-      return refused('changed-since', (await this.lookAgain(press, remembered)) ?? NOTHING_LEFT)
+    const { copies, marks, writer } = this.parts
+    const { projectId } = press
+    const became = await writer.settle(askOf(press, document), {
+      hash: made.afterHash,
+      before: made.before,
+      isAligning: true,
+    })
+    // the text of a save is from before: nothing of this run is in the document
+    await (became.status === 'in' ? copies.finish(projectId, run) : copies.drop(projectId, run))
+    marks.changed(document.path)
+    if (became.status !== 'in') {
+      return refused(whyNotIn(became), (await this.lookAgain(press, remembered)) ?? NOTHING_LEFT)
     }
     remembered.written = paragraphsOf(ticked, made)
     const kept = await this.remember(press, remembered, ticked)
@@ -248,21 +265,25 @@ export class Alignment {
       result: {
         path,
         changed: made.changed.length,
-        ...(shown.stuck ? { reopen: 'stuck' as const } : {}),
+        ...(became.stuck ? { reopen: 'stuck' as const } : {}),
         left,
       },
       kept,
     }
   }
 
-  /** Inside the document's write lock. Rejects only while the document is still untouched */
+  /**
+   * Inside the document's write lock. Rejects only while the document is still untouched. The
+   * record of a run that was written is finished by the caller
+   */
   private async writeDocument(
-    { projectId, root, shared }: Press,
+    press: Press,
     { document, look }: RememberedDocument,
     ticked: ReadonlySet<LookPlace>,
   ): Promise<Written> {
     const { copies, writer, marks } = this.parts
-    const ask: StandingAsk = { projectId, root, document, needsRole: true }
+    const { projectId, root, shared } = press
+    const ask = askOf(press, document)
     const why = await standing(this.deps, ask)
     if (why) return { why }
 
@@ -290,16 +311,13 @@ export class Alignment {
       moved: made.moved,
     })
     if (!run) return { why: 'no-copy' }
-    const replaced = await writer.replace(ask, look.hash, {
-      bytes: made.after,
-      hash: made.afterHash,
-    })
+    const next = { bytes: made.after, hash: made.afterHash }
+    const replaced = await writer.replace(ask, look.hash, next, true)
     if (!replaced.written) {
       if (replaced.untouched) await copies.drop(projectId, run)
       else copies.leave(run)
       return { why: replaced.why }
     }
-    await copies.finish(projectId, run)
     return { made, run }
   }
 

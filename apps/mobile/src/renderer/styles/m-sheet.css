@@ -87,6 +87,10 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  /* Room for the focus ring of a field as wide as the sheet: a scroll area cuts it off at its
+   * sides. The margin takes the room back, so what is inside keeps its place. */
+  margin-inline: calc(-1 * var(--m-space-1));
+  padding-inline: var(--m-space-1);
   padding-top: var(--m-space-3);
   padding-bottom: var(--m-space-2);
 }

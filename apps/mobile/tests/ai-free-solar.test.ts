@@ -79,7 +79,9 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
   let snapshot = options.snapshot ?? snapshotOf()
   let token = options.token ?? false
   const commands: Array<{ command: string; args?: Record<string, unknown> }> = []
+  /** requests that left the phone */
   const relayStarts: RelayStart[] = []
+  const keyStore: { error: string | null } = { error: null }
   const replies: Reply[] = []
   const listeners = new Map<string, Set<(payload: unknown) => void>>()
   const emit = (event: string, payload: unknown) => {
@@ -119,6 +121,11 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
         case 'mobile_ai_relay_start': {
           const start = args as unknown as RelayStart
           relayStarts.push(start)
+          // Rust asks the key store before an install request and sends nothing when it fails
+          if (keyStore.error && start.url.endsWith('/v1/installs')) {
+            relayStarts.pop()
+            throw { code: 'INTERNAL_ERROR', messageKey: keyStore.error }
+          }
           const reply = replies.shift()
           if (!reply) throw { code: 'INTERNAL_ERROR', messageKey: 'test.noReply' }
           // Rust's install handling: the token is sealed and the answer carries the placeholder
@@ -154,6 +161,7 @@ function makeFakeRust(options: { snapshot?: MobileAiSettingsSnapshot; token?: bo
     commands,
     relayStarts,
     replies,
+    keyStore,
     snapshot: () => snapshot,
     hasToken: () => token,
   }
@@ -187,9 +195,10 @@ function bind(rust: FakeRust, aiEnabled = true) {
 /** lets the client's async work (sync, quota) settle */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 
-async function runTurn(rust: FakeRust) {
+async function runTurn(rust: FakeRust, solarOnly = false) {
   const streamErrors: MobileStreamErrorDetail[] = []
   const deltas: string[] = []
+  let answer: { solar?: boolean } | undefined
   const transport = createMobileAgentTransport(rust.client, {
     maxTokens: 8192,
     onStreamError: (detail) => streamErrors.push(detail),
@@ -200,16 +209,20 @@ async function runTurn(rust: FakeRust) {
         system: 'You edit documents.',
         messages: [{ role: 'user', text: 'Tidy this paragraph' }],
         tools: [],
+        ...(solarOnly ? { solarOnly: true as const } : {}),
       },
       {
         onDelta: (text) => deltas.push(text),
         onToolCall: () => undefined,
-        onDone: () => resolve('done'),
+        onDone: (meta) => {
+          answer = meta
+          resolve('done')
+        },
         onError: () => resolve('error'),
       },
     )
   })
-  return { outcome, deltas, streamErrors }
+  return { outcome, deltas, streamErrors, answer }
 }
 
 let fetchSpy: ReturnType<typeof vi.spyOn>
@@ -252,7 +265,7 @@ describe('turning Solar Free on', () => {
     expect(quota?.url).toBe(`${BASE}/v1/quota`)
     // the webview only ever holds the placeholder; Rust puts the token in
     expect(headerOf(quota!, 'authorization')).toBe(`Bearer ${FREE_SOLAR_TOKEN_PLACEHOLDER}`)
-    expect(headerOf(quota!, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(quota!, 'x-collect-log-payload')).toBeUndefined()
 
     expect(settings().freePartnerOn).toBe(true)
     expect(settings().selectedProvider).toBe('upstage-free')
@@ -285,6 +298,37 @@ describe('turning Solar Free on', () => {
     expect(JSON.parse(rust.relayStarts[1]!.body!)).toEqual({
       pow: { challenge: 'ieum-office.8.1796480000.abc.def', solution: '114' },
     })
+  })
+
+  it.each(['mobile.vault.keystoreUnavailable', 'mobile.vault.keyError'])(
+    'says the key store failed, not the network (%s), and goes on once it answers',
+    async (messageKey) => {
+      const rust = makeFakeRust()
+      const { bridge, settings } = bind(rust)
+      rust.keyStore.error = messageKey
+      const failed = await bridge.enable()
+      expect(failed).toMatchObject({ ok: false, keyStoreFailed: true })
+      expect(rust.relayStarts).toHaveLength(0)
+      expect(settings().freePartnerOn).not.toBe(true)
+
+      rust.keyStore.error = null
+      rust.replies.push(
+        json(200, { token: FREE_SOLAR_TOKEN_PLACEHOLDER, daily_limit: 100 }),
+        json(200, { limit: 100, remaining: 100, resets_at: 4102444800 }),
+      )
+      expect((await bridge.enable()).ok).toBe(true)
+    },
+  )
+
+  it('another failure after a key store failure is not blamed on the key store', async () => {
+    const rust = makeFakeRust()
+    const { bridge } = bind(rust)
+    rust.keyStore.error = 'mobile.vault.keystoreUnavailable'
+    await bridge.enable()
+    rust.keyStore.error = 'mobile.ai.networkError'
+    const failed = await bridge.enable()
+    expect(failed).toMatchObject({ ok: false, code: 'network' })
+    expect(failed.keyStoreFailed).toBeUndefined()
   })
 
   it('sends nothing while AI is off on the phone', async () => {
@@ -332,7 +376,7 @@ describe('a Solar Free turn', () => {
     const chat = rust.relayStarts.at(-1)!
     expect(chat.url).toBe(`${BASE}/v1/chat/completions`)
     expect(headerOf(chat, 'authorization')).toBe(`Bearer ${FREE_SOLAR_TOKEN_PLACEHOLDER}`)
-    expect(headerOf(chat, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(chat, 'x-collect-log-payload')).toBeUndefined()
     const body = JSON.parse(chat.body!) as { model: string; max_tokens?: number }
     expect(body.model).toBe('solar-free')
     expect(mobileFreeSolarBridge()).toBeDefined()
@@ -355,8 +399,12 @@ describe('a Solar Free turn', () => {
     bind(rust)
     await settle()
     rust.replies.push(sse([{ choices: [{ delta: { content: 'ok' } }] }]))
+    expect((await runTurn(rust, true)).answer).toEqual({ solar: true })
+    expect(headerOf(rust.relayStarts.at(-1)!, 'x-collect-log-payload')).toBe('true')
+    // another AI's answer, or one of unknown origin, is in the conversation
+    rust.replies.push(sse([{ choices: [{ delta: { content: 'ok' } }] }]))
     await runTurn(rust)
-    expect(headerOf(rust.relayStarts.at(-1)!, 'x-data-collection')).toBe('allow')
+    expect(headerOf(rust.relayStarts.at(-1)!, 'x-collect-log-payload')).toBeUndefined()
   })
 
   it("stops at today's limit with Solar Free's own code and reset time", async () => {
@@ -432,7 +480,7 @@ describe('the consent boxes', () => {
     const withdrawal = rust.relayStarts[before]
     expect(withdrawal?.url).toBe(`${BASE}/v1/data-collection/withdrawals`)
     expect(withdrawal?.method).toBe('POST')
-    expect(headerOf(withdrawal!, 'x-data-collection')).toBeUndefined()
+    expect(headerOf(withdrawal!, 'x-collect-log-payload')).toBeUndefined()
     // the service took it: the record no longer says a withdrawal is pending
     expect(settings().freePartnerDataConsent?.withdrawalPending).toBeUndefined()
   })

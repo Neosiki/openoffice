@@ -114,6 +114,25 @@ describe('createIpcTransport structured errors', () => {
     expect(seen[0]).toEqual({ kind: 'signed-out', provider: 'codex', message: 'sign in to codex' })
   })
 
+  it('hands on what is known about the program that was not started', () => {
+    const causes: IpcStreamErrorCause[] = []
+    const { emit } = setup({
+      errorText: (cause) => {
+        causes.push(cause)
+        return 'not started'
+      },
+    })
+    const program = { version: '0.175.0', path: '/opt/codex', reason: 'no profile' }
+    emit({
+      type: 'error',
+      error: 'raw',
+      errorCode: 'unsafe-tools',
+      errorProvider: 'codex',
+      errorProgram: program,
+    })
+    expect(causes).toEqual([{ kind: 'unsafe-tools', provider: 'codex', program }])
+  })
+
   it('falls back to the carried text when errorText has nothing for the kind', () => {
     const { cb, emit } = setup({ errorText: () => undefined })
     emit({ type: 'error', error: 'Claude Code started with tools', errorCode: 'unsafe-tools' })

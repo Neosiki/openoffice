@@ -32,6 +32,14 @@ describe('readMergeDataSource', () => {
     ])
   })
 
+  it('keeps every column when a repeated name meets a numbered one', async () => {
+    const path = join(await tempDir(), 'repeated.csv')
+    await writeFile(path, 'Name,Name2,Name,,Column4\nAda,Kim,Grace,x,y\n', 'utf8')
+    const source = await readMergeDataSource(path)
+    expect(source.fields).toEqual(['Name', 'Name2', 'Name3', 'Column42', 'Column4'])
+    expect(Object.values(source.records[0]!)).toEqual(['Ada', 'Kim', 'Grace', 'x', 'y'])
+  })
+
   it('reads the first sheet of an xlsx', async () => {
     const dir = await tempDir()
     const path = join(dir, 'recipients.xlsx')

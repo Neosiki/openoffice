@@ -6,7 +6,7 @@ import { Button, ChoiceGroup, iconPx, ListRow } from '../../../ds'
 import { useMobileLocale } from '../../../i18n'
 import type { VoiceDocument } from '../document'
 import { languageName } from '../format'
-import { AUTO, languageChoices } from '../start/languages'
+import { languageChoices, spokenLanguage } from '../start/languages'
 
 export function AgainSheet({
   open,
@@ -20,7 +20,7 @@ export function AgainSheet({
   const { lang, t } = useMobileLocale()
   const [chosen, setChosen] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
-  const language = chosen ?? doc.language
+  const language = chosen ?? spokenLanguage(doc.language, lang)
   const close = () => {
     setChosen(null)
     setPicking(false)
@@ -48,7 +48,7 @@ export function AgainSheet({
               setChosen(value)
               setPicking(false)
             }}
-            options={[{ value: AUTO, label: t('voiceLanguageAuto') }, ...languageChoices(lang)]}
+            options={languageChoices(lang)}
           />
         ) : (
           <div className="mobile-set-card">
@@ -57,7 +57,7 @@ export function AgainSheet({
               title={t('voiceLanguage')}
               trailing={
                 <span className="voice-value">
-                  {language === AUTO ? t('voiceLanguageAuto') : languageName(language, lang)}
+                  {languageName(language, lang)}
                   <IconChevronDown size={iconPx('s')} />
                 </span>
               }

@@ -6,19 +6,18 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { projectFullTime, projectRelativeTime } from '@genoffice/ui'
 import type { DocumentRole, DocumentRow } from '@genoffice/project-store/bundle-api'
-import { FileBadge } from '../Home'
+import type { WorkDocument } from '@genoffice/project-store/work-api'
 import { useI18n } from '../locale'
 import { generateEntryLabel } from '../generate/home-entry'
 import { useProjectTabText } from '../i18n/project-tab'
-import { folderOf } from './document-path'
-import { REFUSALS } from './refusal'
-import { MoreButton, RowMenu, type MenuPoint, type RowMenuItem } from './row-menu'
+import { RowContent } from './DocumentRowContent'
+import { RowMenu, type MenuPoint, type RowMenuItem } from './row-menu'
 import type { ShowView } from './views'
 import { toldBy, type RowItem } from './work/made-items'
-import { fromText, useWorkText } from './work/work-text'
-import { NewDocument, WorkRowContent, type WorkActions } from './work/WorkRows'
+import { isReady, waitsInDocument } from './work/state-text'
+import { useWorkText } from './work/work-text'
+import { WorkRowContent, type WorkActions } from './work/WorkRows'
 
 /** What a row can have done to its document */
 export interface DocumentActions {
@@ -33,6 +32,8 @@ export interface DocumentActions {
   hideFromAi?: (path: string) => void
   /** what the person says about a document that says something else */
   answerDiffers: (row: DocumentRow, answer: 'align' | 'keep') => void
+  /** its sources changed, and it stays as it is */
+  keepAsIs: (path: string) => void
   tryAgain: () => void
   onShow: ShowView
 }
@@ -49,8 +50,9 @@ export interface DocumentRowsProps {
   /** the id of the heading that names the list */
   labelledBy: string
   actions: DocumentActions
-  /** null while AI is off */
-  work?: WorkActions | null
+  work?: WorkActions
+  /** off: only documents whose changes are made can have something done by `work` */
+  aiOn?: boolean
   /** names of the shared items by their ids */
   sharedNames: ReadonlyMap<string, string>
   trace?: Trace | null
@@ -81,7 +83,9 @@ const isInRow = (event: { target: EventTarget; currentTarget: EventTarget }): bo
  * from the row on to its buttons.
  */
 export function DocumentRows(props: DocumentRowsProps): ReactElement {
-  const { rows, role, actions, work = null } = props
+  const { rows, role, actions, aiOn = false } = props
+  const work = (aiOn && props.work) || null
+  const workFor = (job: WorkDocument): WorkActions | null => (isReady(job) && props.work) || work
   const tx = useProjectTabText('documents')
   const workTx = useWorkText()
   const { lang } = useI18n()
@@ -96,9 +100,9 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
   }
 
   const openRow = ({ document, work: job }: RowItem): void => {
-    if (document) actions.open(document.path)
-    else if (job.state.kind === 'done') actions.open(job.state.path)
-    else if (job.state.kind === 'asking') work?.answer(job.id)
+    if (job?.state.kind === 'asking') work?.answer(job.id)
+    else if (document) actions.open(document.path)
+    else if (job?.state.kind === 'done') actions.open(job.state.path)
   }
 
   const rowKeys = (event: KeyboardEvent, row: RowItem): void => {
@@ -136,15 +140,17 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
   }
 
   const menuItems = ({ document, work: job }: RowItem): RowMenuItem[] => {
-    if (!document) {
-      return work && job.state.kind === 'stopped'
-        ? [{ key: 'take-off', label: workTx('takeOff'), run: () => work.takeOff(job.id) }]
-        : []
-    }
+    const mayTakeOff = !!job && (job.state.kind === 'stopped' || waitsInDocument(job))
+    const own = mayTakeOff ? workFor(job) : null
+    const takeOff: RowMenuItem[] = own
+      ? [{ key: 'take-off', label: workTx('takeOff'), run: () => own.takeOff(job!.id) }]
+      : []
+    if (!document) return takeOff
     const { path } = document
     const { setRole, hideFromAi } = actions
     const other: DocumentRole = role === 'made' ? 'reference' : 'made'
     return [
+      ...takeOff,
       { key: 'open', label: tx('open'), run: () => actions.open(path) },
       ...(setRole
         ? [
@@ -194,20 +200,24 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
                 if (!(event.target as Element).closest('button')) openRow(row)
               }}
             >
-              {row.document ? (
+              {row.document && toldBy(row) !== 'work' ? (
                 <RowContent
                   {...props}
+                  work={work}
                   row={row.document}
-                  madeFrom={toldBy(row) === 'new' ? (row.work?.from ?? []) : null}
+                  item={row}
                   reachable={row.id === tabStop}
                   menuOpen={menu?.row.id === row.id}
                   onMenu={(at) => setMenu({ row, at })}
                 />
               ) : (
                 <WorkRowContent
-                  work={row.work}
-                  actions={work}
+                  work={row.work!}
+                  document={row.document}
+                  actions={workFor(row.work!)}
+                  aiOn={aiOn}
                   open={actions.open}
+                  showChanges={(path) => actions.onShow({ kind: 'changes', path })}
                   reachable={row.id === tabStop}
                   hasMenu={menuItems(row).length > 0}
                   menuOpen={menu?.row.id === row.id}
@@ -232,179 +242,4 @@ export function DocumentRows(props: DocumentRowsProps): ReactElement {
       )}
     </div>
   )
-}
-
-interface RowContentProps extends DocumentRowsProps {
-  row: DocumentRow
-  /** the AI made it and nobody opened it yet: what it was made from; null for any other */
-  madeFrom: readonly string[] | null
-  /** its buttons are in the tab order: the list has its tab stop on this row */
-  reachable: boolean
-  menuOpen: boolean
-  onMenu: (at: MenuPoint) => void
-}
-
-function RowContent(props: RowContentProps): ReactElement {
-  const { row, role, actions, trace, sharedNames, reachable, madeFrom } = props
-  const { state } = row
-  const tx = useProjectTabText('documents')
-  const shell = useProjectTabText('shell')
-  const { lang } = useI18n()
-  const workTx = useWorkText()
-  const from =
-    (madeFrom && fromText(workTx, 'made', madeFrom)) ??
-    (row.madeFrom.length > 0 ? madeFromText(tx, row.madeFrom) : null)
-  const [deciding, setDeciding] = useState(false)
-  const tabIndex = reachable ? 0 : -1
-  const { setRole } = actions
-  const folder = folderOf(row.path)
-  const traced = trace ? (row.places[trace.id] ?? 0) : 0
-  const refusal = state.kind === 'blocked' ? REFUSALS[state.why] : null
-  const named = (label: string): string => `${label}: ${row.name}`
-
-  const button = (label: string, run: () => void, more: object = {}): ReactElement => (
-    <button
-      type="button"
-      className="project-button"
-      tabIndex={tabIndex}
-      aria-label={named(label)}
-      onClick={run}
-      {...more}
-    >
-      {label}
-    </button>
-  )
-
-  return (
-    <>
-      <div role="gridcell" className="project-row-text">
-        <span className="project-row-icon">
-          <FileBadge ext={row.ext} size={role === 'made' ? 28 : 20} />
-        </span>
-        <div className="project-row-lines">
-          <div className="project-row-name" title={row.path}>
-            <span>{row.name}</span>
-            {folder && <span className="project-faint"> {folder}</span>}
-            {trace && traced > 0 && (
-              <span className="project-trace">
-                {' '}
-                {tx('trace', { name: trace.name, count: traced })}
-              </span>
-            )}
-          </div>
-          {from && <div className="project-row-sub">{from}</div>}
-          {refusal && <div className="project-row-sub">{tx(refusal.why)}</div>}
-          {props.moved?.has(row.path) && (
-            <div className="project-row-sub">
-              <span>{tx('moved')}</span>
-              {setRole && (
-                <button
-                  type="button"
-                  className="project-link"
-                  tabIndex={tabIndex}
-                  aria-label={named(tx('toReferenceShort'))}
-                  onClick={() => setRole(row.path, 'reference')}
-                >
-                  {tx('toReferenceShort')}
-                </button>
-              )}
-            </div>
-          )}
-          {state.kind === 'differs' && deciding && (
-            <div className="project-row-sub">
-              {button(tx('differsAlign'), () => actions.answerDiffers(row, 'align'))}
-              {button(tx('differsKeep'), () => actions.answerDiffers(row, 'keep'))}
-            </div>
-          )}
-        </div>
-      </div>
-      <div role="gridcell" className="project-row-state">
-        {row.changed > 0 && state.kind !== 'changed' && (
-          <button
-            type="button"
-            className="project-link"
-            tabIndex={tabIndex}
-            aria-label={named(tx('changed', { count: row.changed }))}
-            onClick={() => actions.onShow({ kind: 'changes', path: row.path })}
-          >
-            {tx('changed', { count: row.changed })}
-          </button>
-        )}
-        {state.kind === 'blocked' && (
-          <>
-            <strong>{tx('blocked')}</strong>
-            {refusal?.step === 'open' && button(tx('openDocument'), () => actions.open(row.path))}
-            {refusal?.step === 'again' && button(shell('tryAgain'), actions.tryAgain)}
-          </>
-        )}
-        {state.kind === 'old' && (
-          <>
-            <strong>{tx('old', { count: state.count })}</strong>
-            {button(tx('showOld'), () => actions.onShow({ kind: 'align', path: row.path }))}
-          </>
-        )}
-        {state.kind === 'differs' && (
-          <>
-            <strong>
-              {tx('differs', {
-                names: listText(
-                  lang,
-                  state.shared.map((id) => sharedNames.get(id) ?? id),
-                ),
-              })}
-            </strong>
-            {button(tx('differsAsk'), () => setDeciding((open) => !open), {
-              'aria-expanded': deciding,
-            })}
-          </>
-        )}
-        {state.kind === 'changed' && (
-          <>
-            <strong>{tx('changed', { count: state.count })}</strong>
-            {button(tx('confirm'), () => actions.onShow({ kind: 'changes', path: row.path }))}
-          </>
-        )}
-        {state.kind === 'idle' && madeFrom && (
-          <NewDocument name={row.name} tabIndex={tabIndex} onOpen={() => actions.open(row.path)} />
-        )}
-        {state.kind === 'idle' && !madeFrom && (
-          <span title={projectFullTime(state.editedAt, lang)}>{editedText(tx, state, lang)}</span>
-        )}
-      </div>
-      <div role="gridcell" className="project-row-more">
-        <MoreButton
-          name={row.name}
-          tabIndex={tabIndex}
-          open={props.menuOpen}
-          onMenu={props.onMenu}
-        />
-      </div>
-    </>
-  )
-}
-
-type DocumentsText = ReturnType<typeof useProjectTabText<'documents'>>
-
-/** "yesterday", "Mar 1": when a document was last edited, or nothing if that is not known */
-export function editedText(
-  tx: DocumentsText,
-  { editedAt }: { editedAt: string },
-  lang: Parameters<typeof projectRelativeTime>[2],
-): string {
-  const when = projectRelativeTime(editedAt, Date.now(), lang)
-  return when && tx('edited', { when })
-}
-
-const listText = (lang: string, names: readonly string[]): string =>
-  new Intl.ListFormat(lang, { type: 'unit', style: 'short' }).format(names)
-
-/** Materials named on a row; the rest are counted */
-const NAMED_MATERIALS = 2
-
-function madeFromText(tx: DocumentsText, names: readonly string[]): string {
-  const more = names.length - NAMED_MATERIALS
-  const named = names.slice(0, NAMED_MATERIALS).join(', ')
-  return more > 0
-    ? tx('madeFromMore', { names: named, count: more })
-    : tx('madeFrom', { names: named })
 }

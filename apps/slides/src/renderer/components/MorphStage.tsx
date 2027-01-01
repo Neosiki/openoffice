@@ -11,6 +11,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Stage, Group } from 'react-konva'
 import type Konva from 'konva'
+import { withLines } from '@genoffice/pptx-render'
 import type {
   GlyphRun,
   RenderNode,
@@ -106,7 +107,7 @@ function pieceNode(node: RenderNode, piece: TextPiece): RenderNode {
     ...line,
     runs: i === piece.line ? [piece.run] : [],
   }))
-  return { ...lettersOnly(node), text: { ...text, lines } } as RenderNode
+  return { ...lettersOnly(node), text: withLines(text, lines) } as RenderNode
 }
 
 const emptied = new WeakMap<RenderTextLayout, TextLine[]>()
@@ -118,7 +119,7 @@ function stretchNode(node: RenderNode, piece: RewrapPiece, q: number): RenderNod
   const lines = blank.slice()
   const runs = piece.runs.map((r, i) => ({ ...r, color: travellingColor(piece.olds[i]!, r, q) }))
   lines[piece.line] = { ...blank[piece.line]!, runs }
-  return { ...lettersOnly(node), text: { ...text, lines } } as RenderNode
+  return { ...lettersOnly(node), text: withLines(text, lines) } as RenderNode
 }
 
 /** Where a piece starts on the slide: the left end of its baseline, turned with its shape */

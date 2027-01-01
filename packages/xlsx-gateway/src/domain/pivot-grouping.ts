@@ -56,9 +56,14 @@ const DAY_MS = 86_400_000
 /// day early on the 1899-12-30 epoch; 60 is the phantom day itself.
 const EXCEL_PHANTOM_LEAP_SERIAL = 60
 
+/// Date.parse makes a date of nearly any text that ends in a number ("Item 5" is May
+/// 2001), so only text with a month name, or numbers set like a date, gets there.
+const DATE_TEXT =
+  /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b|^\s*\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,4}|^\s*\d{1,2}\s*[-/.]\s*\d{4}\s*$/i
+
 /// Parses a cell date: numbers as Excel serial dates, strings in YYYY-MM-DD /
 /// YYYY/M/D read digits directly (avoiding Date.parse timezone ambiguity), and
-/// everything else goes to Date.parse.
+/// other text that looks like a date goes to Date.parse.
 export function parseDateParts(value: string | number): { year: number; month: number } | null {
   if (typeof value === 'number') {
     if (!Number.isFinite(value) || value < 0 || value > 2_958_465) return null
@@ -75,6 +80,7 @@ export function parseDateParts(value: string | number): { year: number; month: n
     if (month >= 1 && month <= 12) return { year, month }
     return null
   }
+  if (!DATE_TEXT.test(value)) return null
   const parsed = Date.parse(value)
   if (!Number.isFinite(parsed)) return null
   const date = new Date(parsed)

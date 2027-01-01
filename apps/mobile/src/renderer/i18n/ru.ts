@@ -116,6 +116,7 @@ export const ru = {
   saveStateDirty: 'Не сохранено',
   saveStateSaving: 'Сохранение…',
   saveStateFailed: 'Не удалось сохранить',
+  doneSaveCancelled: 'Сохранение отменено. Изменения ещё не записаны в файл.',
   readonlyShareNotice: 'Временный общий файл нельзя перезаписать. Используйте «Сохранить как».',
   hwpTrackingDroppedNotice: 'Документ открыт с текущим текстом; история исправлений не сохранится.',
   hwpProtectedSaveError: 'Защищённые паролем или дистрибутивные документы HWP нельзя сохранить.',

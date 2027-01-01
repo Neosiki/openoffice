@@ -1,5 +1,6 @@
 /** The one `Speech` of the app, put together from what Electron gives the main process. */
 import { join } from 'node:path'
+import { findVoiceTool } from '@genoffice/voice-recorder'
 import type { Message } from './messages'
 import type { HostProcess } from './process'
 import { Speech } from './speech'
@@ -59,13 +60,18 @@ let one: Speech | undefined
 /** Notes and the video editor share it, and with it the models and the line. */
 export function appSpeech(electron: ElectronParts): Speech {
   const { app, net, utilityProcess } = electron
-  one ??= new Speech({
-    ...speechPlaces(electron, (process as { resourcesPath?: string }).resourcesPath ?? ''),
+  if (one) return one
+  const { resourcesPath = '' } = process as { resourcesPath?: string }
+  const tool = findVoiceTool(
+    app.isPackaged ? { resourcesPath } : { from: [app.getAppPath(), process.cwd()] },
+  )
+  return (one = new Speech({
+    ...speechPlaces(electron, resourcesPath),
+    ear: tool === null ? [] : [tool],
     models: join(app.getPath('userData'), 'speech'),
     // where the video editor kept the transcription model while it was alone
     olderModels: [join(app.getPath('userData'), 'video', 'speech')],
     fetch: (url, init) => net.fetch(url, init),
     start: startIn(utilityProcess),
-  })
-  return one
+  }))
 }

@@ -1,56 +1,61 @@
 /**
  * Writing down a sound of any length, a piece of at most 90 seconds at a time.
  *
- * Where a piece ends depends only on where it begins and on its sound, and a
- * piece is heard on its own. So whoever goes on at the end of a finished piece
- * gets the very pieces an uninterrupted run would have given.
+ * The engine takes a sound for one person speaking. Where people take turns it
+ * leaves out most of what the quieter one says, so every voice is cut out and
+ * heard by itself, brought to the same loudness. Measured on ten interviews of
+ * five minutes (2026-12-31): 11.9% wrong letters, against 14.2% when a sound is
+ * heard whole, and of the one who asks, far from the microphone, seven times
+ * as many letters.
+ *
+ * The diarizer misses some speech: a few seconds where six take part, and much
+ * more where there are more than the eight voices it can tell apart. So what it
+ * gave to nobody is heard as well, when it is as loud as speech here. On a talk
+ * of more than eight people (2027-01-01) 6% of the letters were wrong with it and
+ * 10% without, and the interviews stayed as they were.
+ *
+ * Where a piece ends depends only on where it begins, on the voices and on the
+ * sound, and a piece is heard on its own. So whoever goes on at the end of a
+ * finished piece gets the very pieces an uninterrupted run would have given.
  */
 import { PER_MS, RATE } from './sound.mjs'
 
 /** The most a piece has, and the end of it a quiet place is looked for in */
 export const PIECE_MS = 90_000
 const LOOK = 20
+/** A piece may end sooner, between two turns, but not much. */
+const LEAST_PIECE_MS = 30_000
 /** seconds of sound judged together when looking for a quiet place */
 const HUSH = 0.3
-/** seconds of the pieces that are heard again when the engine ran in circles */
-const AGAIN = [12, 5]
-/** the same words said this many times in a row are the engine's, not a person's */
-const LOOP = 12
-/** shorter than this the engine does not take */
-const LEAST = RATE / 10
+/** A voice that comes back so soon, with nobody else between, goes on. */
+const PAUSE_MS = 1500
+/** A voice found for less than this while another speaks is a mistake of the diarizer. */
+const FLASH_MS = 100
+/** Left around a voice: words begin and end more softly than they are told apart. */
+const EDGE_MS = 150
+/** There is no word in less. */
+const LEAST_MS = 100
+/** What nobody was given is heard when it is this long, and so loud against the voices. */
+const LEFT_MS = 1000
+const LEFT_LOUD = 0.3
+/** That much of it has to be as loud as is said of it. */
+const LEFT_LOUD_MS = 500
+
+/** @typedef {import('./ear.mjs').Token} Token */
+/** @typedef {import('@genoffice/voice-note').Stretch} Stretch */
+/** @typedef {{ startMs: number, endMs: number }} Part */
+/** @typedef {(pcm: Float32Array) => Promise<Token[]>} Hear */
 
 /**
- * @typedef {object} Word
- * @property {string} text
- * @property {number} from its first sample
- * @property {number} to
- */
-/** @typedef {{ text: string, words: Word[] }} Said */
-/**
- * What the engine gives: the text in stretches of its own, and words that name
- * the stretch they are in.
- * @typedef {object} EngineResult
- * @property {string} text
- * @property {readonly { t0Ms: number, t1Ms: number, text: string }[]} segments
- * @property {readonly { t0Ms: number, t1Ms: number, text: string, segIndex: number }[]} words
- */
-/** @typedef {(pcm: Float32Array) => Promise<EngineResult>} Transcribe */
-/** @typedef {{ from: number, to: number }} Span samples from and up to */
-
-/**
- * Where to end a piece: the middle of the quietest moment of its last seconds.
+ * The middle of the quietest moment from `first` on.
  * @param {Float32Array} samples
+ * @param {number} first
  */
-export function quietEnd(samples, { rate = RATE, look = LOOK, hush = HUSH } = {}) {
-  const size = Math.round(hush * rate)
-  const step = Math.round(size / 3)
+function quietest(samples, first) {
+  const size = HUSH * RATE
   let best = samples.length
   let least = Infinity
-  for (
-    let at = Math.ceil(samples.length - Math.min(look * rate, samples.length / 3));
-    at + size <= samples.length;
-    at += step
-  ) {
+  for (let at = first; at + size <= samples.length; at += size / 3) {
     let sum = 0
     for (let i = at; i < at + size; i++) {
       sum += samples[i] * samples[i]
@@ -63,244 +68,210 @@ export function quietEnd(samples, { rate = RATE, look = LOOK, hush = HUSH } = {}
   return best
 }
 
-const RUN = new RegExp(`(\\S.{0,39}?)(?:\\s*\\1){${LOOP - 1},}`, 'su')
+/** Where to end a piece that has no better place: in its last seconds. @param {Float32Array} samples */
+export const quietEnd = (samples) =>
+  quietest(samples, Math.ceil(samples.length - Math.min(LOOK * RATE, samples.length / 3)))
 
-/** Whether the same few words come again and again. @param {string} text */
-export const runsInCircles = (text) => RUN.test(text)
-
-/** Each run of the same words cut to three of them. @param {string} text */
-const shortened = (text) =>
-  text.replace(new RegExp(RUN, 'gsu'), (all, /** @type {string} */ unit) => {
-    let end = 0
-    for (let i = 0; i < 3; i++) end = all.indexOf(unit, end) + unit.length
-    return all.slice(0, end)
-  })
-
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]/u
-
-/** Texts that follow each other, as the engine joins its own. @param {string[]} texts */
-function joined(texts) {
-  let out = ''
-  for (const text of texts.map((one) => one.trim()).filter(Boolean)) {
-    const close = out !== '' && UNSPACED.test(out.slice(-1)) && UNSPACED.test(text.slice(0, 1))
-    out += (out === '' || close ? '' : ' ') + text
+/** The voices as they are heard, each going on over its short pauses. @param {readonly Stretch[]} stretches */
+export function turnsOf(stretches) {
+  // Joined over the pauses, a few flashes would be a turn, and what was said in it would be heard twice.
+  const isFlash = (/** @type {Stretch} */ one) =>
+    one.endMs - one.startMs < FLASH_MS &&
+    stretches.some((s) => s.voice !== one.voice && s.startMs <= one.startMs && s.endMs >= one.endMs)
+  /** @type {Stretch[]} */
+  const turns = []
+  const voices = stretches.filter((one) => !isFlash(one))
+  for (const one of voices.sort((a, b) => a.startMs - b.startMs)) {
+    const last = turns.at(-1)
+    if (last && last.voice === one.voice && one.startMs - last.endMs < PAUSE_MS) {
+      turns[turns.length - 1] = { ...last, endMs: Math.max(last.endMs, one.endMs) }
+    } else turns.push(one)
   }
-  return out
-}
-
-/** @param {string} text */
-const readable = (text) => text.replaceAll('\ufffd', '').trim()
-
-/**
- * Hears a piece. The engine can fall into saying the same thing over and over,
- * which costs it everything else in that stretch of sound: then what it heard
- * of the other stretches is kept, and that one is heard again in smaller
- * pieces. A small piece that still fails gives what there is of it.
- *
- * Only when not one part of the piece could be heard is it an error: then it is
- * the engine that does not work, and the note must not end up empty and done.
- *
- * @param {Float32Array} pcm
- * @param {Transcribe} transcribe
- * @returns {Promise<Said>}
- */
-export async function hearPiece(pcm, transcribe) {
-  const { error, ...said } = await hearParts(pcm, transcribe, AGAIN)
-  if (error !== undefined) throw error
-  return said
+  return turns
 }
 
 /**
- * @param {Float32Array} pcm
- * @param {Transcribe} transcribe
- * @param {readonly number[]} again
- * @returns {Promise<Said & { error?: unknown }>} `error` when nothing of it could be heard
+ * The last time before `toMs` in which nobody speaks, or one has just ended and
+ * the other not begun. Null: somebody speaks all the time.
+ * @param {readonly Part[]} turns by their beginning
+ * @param {number} fromMs
+ * @param {number} toMs
  */
-async function hearParts(pcm, transcribe, again) {
-  if (pcm.length < LEAST) return { text: '', words: [] }
-  /** @type {EngineResult} */
-  let result
-  let cut = false
-  /** @type {unknown} */
-  let failure
-  try {
-    result = await transcribe(pcm)
-  } catch (error) {
-    const kept = /** @type {{ partialResult?: EngineResult }} */ (error).partialResult
-    if (!kept) failure = error
-    cut = true
-    result = kept ?? { text: '', segments: [], words: [] }
-  }
-  const stretches =
-    result.segments.length > 0
-      ? result.segments
-      : [{ t0Ms: 0, t1Ms: pcm.length / PER_MS, text: result.text }]
-  const bad = new Set(stretches.flatMap((one, i) => (runsInCircles(one.text) ? [i] : [])))
-  if (cut && bad.size === 0) {
-    // It ran out of room without a pattern we know: the stretch with the most text is the one.
-    const most = Math.max(...stretches.map((one) => one.text.length))
-    bad.add(stretches.findIndex((one) => one.text.length === most))
-  }
-  const words = result.words.flatMap((word) => {
-    const text = readable(word.text)
-    const place = { from: word.t0Ms * PER_MS, to: word.t1Ms * PER_MS }
-    return text === '' ? [] : [{ word: { text, ...place }, stretch: word.segIndex }]
-  })
-  if (bad.size === 0) return { text: readable(result.text), words: words.map(({ word }) => word) }
-
-  const [size, ...smaller] = again.filter((seconds) => seconds * RATE < pcm.length)
-  if (size === undefined && failure !== undefined) return { text: '', words: [], error: failure }
-  /** @type {string[]} */
-  const texts = []
-  /** @type {Word[]} */
-  const out = []
-  let heard = failure === undefined
-  for (const [i, stretch] of stretches.entries()) {
-    if (!bad.has(i)) {
-      texts.push(readable(stretch.text))
-      out.push(...words.filter((one) => one.stretch === i).map(({ word }) => word))
-    } else if (size === undefined) {
-      // The times of words said in circles mean nothing; the text has what is left of them.
-      texts.push(readable(shortened(stretch.text)))
-    } else {
-      const start = stretch.t0Ms * PER_MS
-      for (const part of smallParts(pcm.subarray(start, stretch.t1Ms * PER_MS), size)) {
-        const said = await hearParts(part.pcm, transcribe, smaller)
-        if (said.error === undefined) heard = true
-        const by = start + part.from
-        texts.push(said.text)
-        out.push(
-          ...said.words.map(({ text, from, to }) => ({ text, from: from + by, to: to + by })),
-        )
-      }
+function betweenTurns(turns, fromMs, toMs) {
+  let spokenTo = 0
+  /** @type {{ from: number, to: number } | null} */
+  let found = null
+  for (const { startMs, endMs } of [...turns, { startMs: Infinity, endMs: Infinity }]) {
+    if (startMs >= spokenTo) {
+      const from = Math.max(spokenTo, fromMs)
+      const to = Math.min(startMs, toMs)
+      if (from <= to) found = { from, to }
     }
+    if (startMs > toMs) break
+    spokenTo = Math.max(spokenTo, endMs)
   }
-  return { text: joined(texts), words: out, ...(heard ? {} : { error: failure }) }
+  return found
 }
 
+/** where the loud moments of a voice are brought to, and the highest gain for it */
+const LOUD = 0.08
+const MOST_GAIN = 30
+const FRAME = RATE / 50
+
+/** How loud each moment is, the quietest first. @param {Float32Array} pcm */
+function momentsOf(pcm) {
+  const moments = []
+  for (let at = 0; at + FRAME <= pcm.length; at += FRAME) {
+    let sum = 0
+    for (let i = at; i < at + FRAME; i++) sum += pcm[i] * pcm[i]
+    moments.push(Math.sqrt(sum / FRAME))
+  }
+  return moments.sort((a, b) => a - b)
+}
+
+/** What nine of ten moments of a voice stay below, so that a knock does not count. Too little to tell is left as it is. @param {Float32Array} pcm */
+function loudnessOf(pcm) {
+  const moments = momentsOf(pcm)
+  return moments[Math.floor(0.9 * (moments.length - 1))] ?? LOUD
+}
+
+/** The same for sound in which somebody may have spoken only for a moment. @param {Float32Array} pcm */
+const loudestOf = (pcm) => momentsOf(pcm).at(-1 - Math.round((LEFT_LOUD_MS * PER_MS) / FRAME)) ?? 0
+
 /**
+ * A voice as loud as the others, however far from the microphone.
  * @param {Float32Array} pcm
- * @param {number} seconds
  */
-function* smallParts(pcm, seconds) {
-  for (let from = 0; from < pcm.length;) {
-    const part = pcm.subarray(from, from + seconds * RATE)
-    const last = from + part.length >= pcm.length
-    const end = last ? part.length : quietEnd(part, { look: seconds / 3 })
-    yield { from, pcm: part.subarray(0, end) }
-    from += end
-  }
+export function evened(pcm, loud = loudnessOf(pcm)) {
+  const gain = Math.min(MOST_GAIN, LOUD / Math.max(loud, 1e-6))
+  return gain <= 1 ? pcm : pcm.map((x) => Math.max(-1, Math.min(1, x * gain)))
 }
 
 /**
- * Writes down the note from `fromMs` to its end. As many pieces are heard at once
- * as there are engines; where they end and what they say does not depend on it,
- * and they are given in order.
+ * The sound between the parts of a piece that are heard.
+ * @param {readonly { from: number, to: number }[]} parts by their beginning
+ * @param {number} startMs
+ * @param {number} endMs
+ */
+function leftBetween(parts, startMs, endMs) {
+  const left = []
+  let at = startMs
+  for (const { from, to } of [...parts, { from: endMs, to: endMs }]) {
+    if (from - at >= LEFT_MS) left.push({ from: at, to: from })
+    at = Math.max(at, to)
+  }
+  return left
+}
+
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}]/u
+
+/**
+ * The engine gives Korean by the syllable. What is written together is one word,
+ * except where a language has no spaces: there every token keeps its time.
+ * @param {readonly Token[]} tokens
+ */
+export function wordsOf(tokens) {
+  /** @type {Token[]} */
+  const words = []
+  for (const [text, from, to, joined] of tokens) {
+    const last = words.at(-1)
+    if (last && joined && !(UNSPACED.test(last[0].slice(-1)) && UNSPACED.test(text))) {
+      last[0] += text
+      last[2] = Math.max(last[2], to)
+    } else words.push([text, from, to, joined && last !== undefined])
+  }
+  return words
+}
+
+/** The turn that began last before this time, or else the first. @param {readonly Stretch[]} turns @param {number} ms */
+const nearestTo = (turns, ms) => turns.filter(({ startMs }) => startMs <= ms).at(-1) ?? turns[0]
+
+/**
+ * Writes down the note from `fromMs` to its end.
  *
  * @param {object} task
  * @param {(fromMs: number, toMs: number) => Promise<Float32Array>} task.read
- * @param {Transcribe | readonly Transcribe[]} task.transcribe one for each engine
- * @param {(pcm: Float32Array) => Promise<Span[]>} task.findSpeech the stretches worth hearing
- * @param {boolean} task.skipSilence whether only those are heard, or all of a piece that has any
+ * @param {Hear} task.hear
+ * @param {readonly Stretch[] | null} task.stretches who speaks when; null: it was not asked
  * @param {number} task.fromMs
  * @param {number} task.durationMs
  * @param {readonly number[]} task.gaps where the recording was interrupted; no piece goes across
- * @param {boolean} [task.grows] More sound is still to come. A piece that would end otherwise
- *   once it is there is left out, with all behind it.
  * @param {number} [task.pieceMs]
+ * @param {number} [task.leastMs]
  * @returns {AsyncGenerator<import('@genoffice/voice-note').HeardText>}
  */
 export async function* hearNote({
   read,
-  transcribe,
-  findSpeech,
-  skipSilence,
+  hear,
+  stretches,
   fromMs,
   durationMs,
   gaps,
-  grows = false,
   pieceMs = PIECE_MS,
+  leastMs = LEAST_PIECE_MS,
 }) {
-  const engines = typeof transcribe === 'function' ? [transcribe] : transcribe
-  /** @type {Promise<import('@genoffice/voice-note').HeardText>[]} */
-  const begun = []
-  let count = 0
+  const turns = stretches && turnsOf(stretches)
   for (let at = fromMs; at < durationMs;) {
     const stop = Math.min(durationMs, ...gaps.filter((gap) => gap > at))
-    if (grows && stop === durationMs && at + pieceMs >= stop) break
     const whole = await read(at, Math.min(stop, at + pieceMs))
-    const endMs = at + pieceMs < stop ? at + Math.floor(quietEnd(whole) / PER_MS) : stop
-    const pcm = whole.subarray(0, (endMs - at) * PER_MS)
-    const speech = await findSpeech(pcm)
-    const spans = skipSilence || speech.length === 0 ? speech : [{ from: 0, to: pcm.length }]
-    // The piece this engine had before has been given away by now, so it is free.
-    const piece = writtenDown(pcm, spans, at, endMs, engines[count++ % engines.length])
-    // It is waited for below; until then a failure must not count as one nobody looks at.
-    piece.catch(() => {})
-    begun.push(piece)
-    if (begun.length === engines.length) yield await /** @type {typeof piece} */ (begun.shift())
-    at = endMs
-  }
-  for (const piece of begun) yield await piece
-}
-
-/**
- * @param {Float32Array} pcm
- * @param {readonly Span[]} spans what of it is heard
- * @param {number} startMs
- * @param {number} endMs
- * @param {Transcribe} transcribe
- * @returns {Promise<import('@genoffice/voice-note').HeardText>}
- */
-async function writtenDown(pcm, spans, startMs, endMs, transcribe) {
-  const said = spans.length > 0 ? await hearPiece(together(pcm, spans), transcribe) : NOTHING
-  const back = placesIn(spans)
-  const inNote = (/** @type {number} */ sample) => startMs + Math.round(sample / PER_MS)
-  return {
-    kind: 'piece',
-    startMs,
-    endMs,
-    text: said.text,
-    words: said.words.map(({ text, from, to }) => {
-      const place = back(from, to)
-      return { text, startMs: inNote(place.from), endMs: inNote(place.to) }
-    }),
-  }
-}
-
-/** @type {Said} */
-const NOTHING = { text: '', words: [] }
-
-/**
- * @param {Float32Array} pcm
- * @param {readonly Span[]} spans
- */
-function together(pcm, spans) {
-  const out = new Float32Array(spans.reduce((sum, { from, to }) => sum + to - from, 0))
-  let at = 0
-  for (const { from, to } of spans) {
-    out.set(pcm.subarray(from, to), at)
-    at += to - from
-  }
-  return out
-}
-
-/**
- * Finds a word's place before the silence was taken out. A word lies in the
- * span it begins in; it cannot reach over the silence behind it.
- * @param {readonly Span[]} spans
- */
-function placesIn(spans) {
-  return (/** @type {number} */ from, /** @type {number} */ to) => {
-    let before = 0
-    for (const [i, span] of spans.entries()) {
-      const size = span.to - span.from
-      if (from < before + size || i === spans.length - 1) {
-        const start = Math.min(span.to, span.from + from - before)
-        return { from: start, to: Math.max(start, Math.min(span.to, span.from + to - before)) }
+    let endMs = stop
+    if (at + pieceMs < stop) {
+      const between = turns && betweenTurns(turns, at + leastMs, at + pieceMs)
+      if (!between) endMs = at + Math.max(1, Math.floor(quietEnd(whole) / PER_MS))
+      else if (between.to - between.from < LEFT_MS) {
+        endMs = Math.floor((between.from + between.to) / 2)
+      } else {
+        // Somebody may speak there whom the diarizer missed.
+        const nobody = whole.subarray((between.from - at) * PER_MS, (between.to - at) * PER_MS)
+        endMs = between.from + Math.floor(quietest(nobody, 0) / PER_MS)
       }
-      before += size
     }
-    return { from, to }
+    const startMs = at
+    const soundOf = (/** @type {{ from: number, to: number }} */ { from, to }) =>
+      whole.subarray((from - startMs) * PER_MS, (to - startMs) * PER_MS)
+    const parts = (turns ?? [{ startMs, endMs }]).flatMap((turn) => {
+      if (turn.endMs <= startMs || turn.startMs >= endMs) return []
+      const from = Math.max(startMs, turn.startMs - EDGE_MS)
+      const to = Math.min(endMs, turn.endMs + EDGE_MS)
+      return to - from < LEAST_MS ? [] : [{ from, to }]
+    })
+    /** @type {Token[]} */
+    const words = []
+    const write = async (
+      /** @type {{ from: number, to: number }} */ { from, to },
+      /** @type {number} */ loud,
+    ) => {
+      for (const [text, a, b, joined] of wordsOf(await hear(evened(soundOf({ from, to }), loud)))) {
+        words.push([text, from + a, Math.min(to, from + b), joined])
+      }
+    }
+    const louds = []
+    for (const part of parts) {
+      const loud = loudnessOf(soundOf(part))
+      louds.push(loud)
+      await write(part, loud)
+    }
+    const left = turns?.length ? leftBetween(parts, startMs, endMs) : []
+    if (left.length > 0 && louds.length === 0) {
+      const near = nearestTo(/** @type {Stretch[]} */ (turns), startMs)
+      const toMs = Math.min(near.endMs, near.startMs + pieceMs, durationMs)
+      louds.push(loudnessOf(await read(near.startMs, toMs)))
+    }
+    const voices = louds.sort((a, b) => a - b)[louds.length >> 1] ?? 0
+    for (const part of left) {
+      const loud = loudestOf(soundOf(part))
+      if (loud >= LEFT_LOUD * voices) await write(part, loud)
+    }
+    // Two may speak at once, and what nobody was given was heard last.
+    words.sort((a, b) => a[1] - b[1])
+    yield {
+      kind: 'piece',
+      startMs,
+      endMs,
+      text: words.map(([text, , , joined], i) => (i === 0 || joined ? '' : ' ') + text).join(''),
+      words: words.map(([text, from, to]) => ({ text, startMs: from, endMs: to })),
+    }
+    at = endMs
   }
 }

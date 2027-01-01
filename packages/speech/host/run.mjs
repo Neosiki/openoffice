@@ -5,14 +5,15 @@
  *
  * It is sent a task and answers with messages, the last of them `end` or `error`.
  * Only one that tells voices apart in a recording that goes on is sent more: the
- * same task with more of the sound. It says what went wrong in words of its own:
+ * same task with more of the sound. One that takes dictation is sent the sound itself,
+ * and stays for the next time with the model it has loaded. It says what went wrong in words of its own:
  * nothing here names a file or quotes what was said.
  */
 import { compareVoices } from './alike.mjs'
-import { speechFinder } from './detect.mjs'
-import { loadDetector, loadModel } from './engine.mjs'
+import { Ear, EarModelError } from './ear.mjs'
+import { loadModel } from './engine.mjs'
 import { Leveller } from './level.mjs'
-import { hearNote, PIECE_MS } from './pieces.mjs'
+import { hearNote } from './pieces.mjs'
 import { PER_MS, readSound, SoundError } from './sound.mjs'
 
 /**
@@ -102,42 +103,94 @@ async function findAlike({ kit, model, threads, alike, ...task }, tell) {
 }
 
 /** @param {Task} task @param {(message: Message) => void} tell */
-async function writeDown({ kit, model, threads, atOnce, tool, sounds, ...task }, tell) {
-  // One model hears one piece at a time. A short sound is not worth loading it twice.
-  const count = Math.min(atOnce, Math.ceil((task.durationMs - task.fromMs) / PIECE_MS))
-  const [detector, ...loaded] = await loading(
-    Promise.all([
-      loadDetector(kit),
-      ...Array.from({ length: Math.max(1, count) }, () => loadModel(kit, model)),
-    ]),
-  )
-  const nThreads = Math.max(1, Math.floor(threads / loaded.length))
-  const sessions = loaded.map((one) => one.createSession({ nThreads }))
-  const { language } = task
-  const pieces = hearNote({
-    ...task,
-    read: async (fromMs, toMs) => {
-      const stretch = { fromMs, toMs, partMs: toMs - fromMs }
-      for await (const part of readSound(sounds, tool, stretch)) return part
-      return new Float32Array(0)
-    },
-    transcribe: sessions.map(
-      (session) => (/** @type {Float32Array} */ pcm) =>
-        session.run(pcm, {
-          timestamps: 'word',
-          // fillers and words said twice are left out
-          transcriptStyle: 'clean',
-          ...(language === null ? {} : { language }),
-        }),
-    ),
-    findSpeech: speechFinder(detector.createVadSession({ nThreads: 1 })),
-    // Held to one language, the engine makes up words for a long silence. Left to itself it does not.
-    skipSilence: language !== null,
-  })
-  for await (const piece of pieces) tell(piece)
+async function writeDown({ ear, model, threads, language, tool, sounds, ...task }, tell) {
+  const writer = await opened(Ear.open({ ear, model, language, threads }))
+  try {
+    const pieces = hearNote({
+      ...task,
+      stretches: task.stretches ?? null,
+      read: async (fromMs, toMs) => {
+        const stretch = { fromMs, toMs, partMs: toMs - fromMs }
+        for await (const part of readSound(sounds, tool, stretch)) return part
+        return new Float32Array(0)
+      },
+      hear: (pcm) => writer.hear(pcm),
+    })
+    for await (const piece of pieces) tell(piece)
+  } finally {
+    writer.close()
+  }
 }
 
-const STEPS = { voices: findVoices, words: writeDown, alike: findAlike }
+const WORDS = new Intl.Segmenter(undefined, { granularity: 'word' })
+
+/**
+ * What is being said is heard again and again, and changes as more of it comes.
+ * What is heard the same twice hardly does: whole words of it are settled.
+ * @param {string} before what was heard the last time
+ * @param {string} now
+ */
+function parted(before, now) {
+  const last = [...WORDS.segment(before)]
+  const words = [...WORDS.segment(now)]
+  const changed = words.findIndex(({ segment }, i) => segment !== last[i]?.segment)
+  const end = words[changed]?.index ?? now.length
+  return { settled: now.slice(0, end), loose: now.slice(end) }
+}
+
+/** Takes down what is said. It stays with its model for the next time. */
+class Taking {
+  /** What came before the model was there. @type {(Int16Array | null)[]} */
+  early = []
+  /** @type {Ear | null} */
+  ear = null
+
+  /** Null: no more is to come. @param {Int16Array | null} samples */
+  take(samples) {
+    if (!this.ear) this.early.push(samples)
+    else if (samples)
+      this.ear.ask(
+        'S',
+        Float32Array.from(samples, (x) => x / 32768),
+      )
+    else this.ear.ask('F')
+  }
+
+  /** @param {Ear} ear @param {(message: Message) => void} tell */
+  async run(ear, tell) {
+    this.ear = ear
+    for (const samples of this.early.splice(0)) this.take(samples)
+    let before = ''
+    for await (const one of ear.told()) {
+      if ('said' in one) tell({ kind: 'said', text: one.said })
+      else tell({ kind: 'saying', ...parted(before, one.saying) })
+      before = 'said' in one ? '' : one.saying
+    }
+  }
+}
+
+/** What is being said now. @type {Taking | null} */
+let taking = null
+/** Whoever wrote down the last one, and for which model and language. @type {{ of: string, ear: Promise<Ear> } | null} */
+let kept = null
+
+/** @param {Task} task @param {(message: Message) => void} tell */
+async function takeDictation({ ear, model, language, threads }, tell) {
+  // At once: sound may come while the model is loaded.
+  const now = (taking = new Taking())
+  const of = `${language} ${model}`
+  if (kept?.of !== of) {
+    const before = kept
+    kept = { of, ear: Ear.open({ ear, model, language, threads }) }
+    void before?.ear.then(
+      (one) => one.close(),
+      () => {},
+    )
+  }
+  await now.run(await opened(kept.ear), tell)
+}
+
+const STEPS = { voices: findVoices, words: writeDown, alike: findAlike, dictate: takeDictation }
 
 class ModelError extends Error {}
 
@@ -145,6 +198,12 @@ class ModelError extends Error {}
 const loading = (model) =>
   model.catch((error) => {
     throw new ModelError(nameOf(error))
+  })
+
+/** Fetching the model again helps only when it is the model that failed. @param {Promise<Ear>} ear */
+const opened = (ear) =>
+  ear.catch((error) => {
+    throw error instanceof EarModelError ? new ModelError(nameOf(error)) : error
   })
 
 /** @param {unknown} error */
@@ -162,14 +221,20 @@ async function run(task, tell) {
   }
 }
 
+/** @param {Task | import('../src/messages').Input} message @param {(message: Message) => void} tell */
+function take(message, tell) {
+  if (!('kind' in message)) void run(message, tell)
+  else taking?.take(message.kind === 'sound' ? message.samples : null)
+}
+
 const parent = /** @type {any} */ (process).parentPort
 if (parent) {
   parent.on('message', (/** @type {{ data: Task }} */ { data }) =>
-    run(data, (message) => parent.postMessage(message)),
+    take(data, (message) => parent.postMessage(message)),
   )
 } else if (process.send) {
   process.on('message', (task) =>
-    run(/** @type {Task} */ (task), (message) => process.send?.(message)),
+    take(/** @type {Task} */ (task), (message) => process.send?.(message)),
   )
   process.on('disconnect', () => process.exit())
 }

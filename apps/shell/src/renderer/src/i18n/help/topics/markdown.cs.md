@@ -7,7 +7,7 @@ Editor Markdown otevírá .md / .markdown — a .txt / .json, rovnou v zobrazen�
 - **Náhled**: živý; relativní zdroje, například obrázky, se načítají vedle dokumentu.
 - **Ukládání**: věrné bajt po bajtu — BOM, znaky CRLF i přítomnost prázdného řádku na konci se zachovávají; uložení bez změn soubor nepřepíše.
 - **Najít a nahradit**: ctrl+F hledá ve zdroji; Nahradit vše zapíše výsledek.
-- **AI**: předvolená tlačítka nechají asistenta dokument přepsat, rozšířit nebo přeložit. Výběr lze skrýt před AI (viz kapitola o AI panelu).
+- **AI**: předvolená tlačítka nechají asistenta dokument přepsat, rozšířit nebo přeložit. Výběr lze skrýt před AI (viz kapitola o AI panelu). Když asistent nakreslí myšlenkovou mapu, tlačítko **Vytvořit myšlenkovou mapu GenOffice** na její kartě ji otevře jako novou neuloženou mapu v editoru myšlenkových map.
 - **Otevírání odkazů**: při úpravách otevře Ctrl+kliknutí na odkaz (⌘ na Macu) v prohlížeči; běžné kliknutí umístí kurzor do textu odkazu, aby se dal upravit. V režimu prezentace (F5) odkaz otevře běžné kliknutí.
 
 ## Pruh nástrojů

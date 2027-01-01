@@ -149,6 +149,26 @@ export const pt = {
     'Um assistente de IA, desligado no início, que funciona com uma chave de API ou uma conexão gratuita.',
   homeHelpNew010Mobile:
     'Compartilhar e receber arquivos, modo de leitura para HWP, guia de boas-vindas, gerenciamento de armazenamento e tela ligada durante a leitura.',
+  homeHelpNew109PdfRead:
+    'Ler PDFs: veja duas páginas lado a lado, deixe o papel creme ou escuro ou mostre só o texto. O aplicativo também pode ler em voz alta com uma voz do aparelho.',
+  homeHelpNew109PdfStudy:
+    'Escrever e estudar em PDFs: há caneta pincel, caneta tracejada, mais papéis de notas e imagens. Transforme a escrita à mão em texto e cubra com fita o que quiser memorizar. Se você gravar enquanto escreve, toque no que escreveu durante a reprodução para ouvir o som a partir daquele momento.',
+  homeHelpNew109Drive:
+    'Google Drive: conecte-o nas Configurações para abrir e editar os arquivos que escolher no Drive. Ao salvar, eles voltam para o Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: em pastas de trabalho com muitos valores, desfazer uma alteração e depois salvar podia apagar os valores de algumas células. Isso foi corrigido. Verifique se faltam valores nos arquivos salvos dessa forma.',
+  homeHelpNew109SheetTouch:
+    'Excel: tocar duas vezes em uma célula muitas vezes não a abria, e Colar no menu da célula não fazia nada. Os dois problemas foram corrigidos.',
+  homeHelpNew109Voice:
+    'Notas de voz: as anotações que você escreve durante a gravação aparecem no meio do texto, e a transcrição pode virar um arquivo de texto, Excel ou CSV. Se não entrar som, você pode trocar de microfone.',
+  homeHelpNew109Scan:
+    'Digitalizações: o texto de um PDF digitalizado pode ser reconhecido no aparelho, para você pesquisar e copiar. Além disso, o aplicativo podia fechar ao digitalizar muitas páginas. Isso foi corrigido.',
+  homeHelpNew109PdfLarge:
+    'PDF: a tela não trava mais por segundos quando você escreve em um documento grande ou o salva. Ao começar a editar, a última caneta usada já escreve na hora.',
+  homeHelpNew109Hwp:
+    'HWP: escolha o alinhamento direto na barra de ferramentas. O texto excluído com o controle de alterações ativo aparecia e era salvo como texto comum. Isso foi corrigido.',
+  homeHelpNew109IosHangul:
+    'iPhone e iPad: o coreano digitado em uma célula do Excel saía embaralhado. Isso foi corrigido. Se ainda acontecer, avise-nos em Enviar feedback.',
   homeHelpNew108Voice:
     'Novidade: notas de voz. Grave uma reunião ou conversa e leia quem disse o quê. A transcrição é feita no aparelho; os modelos de fala (cerca de 640 MB) são baixados uma única vez.',
   homeHelpNew108PdfInk:

@@ -60,5 +60,6 @@ export const it = {
     'Le righe sopra o nella selezione superano l’altezza salvata. Seleziona tutta la tabella.',
   errNoRoom: 'Il testo non entra in un’altezza di riga uniforme.',
   errNestedRefused: 'Questa azione non è disponibile in una tabella annidata.',
+  errNoTablePlace: 'Non è possibile inserire una tabella qui. Tocca il testo e riprova.',
   errGeneric: 'Impossibile aggiornare la struttura della tabella.',
 } as const satisfies Record<keyof typeof zh, string>

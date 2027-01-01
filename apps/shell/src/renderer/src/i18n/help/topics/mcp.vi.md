@@ -4,11 +4,11 @@ GenOffice nói chuyện theo Model Context Protocol, nên một tác nhân lập
 
 ## Đăng ký từ trong ứng dụng
 
-Việc này làm ở **Cài đặt ▸ Tích hợp**. Bảng đó có hai nửa, và bạn có thể dùng một nửa hoặc cả hai.
+Việc này làm ở **Cài đặt ▸ Tích hợp**, trong mục **Dùng GenOffice từ các chương trình AI khác**.
 
-**Kỹ năng.** Mỗi tác nhân lập trình tìm thấy trên máy này một dòng — Claude Code, thư mục dùng chung `~/.agents` (Codex, Cursor, Gemini CLI, Copilot CLI và OpenCode đều đọc), Windsurf —, mỗi dòng có **Cài đặt**, **Cập nhật** và **Gỡ cài đặt**, cộng thêm **Cài đặt vào một thư mục khác…**, **Tải xuống kỹ năng (zip)** và **Sao chép đường dẫn**. Nếu trợ lý của bạn không có trong danh sách, hãy chỉ cho GenOffice thư mục mà nó đọc `SKILL.md`, hoặc lưu tệp zip lại rồi bảo trợ lý tự cài đặt. Kỹ năng và MCP có thể nằm cạnh nhau: trợ lý chọn một trong hai, và chúng làm đúng những việc giống nhau. Bản sao đã cài trước đây vào thư mục riêng của một trong năm công cụ đó vẫn được liệt kê dưới hàng thư mục dùng chung và vẫn được cập nhật; khi thư mục dùng chung đã có kỹ năng, bạn có thể gỡ bản sao đó.
+**Mỗi chương trình một lần bấm.** Mỗi chương trình AI tìm thấy trên máy này có một dòng: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Kết nối** trước hết cho xem tệp sẽ được ghi, rồi thêm GenOffice vào cài đặt MCP của chương trình đó. Nếu chương trình đọc kỹ năng, kỹ năng cũng được cài cùng. **Ngắt kết nối** chỉ gỡ mục MCP và giữ lại kỹ năng. Nếu một chương trình khác đã dùng tên `ieumoffice`, dòng đó có nút **Thay thế**. Nếu tệp cài đặt có chú thích mà ứng dụng không giữ lại được, dòng đó hiện mục cần dán. **Kiểm tra kết nối** khởi động máy chủ một lần, giống như một chương trình AI sẽ làm, và cho biết có bao nhiêu công cụ. Với Claude Desktop, hãy thoát hẳn rồi mở lại; với các chương trình khác, hãy mở cuộc trò chuyện hoặc cửa sổ mới, thì sẽ thấy công cụ GenOffice.
 
-**MCP.** Có hai đường: **Được khởi động bởi trợ lý (khuyến nghị)**, ở đó bạn thêm cấu hình được hiển thị vào phía khách của mình và trợ lý tự khởi chạy máy chủ, và **Máy chủ HTTP cục bộ**, do ứng dụng chạy thay bạn. Dù chọn đường nào, trợ lý vẫn kết nối với GenOffice và bạn không phải gõ lệnh nào.
+**Tự làm.** **Tự thiết lập** chứa phần còn lại: chỉ cài kỹ năng (theo từng tác nhân, vào thư mục khác, dạng zip, hoặc bằng `npx`), lệnh Claude Code và JSON để dán, **Máy chủ HTTP cục bộ** mà ứng dụng có thể chạy thay bạn, và dòng lệnh `ieumoffice`. **Xem hướng dẫn cho từng chương trình** mở hướng dẫn từng bước trên trang web.
 
 ## Đăng ký từ dòng lệnh
 

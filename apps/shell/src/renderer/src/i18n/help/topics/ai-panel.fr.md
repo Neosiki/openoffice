@@ -11,6 +11,19 @@ Chaque éditeur peut appeler le panneau IA: sélectionnez quelque chose, donnez 
 - **Arrêter**: interrompez le tour en cours à tout moment.
 - **File d'attente** : pendant qu'une réponse arrive, Entrée met votre message en file plutôt que de le jeter — une bande au-dessus de la saisie les compte ; ouvrez-la pour modifier, retirer, réordonner, mettre en pause ou vider. Le message suivant part tout seul à la fin du tour ; Échap arrête toujours le tour.
 
+## Dicter au lieu de taper
+
+Ce que vous dites est transcrit sur cet ordinateur. Votre voix n’est envoyée nulle part et n’est pas conservée dans un fichier.
+
+- Cliquez sur le **microphone** à côté du bouton d’envoi et parlez. Les mots apparaissent dans la zone de saisie à mesure que vous parlez ; ceux qui sont pâles peuvent encore changer.
+- **✓** ou Entrée écrit les derniers mots et termine la dictée. Rien n’est envoyé tout seul : relisez, corrigez, puis envoyez.
+- **×** retire seulement ce que vous venez de dire. Si vous tapez ou cliquez dans la zone de saisie, la dictée se termine et les mots visibles restent.
+- La première fois, l’app demande si elle peut télécharger un fichier de reconnaissance vocale (environ 40 Mo par langue). Si vous avez déjà transcrit des enregistrements dans la même langue dans une note vocale, il n’y a rien de plus à télécharger.
+- La dictée écoute la langue d’affichage de l’app ; faites un clic droit sur le microphone pour en choisir une autre. Elle connaît les 22 langues de l’app.
+- La dictée s’arrête d’elle-même après 60 secondes sans parole ou quand la fenêtre est masquée. Elle n’est pas possible pendant un enregistrement.
+- Si le microphone ne peut pas être utilisé, autorisez-le dans les réglages du système : sous Windows, Confidentialité et sécurité ▸ Microphone, y compris pour les applications de bureau ; sur Mac, Confidentialité et sécurité ▸ Microphone.
+- Il n’y a pas de bouton microphone en mode agent ni à côté d’une note vocale.
+
 ## Quelle IA répond
 
 - La liste des modèles en bas du panneau montre l’IA utilisée et permet d’en choisir une autre : vos abonnements d’abord, puis les fournisseurs à clé que vous avez configurés.

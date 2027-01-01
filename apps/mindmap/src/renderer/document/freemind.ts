@@ -51,6 +51,20 @@ export type FreeMindRead =
 
 /** The file's text: UTF-8, or the encoding its XML declaration names. */
 function decode(bytes: Uint8Array): string | null {
+  // UTF-16 always begins with its mark in XML, and its declaration cannot be read before
+  const utf16 =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : null
+  if (utf16) {
+    try {
+      return new TextDecoder(utf16, { fatal: true }).decode(bytes)
+    } catch {
+      return null
+    }
+  }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {

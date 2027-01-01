@@ -6,7 +6,7 @@ import type { Work } from '../src/messages'
 
 const MINUTE = 60_000
 const work = (minutes: number): Work => ({
-  ...{ step: 'voices', kit: '', model: '', tool: '', sounds: [], gaps: [], language: null },
+  ...{ step: 'voices', kit: '', model: '', tool: '', ear: [], sounds: [], gaps: [], language: '' },
   ...{ fromMs: 0, durationMs: minutes * MINUTE },
 })
 

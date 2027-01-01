@@ -1,6 +1,6 @@
 /** The fonts of the ribbon's list, as the options of a drop-down in a dialog. */
 import { useEffect, useMemo } from 'react'
-import { splitHangulFamilies, type DropdownOption } from '@genoffice/ui'
+import { familiesAndWeights, splitHangulFamilies, type DropdownOption } from '@genoffice/ui'
 import { FONT_FAMILIES } from './components/ribbon-shared'
 import { useI18n } from './i18n/locale'
 import { pickerFontSections, useSystemFontFamilies } from './system-fonts'
@@ -23,7 +23,8 @@ export function useFontOptions({
     const { builtin, system } = pickerFontSections(FONT_FAMILIES, families)
     const all = [...builtin, ...system]
     const { hangul, other } = splitHangulFamilies(all, info)
-    const names = only ?? (hangulFirst && hangul.length ? [...hangul, ...other] : all)
+    const names =
+      only ?? familiesAndWeights(hangulFirst && hangul.length ? [...hangul, ...other] : all, info)
     return (shown && !names.includes(shown) ? [shown, ...names] : names).map((value) => {
       const ko = lang === 'ko' ? info?.get(value)?.ko : undefined
       if (!ko) return { value, label: value }

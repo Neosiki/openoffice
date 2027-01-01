@@ -491,4 +491,36 @@ describe('while AI is off', () => {
     expect(page.buttons(page.row('document:Plan.hwpx'))).toEqual(['Open'])
     expect(page.all('[role="row"]').length).toBeGreaterThan(3)
   })
+
+  it('lets changes that are made go in or be taken off, and nothing else begin', async () => {
+    page.turnAi(false)
+    const stop = { why: 'app-closed' } as const
+    await page.show(
+      workOf([
+        documentAt('budget', { kind: 'stopped', stop, started: true, ready: true }),
+        documentAt('notice', { kind: 'stopped', stop, started: true }),
+        {
+          ...documentAt('budget', { kind: 'waiting', for: { how: 'held', ready: true } }),
+          id: 'talk',
+        },
+        {
+          ...documentAt('budget', { kind: 'waiting', for: { how: 'held', ready: false } }),
+          id: 'poster',
+        },
+      ]),
+    )
+    expect(page.buttons(page.row('work:talk'))).toEqual([tx('takeOff')])
+    expect(page.buttons(page.row('work:poster'))).toEqual([])
+    const ready = page.row('work:budget')
+    expect(ready.textContent).not.toContain(tx('aiIsOff'))
+    expect(page.buttons(ready)).toEqual([tx('resume'), ''])
+    expect(page.buttons(page.row('work:notice'))).toEqual([])
+    // those speak for all that stopped
+    expect(page.buttons(page.one('.work-notices'))).toEqual([])
+    await page.click(page.button(tx('resume'), ready))
+    expect(page.work.resume).toHaveBeenCalledWith({ projectId: 'p1', id: 'budget' })
+    await page.click(page.one('[aria-haspopup="menu"]', ready))
+    await page.click(page.all('[role="menuitem"]')[0]!)
+    expect(page.work.remove).toHaveBeenCalledWith({ projectId: 'p1', id: 'budget' })
+  })
 })

@@ -150,6 +150,26 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew109PdfRead:
+    'Czytanie PDF: można oglądać dwie strony obok siebie, ustawić kremowy lub ciemny papier albo wyświetlić sam tekst. Aplikacja może też czytać na głos głosem z urządzenia.',
+  homeHelpNew109PdfStudy:
+    'Pisanie i nauka w PDF: doszły pędzelek, pióro przerywane, więcej rodzajów papieru do notatek i zdjęcia. Pismo odręczne można zamienić na tekst, a to, co chce się zapamiętać, zakryć taśmą. Po nagraniu dźwięku podczas pisania wystarczy przy odsłuchu dotknąć zapisków, aby usłyszeć dźwięk od tamtej chwili.',
+  homeHelpNew109Drive:
+    'Dysk Google: po połączeniu w Ustawieniach można otwierać i edytować pliki wybrane na Dysku. Zapisanie przesyła je z powrotem na Dysk.',
+  homeHelpNew109SheetUndo:
+    'Excel: w skoroszytach z bardzo dużą liczbą wartości cofnięcie zmiany, a potem zapisanie mogło usunąć wartości niektórych komórek. Błąd został naprawiony. Warto sprawdzić, czy w tak zapisanych plikach nie brakuje wartości.',
+  homeHelpNew109SheetTouch:
+    'Excel: podwójne dotknięcie często nie otwierało komórki, a Wklej w menu komórki nie działało. Oba błędy zostały naprawione.',
+  homeHelpNew109Voice:
+    'Notatki głosowe: zapiski robione podczas nagrywania są widoczne w tekście, a z transkrypcji można utworzyć plik tekstowy, Excel lub CSV. Gdy nie ma dźwięku, można wybrać inny mikrofon.',
+  homeHelpNew109Scan:
+    'Skany: tekst w zeskanowanym pliku PDF można rozpoznać na urządzeniu, a potem wyszukiwać i kopiować. Aplikacja mogła się też zamknąć przy skanowaniu wielu stron. Błąd został naprawiony.',
+  homeHelpNew109PdfLarge:
+    'PDF: ekran nie zatrzymuje się już na kilka sekund podczas pisania w dużym dokumencie i jego zapisywania. Po rozpoczęciu edycji od razu pisze ostatnio używane pióro.',
+  homeHelpNew109Hwp:
+    'HWP: wyrównanie można wybrać prosto z paska narzędzi. Tekst usunięty przy śledzeniu zmian był pokazywany i zapisywany jak zwykły tekst. Błąd został naprawiony.',
+  homeHelpNew109IosHangul:
+    'iPhone i iPad: koreański tekst wpisywany w komórce Excela był zniekształcany. Błąd został naprawiony. Jeśli nadal występuje, prosimy o wiadomość przez opcję wysyłania opinii.',
   homeHelpNew108Voice:
     'Nowość: notatki głosowe. Nagraj spotkanie lub rozmowę i przeczytaj, kto co powiedział. Zapis na tekst odbywa się na urządzeniu, a modele mowy (około 640 MB) pobierają się tylko raz.',
   homeHelpNew108PdfInk:

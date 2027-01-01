@@ -1,15 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NoteItem } from '@genoffice/voice-note'
-import { SPEECH_LANGUAGES } from '../../../packages/speech/src/models'
+import { SPEECH_LANGUAGES, speechLanguage } from '../../../packages/speech/src/models'
 import { partOf, sizeText } from '../src/renderer/editors/voice/format'
 import { RecordingDesk } from '../src/renderer/editors/voice/host/recorder'
 import { into } from '../src/renderer/editors/voice/speakers/people'
-import { VOICE_LANGUAGES } from '../src/renderer/editors/voice/start/languages'
+import {
+  modelsLeft,
+  spokenLanguage,
+  VOICE_LANGUAGES,
+} from '../src/renderer/editors/voice/start/languages'
 import { barsOf } from '../src/renderer/editors/voice/start/StartScreen'
+import { modelsHere } from './helpers/voicePhone'
 
 describe('the small parts of the voice screens', () => {
-  it('offers the languages that the model knows', () => {
-    expect([...VOICE_LANGUAGES].sort()).toEqual([...SPEECH_LANGUAGES].sort())
+  it('offers the languages there are models for, and takes them as a computer does', () => {
+    expect(VOICE_LANGUAGES).toEqual(SPEECH_LANGUAGES)
+    for (const code of ['ko', 'KO', 'en-GB', 'zh', 'zh-TW', 'zh_HK', 'zh-CN', 'auto', 'sw', '']) {
+      expect(spokenLanguage(code, 'pt'), code).toBe(speechLanguage(code) ?? 'pt')
+    }
+    expect(spokenLanguage('auto', 'zh-TW')).toBe('zh-Hant')
+  })
+
+  it('counts what must be fetched for one language, also what is there in part', () => {
+    const models = modelsHere(true)
+    expect(modelsLeft(models, 'ko')).toBe(0)
+    const { voices, words } = modelsHere(false)
+    expect(modelsLeft({ ...models, words }, 'es')).toBe(30_000_000)
+    expect(modelsLeft({ ...models, voices: { ...voices, have: 100_000_000 } }, 'ko')).toBe(
+      10_000_000,
+    )
   })
 
   it('never divides by a size that is not known yet', () => {

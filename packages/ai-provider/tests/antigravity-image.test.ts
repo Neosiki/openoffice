@@ -68,6 +68,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (msg.method === 'session/new') {
     if (mode === 'signed-out')
       return send({ id: msg.id, error: { code: -32000, message: 'Authentication required' } })
+    if (mode === 'plan-unread') return send({ id: msg.id, result: { sessionId: 's1' } })
     return send({
       id: msg.id,
       result: {
@@ -231,6 +232,12 @@ describe('generateAntigravityImage', () => {
       reason: 'not-subscription',
     })
     expect(JSON.stringify(await paygo.lines())).not.toContain('session/prompt')
+
+    const unread = await fakeAgy('plan-unread')
+    await expect(generateAntigravityImage({ prompt: 'a cat' }, unread.deps)).rejects.toMatchObject({
+      kind: 'network-unreachable',
+    })
+    expect(JSON.stringify(await unread.lines())).not.toContain('session/prompt')
 
     const off = await fakeAgy('draws')
     expect(await generateAntigravityImage({ prompt: 'a cat', off: true }, off.deps)).toMatchObject({

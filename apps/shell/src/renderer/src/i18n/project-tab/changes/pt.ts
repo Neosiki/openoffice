@@ -3,7 +3,7 @@ import type { en } from './en'
 export const pt = {
   title: 'Lugares alterados em {name}',
   titleCount: 'Lugares alterados em {name}: {count}',
-  lead: 'O aplicativo guardou uma cópia de antes de cada uniformização, então você pode voltar atrás mesmo depois de fechar o documento. “Verificação concluída” exclui as cópias. De qualquer forma, elas são excluídas depois de 30 dias.',
+  lead: 'O aplicativo guardou uma cópia de antes de cada alteração, então você pode voltar atrás mesmo depois de fechar o documento. “Verificação concluída” exclui as cópias. De qualquer forma, elas são excluídas depois de 30 dias.',
   reading: 'Lendo os lugares alterados…',
   none: 'Não há lugares alterados a verificar.',
   changedTo: 'passou a ser',
@@ -16,14 +16,14 @@ export const pt = {
   revert: 'Voltar atrás',
   ask: 'O que foi editado depois também será perdido.',
   askNo: 'Cancelar',
-  reverted: 'O documento voltou a como estava antes da uniformização.',
+  reverted: 'O documento voltou a como estava antes da alteração.',
   revertedAt: 'Voltou atrás: {when}.',
-  undo: 'Refazer a uniformização',
-  undone: 'O documento está uniformizado de novo.',
+  undo: 'Refazer as alterações',
+  undone: 'As alterações estão de novo no documento.',
   stuck:
     'O arquivo foi alterado, mas a guia aberta ainda mostra o texto antigo. Feche-a e abra o documento de novo.',
 
-  gone: 'O arquivo não foi encontrado. Talvez tenha sido renomeado. Você pode salvar a cópia de antes da última uniformização.',
+  gone: 'O arquivo não foi encontrado. Talvez tenha sido renomeado. Você pode salvar a cópia de antes da última alteração.',
   exportCopy: 'Salvar a cópia como…',
   exportFailed:
     'Não foi possível salvar ali. Escolha outro nome, que não seja o de um arquivo aberto.',

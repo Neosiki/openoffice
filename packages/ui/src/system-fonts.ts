@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import type { FontFamilyInfo, FontFamilyInfoMap } from './font-list'
+import { registerFontWeightsWhenIdle } from './font-weights'
 
 /** The PC's installed families as the font pickers show them. */
 export interface SystemFonts {
@@ -96,6 +97,12 @@ export function createSystemFontSource(
       // without the Korean names the list still works
     }
     publish({ families: families.length > 0 ? families : fonts.families, info })
+    // told again once the weights are drawn: a canvas has to ask for the faces it uses
+    void registerFontWeightsWhenIdle(info, env.whenIdle ?? ((next) => setTimeout(next, 0))).then(
+      (added) => {
+        if (added) publish({ ...fonts })
+      },
+    )
     return families.length > 0
   }
 

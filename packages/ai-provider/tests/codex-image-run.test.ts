@@ -456,16 +456,18 @@ describe('Codex image: transparency', () => {
 })
 
 describe('Codex image: the picture data', () => {
-  it('reports an older protocol that gives only a file id as needing an update', async () => {
+  it('does not call a Codex that gives only a file id too old', async () => {
     harness({
       'turn/start': turnSends((threadId) => [
         itemCompleted(threadId, imageItem({ result: '', fileId: 'file-1' })),
         turnCompleted(threadId),
       ]),
     })
-    const error = await failure(generateCodexImage(call()))
-    expect(error).toBeInstanceOf(AiRunError)
-    expect(error).toMatchObject({ kind: 'needs-update', provider: 'codex' })
+    // a version below the floor was refused before the turn, so this one is not known to be old
+    expect(await generateCodexImage(call())).toMatchObject({
+      kind: 'refused',
+      message: expect.stringContaining('did not hand'),
+    })
   })
 
   it('refuses data of an unknown format and data over the size limit', async () => {

@@ -140,6 +140,8 @@ export type MobileHwpSaveOutcome =
         | 'backup-failed'
         | 'read-only'
         | 'write'
+        /** The person closed the system save dialog: nothing was written and nothing went wrong. */
+        | 'cancelled'
         /** The page editor did not tell whether the document is protected. */
         | 'unanswered'
       readonly detail?: string
@@ -341,8 +343,9 @@ export function createMobileHwpApi(client: MobileClient): MobileHwpApi {
         }
         return { kind: 'saved', session: nextSession }
       } catch (err) {
-        if (isMobileCommandError(err) && err.code === 'PASSWORD_PROTECTED') {
-          return { kind: 'failed', reason: 'protected' }
+        if (isMobileCommandError(err)) {
+          if (err.code === 'PASSWORD_PROTECTED') return { kind: 'failed', reason: 'protected' }
+          if (err.code === 'USER_CANCELLED') return { kind: 'failed', reason: 'cancelled' }
         }
         return {
           kind: 'failed',

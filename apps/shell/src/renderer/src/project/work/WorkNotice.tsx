@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react'
 import type { WorkSnapshot } from '@genoffice/project-store/work-api'
 import { useI18n } from '../../locale'
 import { summaryOf } from './notice-text'
-import { useWorkText } from './work-text'
+import { sentencesText, useEditText, useWorkText } from './work-text'
 import './work.css'
 
 export interface WorkNoticeProps {
@@ -24,13 +24,16 @@ export function WorkNotice(props: WorkNoticeProps): ReactElement {
   const { work, aiOn } = props
   const { lang } = useI18n()
   const tx = useWorkText()
+  const edit = useEditText()
   const plan = aiOn ? work?.plan : null
   const dropped = aiOn ? (work?.dropped ?? 0) : 0
   const summary = work && summaryOf(work, aiOn, lang, tx)
   const state = aiOn ? summary?.state : undefined
+  const planText = (count: number): string =>
+    count > 0 ? tx('planWaits', { count }) : edit('planEmpty')
   return (
     <div className="work-notices">
-      <NoticeLine text={plan ? tx('planWaits', { count: plan.documents.length }) : ''}>
+      <NoticeLine text={plan ? planText(plan.documents.length) : ''}>
         <button
           type="button"
           className="project-button"
@@ -57,7 +60,7 @@ export function WorkNotice(props: WorkNoticeProps): ReactElement {
       </NoticeLine>
       <NoticeLine
         cause={summary?.blocked ? summary.sentences[0] : undefined}
-        text={summary?.sentences.slice(summary.blocked ? 1 : 0).join(' ') ?? ''}
+        text={sentencesText(lang, summary?.sentences.slice(summary.blocked ? 1 : 0) ?? [])}
       >
         {summary?.blocked && (
           <button type="button" className="project-button" onClick={props.onChangeAi}>

@@ -2,6 +2,7 @@
  * Morph by Words / Characters: the text of two paired shapes cut into pieces, and the
  * pieces of the slide entered matched to those of the slide left, so each travels on its own.
  */
+import { withLines } from '@genoffice/pptx-render'
 import type {
   GlyphRun,
   RenderNode,
@@ -110,7 +111,7 @@ export function travellingText(
       return old ? { ...run, color: travellingColor(old, run, q) } : run
     }),
   }))
-  return { ...to, lines }
+  return withLines(to, lines)
 }
 
 export interface RewrapPiece {

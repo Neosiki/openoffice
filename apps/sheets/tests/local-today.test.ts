@@ -18,7 +18,6 @@ describe('TODAY', () => {
     vi.spyOn(now, 'getFullYear').mockReturnValue(2026)
     vi.spyOn(now, 'getMonth').mockReturnValue(11)
     vi.spyOn(now, 'getDate').mockReturnValue(localDay)
-    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0))
     vi.stubGlobal(
       'Date',
       new Proxy(Date, {

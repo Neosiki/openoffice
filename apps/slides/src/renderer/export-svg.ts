@@ -889,6 +889,11 @@ function textBody(
   if (!text || hideCell) return ''
   const il = dx + text.insets.l
   const it = dy + text.insets.t
+  const letters = (text.art ?? []).map(
+    (node) =>
+      `<g transform="translate(${n(il)} ${n(it)})">${staticNode(b, node, { h: false, v: false })}</g>`,
+  )
+  if (letters.length && text.txWarp) return letters.join('')
   let highlights = ''
   let extrusion = ''
   let body = ''
@@ -906,6 +911,7 @@ function textBody(
           height: line.height,
           fill: normalizeColor(run.highlight),
         })
+      if (letters.length) continue
       if (g.image) {
         const img = b.images.get(g.image)
         if (img)
@@ -949,7 +955,7 @@ function textBody(
       }
     }
   }
-  return highlights + extrusion + body + reflections
+  return highlights + letters.join('') + extrusion + body + reflections
 }
 
 // ── nodes ───────────────────────────────────────────────────────────────
@@ -1349,7 +1355,7 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
   const { box } = shape
   const line = emitLine(b, shape)
   if (shape.line) return line
-  if (shape.text?.txWarp && shape.text.lines.some((l) => l.runs.length))
+  if (shape.text?.txWarp && !shape.text.art && shape.text.lines.some((l) => l.runs.length))
     throw new Error('WordArt warp needs the raster fallback')
 
   const region = { x: 0, y: 0, w: box.w, h: box.h }
@@ -1395,7 +1401,7 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
           : b.fillAttrs(b.fillPaint(layer.fill, box.w, box.h, undefined, gradientOutline(shape)))
       geometry += el('path', {
         d: layer.path,
-        'fill-rule': 'evenodd',
+        'fill-rule': shape.fillRule ?? 'evenodd',
         ...paint,
         ...(together ? strokeA : {}),
         filter: layer.shadow ? filter : undefined,
@@ -1433,6 +1439,7 @@ function emitShape(b: PageBuilder, shape: ShapeRenderNode, flip: FlipParity): st
       box.w,
       box.h,
       caster.outlinePx,
+      shape.base,
     )
     if (ov) {
       const img = overlayImage(b, ov)
@@ -1557,7 +1564,7 @@ function needsRaster(node: RenderNode): boolean {
   if (node.type === 'group') return (node as GroupRenderNode).children.some(needsRaster)
   if (node.type === 'shape' || node.type === 'text') {
     const t = (node as ShapeRenderNode).text
-    return !!t?.txWarp && t.lines.some((l) => l.runs.length > 0)
+    return !!t?.txWarp && !t.art && t.lines.some((l) => l.runs.length > 0)
   }
   return false
 }

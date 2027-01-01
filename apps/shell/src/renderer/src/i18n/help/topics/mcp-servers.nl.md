@@ -4,12 +4,13 @@ Een MCP-server is een dienst die de AI hulpmiddelen van buiten de app aanbiedt, 
 
 ## Aanbevolen verbonden services
 
-Bovenaan **Instellingen ▸ Integraties** bundelt GenOffice Google Drive en vijf vooraf ingestelde services boven eigen MCP-servers:
+Bovenaan **Instellingen ▸ Integraties** bundelt GenOffice Google Drive en zes vooraf ingestelde services boven eigen MCP-servers:
 
 - **Notion** en **Canva**: verbinden met één browser-login. Via het **+**-menu in editors kun je ook tot 20 Notion-pagina's direct bijvoegen (tijdelijke kopieën worden na 7 dagen opgeruimd).
 - **Obsidian-kluis**: ingebouwd in GenOffice zonder aparte app of serverproces. Voeg lokale mappen toe om `.md`-notities direct te zoeken, lezen en bewerken (verwijderen gaat alleen naar de prullenbak, geen extra bestanden in de kluis, werkt ook zonder internettools) en voeg ze via **+** bij.
 - **Korean Law MCP**: doorzoekt Koreaanse wetten nadat je `LAW_OC` hebt ingevoerd en de opdracht hebt toegestaan.
 - **kordoc MCP**: leest en converteert lokale HWP-/HWPX-bestanden nadat je de opdracht hebt toegestaan. Redactie in de editor geldt niet voor bestanden die kordoc rechtstreeks leest.
+- **Korean Report HWPX MCP**: maakt goedkeuringsvoorstellen, rapporten, plannen, notulen en persberichten van ministeries in Koreaanse overheidsformaten (HWPX). Nadat je de opdracht hebt toegestaan, draait op deze pc een opensourcepakket dat door Upstage is gepubliceerd. Bestanden worden opgeslagen in `korean-report-hwpx` in je gebruikersmap. Redactie in de editor geldt niet voor bestanden die het rechtstreeks leest.
 - **Knop Verbonden services**: altijd zichtbaar naast het AI-invoerveld om Google Drive (in editors), afzonderlijke Obsidian-kluizen of MCP-servers voor dit gesprek te schakelen of **Instellingen ▸ Integraties** te openen.
 
 ## Een server toevoegen

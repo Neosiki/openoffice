@@ -520,7 +520,7 @@ interface Props {
   chartData?: {
     kind: string
     categories: string[]
-    series: Array<{ name: string; values: number[] }>
+    series: Array<{ name: string; values: Array<number | null> }>
     /** rows that hold a bubble series' sizes: no marks of their own to colour */
     sizeRows: number[]
     seriesShapes?: Array<ChartColumnShape | null>

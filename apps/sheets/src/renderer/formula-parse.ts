@@ -5,6 +5,7 @@
  * result has those cells.
  */
 import { columnIndex } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 
 import type { CellRows } from './formula-areas'
 import { canonicalFunctionName } from './formula-functions'
@@ -63,7 +64,7 @@ export type NameReader = (name: string, inside: string | null) => FormulaNode | 
 
 const SPACE = /[ \t\r\n]+/y
 const TEXT = /"((?:[^"]|"")*)"/y
-const ERROR = /#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/y
+const ERROR = /#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/iy
 const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y
 const OPERATOR = /<>|<=|>=|[-+*/^&=<>%(),]/y
 const SHEET = /(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{N}_.]*))!/uy
@@ -193,7 +194,7 @@ class Reader {
     const text = this.match(TEXT)
     if (text) return { kind: 'value', value: text[1]!.replaceAll('""', '"') }
     const error = this.match(ERROR)
-    if (error) return { kind: 'value', value: formulaError(error[0])! }
+    if (error) return { kind: 'value', value: formulaError(error[0].toUpperCase())! }
     const sheet = this.match(SHEET)
     const range = this.range(sheet ? (sheet[1]?.replaceAll("''", "'") ?? sheet[2]!) : null)
     if (range) return range
@@ -278,6 +279,7 @@ class Reader {
   }
 
   private range(sheet: string | null): RangeNode | null {
+    const startAt = this.at
     const cells = this.match(CELLS)
     if (cells) {
       const [, , column, pinned, row, , otherColumn, otherPinned, otherRow] = cells
@@ -290,6 +292,18 @@ class Reader {
               column: columnIndex(otherColumn!),
               moves: otherPinned === '',
             }
+      if (
+        first.row >= MAX_GRID_ROWS ||
+        second.row >= MAX_GRID_ROWS ||
+        first.column >= MAX_GRID_COLUMNS ||
+        second.column >= MAX_GRID_COLUMNS
+      ) {
+        // Beyond the grid a bare identifier such as XFE1 can be a defined name.
+        if (sheet !== null || otherColumn !== undefined || cells[0].includes('$'))
+          throw new Unreadable()
+        this.at = startAt
+        return null
+      }
       const [start, end] = first.row <= second.row ? [first, second] : [second, first]
       return {
         kind: 'range',
@@ -305,6 +319,7 @@ class Reader {
     const columns = this.match(COLUMNS)
     if (columns) {
       const [first, second] = [columnIndex(columns[1]!), columnIndex(columns[2]!)]
+      if (Math.max(first, second) >= MAX_GRID_COLUMNS) throw new Unreadable()
       return {
         kind: 'range',
         sheet,
@@ -320,6 +335,7 @@ class Reader {
     if (!rows) return null
     const first = { row: Number(rows[2]) - 1, moves: rows[1] === '' }
     const second = { row: Number(rows[4]) - 1, moves: rows[3] === '' }
+    if (Math.max(first.row, second.row) >= MAX_GRID_ROWS) throw new Unreadable()
     const [start, end] = first.row <= second.row ? [first, second] : [second, first]
     return {
       kind: 'range',

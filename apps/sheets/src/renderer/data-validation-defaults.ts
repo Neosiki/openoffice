@@ -19,6 +19,7 @@ import {
   type Workbook,
 } from '@univerjs/core'
 
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
 import { parseKoreanDateText } from './korean-date-input'
 import type { LazyWorkbookState } from './univer-state'
 
@@ -59,6 +60,15 @@ export function absoluteListSource(formula: string | undefined): ListSource | nu
   const lastRowIndex = Number(lastRow ?? firstRow) - 1
   const firstColumnIndex = columnNumber(firstColumn)
   const lastColumnIndex = columnNumber(lastColumn ?? firstColumn)
+  if (firstColumnIndex >= MAX_GRID_COLUMNS || lastColumnIndex >= MAX_GRID_COLUMNS) return null
+  if (
+    !wholeColumns &&
+    (firstRowIndex < 0 ||
+      lastRowIndex < 0 ||
+      firstRowIndex >= MAX_GRID_ROWS ||
+      lastRowIndex >= MAX_GRID_ROWS)
+  )
+    return null
   return {
     sheetName: sheet?.startsWith("'") ? sheet.slice(1, -1).replaceAll("''", "'") : sheet,
     startRow: wholeColumns ? 0 : Math.min(firstRowIndex, lastRowIndex),
@@ -68,9 +78,14 @@ export function absoluteListSource(formula: string | undefined): ListSource | nu
   }
 }
 
+/** A single Excel string literal may contain doubled quotes, but no operators outside it. */
+export function isListLiteral(source: string): boolean {
+  return /^"(?:[^"]|"")*"$/.test(source)
+}
+
 export function isNumericLiteral(formula: string | undefined): boolean {
   const text = formula?.trim() ?? ''
-  return text !== '' && Number.isFinite(Number(text))
+  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) && Number.isFinite(Number(text))
 }
 
 /**
@@ -100,7 +115,7 @@ export function stopsByDefault(
     }
     case 'list': {
       const source = formulas[0]?.trim() ?? ''
-      if (source.startsWith('"')) return source.length > 2
+      if (source.startsWith('"')) return source.length > 2 && isListLiteral(source)
       return absoluteListSource(source) !== null
     }
     default:
@@ -123,8 +138,8 @@ function entryValue(cell: Nullable<ICellData>): string | number | boolean | null
 /// `3-1`, `10월 29일`), or null when it stays text.
 function itemNumber(item: string): number | null {
   const text = item.trim()
-  if (text === '') return null
-  if (Number.isFinite(Number(text))) return Number(text)
+  if (text === '' || /^0[xbo]/i.test(text)) return null
+  if (isNumericLiteral(text)) return Number(text)
   const parsed = getNumfmtParseValueFilter(text)?.v
   if (typeof parsed === 'number' && Number.isFinite(parsed)) return parsed
   return parseKoreanDateText(text)

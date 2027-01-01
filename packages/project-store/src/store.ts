@@ -670,6 +670,10 @@ export class ProjectStore {
     // the raw-path hash, and it needs the projectId to look inside.
     const pid = pidKey !== undefined ? index.fileMap[pidKey] : undefined
     const chatKey = this.findMapKey(index.chatIdByPath, oldPath)
+    // A path the store never saw is not a document whose chat should replace
+    // the destination. Legacy files still have a fileMap entry even when
+    // chatIdByPath is missing, so those keep the fallback hash below.
+    if (pidKey === undefined && chatKey === undefined) return
     // The file at newPath (if any) was replaced by the renamed one, so the
     // source mappings win; the displaced file's entries are cleaned up instead
     // of lingering in project.files or as an unreachable transcript.
@@ -826,6 +830,7 @@ export class ProjectStore {
         const skills = skillChipsOf(msg.skills)
         if (skills.length > 0) record.skills = skills
       }
+      if (msg.role === 'assistant' && msg.ai === 'solar') record.ai = 'solar'
 
       const key = this.seqKey(projectId, chatId)
       if (msg.role !== 'assistant' && !existsSync(this.chatPath(projectId, chatId))) {

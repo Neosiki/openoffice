@@ -68,6 +68,9 @@ export const de = {
     'Das Programm {provider} wurde mit eigenen aktivierten Tools gestartet; der Lauf wurde aus Sicherheitsgründen gestoppt.',
   errMeteredNotAccepted:
     'Die Verbindung {provider} wird nach Verbrauch abgerechnet und ist noch nicht freigegeben. Wählen Sie in den Verbindungseinstellungen „Trotzdem verwenden“, um sie zu nutzen.',
+  errSafetyNotConfirmed:
+    'Die Sicherheitseinstellungen von {provider} konnten nicht bestätigt werden, daher wurde es nicht gestartet.',
+  errReasonLabel: 'Grund:',
   errNeedsUpdate:
     'Das Programm {provider} ist für diese Funktion zu alt. Aktualisieren Sie es und versuchen Sie es erneut.',
   errHeadlessLimit: 'Das Stundenlimit für automatische Anfragen ist erreicht.',
@@ -233,7 +236,7 @@ export const de = {
   errSolarShared:
     'Die kostenlose Nutzung ist in diesem Netzwerk eingeschränkt, weil sie heute in mehreren Netzwerken verwendet wurde. In den heute bereits verwendeten Netzwerken funktioniert sie weiter.',
   errSolarTooNew:
-    'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Versuchen Sie es in einigen Stunden erneut.',
+    'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Nach dem ersten Start kann das bis zu einem Tag dauern. Wenn Sie die App löschen und neu installieren, beginnt die Wartezeit von vorn.',
   errSolarRevoked:
     'Die kostenlose Nutzung wurde widerrufen. Schalten Sie Solar Free unter Einstellungen → KI erneut ein.',
   errSolarRegion:

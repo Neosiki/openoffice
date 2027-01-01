@@ -27,7 +27,7 @@ A project opens as a tab of its own, where you keep the documents of one piece o
 Open a project from **Projects** on Home, or with **Open the project** in an AI panel. The project chat is on the left and your documents are in the middle.
 
 - **Documents you make** are kept in line with each other. The first time, the tab asks you to pick them. **Skip** leaves it for later. While fewer than two are picked, **Pick documents** under **Shared content** brings the question back. After that, the **Documents** button does. Once you have picked, documents AI makes in this project and documents in the folder that you edit and save in the app join by themselves.
-- **Reference documents** are the other files. Aligning never changes them. Move a document between the two lists by dragging its row or from its menu. It stays where you put it.
+- **Reference documents** are the other files. Aligning never changes them, and AI doesn't change them unless you press **Start** in a plan. Move a document between the two lists by dragging its row or from its menu. It stays where you put it.
 - Each row says what is left to do: old places, changed places to check, or **Can't be aligned** and why, such as a password, changes that are not saved, or another program using the file. Home shows the counts next to the project's name.
 - You can put the tab beside a document in a split view, but not move it to a window of its own.
 
@@ -63,8 +63,8 @@ When it is done, the app reads the documents again and lists what is left. It do
 
 ## Changed places and taking back
 
-- The app keeps a copy from before each alignment. Press **Check** in the document's row to see its changed places.
-- **Take back** returns the file to what it was before the latest alignment, even after the app was closed. If you edited the document after that, the app asks first, because those edits go too. The shared content keeps its value. **Undo taking back** brings the alignment back.
+- The app keeps a copy of a document from before each change, whether you aligned it or had the AI change it. Press **Check** in the document's row to see its changed places.
+- **Take back** returns the file to what it was before the latest change, even after the app was closed. If you edited the document after that, the app asks first, because those edits go too. The shared content keeps its value. **Undo taking back** brings the change back.
 - **Done checking** deletes the copies. They are deleted after 30 days anyway.
 - When you open the document, the changed places are marked in yellow until you press **Done checking** or **Take back**, or send AI a new request there. The marks are never saved, printed or exported. Some places, such as headers and footers, get no mark.
 
@@ -83,9 +83,9 @@ When it is done, the app reads the documents again and lists what is left. It do
 
 ## Handing over work
 
-In the project's chat, say something like "Prepare this year's documents from last year's spring workshop". The AI splits the work into documents, and the app writes them as new files. Documents you already have are not changed. You can hand over up to eight Hangul, Word, Excel, PowerPoint and Markdown documents at once.
+In the project's chat, say something like "Prepare this year's documents from last year's spring workshop". The AI splits the work into documents, and the app writes them in the background. They can be new documents, or changes in the ones you have, as described under **Changing documents you have** below. You can hand over up to twelve Hangul, Word, Excel, PowerPoint and Markdown documents at once.
 
-- With two or more documents, or with values for the shared content, **Check this before it starts** opens first. Use **Take off** for a document you don't want and **Edit** for a date or a place, then press **Start**. Nothing is written before that. A single document starts right away.
+- With two or more documents, with values for the shared content, or when a document you have is to be changed, **Check this before it starts** opens first. Use **Take off** for a document you don't want and **Edit** for a date or a place, then press **Start**. Nothing is written before that. A single new document starts right away.
 - **One after another** finishes one document before the next. **At the same time** is done sooner but uses up your subscription limit sooner too, and the rest wait if the PC runs low on memory. Free AIs, AIs on your own PC, Antigravity and GitHub Copilot write one document at a time.
 - Writing goes on while you open other documents or close the project's tab. The rows under **Documents you make** show how far each one is, and **Stop** stops it.
 - When something is in none of the files, the AI asks once for each document. Press **Answer** in its row. What you leave open stays in the document as ○○○.
@@ -94,6 +94,19 @@ In the project's chat, say something like "Prepare this year's documents from la
 - A finished document is marked **New document** until you open it. Open it and check that what the AI wrote is right.
 - The AI that writes the documents reads only the files of this project. It can't search the web or add photos, and it uses none of your MCP servers or skills.
 - New documents are saved at the top of the project folder. What was written so far and your answers stay on this PC only, until the document is made.
+
+## Changing documents you have
+
+In the project's chat, say something like "Lunch is a buffet now, put that into the documents", and the AI finds the documents that mention it and changes them. Before a document you have is changed, the plan is always shown, even for a single one, and nothing changes until you press **Start**.
+
+- Ask for "this year's report from last year's", and the AI changes a copy. The old document stays as it is, and its formatting, tables and pictures are kept in the new one. In the plan you can switch from **Change a copy** to **Write anew**.
+- The AI changes text, paragraphs and table rows, and in Excel files values, formulas and rows. It can't change formatting, pictures, charts or the columns of a table, or add new tables or slides. Open the document and change those there.
+- You can keep writing in the document and save it while the AI works on it. If it has changes that are not saved, the AI waits until you save. If another program such as Word has it open, the AI waits until it is closed there. When the changes go in, a document you have open is opened again, which clears its undo history.
+- When it is done, press **Check** in the document's row to look at each place the AI changed. If it is right, press **Done checking**. If not, press **Take back**.
+- Places you edited and saved yourself in the meantime stay as you wrote them. Under **Not put in** you see your text and the AI's side by side, and **Use what AI wrote** changes just that place. Where the app finds no place for a text, use **Copy text** and put it in yourself.
+- Documents that can't be changed are listed in the plan with the reason. A document with tracked changes, with parts hidden from AI, with a password or a signature, or one that is not downloaded to this PC is neither changed nor copied. A read-only file can only be copied and changed.
+- A document you made a reference document yourself is not changed either. Press **Move to the documents you make** in the plan to allow it. Any reference document the AI changes moves to the documents you make.
+- When a file the AI read for one of these documents changes later, the document's row tells you. **Bring up to date** makes a plan that puts the changes in, and nothing changes until you press **Start**. **Leave as it is** means you are not told about that change again.
 
 ## Instructions and memory
 
@@ -128,7 +141,7 @@ In the project's chat, say something like "Prepare this year's documents from la
 **Settings**, at the top of the project's tab, opens these.
 
 - **General**: the name (renaming it does not rename the folder), the folder path, **Open in File Explorer** (**Show in Finder** on a Mac), the status, and whether AI reads `AGENTS.md` and `CLAUDE.md` and keeps memory. When the project is used without instructions, **Use instructions too** appears.
-- **Handing over work**: whether to show the plan before the start, the order of writing and how many documents at the same time, whether to keep the PC awake while writing, and notifications. Under **AI to use** you can pick one AI for this project's conversation and another for writing documents. These settings stay on this PC only.
+- **Handing over work**: whether to show the plan before the start (it is always shown before a document you have is changed), the order of writing and how many documents at the same time, whether to keep the PC awake while writing, and notifications. Under **AI to use** you can pick one AI for this project's conversation and another for writing documents. These settings stay on this PC only.
 - **Instructions**: the instructions box, and the `AGENTS.md` and `CLAUDE.md` read with it.
 - **Memory**: the list of notes, **Edit all** and **Tidy up**.
 - **Files**: the files the AI sees and the ones kept from it. Click a file name to open the file.
@@ -139,7 +152,7 @@ In the project's chat, say something like "Prepare this year's documents from la
 
 - Instructions, memory, shared content and chats are kept as text files in a `.ieumoffice` folder inside the project folder. Move the folder or copy it to another PC and they go along. On another PC, pick it once with **Add folder** in an AI panel or **Use an existing folder** on Home's Projects screen.
 - The `.ieumoffice` folder is made only when there is something to write. You can open and edit its files in Notepad.
-- The copies from before an alignment stay on this PC and not in the folder, so another PC cannot take that alignment back.
+- The copies from before a change stay on this PC and not in the folder, so another PC cannot take that change back. The text of the files the AI read to make or change a document also stays on this PC, so that the app can tell when one of them changes.
 - What you type in a chat can end up in the memory. To keep something out, delete it with **Remove** on the "Remembered" line, or turn memory off.
 - If you pick a synced folder as a project, its instructions, memory and chats are uploaded to that service too. The app tells you once, the first time you pick it.
 - In a shared folder used by several people, memory and chats can get mixed.

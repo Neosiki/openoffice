@@ -64,9 +64,9 @@ describe('the last window', () => {
     expect(await mayClose(windows[0]!)).toBe(false)
     expect(ask).toHaveBeenCalledWith(windows[0], {
       type: 'question',
-      message: '문서를 아직 쓰고 있습니다.',
+      message: '맡긴 문서가 아직 끝나지 않았습니다.',
       detail: '문서 3개가 남았습니다. 지금 닫으면 멈추고, 다음에 열 때 이어서 할 수 있습니다.',
-      buttons: ['멈추고 닫기', '계속 쓰기'],
+      buttons: ['멈추고 닫기', '계속하기'],
       defaultId: KEEP,
       cancelId: KEEP,
       noLink: true,

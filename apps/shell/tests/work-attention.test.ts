@@ -86,6 +86,7 @@ describe('the mark on the tab', () => {
     const signs = attention()
     signs.happened({ ...from, kind: 'started', count: 2 })
     signs.happened({ ...from, kind: 'made', path: 'plan.docx' } as WorkEvent)
+    signs.happened({ ...from, kind: 'waits', id: 'a', name: 'plan.docx', for: 'unsaved' })
     expect(marks.size).toBe(0)
   })
 })
@@ -124,6 +125,12 @@ describe('a system notification', () => {
     expect(notices.map(({ title, body }) => [title, body])).toEqual([
       ['Sports day', 'All new documents are made: plan.docx, budget.xlsx'],
     ])
+  })
+
+  it('calls no document new that was only changed', async () => {
+    attention().happened({ ...finished(['plan.docx']), changed: 1 } as WorkEvent)
+    await pause()
+    expect(notices.map(({ body }) => body)).toEqual(['All documents are done: plan.docx'])
   })
 
   it.each(['person', 'ai-off', 'app-closed'] as const)(

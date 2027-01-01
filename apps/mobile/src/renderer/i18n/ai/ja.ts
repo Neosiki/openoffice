@@ -121,6 +121,8 @@ export const ja = {
     '端末のセキュリティキーが変わったため、保存していた AI の接続情報を削除しました。もう一度接続してください。',
   aiKeyStoreUnavailable: 'いまは確認できません。もう一度お試しください。',
   aiKeyStoreSaveBlocked: 'いまは保存できません。しばらくしてからもう一度お試しください。',
+  aiFreeSolarKeyStore:
+    '端末のセキュアストレージをいま利用できないため、Solar Free を開始できませんでした。端末のロックを解除し、しばらくしてからもう一度お試しください。続く場合は端末を再起動してください。',
   aiPlaceholderAsk: '文書について質問',
   aiNewChat: '新しいチャット',
   aiNewChatTitle: '新しいチャットを始めますか？',

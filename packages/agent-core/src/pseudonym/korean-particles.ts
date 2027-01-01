@@ -66,6 +66,10 @@ const PARTICLE_PAIRS: readonly ParticlePair[] = [
   { withCoda: '으로서', withoutCoda: '로서', rieulAsVowel: true },
   { withCoda: '으로써', withoutCoda: '로써', rieulAsVowel: true },
   { withCoda: '으로부터', withoutCoda: '로부터', rieulAsVowel: true },
+  { withCoda: '이라고', withoutCoda: '라고' },
+  { withCoda: '이라는', withoutCoda: '라는' },
+  { withCoda: '이라면', withoutCoda: '라면' },
+  { withCoda: '이라도', withoutCoda: '라도' },
   { withCoda: '이나', withoutCoda: '나' },
   { withCoda: '이랑', withoutCoda: '랑' },
   { withCoda: '이며', withoutCoda: '며' },
@@ -77,9 +81,10 @@ const PARTICLE_PAIRS: readonly ParticlePair[] = [
   { withCoda: '아', withoutCoda: '야' },
 ]
 
-// Match longest particles first, only when followed by whitespace, punctuation, or end
+// Match longest particles first, only when followed by whitespace, punctuation, or end;
+// 으로 and 과 may carry a second particle that never changes ("으로는", "과의")
 const PARTICLE_RE =
-  /^(으로부터|으로서|으로써|으로|로부터|로서|로써|로|이나|이랑|이며|이든|은|는|이|가|을|를|과|와|아|야|나|랑|며|든)(?=[\s.,;:!?)\]}"'”’]|$)/
+  /^(이라고|이라는|이라면|이라도|라고|라는|라면|라도|으로부터|으로서|으로써|으로|로부터|로서|로써|로|이나|이랑|이며|이든|은|는|이|가|을|를|과|와|아|야|나|랑|며|든)(?=[\s.,;:!?)\]}"'”’]|$)|^(으로|로|과|와)(?=(?:는|도|만|의|까지)(?:[\s.,;:!?)\]}"'”’]|$))/
 
 /**
  * Adjust a Korean postposition immediately following a restored word.
@@ -88,7 +93,7 @@ const PARTICLE_RE =
 export function adjustFollowingParticle(word: string, suffix: string): string {
   const m = suffix.match(PARTICLE_RE)
   if (!m) return suffix
-  const found = m[1]
+  const found = m[1] ?? m[2]
   if (!found) return suffix
   const coda = codaOf(word)
   if (!coda) return suffix

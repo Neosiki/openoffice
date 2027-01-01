@@ -93,7 +93,7 @@ export function createAttention(deps: AttentionDeps): Attention {
   return {
     happened(event) {
       const { projectId } = event
-      if (event.kind === 'started' || event.kind === 'made') return
+      if (event.kind === 'started' || event.kind === 'made' || event.kind === 'waits') return
       if (event.kind === 'stopped' && SILENT_STOPS.includes(event.stop.why)) return
       if (!deps.lookedAt().includes(projectId)) deps.mark(projectId, true)
 
@@ -105,7 +105,8 @@ export function createAttention(deps: AttentionDeps): Attention {
         tellStopped(projectId, names)
       } else {
         const names = namesOf(event.made.map(fileName))
-        void tell(projectId, workShellText(deps.lang(), 'notifyFinished', { names }), 'documents')
+        const text = event.changed === undefined ? 'notifyFinished' : 'notifyDone'
+        void tell(projectId, workShellText(deps.lang(), text, { names }), 'documents')
       }
     },
     looked() {

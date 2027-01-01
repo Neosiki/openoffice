@@ -25,9 +25,11 @@ export interface Workbook extends FileText, Book {
   /** the part that lists the sheets, and the one with the texts cells share */
   main: string
   stringsPart: string | undefined
+  /** in the order of their tabs */
+  sheets: readonly SheetPart[]
 }
 
-interface SheetPart {
+export interface SheetPart {
   name: string
   part: string
 }
@@ -201,7 +203,7 @@ export function readBook(file: OfficeFile, visit?: (cell: StoredCell) => void): 
     const text = formulaText(formula)
     list.addNote(text === null ? name : `${name} = ${text}`, { area: 'formula' }, 'formula')
   }
-  return { ...book, main, stringsPart, sources: list.done(), tracked: false }
+  return { ...book, main, stringsPart, sheets, sources: list.done(), tracked: false }
 }
 
 const WORKBOOK = {

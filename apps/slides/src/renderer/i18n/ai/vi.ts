@@ -74,6 +74,11 @@ export const vi = {
   aiQueueHint: 'Đánh dấu nội dung cần thay đổi trên bất kỳ trang nào, sau đó gửi tất cả cùng lúc.',
   aiQueueSend: 'Gửi chỉnh sửa ({count})',
   aiQueueDiscard: 'Hủy bỏ',
+  aiSampleTitle: 'Dùng số liệu ví dụ trong biểu đồ?',
+  aiSampleBody:
+    'AI muốn đặt {n} biểu đồ hoặc sơ đồ dùng số liệu ví dụ tự đặt ra thay vì dữ liệu thật lên trang chiếu. Mỗi cái sẽ ghi rõ đó là dữ liệu ví dụ.',
+  aiSampleAllow: 'Dùng ví dụ',
+  aiSampleDecline: 'Không thêm',
   aiQueueDiscardConfirm: 'Hủy bỏ tất cả {count} chỉnh sửa trong hàng đợi?',
   aiQueueRowEdit: 'Chỉnh sửa',
   aiQueuePending: 'Chỉnh sửa chưa gửi: {count}',
@@ -249,6 +254,11 @@ export const vi = {
   aiTplPreviewAlt: 'Xem trước trang bìa {name}',
   aiTplAppliesToNew:
     'Các trang chiếu hiện có vẫn giữ nguyên. Mẫu này được áp dụng cho các trang chiếu AI tạo từ bây giờ.',
+  aiTplAppliesOnGenerate:
+    'Đã chọn mẫu. Nhập chủ đề bên dưới để AI tạo các trang chiếu theo kiểu này.',
+  aiTplApplyToExisting: 'Áp dụng cho trang chiếu hiện tại',
+  aiTplApplyExistingPrompt:
+    'Áp dụng mẫu đã chọn cho tất cả các trang chiếu hiện có nhưng vẫn giữ nguyên toàn bộ văn bản và dữ liệu hiện có.',
   aiTplFontsNotice:
     'Phông chữ của mẫu có sẵn trong ứng dụng này. Các chương trình khác như PowerPoint có thể hiển thị phông chữ khác.',
   aiTplOpenFonts: 'Mở thư mục phông chữ',

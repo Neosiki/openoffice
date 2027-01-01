@@ -80,7 +80,7 @@ export function FreeSolarStartSheet({
 }: FreeSolarStartSheetProps) {
   const { t, lang } = useMobileLocale()
   const [starting, setStarting] = useState(false)
-  const [failed, setFailed] = useState<FreePartnerStopCode | null>(null)
+  const [failed, setFailed] = useState<FreePartnerStopCode | 'key-store' | null>(null)
   const attemptRef = useRef(0)
   const bridge = open ? mobileFreeSolarBridge() : undefined
 
@@ -104,7 +104,7 @@ export function FreeSolarStartSheet({
     if (attempt !== attemptRef.current) return
     setStarting(false)
     if (result.ok) onStarted()
-    else setFailed(result.code)
+    else setFailed(result.keyStoreFailed ? 'key-store' : result.code)
   }
 
   const sheet = (
@@ -127,7 +127,7 @@ export function FreeSolarStartSheet({
         <StickyActions>
           {failed && (
             <p className="m-free-solar-problem" role="alert" data-testid="free-solar-start-failed">
-              {freeSolarStopText(lang, failed)}
+              {failed === 'key-store' ? t('aiFreeSolarKeyStore') : freeSolarStopText(lang, failed)}
             </p>
           )}
           <FreeSolarTermsLine lang={lang} bridge={bridge} button={button} />

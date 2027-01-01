@@ -101,6 +101,7 @@ const RIGHT: Record<Method, Record<string, unknown>> = {
   answerDiffers: { path: 'a.md', answer: 'keep' },
   changes: { path: 'a.md' },
   confirmChanges: { path: 'a.md' },
+  takeLeft: { path: 'a.md', run: 'x', left: '1' },
   revert: { path: 'a.md', force: false },
   undoRevert: { path: 'a.md', force: true },
   exportCopy: { path: 'a.md' },
@@ -170,6 +171,7 @@ describe('what a request may hold', () => {
       ['forgetKept', (path) => ({ path })],
       ['preview', (path) => ({ path })],
       ['answerDiffers', (path) => ({ path, answer: 'keep' })],
+      ['takeLeft', (path) => ({ path, run: 'x', left: '1' })],
       ['revert', (path) => ({ path, force: true })],
       ['undoRevert', (path) => ({ path, force: true })],
       ...(['seenMove', 'changes', 'confirmChanges', 'exportCopy', 'openDocument'] as const).map(
@@ -202,10 +204,14 @@ describe('what a request may hold', () => {
       ['apply', { previewId: 'x', placeIds: [1] }],
       ['apply', { previewId: 'x' }],
       ['answerDiffers', { path: 'a.md', answer: 'write' }],
+      ['takeLeft', { path: 'a.md', run: 'x' }],
+      ['takeLeft', { path: 'a.md', run: '../x', left: '1' }],
+      ['takeLeft', { path: 'a.md', run: 'x', left: 1 }],
       ['revert', { path: 'a.md' }],
       ['settleProposal', { id: 'x', answer: 'accept' }],
       ['settleProposal', { id: 'x', answer: { accept: [0.5] } }],
       ['openWorkspace', { view: 'agent' }],
+      ['openWorkspace', { view: 'changes', path: 'a.md' }],
     ]
     for (const [method, args] of wrong) {
       const answer = ask(TAB, method, { projectId: 'p1', ...args })

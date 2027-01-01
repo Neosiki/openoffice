@@ -1,14 +1,14 @@
 /** Runs the steps of a job in processes of their own (host/run.mjs) and passes on what they say. */
 import { constants, setPriority } from 'node:os'
 import { SpeechError } from './error'
-import { effortOf } from './effort'
-import type { Message, Task, Work } from './messages'
+import { threadsFor } from './effort'
+import type { Input, Message, Task, Work } from './messages'
 
 /** The part of a child process that is needed, the same for Electron's and Node's. */
 export interface HostProcess {
   pid(): number | undefined
   onSpawn(handler: () => void): void
-  send(task: Task): void
+  send(message: Task | Input): void
   onMessage(handler: (message: Message) => void): void
   onExit(handler: (code: number | null) => void): void
   kill(): void
@@ -32,6 +32,8 @@ export interface Host {
    * is still at it: it is of no use then but to be closed.
    */
   ask(work: Work, signal: AbortSignal, onAnswer: (answer: Answer) => void): Promise<void>
+  /** More for the task it is at. */
+  tell(input: Input): void
   /**
    * Ends it at once; resolves when it is gone. The tool it reads sound through
    * ends with it, since nobody takes what it writes.
@@ -63,9 +65,10 @@ export class Hosts {
     }
   }
 
-  open(): Host {
+  /** `waitedFor`: the person looks at what it writes, so it does not stand behind other programs. */
+  open({ waitedFor = false } = {}): Host {
     const host = this.start(this.script)
-    this.running.add(host)
+    if (!waitedFor) this.running.add(host)
     let isGone = false
     const gone = new Promise<number | null>((done) => host.onExit(done))
     void gone.then(() => {
@@ -74,7 +77,7 @@ export class Hosts {
     })
     let hear = (_message: Message) => {}
     host.onMessage((message) => hear(message))
-    host.onSpawn(() => this.lower(host))
+    if (!waitedFor) host.onSpawn(() => this.lower(host))
     return {
       ask: async (work, signal, onAnswer) => {
         signal.throwIfAborted()
@@ -95,12 +98,16 @@ export class Hosts {
         })
         ended.catch(() => {})
         try {
-          if (!isGone) host.send({ ...work, ...effortOf(this.recording) })
+          if (!isGone)
+            host.send({ ...work, threads: threadsFor(this.recording || work.step === 'dictate') })
           await ended
         } finally {
           signal.removeEventListener('abort', stop)
           hear = () => {}
         }
+      },
+      tell: (input) => {
+        if (!isGone) host.send(input)
       },
       close: async () => {
         if (isGone) return

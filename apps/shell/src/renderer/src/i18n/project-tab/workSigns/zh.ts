@@ -6,5 +6,5 @@ export const zh = {
   homeAsking: '{count} 个问题',
   homeStopped: '{count} 个已停止',
   homeMade: '{count} 个新文档',
-  homeWriting: '正在撰写 {count} 个',
+  homeWriting: '正在处理 {count} 个',
 } satisfies Record<keyof typeof en, string>

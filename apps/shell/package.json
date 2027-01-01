@@ -1,7 +1,7 @@
 {
   "name": "@genoffice/shell",
   "productName": "IeumOffice",
-  "version": "0.14.4",
+  "version": "0.14.5",
   "license": "Apache-2.0",
   "homepage": "https://github.com/pblsketch/ieumoffice",
   "private": true,
@@ -37,7 +37,9 @@
     "@genoffice/print-layout": "*",
     "@genoffice/sheets": "*",
     "@genoffice/slides": "*",
+    "@genoffice/speech": "*",
     "@genoffice/ui": "*",
+    "@genoffice/webdav": "*",
     "@genoffice/whiteboard": "*",
     "@genoffice/image": "*",
     "@genoffice/voice": "*",

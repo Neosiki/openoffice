@@ -72,16 +72,13 @@ export function gapsBetween(was: Marks, now: Marks): Gap[] {
 }
 
 /** More than this many steps would keep a worker busy for one paragraph */
-const MOST_STEPS = 1_000_000
+export const MOST_STEPS = 1_000_000
 
 /**
  * The same for the words of a paragraph, by their longest common sequence. `partner` is where
  * an entry of `was` that stayed stands now, and -1 for any other.
  */
-export function matchWords(
-  was: readonly string[],
-  now: readonly string[],
-): { gaps: Gap[]; partner(at: number): number } {
+export function matchWords(was: Marks, now: Marks): { gaps: Gap[]; partner(at: number): number } {
   const whole = { was: { from: 0, to: was.length }, now: { from: 0, to: now.length } }
   const middle = trimmed(was, now, whole)
   const partners = new Map<number, number>()

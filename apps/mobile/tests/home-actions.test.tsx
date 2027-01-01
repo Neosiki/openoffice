@@ -472,6 +472,34 @@ describe('rename', () => {
   })
 })
 
+describe('the rename sheet as it opens', () => {
+  const selected = () => {
+    const input = byTestId('home-act-rename-input') as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    return input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
+  }
+
+  it('has the whole name selected, so that typing replaces it, the second time as well', () => {
+    const items = [recentItem('a', 'report.md'), recentItem('b', 'minutes.md')]
+    render(<Harness fake={fakeHost()} listKind="recent" items={items} />)
+    const open = (index: number) => {
+      click(byTestId(`home-file-row-more-${items[index].key}`))
+      click(byTestId('home-act-menu-rename'))
+    }
+    open(0)
+    expect(selected()).toBe('report')
+    // what was typed and given up is not there the next time
+    typeInto(byTestId('home-act-rename-input') as HTMLInputElement, 'half')
+    click(byTestId('home-act-rename-sheet'))
+    expect(byTestId('home-act-rename-sheet')).toBeNull()
+    open(0)
+    expect(selected()).toBe('report')
+    click(byTestId('home-act-rename-sheet'))
+    open(1)
+    expect(selected()).toBe('minutes')
+  })
+})
+
 describe('delete', () => {
   it('shows a short source-app notice when the delete is refused', async () => {
     const fake = fakeHost({

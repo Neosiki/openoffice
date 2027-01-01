@@ -186,7 +186,7 @@ export interface ChartDataDialogInit {
   kind: string
   title: string
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  series: Array<{ name: string; values: Array<number | null> }>
 }
 
 /** App state bundle passed to every extracted action; refreshed each render. */

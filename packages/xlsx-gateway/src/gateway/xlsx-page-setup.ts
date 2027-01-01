@@ -4,6 +4,7 @@
 /// name in workbook.xml. Untouched attributes and elements stay verbatim.
 
 import { columnIndex, parseRange } from '../domain/cell-address'
+import { decodeXmlText } from './xlsx-escapes'
 import { parseSheetElements } from './xlsx-sheets'
 import { formulaOnGrid } from './xlsx-structure'
 
@@ -590,7 +591,7 @@ function existingTitleSpans(
   const match = pattern.exec(workbookXml)
   if (!match) return {}
   const out: { rows?: string; cols?: string } = {}
-  for (const part of unescapeXml(match[1] ?? match[2] ?? '').split(',')) {
+  for (const part of decodeXmlText(match[1] ?? match[2] ?? '').split(',')) {
     const ref = part
       .slice(part.lastIndexOf('!') + 1)
       .replace(/\$/g, '')
@@ -643,12 +644,4 @@ function escapeXml(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-}
-
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }

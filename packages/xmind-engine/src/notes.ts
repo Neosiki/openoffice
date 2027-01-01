@@ -69,6 +69,14 @@ const ENTITIES: Readonly<Record<string, string>> = {
   amp: '&',
   quot: '"',
   apos: "'",
+  copy: '\u00A9',
+  mdash: '\u2014',
+  ndash: '\u2013',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  ldquo: '\u201C',
+  rdquo: '\u201D',
+  hellip: '\u2026',
 }
 
 /**

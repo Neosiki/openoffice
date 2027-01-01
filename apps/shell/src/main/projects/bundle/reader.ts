@@ -18,7 +18,7 @@ import type {
   ValuesResult,
 } from './types'
 import { WeightedCache } from './weighted-cache'
-import { WorkerPool, WorkFailed, type WorkRunner } from './worker-pool'
+import { WorkFailed, type WorkRunner } from './worker-pool'
 
 export interface ReaderDeps {
   /**
@@ -28,11 +28,6 @@ export interface ReaderDeps {
   indexedText?(path: string, version: FileVersion): Promise<string | null> | string | null
   /** Never gets text of a document */
   log?(message: string, error?: unknown): void
-}
-
-export interface BundleReaderOptions extends ReaderDeps {
-  /** `import workerPath from './projects/bundle/worker?modulePath'` */
-  workerPath: string
 }
 
 type Refusal = { status: 'refused'; why: DocumentRefusal; version: FileVersion | null }
@@ -53,9 +48,6 @@ const WORKBOOKS: ReadonlySet<string> = new Set(['xlsx', 'xlsm'])
 
 /** These may be gone at the next try, with the file as it is */
 const PASSING: ReadonlySet<DocumentRefusal> = new Set(['locked', 'gone'])
-
-export const createBundleReader = ({ workerPath, ...deps }: BundleReaderOptions): BundleReader =>
-  readerOver(new WorkerPool(workerPath), deps)
 
 /**
  * A worker that crashed or gave no answer in time says nothing about the document: it may hold

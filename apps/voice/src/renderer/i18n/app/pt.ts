@@ -35,9 +35,6 @@ export const pt = {
   openSettings: 'Abrir configurações',
   tryAgain: 'Tentar de novo',
   language: 'Idioma falado',
-  languageAuto: 'Detectar automaticamente',
-  languageUnknown:
-    'A fala em {name}, o idioma do aplicativo, não pode ser transcrita. Você ainda pode gravar, e outros idiomas são transcritos.',
   noEngineHere:
     'Este computador não consegue transcrever a fala. Gravar, ouvir e as anotações funcionam normalmente.',
   startRecording: 'Iniciar gravação',

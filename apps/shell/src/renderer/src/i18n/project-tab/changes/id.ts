@@ -3,7 +3,7 @@ import type { en } from './en'
 export const id = {
   title: 'Tempat yang diubah di {name}',
   titleCount: 'Tempat yang diubah di {name}: {count}',
-  lead: 'Aplikasi menyimpan salinan dari sebelum setiap penyelarasan, jadi Anda dapat mengembalikannya bahkan setelah menutup dokumen. “Selesai memeriksa” menghapus salinan itu. Setelah 30 hari, salinan tetap dihapus.',
+  lead: 'Aplikasi menyimpan salinan dari sebelum setiap perubahan, jadi Anda dapat mengembalikannya bahkan setelah menutup dokumen. “Selesai memeriksa” menghapus salinan itu. Setelah 30 hari, salinan tetap dihapus.',
   reading: 'Membaca tempat yang diubah…',
   none: 'Tidak ada tempat yang diubah untuk diperiksa.',
   changedTo: 'diubah menjadi',
@@ -16,14 +16,14 @@ export const id = {
   revert: 'Kembalikan',
   ask: 'Yang diedit setelah itu juga akan hilang.',
   askNo: 'Batal',
-  reverted: 'Penyelarasan sudah dikembalikan.',
+  reverted: 'Dokumen kembali seperti sebelum diubah.',
   revertedAt: 'Dikembalikan: {when}.',
   undo: 'Urungkan pengembalian',
-  undone: 'Dokumen kembali selaras.',
+  undone: 'Perubahan ada lagi di dokumen.',
   stuck:
     'File sudah diubah, tetapi tab yang terbuka masih menampilkan teks lama. Tutup lalu buka kembali.',
 
-  gone: 'File tidak ditemukan. Mungkin namanya sudah diganti. Anda dapat menyimpan salinan dari sebelum penyelarasan terakhir.',
+  gone: 'File tidak ditemukan. Mungkin namanya sudah diganti. Anda dapat menyimpan salinan dari sebelum perubahan terakhir.',
   exportCopy: 'Simpan salinan sebagai…',
   exportFailed:
     'Tidak dapat menyimpan di sana. Pilih nama lain, dan bukan file yang sedang terbuka.',

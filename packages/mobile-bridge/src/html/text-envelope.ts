@@ -6,7 +6,7 @@
  */
 export interface TextEnvelope {
   readonly bom: boolean
-  readonly eol: '\n' | '\r\n'
+  readonly eol: '\n' | '\r\n' | '\r'
 }
 
 /** The envelope of a new document or a session whose bytes were never read: body bytes as is. */
@@ -509,15 +509,22 @@ function decodeTextBytes(
   }
 }
 
-function detectEol(raw: string): '\n' | '\r\n' {
+function detectEol(raw: string): '\n' | '\r\n' | '\r' {
   let crlf = 0
   let lf = 0
+  let cr = 0
   for (let i = 0; i < raw.length; i++) {
-    if (raw.charCodeAt(i) === 10) {
+    const code = raw.charCodeAt(i)
+    if (code === 10) {
       if (i > 0 && raw.charCodeAt(i - 1) === 13) crlf += 1
       else lf += 1
+    } else if (code === 13 && raw.charCodeAt(i + 1) !== 10) {
+      cr += 1
     }
   }
+  // Classic Mac files use bare CR. Counting only LF treated them as LF, so an
+  // edit rewrote every line ending.
+  if (cr > crlf && cr > lf) return '\r'
   return crlf > lf ? '\r\n' : '\n'
 }
 

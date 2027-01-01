@@ -212,7 +212,7 @@ import {
 import { noteFormulaStreamChunk, requestFullRecalcAfterStream } from './formula-stream-hold'
 import { SharedFormulaLookup, indexedFormulas } from './shared-formula-index'
 import { threadStore } from './threaded-comments'
-import { stopsByDefault } from './data-validation-defaults'
+import { isListLiteral, stopsByDefault } from './data-validation-defaults'
 import type { TableBands } from './table-bands'
 
 export const MINIMUM_SHEET_ROW_COUNT = 1000
@@ -862,15 +862,25 @@ export function measureNormalFontMdw(file: WorkbookFile): number {
 }
 
 /// Normalizes dialog input into the wire target format: '#Sheet!A1' for
-/// internal anchors, a full URL otherwise. Bare domains get https://.
+/// internal anchors, a full URL otherwise. Bare domains get https://, mail
+/// addresses mailto:.
 export function normalizeLinkTarget(input: string): string | null {
   const trimmed = input.trim()
   if (trimmed.length === 0 || trimmed.length > 2083) return null
   if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed
-  if (/^#?'?[^'!]+'?!\$?[A-Za-z]{1,3}\$?[0-9]+$/.test(trimmed)) {
+  if (/^#?'?[^'!]+'?!\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?$/.test(trimmed)) {
     return trimmed.startsWith('#') ? trimmed : `#${trimmed}`
   }
-  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(trimmed)) return `https://${trimmed}`
+  if (/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(trimmed)) return `mailto:${trimmed}`
+  if (/^[\w-]+(\.[\w-]+)+(:\d{1,5})?([/?#]\S*)?$/.test(trimmed)) return `https://${trimmed}`
+  // a name in another script needs an ending that is one: 보고서.xlsx is a file
+  if (
+    /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.(?:kr|com|net|org|한국)(:\d{1,5})?([/?#]\S*)?$/iu.test(
+      trimmed,
+    )
+  ) {
+    return `https://${trimmed}`
+  }
   return null
 }
 
@@ -912,7 +922,6 @@ export function applyAiHyperlink(
   const { row, column } = parseAddress(op.address)
   if (op.target === null) {
     recordHyperlinkEdit(state.editJournal, sheetId, row, column, null)
-    state.hyperlinkTargets.get(sheetId)?.delete(`${row}:${column}`)
     worksheet.getRange(op.address).setValue({ s: { ul: null, cl: null } } as unknown as ICellData)
     return
   }
@@ -6538,6 +6547,9 @@ export function fontTextStyleOf(s: IStyleData | null | undefined): IStyleData {
 /// Guards the float underflow in size * (shrunk / measured): 9 * (6/9)
 /// is 5.999…, which must floor to 6, not 5.
 function scaledFontSize(size: number, scale: number): number {
+  // Without shrink-to-fit, keep the file's fractional size through editing
+  // and save; rounding here would permanently change a rich-text run.
+  if (scale === 1) return size
   return Math.max(1, Math.floor(size * scale + 1e-6))
 }
 
@@ -7826,10 +7838,9 @@ export function toUniverDvRule(
         allowBlank: rule.allowBlank,
       }
     }
-    formula1 =
-      literal.startsWith('"') && literal.endsWith('"')
-        ? trimListItems(literal.slice(1, -1))
-        : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
+    formula1 = isListLiteral(literal)
+      ? trimListItems(literal.slice(1, -1))
+      : `=${resolveDvListSource(literal.replace(/^=/, ''), file)}`
   } else if (type === 'custom' && formula1 !== undefined) {
     formula1 = `=${formula1.replace(/^=/, '')}`
   }

@@ -106,6 +106,21 @@ describe('the strings of the project tab', () => {
     }
   })
 
+  it('fills every part in, also inside its plural forms', () => {
+    for (const { lang, text, at } of all) {
+      const [, group, key] = /^\S+ (\w+)\.(\w+)$/.exec(at)!
+      const values = Object.fromEntries(params(text).map((name) => [name!, 3]))
+      const said = projectTabText(lang, group as ProjectTabGroup, key as never, values)
+      expect(said, at).not.toMatch(/[{}#]/)
+    }
+  })
+
+  it('has no word of version control or of the inside of the app in Korean', () => {
+    for (const { lang, text, at } of all) {
+      if (lang === 'ko') expect(text, at).not.toMatch(/병합|충돌|작업|큐/)
+    }
+  })
+
   it('counts in the plural forms of the language', () => {
     const written = (documents: number, places: number) =>
       projectTabText('en', 'shared', 'written', { documents, places })

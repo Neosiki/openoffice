@@ -27,6 +27,19 @@ function shownSlides(file: OfficeFile, main: string): string[] {
   return ids.flatMap((id) => targets.get(id) || [])
 }
 
+/** The slides shown and their notes, in the order they are read; a page used twice is read once */
+export function pagesOf(file: OfficeFile): { part: string; where: PlaceWhere }[] {
+  const [main] = file.partsOf(MAIN)
+  if (!main) return []
+  const pages = shownSlides(file, main).flatMap((part, n) => [
+    { part, where: { area: 'slide', slide: n + 1 } as const },
+    ...file
+      .related(part, 'notesSlide')
+      .map((notes) => ({ part: notes, where: { area: 'notes', slide: n + 1 } as const })),
+  ])
+  return pages.filter(({ part }, n) => pages.findIndex((page) => page.part === part) === n)
+}
+
 /** The comments of a slide: in the older form plain text, in the newer one paragraphs */
 function readComments(part: string, xml: string, where: PlaceWhere, list: UnitList): void {
   const story = new Story(part, xml, where, list, { keepsName: true })
@@ -59,7 +72,7 @@ function readPresentation(file: OfficeFile): FileText {
   return { sources: list.done(), tracked: false }
 }
 
-const SLIDES: TextFormat<OfficeFile> = {
+export const SLIDES: TextFormat<OfficeFile> = {
   open: (bytes) => new OfficeFile(bytes),
   read: readPresentation,
 }

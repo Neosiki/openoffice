@@ -4,10 +4,11 @@ import type { ProjectId } from '@genoffice/project-store'
 import { PROJECT_FOLDER_NAMES } from '@genoffice/project-store/folder-api'
 import type { ProjectGuide } from '../project-guide'
 import type { WorkBoard } from './board'
+import type { StoredJob } from './records'
 
 /**
- * Made documents whose file the person deleted, renamed or moved outside the app: nobody can
- * open them any more, so they would stay new for good.
+ * Documents whose file the person deleted, renamed or moved outside the app. Made ones nobody
+ * can open any more, so they would stay new for good; work on one that existed stops.
  */
 
 /**
@@ -20,6 +21,8 @@ export const GONE_LOOK_MS = 2_000
 export interface GoneDeps {
   board: Pick<WorkBoard, 'ids' | 'record' | 'leave'>
   guide: Pick<ProjectGuide, 'projectRoot'>
+  /** The document this work was to change is gone */
+  stop(projectId: ProjectId, id: string): Promise<void>
   /** Calls back once */
   after(ms: number, call: () => void): unknown
   log(message: string, error?: unknown): void
@@ -47,6 +50,19 @@ async function isMissing(path: string): Promise<boolean> {
 const isNotThere = (error: unknown) =>
   ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException)?.code ?? '')
 
+interface Looked {
+  id: string
+  path: string
+  isMade: boolean
+}
+
+/** A stopped one is left alone: it hears of it when the person goes on with it */
+function lookedAt({ id, how, base, state }: StoredJob): Looked[] {
+  if (state.kind === 'done') return [{ id, path: state.path, isMade: true }]
+  if (how !== 'edit' || base === undefined || state.kind === 'stopped') return []
+  return [{ id, path: base, isMade: false }]
+}
+
 export class GoneDocuments {
   private readonly looking = new Set<ProjectId>()
 
@@ -70,20 +86,21 @@ export class GoneDocuments {
     await new Promise<void>((resolve) => this.deps.after(GONE_LOOK_MS, resolve))
     const missing = await this.missing(projectId)
     // asked last: a drive that was just pulled out takes the files away first
-    if (missing.length > 0 && (await this.isFolderThere(projectId))) {
-      await this.deps.board.leave(projectId, missing)
+    if (missing.length === 0 || !(await this.isFolderThere(projectId))) return
+    const made = missing.filter(({ isMade }) => isMade).map(({ id }) => id)
+    if (made.length > 0) await this.deps.board.leave(projectId, made)
+    for (const { id, isMade } of missing) {
+      if (!isMade) await this.deps.stop(projectId, id)
     }
   }
 
-  private async missing(projectId: ProjectId): Promise<string[]> {
+  private async missing(projectId: ProjectId): Promise<Looked[]> {
     const root = this.deps.guide.projectRoot(projectId)
     if (root === null) return []
-    const missing: string[] = []
-    for (const { id, state } of this.deps.board
-      .record(projectId)
-      .orders.flatMap(({ jobs }) => jobs)) {
-      if (state.kind === 'done' && (await isMissing(join(root, ...state.path.split('/')))))
-        missing.push(id)
+    const missing: Looked[] = []
+    const jobs = this.deps.board.record(projectId).orders.flatMap((order) => order.jobs)
+    for (const one of jobs.flatMap(lookedAt)) {
+      if (await isMissing(join(root, ...one.path.split('/')))) missing.push(one)
     }
     return missing
   }

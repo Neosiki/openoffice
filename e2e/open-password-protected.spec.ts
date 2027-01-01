@@ -263,6 +263,46 @@ for (const { ext, url, channel, fixture, part } of KINDS) {
   })
 }
 
+test('a password goes on in its dialog when the cell editor asks for the keyboard', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'genoffice-password-focus-'))
+  const filePath = join(dir, 'sample.xlsx')
+  await writeFile(filePath, (await csvToXlsxBufferForOpen('Name,Score\nAda,10', 'Sheet1')).buffer)
+  const launched = await launchShell({
+    onboardingSeen: true,
+    videoDir: 'password-focus',
+    openFile: filePath,
+    env: { GENOFFICE_DEBUG_HOOKS: '1' },
+  })
+  try {
+    const editor = await waitForPageWithUrl(launched.app, '://sheets/')
+    await editor.getByRole('button', { name: 'Review', exact: true }).click()
+    await editor.getByRole('button', { name: 'Password to open', exact: true }).click()
+    const dialog = editor.getByRole('dialog', { name: 'Password to open', exact: true })
+    const field = dialog.getByLabel('Password to open', { exact: true })
+    await field.click()
+    await editor.keyboard.type('se')
+    // Univer does this by itself while a slow PC is still opening the workbook. It needs its first
+    // selected cell for it, which can come after the dialog is up.
+    await expect(() =>
+      editor.evaluate(async () => {
+        const { univerAPI } = (
+          window as unknown as {
+            __genofficeDebug: { univerAPI: { getActiveWorkbook(): { startEditing(): boolean } } }
+          }
+        ).__genofficeDebug
+        univerAPI.getActiveWorkbook().startEditing()
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+        for (let n = 0; n < 5; n++) await frame()
+      }),
+    ).toPass({ timeout: 30_000 })
+    await editor.keyboard.type('cret')
+    await expect(field).toHaveValue('secret')
+    await expect(field).toBeFocused()
+  } finally {
+    await closeAndSaveVideo(launched, 'password-focus')
+  }
+})
+
 test('a password-only .xlsm save preserves the VBA payload and its relationship', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'genoffice-xlsm-password-'))
   const filePath = join(dir, 'macro-fixture.xlsm')

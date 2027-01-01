@@ -4,6 +4,7 @@ import { formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
 import type { PictureFormatPatch, PictureImageEffects } from '../../shared/ipc'
 import {
   effectItemLabel,
+  type EffectItem,
   type EffectPaneSection,
   type EffectPick,
   type EffectSection,
@@ -644,10 +645,13 @@ export function PictureStylesMenu({
 /** Shape, Picture or Text Effects: PowerPoint's categories, each opening its gallery beside it. */
 export function EffectsMenu({
   sections,
+  thumb,
   onPick,
   onOptions,
 }: {
   sections: EffectSection[]
+  /** a picture in place of the name of a pick, for those that have one */
+  thumb?: (item: EffectItem) => ReactNode
   onPick: (effects: EffectPick) => void
   onOptions?: (pane: EffectPaneSection) => void
 }) {
@@ -665,15 +669,22 @@ export function EffectsMenu({
                   g.cols ? { gridTemplateColumns: `repeat(${g.cols}, max-content)` } : undefined
                 }
               >
-                {g.items.map((item) => (
-                  <button
-                    key={item.key}
-                    onMouseDown={keepFocus}
-                    onClick={() => onPick(item.effects)}
-                  >
-                    {effectItemLabel(item, t)}
-                  </button>
-                ))}
+                {g.items.map((item) => {
+                  const picture = thumb?.(item)
+                  const name = effectItemLabel(item, t)
+                  return (
+                    <button
+                      key={item.key}
+                      {...(picture
+                        ? { className: 'rb-fx-thumb', 'data-tip': name, 'aria-label': name }
+                        : {})}
+                      onMouseDown={keepFocus}
+                      onClick={() => onPick(item.effects)}
+                    >
+                      {picture || name}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           ))}

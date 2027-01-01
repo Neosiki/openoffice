@@ -85,7 +85,8 @@ final class HearServiceTests: XCTestCase {
 
         try service.hear(job, wifiOnly: false)
         wait("went on fetching", 60) { $0["fetch"] is [String: Any] && have($0) > before }
-        wait("wrote", 600) { step($0) == "words" }
+        // The words that follow take no time at all.
+        wait("began to hear", 600) { step($0) == "voices" }
         // The app goes into the background, and a recording begins there.
         service.front(false)
         NotificationCenter.default.post(name: VoiceService.recording, object: true)

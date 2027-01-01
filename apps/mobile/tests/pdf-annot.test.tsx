@@ -473,6 +473,26 @@ describe('text runs', () => {
     expect(caretAt(runs, 300, 300, 10)).toBeNull()
   })
 
+  it('keeps the caret on a code-point boundary inside an astral character', () => {
+    const emoji = textRunsOf(
+      [
+        {
+          str: '👍',
+          transform: [10, 0, 0, 10, 100, 700],
+          width: 20,
+          height: 10,
+          fontName: 'f',
+        },
+      ],
+      { f: { ascent: 0.8 } },
+    )
+    const caret = caretAt(emoji, 110, 703)
+    expect(caret).not.toBeNull()
+    expect([0, 2]).toContain(caret!.offset)
+    const picked = selectionText(emoji, { run: 0, offset: 0 }, caret!)
+    expect(picked === '' || picked === '👍').toBe(true)
+  })
+
   it('turns the characters between two carets into PC-shaped quads per line', () => {
     const quads = selectionQuads(runs, { run: 0, offset: 6 }, { run: 1, offset: 3 })
     expect(quads).toEqual([

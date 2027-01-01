@@ -1,4 +1,5 @@
 export { appSpeech, speechPlaces, type ElectronParts } from './app'
+export type { DictateOptions, Dictating } from './dictate'
 export { canHearBeside } from './effort'
 export { SpeechError, type SpeechErrorCode } from './error'
 export {
@@ -6,10 +7,10 @@ export {
   SPEECH_LANGUAGES,
   SPEECH_MODELS,
   speechLanguage,
-  TRANSCRIBE_MODEL,
+  transcribeModel,
   type SpeechModel,
 } from './models'
-export type { Sound } from './messages'
+export type { Said, Saying, Sound } from './messages'
 export type { HostProcess, StartHost } from './process'
 export {
   Speech,

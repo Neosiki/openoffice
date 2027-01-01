@@ -219,7 +219,7 @@ describe('the subscription usage heads-up', () => {
     const usage = panel.indexOf('<AiSubscriptionUsageLine')
     expect(usage, 'usage line').toBeGreaterThan(-1)
     const card = Math.min(
-      ...['<AiComposer', '<div className="ai-input-box">']
+      ...['<AiComposer', '<div className="ai-input-box"']
         .map((needle) => panel.indexOf(needle))
         .filter((index) => index >= 0),
     )
@@ -357,4 +357,28 @@ describe('the first-connection notice', () => {
       else expect(panel).not.toContain('sendsWholeDocument')
     },
   )
+})
+
+describe('dictation', () => {
+  // The voice note's own tab never opens a microphone (docs/security.md); its recorder does.
+  const PRELOADS = [
+    ...['docs', 'sheets', 'slides', 'pdf', 'markdown', 'html', 'mindmap', 'hwp', 'epub'],
+    ...['diagram', 'whiteboard', 'shell'],
+  ].map((name) => `apps/${name}/src/preload/index.ts`)
+
+  it.each([...PRELOADS, 'apps/image/src/preload/ai.ts'])('%s offers it to the page', (path) => {
+    expect(source(path)).toContain('exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())')
+  })
+
+  it('is kept from the voice note', () => {
+    expect(source('apps/voice/src/preload/index.ts')).not.toContain('dictationBridge')
+  })
+
+  it('has every part in the box that slides draws itself', () => {
+    const panel = source('apps/slides/src/renderer/ai/AiPanel.tsx')
+    for (const part of ['Button', 'NoticeLine', 'Row', 'Words']) {
+      expect(panel).toContain(`<Dictation${part} `)
+    }
+    expect(panel).toContain('if (dictationKey(dictation, e)) return')
+  })
 })

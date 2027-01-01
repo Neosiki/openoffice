@@ -10,6 +10,8 @@ import {
   GITHUB_LATEST_RELEASE_URL,
   GITHUB_REPO_NAME,
   GITHUB_REPO_OWNER,
+  PRODUCT_MIRROR_UPDATE_URL,
+  PRODUCT_WEBSITE_DOWNLOAD_URL,
   githubReleaseTagUrl,
 } from '@genoffice/electron-utils'
 import type { UpdateUiState } from '../src/shared/update-api'
@@ -76,6 +78,7 @@ const checkForUpdates = vi.fn(() => Promise.resolve(null))
 const downloadUpdate = vi.fn<(token?: FakeCancellationToken) => Promise<unknown>>(() =>
   Promise.resolve([]),
 )
+const setFeedURL = vi.fn<(opts: unknown) => void>()
 class FakeCancellationToken {
   cancelled = false
   cancel(): void {
@@ -93,6 +96,7 @@ vi.mock('electron-updater', () => ({
     },
     checkForUpdates: () => checkForUpdates(),
     downloadUpdate: (token?: FakeCancellationToken) => downloadUpdate(token),
+    setFeedURL: (opts: unknown) => setFeedURL(opts),
     quitAndInstall: (...args: unknown[]) => quitAndInstall(...(args as [boolean, boolean])),
     install: (isSilent: boolean, isForceRunAfter: boolean) => install(isSilent, isForceRunAfter),
     get updateDownloaded() {
@@ -1466,7 +1470,8 @@ describe('quiet failure', () => {
       vi.advanceTimersByTime(FIRST_CHECK_DELAY_MS)
       await flushAsync()
 
-      expect(checkForUpdates).toHaveBeenCalledTimes(1)
+      // could-not-check errors (offline, 5xx) trigger one fallback check against the mirror
+      expect(checkForUpdates).toHaveBeenCalledTimes(manualAnswer === 'could-not-check' ? 2 : 1)
       expect(showMessageBox).not.toHaveBeenCalled()
       expect(showUpdateWindow).not.toHaveBeenCalled()
       expect(pushUpdateState).not.toHaveBeenCalled()
@@ -1628,7 +1633,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     initAutoUpdater(() => null)
     checkForUpdates.mockImplementation(() => Promise.resolve(null))
     await checkForUpdatesNow()
-    expect(lastDialogOpts().type).toBe('warning')
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
     expect(showUpdateWindow).not.toHaveBeenCalled()
     expect(downloadUpdate).not.toHaveBeenCalled()
   })
@@ -1786,7 +1791,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     await checkForUpdatesNow()
 
     expect(showMessageBox).toHaveBeenCalledTimes(1)
-    expect(lastDialogOpts().type).toBe('warning')
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
     expect(showUpdateWindow).not.toHaveBeenCalled()
   })
 
@@ -1801,5 +1806,69 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     expect(showUpdateWindow).toHaveBeenCalledTimes(1)
     expect(lastShownState().version).toBe('9.9.9')
     expect(showMessageBox).not.toHaveBeenCalled()
+  })
+})
+
+describe('mirror fallback when GitHub is blocked', () => {
+  beforeEach(() => {
+    setFeedURL.mockReset()
+  })
+
+  it('falls back to the ieumoffice.com mirror when GitHub update check fails on stable', async () => {
+    const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+    initAutoUpdater(() => null, 'stable')
+    checkForUpdates
+      .mockRejectedValueOnce(new Error('ERR_CONNECTION_REFUSED github.com'))
+      .mockImplementationOnce(() => {
+        updaterState.listeners.get('update-available')!({ version: '0.2.0' })
+        return Promise.resolve({ isUpdateAvailable: true } as never)
+      })
+
+    await checkForUpdatesNow()
+
+    expect(setFeedURL).toHaveBeenCalledWith({
+      provider: 'generic',
+      url: PRODUCT_MIRROR_UPDATE_URL,
+    })
+    expect(showUpdateWindow).toHaveBeenCalledTimes(1)
+    expect(lastShownState().version).toBe('0.2.0')
+    expect(showMessageBox).not.toHaveBeenCalled()
+
+    lastShownActions().onOpenDownload()
+    expect(openExternal).toHaveBeenCalledWith(PRODUCT_WEBSITE_DOWNLOAD_URL)
+  })
+
+  it('does not fall back to the mirror on the beta channel', async () => {
+    const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+    initAutoUpdater(() => null, 'beta')
+    checkForUpdates.mockRejectedValueOnce(new Error('ERR_CONNECTION_REFUSED'))
+
+    await checkForUpdatesNow()
+
+    expect(setFeedURL).not.toHaveBeenCalled()
+    expect(showMessageBox).toHaveBeenCalledTimes(1)
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
+  })
+
+  it('retries a failed GitHub download via the mirror feed automatically', async () => {
+    const { initAutoUpdater } = await loadUpdater()
+    initAutoUpdater(() => null, 'stable')
+    const available = updaterState.listeners.get('update-available')!
+    available({ version: '0.2.0' })
+
+    downloadUpdate
+      .mockRejectedValueOnce(new Error('blocked objects.githubusercontent.com'))
+      .mockResolvedValueOnce([])
+    checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: true } as never)
+
+    lastShownActions().onDownload()
+    await flushAsync()
+
+    expect(setFeedURL).toHaveBeenCalledWith({
+      provider: 'generic',
+      url: PRODUCT_MIRROR_UPDATE_URL,
+    })
+    expect(downloadUpdate).toHaveBeenCalledTimes(2)
+    expect(pushUpdateState).not.toHaveBeenCalledWith({ phase: 'error' })
   })
 })

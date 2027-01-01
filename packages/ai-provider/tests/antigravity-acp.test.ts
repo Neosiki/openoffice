@@ -15,6 +15,8 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   antigravityAcpLaunchArgs,
+  antigravityLoginRefusal,
+  antigravityPlanUnread,
   attachAcpClient,
   clearAntigravityModelCache,
   isAcpAuthRequiredError,
@@ -399,6 +401,40 @@ describe('routing boundary (Phase 2 ToS policy)', () => {
   })
 })
 
+const PLAN_UNREAD = {
+  sessionId: 'sess-unread',
+  modes: { currentModeId: 'default', availableModes: [] },
+  configOptions: [{ id: 'mode', currentValue: 'default', options: [{ value: 'default' }] }],
+}
+const MODELS = {
+  currentModelId: 'gemini-3.8-flash-low',
+  availableModels: [{ modelId: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)' }],
+}
+
+describe('antigravityPlanUnread and antigravityLoginRefusal', () => {
+  const tier = (id: string) => ({ _meta: { antigravity: { tier: { id } } } })
+
+  it('takes only an answer with neither a plan nor models as unread', () => {
+    expect(antigravityPlanUnread(PLAN_UNREAD)).toBe(true)
+    expect(antigravityPlanUnread({ ...PLAN_UNREAD, models: MODELS })).toBe(false)
+    expect(antigravityPlanUnread({ ...PLAN_UNREAD, ...tier('g1-pro-tier') })).toBe(false)
+    expect(antigravityPlanUnread({ ...PLAN_UNREAD, ...tier('standard-enterprise') })).toBe(false)
+  })
+
+  it('never lets a login that is no known plan through, whatever the reason', () => {
+    expect(antigravityLoginRefusal(PLAN_UNREAD, false)?.kind).toBe('network-unreachable')
+    expect(antigravityLoginRefusal({ ...PLAN_UNREAD, models: MODELS }, false)?.kind).toBe(
+      'metered-not-accepted',
+    )
+    expect(
+      antigravityLoginRefusal({ ...PLAN_UNREAD, ...tier('standard-enterprise') }, false)?.kind,
+    ).toBe('metered-not-accepted')
+    expect(
+      antigravityLoginRefusal({ ...PLAN_UNREAD, ...tier('g1-pro-tier') }, false),
+    ).toBeUndefined()
+  })
+})
+
 describe('attachAcpClient', () => {
   it('takes a broken pipe to the program as the end of the program, not as a crash', async () => {
     const child = Object.assign(new EventEmitter(), {
@@ -494,9 +530,15 @@ describe('probeAntigravityAcp, model cache, and logoutAntigravityAcp (fake stdio
     expect(result).toEqual({ login: { signedIn: false } })
   })
 
-  it('maps missing tier metadata to loginMethod unknown (metered)', async () => {
+  it('answers nothing about the login when the program could not read the plan', async () => {
+    // what agy 1.6.5 answers when its first request to Google fails: a session, and no error
+    const program = await makeFakeAcpProgram({ sessionNewResult: PLAN_UNREAD })
+    expect(await probeAntigravityAcp(program, { timeoutMs: 10_000 }, { registry: null })).toBeNull()
+  })
+
+  it('maps missing tier metadata next to a model list to loginMethod unknown (metered)', async () => {
     const program = await makeFakeAcpProgram({
-      sessionNewResult: { sessionId: 'sess-unknown' },
+      sessionNewResult: { sessionId: 'sess-unknown', models: MODELS },
     })
     const result = await probeAntigravityAcp(program, { timeoutMs: 10_000 }, { registry: null })
     expect(result?.login).toEqual({

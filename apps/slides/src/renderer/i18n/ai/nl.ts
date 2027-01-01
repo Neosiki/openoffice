@@ -75,6 +75,11 @@ export const nl = {
   aiQueueHint: 'Markeer op elke dia wat er moet veranderen en verstuur alles in één keer.',
   aiQueueSend: 'Bewerkingen versturen ({count})',
   aiQueueDiscard: 'Weggooien',
+  aiSampleTitle: 'Voorbeeldcijfers in een grafiek gebruiken?',
+  aiSampleBody:
+    "De AI wil {n} grafiek(en) of diagram(men) met verzonnen voorbeeldcijfers in plaats van echte gegevens op de dia's zetten. Elk wordt gemarkeerd als voorbeeldgegevens.",
+  aiSampleAllow: 'Voorbeelden gebruiken',
+  aiSampleDecline: 'Niet toevoegen',
   aiQueueDiscardConfirm: 'Alle bewerkingen in de wachtrij weggooien ({count})?',
   aiQueueRowEdit: 'Bewerken',
   aiQueuePending: 'Niet-verstuurde bewerkingen: {count}',
@@ -251,6 +256,11 @@ export const nl = {
   aiTplPreviewAlt: 'Voorbeeld van voorblad: {name}',
   aiTplAppliesToNew:
     "Je bestaande dia's blijven zoals ze zijn. Dit sjabloon geldt voor dia's die de AI vanaf nu maakt.",
+  aiTplAppliesOnGenerate:
+    "Sjabloon geselecteerd. Vul hieronder een onderwerp in en de AI maakt dia's in deze stijl.",
+  aiTplApplyToExisting: "Toepassen op huidige dia's",
+  aiTplApplyExistingPrompt:
+    "Pas het geselecteerde sjabloon toe op alle bestaande dia's en behoud alle bestaande tekst en gegevens.",
   aiTplFontsNotice:
     "De lettertypen van het sjabloon zitten in deze app. Andere programma's, zoals PowerPoint, tonen mogelijk een ander lettertype.",
   aiTplOpenFonts: 'Lettertypemap openen',

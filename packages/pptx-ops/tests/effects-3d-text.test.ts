@@ -139,13 +139,13 @@ describe('text effects', () => {
     const run = (await reopened(opened)).text!.paragraphs[0]!.runs[0]!
     expect(run.shadow?.dist).toBe(38100)
     expect(run.glow?.radius).toBe(63500)
-    expect(run.reflection).toBe(true)
+    expect(run.reflection).toMatchObject({ blurRad: 6350, startA: 0.52, endPos: 0.35 })
 
     expect(font({ shadow: null, glow: null }).applied).toBe(true)
     const kept = (await reopened(opened)).text!.paragraphs[0]!.runs[0]!
     expect(kept.shadow).toBeUndefined()
     expect(kept.glow).toBeUndefined()
-    expect(kept.reflection).toBe(true)
+    expect(kept.reflection).toEqual(run.reflection)
     expect(font({ reflection: null }).applied).toBe(true)
     expect(await savedSlide(opened)).not.toContain('a:effectLst')
   })

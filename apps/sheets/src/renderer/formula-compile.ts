@@ -504,6 +504,11 @@ const test =
 function rounded(value: number, places: number, how: (size: number) => number): Scalar {
   const digits = Math.trunc(places)
   const scale = 10 ** Math.abs(digits)
+  if (!Number.isFinite(scale)) {
+    if (digits > 0 || value === 0) return value
+    // Only rounding away from zero would require an unrepresentable multiple.
+    return how(Number.MIN_VALUE) === 0 ? 0 : FormulaError.NUM
+  }
   const size = digits15(Math.abs(digits < 0 ? value / scale : value * scale))
   if (!Number.isFinite(size) || size >= 1e15) return value
   const result = digits < 0 ? how(size) * scale : how(size) / scale
@@ -564,9 +569,11 @@ function weekday(day: number, type = 1): Scalar {
 function monthsOn(day: number, months: number, end: boolean): Scalar {
   const { year, month, day: of } = datePartsOf(day)
   const target = month + Math.trunc(months)
-  const last = datePartsOf(daySerial(year, target + 1, 0)).day
-  const serial = daySerial(year, target, end ? last : Math.min(of, last))
-  return serial < 0 || serial > LAST_DAY ? FormulaError.NUM : serial
+  // Work back from the next month in serial days so February 1900 includes day 60.
+  const last = daySerial(year, target + 1, 1) - 1
+  const serial = end ? last : Math.min(daySerial(year, target, 1) + of - 1, last)
+  // A month outside the host calendar can produce NaN.
+  return serial >= 0 && serial <= LAST_DAY ? serial : FormulaError.NUM
 }
 
 const inMonths =
@@ -837,8 +844,9 @@ function conditional(
       }
       if (pairs.length === 1) growing.set(key, { first: area.first, next: from, found })
     } else {
-      const lastRow = Math.max(...areas.map(({ sheet }) => sheet.lastRow))
-      const rows = Math.max(0, Math.min(shape.rowCount, lastRow - shape.first + 1))
+      // Each area has its own origin. Stop only once every aligned row is empty.
+      const used = Math.max(...areas.map((area) => area.sheet.lastRow - area.first + 1))
+      const rows = Math.max(0, Math.min(shape.rowCount, used))
       for (let down = 0; down < rows; down += 1) {
         for (let across = 0; across < shape.width; across += 1) include(down, across)
       }
@@ -1356,7 +1364,7 @@ const FUNCTIONS: Record<string, Built> = {
   TRUNC: numeric((value, places = 0) => rounded(value, places, Math.floor), 1, 2),
   MOD: numeric((value, divisor) => modulo(value, divisor!), 2),
   QUOTIENT: addIn(
-    (value, by) => (by === 0 ? FormulaError.DIV : Math.trunc(digits15(value / by!))),
+    (value, by) => (by === 0 ? FormulaError.DIV : finite(Math.trunc(digits15(value / by!)))),
     2,
   ),
   CEILING: numeric((value, step) => (step === 0 ? 0 : toMultiple(value, step!, Math.ceil)), 2),
@@ -1507,7 +1515,23 @@ const FUNCTIONS: Record<string, Built> = {
   },
   FIND: find((within, wanted, from) => within.indexOf(wanted, from)),
   SEARCH: find((within, wanted, from) => {
-    if (!hasWildcard(wanted)) return within.toLowerCase().indexOf(wanted.toLowerCase(), from)
+    if (!hasWildcard(wanted)) {
+      const folded = within.toLowerCase()
+      const needle = wanted.toLowerCase()
+      // Lowercasing a Greek sigma depends on whether it ends a word.
+      // Use the Unicode case-insensitive path for either spelling.
+      if (
+        folded.length === within.length &&
+        needle.length === wanted.length &&
+        !/[σς]/.test(needle)
+      )
+        return folded.indexOf(needle, from)
+      // Case folding can expand a character. Match against the original offsets.
+      const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const literal = new RegExp(escaped, 'iu')
+      const at = within.slice(from).search(literal)
+      return at < 0 ? -1 : at + from
+    }
     const at = within.slice(from).search(wildcardPattern(wanted, true))
     return at < 0 ? -1 : at + from
   }),

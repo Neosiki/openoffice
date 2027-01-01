@@ -57,6 +57,8 @@ export const zhTW = {
   errUnsafeTools: '{provider} 程式啟動時帶有自身的工具，為了安全已停止這次執行。',
   errMeteredNotAccepted:
     '{provider} 連線是依用量付費的登入，你尚未允許使用。請在連線設定中選擇「仍要使用」。',
+  errSafetyNotConfirmed: '無法確認 {provider} 的安全設定，因此沒有啟動。',
+  errReasonLabel: '原因：',
   errNeedsUpdate: '{provider} 程式版本過舊，不支援此功能。請更新後再試一次。',
   errHeadlessLimit: '自動呼叫已達每小時上限。',
   errHeadlessLimitReset: '自動呼叫已達每小時上限，{time} 後可再次使用。',
@@ -198,7 +200,8 @@ export const zhTW = {
   errSolarMonth: '本月Solar Free 額度已用完，下個月可再次使用。',
   errSolarShared:
     '今天在多個網路中使用，此網路的免費使用受到限制。在今天用過的網路中仍可繼續使用。',
-  errSolarTooNew: '免費使用暫時受限，請幾小時後再試。',
+  errSolarTooNew:
+    '免費使用暫時受限。新開始使用後，最長一天內可能受到限制。刪除並重新安裝應用程式會讓等待時間重新開始計算。',
   errSolarRevoked: '免費使用權限已被撤銷。請在 設定 → AI 中重新開啟Solar Free。',
   errSolarRegion: '目前無法在海外新開始使用Solar Free，請稍後再試。',
   errSolarNetwork: '目前的網路（雲端或代管）無法使用Solar Free。',

@@ -26,6 +26,7 @@ import {
   markWhatsNewSeen,
   MOBILE_FIRST_VERSION,
   WHATS_NEW_ENTRIES,
+  whatsNewItemKeys,
   whatsNewToShow,
   type WhatsNewEntry,
 } from '../src/renderer/home/help/whatsNew'
@@ -88,6 +89,28 @@ describe('whatsNewToShow', () => {
     expect(whatsNewToShow(null, conf.version, WHATS_NEW_ENTRIES)).toEqual([])
     // Help names the installed version, not an older one
     expect(latestWhatsNewEntry(conf.version, WHATS_NEW_ENTRIES)?.version).toBe(conf.version)
+  })
+
+  it('tells a line only where the app does it: Google Drive in 1.0.9 on iPhone and iPad', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get')
+    const lines = (userAgent: string, version: string) => {
+      agent.mockReturnValue(userAgent)
+      return whatsNewItemKeys(WHATS_NEW_ENTRIES.find((item) => item.version === version)!)
+    }
+    const android = 'Mozilla/5.0 (Linux; Android 15; SM-G991N) AppleWebKit/537.36 Mobile'
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'
+    const ipad = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
+    try {
+      expect(lines(android, '1.0.9')).not.toContain('homeHelpNew109Drive')
+      for (const phone of [iphone, ipad]) {
+        expect(lines(phone, '1.0.9').at(-1)).toBe('homeHelpNew109Drive')
+        expect(lines(phone, '1.0.9').slice(0, -1)).toEqual(lines(android, '1.0.9'))
+        expect(lines(phone, '1.0.8')).not.toContain('homeHelpNew108Book')
+      }
+      expect(lines(android, '1.0.8')).toContain('homeHelpNew108Book')
+    } finally {
+      agent.mockRestore()
+    }
   })
 
   it('Help picks the latest entry not newer than the app', () => {
@@ -223,6 +246,11 @@ describe('the help pages', () => {
     expect(showToast).toHaveBeenCalledWith(
       expect.objectContaining({ message: koHelp.homeHelpReplayFailed }),
     )
+  })
+
+  it.each([false, true])('speaks of Google Drive only in a build that has it: %s', async (has) => {
+    await render(<GuideSection hasDrive={has} onClose={() => {}} />)
+    expect(/Drive|드라이브/.test(document.body.textContent ?? '')).toBe(has)
   })
 
   it('replays in memory and closes when there is no runtime', async () => {

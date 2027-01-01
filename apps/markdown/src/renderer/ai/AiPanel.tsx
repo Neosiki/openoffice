@@ -47,6 +47,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
@@ -674,6 +677,7 @@ export function AiPanel({
       tools?: ToolActivity[]
       scope?: AiScopeQuoteData
       skills?: SkillChipRef[]
+      mark: AnswerMark
     }>
   >([])
 
@@ -734,6 +738,7 @@ export function AiPanel({
     tools?: ToolActivity[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     // a chosen project (or this document's earlier chat) records it; otherwise the per-document store
     const recorded = projectPanelRef.current.chat.persist({
@@ -752,8 +757,9 @@ export function AiPanel({
         : {}),
       ...(scope ? { scope } : {}),
       ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+      ...mark,
     })
-    if (!recorded) persistToDocument(role, text, tools, scope, skillChips)
+    if (!recorded) persistToDocument(role, text, tools, scope, skillChips, mark)
   }
 
   /** the per-document chat store, as before project folders */
@@ -763,11 +769,12 @@ export function AiPanel({
     tools?: ToolActivity[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, scope, skills: skillChips })
+      pendingPersistRef.current.push({ role, text, tools, scope, skills: skillChips, mark })
       return
     }
     void window.projectApi
@@ -779,6 +786,7 @@ export function AiPanel({
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(scope ? { scope } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
       .catch(() => {
         /* persistence failures are silent */
@@ -912,6 +920,7 @@ export function AiPanel({
   const loopRef = useRef<AgentLoop<DocSnapshot> | null>(null)
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<DocSnapshot>({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       // a local model that reported no tool support answers in text only
@@ -1043,7 +1052,14 @@ export function AiPanel({
             tools: last.tools?.filter((tl) => !tl.running),
             ...changed,
           }))
-          persistMessage('assistant', final, runToolsRef.current)
+          persistMessage(
+            'assistant',
+            final,
+            runToolsRef.current,
+            undefined,
+            undefined,
+            answerMark(loopRef.current),
+          )
           projectPanelRef.current.finishSend()
           depsRef.current.onRunDone(runMutatedRef.current)
           setBusy(false)
@@ -1122,7 +1138,7 @@ export function AiPanel({
           .then((ids) => {
             chatIdsRef.current = ids
             for (const msg of pendingPersistRef.current.splice(0)) {
-              persistToDocument(msg.role, msg.text, msg.tools, msg.scope, msg.skills)
+              persistToDocument(msg.role, msg.text, msg.tools, msg.scope, msg.skills, msg.mark)
             }
             return ids
           })
@@ -1153,7 +1169,7 @@ export function AiPanel({
         if (applied && !loopRef.current?.busy) {
           // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
           windowMcpState()?.newConversation()
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+          loopRef.current?.restore(msgs.map(keptAnswer))
           // the next request re-reads the current text of the skills this conversation used
           skillsRef.current.restoreHistory(
             msgs.map((m) => (m.role === 'user' ? skillChipRefsOf(m.skills) : undefined)),
@@ -1215,7 +1231,7 @@ export function AiPanel({
     // skill cards come back closed; a saved card's record is not part of the conversation
     const msgs = skillCardsRef.current.restore(opened.entries)
     setChat(msgs.map((m) => entryFromProject(m)))
-    loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+    loopRef.current?.restore(msgs.map(keptAnswer))
     skillsRef.current.restoreHistory(
       msgs.map((m) => (m.role === 'user' ? skillChipRefsOf(m.skills) : undefined)),
     )
@@ -1809,6 +1825,9 @@ export function AiPanel({
                       after: current.state.doc.childCount - 1,
                       markdown: ['```mermaid', mindMapToMermaid(entry.mindmap), '```'].join('\n'),
                     })
+                  }}
+                  onOpenEditor={() => {
+                    if (entry.mindmap) void window.markdownApi.openMindMapInEditor(entry.mindmap)
                   }}
                 />
               )}

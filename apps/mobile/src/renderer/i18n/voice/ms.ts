@@ -21,9 +21,6 @@ export const ms = {
     'GenOffice tidak boleh menggunakan mikrofon. Benarkan dalam tetapan telefon.',
   voiceOpenSettings: 'Buka tetapan',
   voiceLanguage: 'Bahasa pertuturan',
-  voiceLanguageAuto: 'Kesan secara automatik',
-  voiceLanguageUnknown:
-    'Pertuturan dalam {name}, iaitu bahasa aplikasi, tidak dapat ditranskripsikan. Anda masih boleh merakamnya, dan bahasa lain ditranskripsikan.',
   voiceNoEngine:
     'Telefon ini tidak dapat mentranskripsikan pertuturan. Hantar nota ke komputer untuk ditranskripsikan di sana.',
   voiceStartRecording: 'Mula merakam',

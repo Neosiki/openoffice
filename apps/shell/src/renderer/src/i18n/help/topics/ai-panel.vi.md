@@ -11,6 +11,19 @@ Mọi trình soạn thảo đều có thể gọi bảng AI: chọn một nội 
 - **Dừng**: có thể ngắt lượt hiện tại bất cứ lúc nào.
 - **Hàng đợi**: khi phản hồi đang truyền, Enter đưa tin nhắn của bạn vào hàng đợi thay vì bỏ đi — dải phía trên ô nhập đếm chúng; mở ra để sửa, bỏ, đổi thứ tự, tạm dừng hay dọn sạch. Tin tiếp theo tự gửi khi lượt kết thúc; Esc vẫn dừng lượt như cũ.
 
+## Đọc thay vì gõ
+
+Lời bạn nói được chuyển thành chữ ngay trên máy tính này. Giọng nói của bạn không được gửi đi đâu và không được lưu thành tệp.
+
+- Nhấn **micrô** cạnh nút gửi rồi nói. Chữ hiện dần trong ô nhập khi bạn nói; chữ mờ vẫn có thể thay đổi.
+- **✓** hoặc Enter ghi nốt những lời cuối rồi kết thúc. Không có gì tự gửi đi: hãy đọc lại, sửa rồi mới gửi.
+- **×** chỉ xóa những gì bạn vừa nói. Nếu bạn gõ hoặc nhấp vào ô nhập, việc đọc chính tả kết thúc và những chữ đang thấy được giữ lại.
+- Lần đầu, ứng dụng hỏi bạn có muốn tải tệp chuyển giọng nói thành văn bản (khoảng 40 MB cho mỗi ngôn ngữ) không. Nếu bạn đã chuyển bản ghi cùng ngôn ngữ thành chữ trong ghi chú giọng nói thì không cần tải thêm.
+- Ứng dụng nghe theo ngôn ngữ hiển thị; nhấp chuột phải vào micrô để chọn ngôn ngữ khác. Hỗ trợ cả 22 ngôn ngữ của ứng dụng.
+- Việc đọc chính tả tự kết thúc sau 60 giây không có tiếng nói hoặc khi cửa sổ bị ẩn. Không thể đọc chính tả trong khi đang ghi âm.
+- Nếu không dùng được micrô, hãy cho phép trong cài đặt hệ thống: trên Windows ở Quyền riêng tư và bảo mật ▸ Micrô, kể cả cho ứng dụng máy tính; trên Mac ở Quyền riêng tư và bảo mật ▸ Micrô.
+- Không có nút micrô trong chế độ tác tử và bên cạnh ghi chú giọng nói.
+
 ## AI nào trả lời
 
 - Danh sách mô hình ở cuối bảng cho thấy AI đang được dùng và cho phép bạn chọn AI khác: các gói đăng ký của bạn trước, rồi đến các nhà cung cấp dùng khóa mà bạn đã thiết lập.

@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { reachesOutOfWorkbook } from './workbook-formula'
+import { reachesOutOfWorkbook } from '../../bundle/revise/formula-outside'
 
 /**
  * A finished Office file is looked at once more before it counts as made. The documents the

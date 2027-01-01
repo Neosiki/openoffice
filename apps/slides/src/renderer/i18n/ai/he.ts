@@ -72,6 +72,11 @@ export const he = {
   aiQueueHint: 'סמן מה לשנות בכל שקופית ושלח הכול בבת אחת.',
   aiQueueSend: 'שליחת עריכות ({count})',
   aiQueueDiscard: 'בטל',
+  aiSampleTitle: 'להשתמש במספרים לדוגמה בתרשים?',
+  aiSampleBody:
+    'ה-AI רוצה לשים בשקופיות {n} תרשימים או דיאגרמות עם מספרים לדוגמה מומצאים במקום נתונים אמיתיים. בכל אחד יצוין שהנתונים הם לדוגמה.',
+  aiSampleAllow: 'להשתמש בדוגמה',
+  aiSampleDecline: 'לא להוסיף',
   aiQueueDiscardConfirm: 'לבטל את כל העריכות בתור ({count})?',
   aiQueueRowEdit: 'ערוך',
   aiQueuePending: 'עריכות שלא נשלחו: {count}',
@@ -244,6 +249,10 @@ export const he = {
   aiTplPreviewAlt: 'תצוגה מקדימה של השער: {name}',
   aiTplAppliesToNew:
     'השקופיות הקיימות נשארות כמו שהן. התבנית הזו תחול על שקופיות שה-AI ייצור מעכשיו.',
+  aiTplAppliesOnGenerate: 'התבנית נבחרה. הזן נושא למטה וה-AI ייצור שקופיות בסגנון זה.',
+  aiTplApplyToExisting: 'החל על השקופיות הנוכחיות',
+  aiTplApplyExistingPrompt:
+    'החל את התבנית שנבחרה על כל השקופיות הקיימות תוך שמירה על כל הטקסט והנתונים הקיימים.',
   aiTplFontsNotice:
     'גופני התבנית כלולים באפליקציה הזו. תוכנות אחרות, כמו PowerPoint, עשויות להציג גופן אחר.',
   aiTplOpenFonts: 'פתיחת תיקיית הגופנים',

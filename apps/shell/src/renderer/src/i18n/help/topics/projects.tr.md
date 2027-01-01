@@ -27,7 +27,7 @@ Proje kendi sekmesinde açılır; aynı işin belgelerini orada birbiriyle uyuml
 Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki **Projeyi aç** ile açın. Solda proje sohbeti, ortada belgeleriniz bulunur.
 
 - **Hazırladığınız belgeler** birbiriyle uyumlu tutulur. İlk açılışta sekme bunları seçmenizi ister. **Atla** seçimi sonraya bırakır. İkiden az belge seçiliyken **Ortak içerik** altındaki **Belgeleri seç** seçimi yeniden açar. Sonrasında bunu **Belgeler** düğmesi yapar. Seçtikten sonra, AI’ın bu projede oluşturduğu belgeler ile klasördeki belgelerden uygulamada düzenleyip kaydettikleriniz kendiliğinden eklenir.
-- **Başvuru belgeleri** kalan dosyalardır. Güncelleme bunları hiç değiştirmez. Bir belgeyi iki liste arasında taşımak için satırını sürükleyin veya satırın menüsünü kullanın. Koyduğunuz yerde kalır.
+- **Başvuru belgeleri** kalan dosyalardır. Güncelleme bunları hiç değiştirmez; AI da bir planda **Başlat** düğmesine basmadığınız sürece değiştirmez. Bir belgeyi iki liste arasında taşımak için satırını sürükleyin veya satırın menüsünü kullanın. Koyduğunuz yerde kalır.
 - Her satır yapılacak ne kaldığını söyler: eski yerler, kontrol edilecek değişen yerler veya nedeniyle birlikte **Güncellenemiyor**; örneğin parola, kaydedilmemiş değişiklikler ya da dosyayı kullanan başka bir program. Giriş ekranı bu sayıları projenin adının yanında gösterir.
 - Sekmeyi bölünmüş görünümde bir belgenin yanına koyabilirsiniz, ama ayrı bir pencereye taşıyamazsınız.
 
@@ -63,8 +63,8 @@ Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki *
 
 ## Değişen yerler ve eskiye dönme
 
-- Uygulama her güncellemeden önceki bir kopyayı saklar. Değişen yerleri görmek için belgenin satırındaki **Kontrol et** düğmesine basın.
-- **Eski hâline döndür**, dosyayı son güncellemeden önceki hâline getirir; uygulama kapatıldıktan sonra da çalışır. Belgeyi sonradan düzenlediyseniz uygulama önce sorar, çünkü o düzenlemeler de gider. Ortak içerik değerini korur. **Yeniden güncelle** güncellemeyi geri getirir.
+- Uygulama, ister siz güncelleyin ister AI’a değiştirtin, her değişiklikten önce belgenin bir kopyasını saklar. Değişen yerleri görmek için belgenin satırındaki **Kontrol et** düğmesine basın.
+- **Eski hâline döndür**, dosyayı son değişiklikten önceki hâline getirir; uygulama kapatıldıktan sonra da çalışır. Belgeyi sonradan düzenlediyseniz uygulama önce sorar, çünkü o düzenlemeler de gider. Ortak içerik değerini korur. **Değişikliği geri getir** değişikliği yeniden uygular.
 - **Kontrol bitti** kopyaları siler. Kopyalar zaten 30 gün sonra silinir.
 - Belgeyi açtığınızda, siz **Kontrol bitti** veya **Eski hâline döndür** düğmesine basana ya da orada AI’a yeni bir istek gönderene kadar değişen yerler sarı ile işaretlidir. Bu işaretler hiçbir zaman kaydedilmez, yazdırılmaz veya dışa aktarılmaz. Üst bilgi ve alt bilgi gibi bazı yerler işaretlenmez.
 
@@ -83,9 +83,9 @@ Projeyi Giriş ekranındaki **Projeler** bölümünden veya bir AI panelindeki *
 
 ## Görev verme
 
-Proje sohbetine örneğin "Geçen yılki bahar atölyesine bakarak bu yılın belgelerini hazırla" yazın. AI işi belgelere böler, uygulama da bunları yeni dosyalar olarak yazar. Var olan belgeleriniz değiştirilmez. Bir kerede en çok sekiz Hangul, Word, Excel, PowerPoint ve Markdown belgesi verebilirsiniz.
+Proje sohbetine örneğin "Geçen yılki bahar atölyesine bakarak bu yılın belgelerini hazırla" yazın. AI işi belgelere böler, uygulama da bunları arka planda yazar. Bunlar yeni belgeler olabileceği gibi, aşağıdaki **Var olan belgeleri değiştirme** bölümünde anlatıldığı gibi var olan belgelerinizdeki değişiklikler de olabilir. Bir kerede en çok on iki Hangul, Word, Excel, PowerPoint ve Markdown belgesi verebilirsiniz.
 
-- İki veya daha çok belge ya da ortak içeriğe girecek değerler varsa önce **Başlamadan önce kontrol edin** açılır. İstemediğiniz belge için **Çıkar**, bir tarih veya yer için **Düzenle** düğmesini kullanın, sonra **Başlat** düğmesine basın. Ondan önce hiçbir şey yazılmaz. Tek bir belge hemen başlar.
+- İki veya daha çok belge ya da ortak içeriğe girecek değerler varsa veya var olan bir belge değiştirilecekse önce **Başlamadan önce kontrol edin** açılır. İstemediğiniz belge için **Çıkar**, bir tarih veya yer için **Düzenle** düğmesini kullanın, sonra **Başlat** düğmesine basın. Ondan önce hiçbir şey yazılmaz. Tek bir yeni belge hemen başlar.
 - **Sırayla**, bir belgeyi bitirmeden ötekine geçmez. **Aynı anda** daha erken biter, ama abonelik sınırınız da daha çabuk tükenir. Bilgisayarın belleği azalırsa kalan belgeler bekler. Ücretsiz AI’lar, kendi bilgisayarınızdaki AI’lar, Antigravity ve GitHub Copilot belgeleri tek tek yazar.
 - Siz başka belgeler açsanız da projenin sekmesini kapatsanız da yazma sürer. **Hazırladığınız belgeler** altındaki satırlar her birinin ne durumda olduğunu gösterir, **Durdur** da o belgeyi durdurur.
 - Hiçbir dosyada olmayan bir bilgi gerekirse AI her belge için bir kez sorar. Belgenin satırındaki **Yanıtla** düğmesine basın. Yanıtlamadıklarınız belgede ○○○ olarak kalır.
@@ -94,6 +94,19 @@ Proje sohbetine örneğin "Geçen yılki bahar atölyesine bakarak bu yılın be
 - Biten belgede, siz açana kadar **Yeni belge** işareti durur. Belgeyi açıp AI’ın yazdıklarının doğru olduğunu kontrol edin.
 - Belgeleri yazan AI yalnızca bu projenin dosyalarını okur. Web’de arama yapamaz, fotoğraf ekleyemez; MCP sunucularınızı ve becerilerinizi de kullanmaz.
 - Yeni belgeler proje klasörünün en üstüne kaydedilir. O ana kadar yazılanlar ve yanıtlarınız, belge oluşturulana kadar yalnızca bu bilgisayarda kalır.
+
+## Var olan belgeleri değiştirme
+
+Proje sohbetine örneğin "Öğle yemeği artık açık büfe, bunu belgelere yansıt" yazın; AI bundan söz eden belgeleri bulup değiştirir. Var olan bir belge değiştirilmeden önce, tek bir belge bile olsa plan her zaman gösterilir ve siz **Başlat** düğmesine basana kadar hiçbir şey değişmez.
+
+- "Geçen yılki rapordan bu yılınkini hazırla" derseniz AI bir kopyayı değiştirir. Eski belge olduğu gibi kalır; biçimlendirme, tablolar ve resimler yeni belgede de korunur. Planda **Kopyala ve değiştir** yerine **Baştan yaz** seçeneğine geçebilirsiniz.
+- AI metni, paragrafları ve tablo satırlarını, Excel dosyalarında ise değerleri, formülleri ve satırları değiştirir. Biçimlendirmeyi, resimleri, grafikleri veya tablo sütunlarını değiştiremez; yeni tablo ya da slayt ekleyemez. Bunları belgeyi açıp orada değiştirin.
+- AI belge üzerinde çalışırken siz de belgeye yazmaya ve kaydetmeye devam edebilirsiniz. Kaydedilmemiş değişiklik varsa AI, siz kaydedene kadar bekler. Belge Word gibi başka bir programda açıksa orada kapatılana kadar bekler. Değişiklikler eklenirken açık olan belge yeniden açılır ve belgede daha önce yaptıklarınız artık geri alınamaz.
+- Bittiğinde AI’ın değiştirdiği her yere bakmak için belgenin satırındaki **Kontrol et** düğmesine basın. Doğruysa **Kontrol bitti**, değilse **Eski hâline döndür** düğmesine basın.
+- Bu sırada kendiniz düzenleyip kaydettiğiniz yerler yazdığınız gibi kalır. **Eklenmeyenler** altında sizin metninizle AI’ınkini yan yana görürsünüz; **AI’nın yazdığını kullan** yalnızca o yeri değiştirir. Uygulama bir metin için yer bulamazsa **Metni kopyala** düğmesini kullanıp metni kendiniz ekleyin.
+- Değiştirilemeyen belgeler planda nedeniyle birlikte listelenir. Değişiklik izlemesi olan, bazı bölümleri AI’dan gizlenen, parolalı veya imzalı olan ya da bu bilgisayara indirilmemiş bir belge ne değiştirilir ne de kopyalanır. Salt okunur bir dosyanın yalnızca kopyası değiştirilebilir.
+- Kendiniz başvuru belgesi yaptığınız bir belge de değiştirilmez. İzin vermek için planda **Hazırladığınız belgelere taşı** düğmesine basın. AI’ın değiştirdiği her başvuru belgesi, hazırladığınız belgelerin arasına geçer.
+- AI’ın bu belgelerden biri için okuduğu bir dosya sonradan değişirse belgenin satırı bunu bildirir. **Güncelle**, değişiklikleri ekleyen bir plan hazırlar ve siz **Başlat** düğmesine basana kadar hiçbir şey değişmez. **Olduğu gibi bırak** derseniz o değişiklik size bir daha bildirilmez.
 
 ## Yönergeler ve bellek
 
@@ -128,7 +141,7 @@ Proje sohbetine örneğin "Geçen yılki bahar atölyesine bakarak bu yılın be
 Projenin sekmesinin üstündeki **Ayarlar** şunları açar.
 
 - **Genel**: ad (yeniden adlandırmak klasörü yeniden adlandırmaz), klasör yolu, **Dosya Gezgini’nde aç** (Mac’te **Finder’da göster**), durum ve AI’ın `AGENTS.md` ile `CLAUDE.md` dosyalarını okuyup okumayacağı, bellek tutup tutmayacağı. Proje yönergeler olmadan kullanılıyorsa **Yönergeleri de kullan** belirir.
-- **Görev verme**: başlamadan önce planın gösterilip gösterilmeyeceği, yazma sırası ve aynı anda kaç belge yazılacağı, yazarken bilgisayarın uyanık tutulup tutulmayacağı ve bildirimler. **Kullanılacak AI** altında bu projenin sohbeti için bir AI, belge yazmak için başka bir AI seçebilirsiniz. Bu ayarlar yalnızca bu bilgisayarda kalır.
+- **Görev verme**: başlamadan önce planın gösterilip gösterilmeyeceği (var olan bir belge değiştirilmeden önce her zaman gösterilir), yazma sırası ve aynı anda kaç belge yazılacağı, yazarken bilgisayarın uyanık tutulup tutulmayacağı ve bildirimler. **Kullanılacak AI** altında bu projenin sohbeti için bir AI, belge yazmak için başka bir AI seçebilirsiniz. Bu ayarlar yalnızca bu bilgisayarda kalır.
 - **Yönergeler**: yönerge kutusu ve onunla birlikte okunan `AGENTS.md` ve `CLAUDE.md`.
 - **Bellek**: not listesi, **Tümünü düzenle** ve **Toparla**.
 - **Dosyalar**: AI’ın gördüğü dosyalar ve ondan uzak tutulanlar. Dosyayı açmak için bir dosya adına tıklayın.
@@ -139,7 +152,7 @@ Projenin sekmesinin üstündeki **Ayarlar** şunları açar.
 
 - Yönergeler, bellek, ortak içerik ve sohbetler proje klasörünün içindeki bir `.ieumoffice` klasöründe metin dosyaları olarak tutulur. Klasörü taşıyın veya başka bir bilgisayara kopyalayın, onlar da birlikte gider. Başka bir bilgisayarda onu bir kez bir AI panelindeki **Klasör ekle** veya Giriş ekranının Projeler ekranındaki **Var olan bir klasörü kullan** ile seçin.
 - `.ieumoffice` klasörü yalnızca yazılacak bir şey olduğunda oluşturulur. Dosyalarını Not Defteri’nde açıp düzenleyebilirsiniz.
-- Güncellemeden önceki kopyalar klasörde değil bu bilgisayarda kalır; bu yüzden o güncelleme başka bir bilgisayardan geri döndürülemez.
+- Değişiklikten önceki kopyalar klasörde değil bu bilgisayarda kalır; bu yüzden o değişiklik başka bir bilgisayardan geri döndürülemez. AI’ın bir belgeyi hazırlarken veya değiştirirken okuduğu dosyaların metni de bu bilgisayarda kalır; uygulama bunlardan birinin değiştiğini böyle anlar.
 - Bir sohbete yazdığınız şeyler belleğe girebilir. Bir şeyi dışarıda tutmak için "Hatırlandı" satırındaki **Kaldır** ile silin veya belleği kapatın.
 - Eşitlenen bir klasörü proje olarak seçerseniz yönergeleri, belleği ve sohbetleri de o hizmete yüklenir. Uygulama bunu ilk seçtiğinizde bir kez söyler.
 - Birkaç kişinin kullandığı paylaşılan bir klasörde bellek ve sohbetler karışabilir.

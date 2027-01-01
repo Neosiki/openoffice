@@ -20,9 +20,6 @@ export const en = {
     'GenOffice may not use the microphone. Allow it in the settings of the phone.',
   voiceOpenSettings: 'Open settings',
   voiceLanguage: 'Spoken language',
-  voiceLanguageAuto: 'Detect automatically',
-  voiceLanguageUnknown:
-    'Speech in {name}, the language of the app, cannot be written down. You can still record it, and other languages are written down.',
   voiceNoEngine:
     'This phone cannot write down speech. Send the note to a computer to have it written down there.',
   voiceStartRecording: 'Start recording',

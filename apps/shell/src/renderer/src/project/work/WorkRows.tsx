@@ -1,12 +1,13 @@
 import type { ReactElement } from 'react'
-import type { WorkDocument, WorkState } from '@genoffice/project-store/work-api'
+import type { DocumentRow } from '@genoffice/project-store/bundle-api'
+import type { WorkDocument } from '@genoffice/project-store/work-api'
 import { FileBadge } from '../../Home'
 import { useProjectTabText } from '../../i18n/project-tab'
 import type { ProjectTabKeys } from '../../i18n/project-tab/types'
-import { nameOf } from '../document-path'
+import { folderOf } from '../document-path'
 import { MoreButton, type MenuPoint } from '../row-menu'
-import { stopText } from './stop-text'
-import { fromText, titleOf, useWorkText, type WorkText } from './work-text'
+import { isChanging, stateText, waitsInDocument } from './state-text'
+import { changedText, useEditText, useWorkText } from './work-text'
 import './work.css'
 
 /** What a line can have done to a document the AI is asked for. By its id */
@@ -15,42 +16,24 @@ export interface WorkActions {
   resume: (id: string) => void
   takeOff: (id: string) => void
   answer: (id: string) => void
+  /** makes a plan to bring changed sources into the document at this path */
+  reflect: (path: string) => void
   /** what was pressed and has not begun yet */
   pressed: string | null
 }
 
 type WorkKey = ProjectTabKeys['work']
-const STEPS = {
-  thinking: 'stepThinking',
-  reading: 'stepReadingAny',
-  writing: 'stepWriting',
-  building: 'stepBuilding',
-} as const satisfies Record<Extract<WorkState, { kind: 'writing' }>['step'], WorkKey>
-
-function waitText(tx: WorkText, reason: Extract<WorkState, { kind: 'waiting' }>['for']): string {
-  if (!reason) return tx('waitsSoon')
-  if (!('name' in reason)) return tx(reason.how === 'memory' ? 'waitsMemory' : 'waitsConnection')
-  return tx(reason.how === 'turn' ? 'waitsTurn' : 'waitsAfter', { name: titleOf(reason.name) })
-}
-
-/** The second line of a document that is not opened yet */
-function stateText(tx: WorkText, { state, from }: WorkDocument, aiOn: boolean): string | null {
-  if (state.kind === 'done') return fromText(tx, 'made', from)
-  if (!aiOn) return tx('aiIsOff')
-  if (state.kind === 'waiting') return waitText(tx, state.for)
-  if (state.kind === 'asking') return tx('asks')
-  if (state.kind === 'stopped') return stopText(tx, state.stop, state.started)
-  if (state.step === 'reading' && state.file) {
-    return tx('stepReading', { file: nameOf(state.file) })
-  }
-  return tx(STEPS[state.step])
-}
 
 export interface WorkRowContentProps {
   work: WorkDocument
-  /** null while AI is off: the lines stay, and nothing can be done from them */
+  /** the file that is being changed, when the project lists it */
+  document?: DocumentRow | undefined
+  /** null: the line stays, and nothing can be done from it while AI is off */
   actions: WorkActions | null
+  aiOn: boolean
   open: (path: string) => void
+  /** shows what was changed in the document before and nobody confirmed */
+  showChanges: (path: string) => void
   /** its buttons are in the tab order */
   reachable: boolean
   hasMenu: boolean
@@ -58,28 +41,33 @@ export interface WorkRowContentProps {
   onMenu: (at: MenuPoint) => void
 }
 
-/** The line of a document the AI is asked for, for as long as the folder has no file to show */
+/** The line of a document the AI is asked for: one without a file yet, or one it changes */
 export function WorkRowContent(props: WorkRowContentProps): ReactElement {
-  const { work, actions } = props
-  const { state } = work
+  const { work, document, actions } = props
+  const { state, base } = work
   const tx = useWorkText()
-  const text = stateText(tx, work, actions !== null)
+  const edit = useEditText()
+  const documents = useProjectTabText('documents')
+  const text = stateText(tx, edit, work, props.aiOn)
   const tabIndex = props.reachable ? 0 : -1
+  const folder = work.how === 'edit' && base ? folderOf(document?.path ?? base) : ''
 
-  const action = (key: WorkKey, run: (id: string) => void, more: object = {}): ReactElement => (
+  const button = (label: string, run: () => void, more: object = {}): ReactElement => (
     <button
       // another button: a second click meant for the one before does not reach it
-      key={key}
+      key={label}
       type="button"
-      className={key === 'takeOff' ? 'project-link' : 'project-button'}
+      className="project-button"
       tabIndex={tabIndex}
-      aria-label={`${tx(key)}: ${work.name}`}
-      onClick={() => run(work.id)}
+      aria-label={`${label}: ${work.name}`}
+      onClick={run}
       {...more}
     >
-      {tx(key)}
+      {label}
     </button>
   )
+  const action = (key: WorkKey, run: (id: string) => void, more: object = {}): ReactElement =>
+    button(tx(key), () => run(work.id), more)
 
   return (
     <>
@@ -88,20 +76,32 @@ export function WorkRowContent(props: WorkRowContentProps): ReactElement {
           <FileBadge ext={work.format} size={28} />
         </span>
         <div className="project-row-lines">
-          <div className="project-row-name">{work.name}</div>
+          <div className="project-row-name">
+            {work.name}
+            {folder && <span className="project-faint"> {folder}</span>}
+          </div>
           {text && <div className="project-row-sub">{text}</div>}
         </div>
       </div>
       <div role="gridcell" className="project-row-state">
+        {document && document.changed > 0 && (
+          <ChangedLink
+            row={document}
+            tabIndex={tabIndex}
+            onShow={() => props.showChanges(document.path)}
+          />
+        )}
         {state.kind === 'waiting' && (
           <>
             <span>{tx('waiting')}</span>
-            {actions && action('takeOff', actions.takeOff)}
+            {base !== undefined && waitsInDocument(work)
+              ? button(documents('openDocument'), () => props.open(base))
+              : actions && action('takeOff', actions.takeOff, { className: 'project-link' })}
           </>
         )}
         {state.kind === 'writing' && (
           <>
-            <strong>{tx('writing')}</strong>
+            <strong>{isChanging(work) ? edit('editing') : tx('writing')}</strong>
             {actions && action('stop', actions.stop)}
           </>
         )}
@@ -136,6 +136,32 @@ export function WorkRowContent(props: WorkRowContentProps): ReactElement {
         </div>
       )}
     </>
+  )
+}
+
+/** Unconfirmed changes of a document whose line tells something else first */
+export function ChangedLink({
+  row,
+  tabIndex,
+  onShow,
+}: {
+  row: DocumentRow
+  tabIndex: number
+  onShow: () => void
+}): ReactElement {
+  const edit = useEditText()
+  const documents = useProjectTabText('documents')
+  const label = changedText(documents, edit, row)
+  return (
+    <button
+      type="button"
+      className="project-link"
+      tabIndex={tabIndex}
+      aria-label={`${label}: ${row.name}`}
+      onClick={onShow}
+    >
+      {label}
+    </button>
   )
 }
 

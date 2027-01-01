@@ -7,7 +7,7 @@ import type {
   WorkSnapshot,
   WorkState,
 } from '@genoffice/project-store/work-api'
-import { waitsFor, type Held, type WaitsFor } from './line'
+import { waitsFor, type Held, type Kept, type WaitsFor } from './line'
 import type { StoredJob, StoredOrder, StoredPlan, WorkRecord } from './records'
 
 export type WritingStep = Omit<Extract<WorkState, { kind: 'writing' }>, 'kind'>
@@ -15,6 +15,8 @@ export type WritingStep = Omit<Extract<WorkState, { kind: 'writing' }>, 'kind'>
 /** What the record does not say about the documents */
 export interface LiveWork {
   held: Held
+  /** What keeps documents that exist */
+  kept: Kept
   /** What each document that is written is at, by its id */
   steps: ReadonlyMap<string, WritingStep>
   /** One document at a time, by choice or because the connection allows no more */
@@ -26,7 +28,7 @@ export interface LiveWork {
 export const isOrderOver = ({ jobs }: StoredOrder) =>
   jobs.every(({ state }) => state.kind === 'done')
 
-const isNew = ({ state }: StoredJob) => state.kind === 'done' && !state.seen
+const isUnseen = ({ state }: StoredJob) => state.kind === 'done' && !state.seen
 
 function stateOf(
   job: StoredJob,
@@ -43,8 +45,10 @@ function stateOf(
       return { kind: 'writing', step: 'thinking', ...steps.get(job.id) }
     case 'asking':
       return { kind: 'asking', count: job.question?.inputs.length ?? 0 }
-    case 'stopped':
-      return { kind: 'stopped', stop: state.stop, started: job.begun }
+    case 'stopped': {
+      const ready = job.ready && { ready: true as const }
+      return { kind: 'stopped', stop: state.stop, started: job.begun, ...ready }
+    }
     case 'done':
       return { ...state }
   }
@@ -52,16 +56,21 @@ function stateOf(
 
 /** Without what is not for a screen, and without the needed documents that are not there */
 function planned(document: PlannedDocument, all: ReadonlySet<string>): PlannedDocument {
-  const { id, name, format, from, after } = document
-  return { id, name, format, from: [...from], after: after.filter((needed) => all.has(needed)) }
+  const { id, name, format, from, after, how, base, summary } = document
+  return {
+    ...{ id, name, format, from: [...from], after: after.filter((needed) => all.has(needed)) },
+    ...(base !== undefined && { how, base, summary }),
+  }
 }
 
 function planOf(plan: StoredPlan): WorkPlan {
   const isOff = ({ id }: PlannedDocument) => plan.off.includes(id)
   const on = plan.documents.filter((document) => !isOff(document))
   const there = new Set(on.map(({ id }) => id))
+  const cannot = plan.cannot?.map(({ document: _document, ...entry }) => entry)
   return {
     id: plan.id,
+    ...(cannot?.length && { cannot }),
     documents: on.map((document) => planned(document, there)),
     left: plan.documents.filter(isOff).map((document) => planned(document, there)),
     values: plan.values.map(({ raw: _raw, ...value }) => value),
@@ -79,7 +88,7 @@ function progressOf(jobs: readonly StoredJob[]): WorkSnapshot['progress'] {
 }
 
 export function snapshotOf(record: WorkRecord, live: LiveWork): WorkSnapshot {
-  const waits = waitsFor(record.orders, live.held, live.oneByOne)
+  const waits = waitsFor(record.orders, live.held, live.oneByOne, live.kept)
   const document = (job: StoredJob, all: ReadonlySet<string>): WorkDocument => ({
     ...planned(job, all),
     state: stateOf(job, waits, live.steps),
@@ -94,7 +103,7 @@ export function snapshotOf(record: WorkRecord, live: LiveWork): WorkSnapshot {
     plan: record.plan && planOf(record.plan),
     documents: [
       ...open.flatMap((order) => documentsOf(order, order.jobs)),
-      ...over.flatMap((order) => documentsOf(order, order.jobs.filter(isNew))),
+      ...over.flatMap((order) => documentsOf(order, order.jobs.filter(isUnseen))),
     ],
     progress: progressOf(open.flatMap(({ jobs }) => jobs)),
     dropped: live.dropped,
@@ -110,6 +119,6 @@ export function countsOf({ orders }: WorkRecord): WorkCounts {
     asking: count('asking'),
     stopped: count('stopped'),
     writing: count('writing'),
-    made: jobs.filter(isNew).length,
+    made: jobs.filter((job) => isUnseen(job) && job.how !== 'edit').length,
   }
 }

@@ -11,10 +11,11 @@
 ## 결정
 
 - **서명.** 릴리스 빌드(`mac-build.yml`)는 "Developer ID Application: Junil Park (7WD2WB9YBH)" 인증서로 서명한다. hardened runtime을 켜고, 권한은 `build/entitlements.mac.plist`(JIT, 서명 안 된 실행 메모리)만 둔다. dmg에도 서명한다.
-- **공증.** 앱은 electron-builder가, dmg는 `build/notarize-dmg.js`가 Apple에 공증을 받고 그 결과를 붙인다(staple). 공증에는 TestFlight에 쓰는 App Store Connect API 키(`APP_STORE_CONNECT_*` 비밀값)를 그대로 쓴다.
+- **공증.** 앱은 `electron-builder.cjs`의 `afterSign`이, dmg는 `build/notarize-dmg.js`가 Apple에 공증을 받고 그 결과를 붙인다(staple). 둘 다 `build/mac-notarize.cjs`를 쓴다(2027-01-01, 그 전에는 앱을 electron-builder가 공증했다. 아래 "연결이 끊길 때"). 공증에는 TestFlight에 쓰는 App Store Connect API 키(`APP_STORE_CONNECT_*` 비밀값)를 그대로 쓴다.
 - **켜는 조건.** 빌드 설정은 `GENOFFICE_MAC_SIGN=1`일 때만 Developer ID로 서명한다. 워크플로는 `MAC_CSC_LINK` 비밀값이 있을 때만 이 값을 켠다. 비밀값이 없는 빌드(다른 사람 저장소에서 온 PR, 인증서가 없는 PC의 빌드)는 지금처럼 ad hoc 서명으로 남는다.
 - **비밀값.** `MAC_CSC_LINK`는 인증서·개인 키·Apple Developer ID G2 중간 인증서를 묶은 `.p12`의 Base64이고, `MAC_CSC_KEY_PASSWORD`는 그 비밀번호다. 원본 파일은 저장소 주인 PC의 `E:\ieum-ios-signing\mac\`에 있다. 비밀값은 `Package` 단계에만 들어가고, 공증 키 파일은 그 단계가 끝나면 지운다. 인증서는 electron-builder의 `CSC_LINK`로 넘기지 않는다. 26.15.3은 자기가 만든 임시 키체인을 `.p12` 비밀번호로 열려다 실패한다. 그래서 `build/mac-ci-keychain.sh`가 키체인을 직접 만들어 `CSC_KEYCHAIN`과 `CSC_NAME`으로 넘기고, 단계가 끝나면 지운다.
 - **빌드 기계.** GitHub의 Mac 실행기가 몇 시간씩 배정되지 않을 때가 있어, 같은 빌드와 검사를 Codemagic(`codemagic.yaml`의 `mac-desktop`, 변수 그룹 `mac_signing`)에서도 돌릴 수 있다. 그쪽 결과는 확인용이다. Google 드라이브 연결 정보가 없어 릴리스에는 GitHub 빌드를 붙인다.
+- **연결이 끊길 때(2027-01-01).** electron-builder의 공증은 올리기와 기다리기를 한 번에 해서, 기다리는 몇 분 사이에 요청 하나만 끊겨도 두 시간짜리 빌드가 실패했다. 이제 파일을 한 번 올리고 접수 번호로 결과를 묻는다. 끊기면 그 단계만 다시 한다. 올리기와 결과 붙이기는 다섯 번까지, 결과 묻기는 15분 동안 답이 없을 때까지 이어 간다. Apple이 거절한 것(`Invalid`, 인증 거부)은 다시 시도하지 않는다. `npm ci`도 `tools/retry-on-network-error.mjs`로 감싸, 연결이 끊겨 실패했을 때만 두 번 더 한다.
 - **검사.** 서명한 빌드는 서명자, hardened runtime, Gatekeeper가 "Notarized Developer ID"로 받아들이는지, 앱과 dmg에 공증 결과가 붙었는지를 확인한다. ad hoc 빌드는 지금처럼 `Signature=adhoc`를 확인한다.
 - **업데이트.** 결정 0097의 바꿔 끼우기를 그대로 쓴다. 이미 ad hoc 판을 쓰는 사람도 같은 길로 첫 서명판을 받는다. Squirrel.Mac으로 돌아가는 일은 서명판이 한 번 나간 뒤 따로 정한다.
 - **안내.** README의 Mac 설치 안내("그래도 열기")는 첫 서명판을 공개할 때 고친다. 그 전에 고치면 지금 받을 수 있는 판과 어긋난다.
@@ -28,7 +29,7 @@
 ## 결과
 
 - 첫 서명판부터 Mac 사용자는 경고 없이 앱을 연다. 업데이트 뒤 권한을 다시 묻는 일이 줄어든다(같은 서명자).
-- 공증은 빌드마다 몇 분을 더 쓴다. Apple 공증 서비스가 느리거나 멈추면 Mac 빌드가 실패한다.
+- 공증은 빌드마다 몇 분을 더 쓴다. 잠깐 끊기는 것은 넘기지만, Apple 공증 서비스가 15분 넘게 답하지 않거나 한 파일을 60분 안에 끝내지 못하면 Mac 빌드가 실패한다.
 - 인증서는 2028-01-02에 끝난다. 그 전에 새로 만들어 비밀값을 바꾼다. 개인 키를 잃거나 새면 개발자 사이트에서 인증서를 폐기하고 새로 만든다.
 - 실제 Mac에서 경고 없이 열리는지는 Mac 사용자의 보고로 확인한다.
 - 시험(`apps/shell/tests/update-feed-config.test.ts`)이 두 서명 방식의 설정을 지킨다.

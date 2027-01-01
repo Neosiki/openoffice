@@ -34,12 +34,14 @@ import {
 
 import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
 import { getLang } from './i18n/locale'
+import { parseKoreanTimeText } from './korean-time'
 import type { UniverRuntime } from './univer-state'
 
 const HANGUL_WEEKDAY = '(?:일|월|화|수|목|금|토)'
-const WEEKDAY_SUFFIX = `(?:\\s*\\(?\\s*${HANGUL_WEEKDAY}(?:요일)?\\s*\\)?)?`
+const WEEKDAY = `${HANGUL_WEEKDAY}(?:요일)?`
+const WEEKDAY_SUFFIX = `(?:\\s*(?:${WEEKDAY}|\\(\\s*${WEEKDAY}\\s*\\)))?`
 const FULL_DATE = new RegExp(
-  `^(\\d{4})\\s*년\\s*(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${WEEKDAY_SUFFIX}$`,
+  `^(\\d{4}|\\d{2})\\s*년\\s*(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${WEEKDAY_SUFFIX}$`,
 )
 const MONTH_DAY = new RegExp(`^(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일${WEEKDAY_SUFFIX}$`)
 
@@ -63,10 +65,17 @@ export function parseKoreanDateText(text: string, today = new Date()): number | 
   return numfmt.dateToSerial([year, month, day]) ?? null
 }
 
+/// Excel's reading of a two-digit year: 00 to 29 are 2000 to 2029
+function fullYear(digits: string): number {
+  const year = Number(digits)
+  if (digits.length > 2) return year
+  return year < 30 ? 2000 + year : 1900 + year
+}
+
 function parseParts(text: string, today: Date): KoreanDateParts | null {
   const full = FULL_DATE.exec(text)
   if (full) {
-    return { year: Number(full[1]), month: Number(full[2]), day: Number(full[3]) }
+    return { year: fullYear(full[1]!), month: Number(full[2]), day: Number(full[3]) }
   }
   const short = MONTH_DAY.exec(text)
   if (short) {
@@ -122,14 +131,17 @@ export function installKoreanDateInput(
             numfmtService.getValue(params.unitId, params.subUnitId, rowIndex, colIndex)?.pattern
           if (isTextFormat(existing)) continue
           const serial = parseKoreanDateText(cell.v)
-          if (serial === null) continue
+          const time = serial === null ? parseKoreanTimeText(cell.v) : null
+          // a time of day is the same number in either epoch
+          const value = serial === null ? time?.value : serial - dateOffset
+          if (value === undefined) continue
           converted[rowIndex] ??= {}
-          converted[rowIndex][colIndex] = { v: serial - dateOffset, t: CellValueType.NUMBER }
+          converted[rowIndex][colIndex] = { v: value, t: CellValueType.NUMBER }
           convertedAny = true
           // Keep an explicit number format the user already chose; General
           // (or no format) gets the same short date Excel applies on input.
           if (!existing || existing === 'General') {
-            formatCells.push({ row: rowIndex, col: colIndex, pattern })
+            formatCells.push({ row: rowIndex, col: colIndex, pattern: time?.pattern ?? pattern })
           }
         }
       }

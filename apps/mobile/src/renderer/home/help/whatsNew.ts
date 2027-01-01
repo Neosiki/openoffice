@@ -11,12 +11,15 @@ export interface WhatsNewEntry {
   readonly itemKeys: readonly MobileStringKey[]
   /** Lines only for Android, after the others. */
   readonly androidItemKeys?: readonly MobileStringKey[]
+  /** Lines only for iPhone and iPad, after the others. */
+  readonly iosItemKeys?: readonly MobileStringKey[]
 }
 
 /** The lines of an entry for this device. */
 export function whatsNewItemKeys(entry: WhatsNewEntry): readonly MobileStringKey[] {
+  // an iPad calls itself a Macintosh, so everything that is not Android is iPhone or iPad
   const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
-  return android ? [...entry.itemKeys, ...(entry.androidItemKeys ?? [])] : entry.itemKeys
+  return [...entry.itemKeys, ...((android ? entry.androidItemKeys : entry.iosItemKeys) ?? [])]
 }
 
 /** The first mobile release; its notes never show as an update, only from Help. */
@@ -80,6 +83,22 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
       'homeHelpNew108HwpSplit',
     ],
     androidItemKeys: ['homeHelpNew108Book'],
+  },
+  {
+    version: '1.0.9',
+    itemKeys: [
+      'homeHelpNew109PdfRead',
+      'homeHelpNew109PdfStudy',
+      'homeHelpNew109SheetUndo',
+      'homeHelpNew109SheetTouch',
+      'homeHelpNew109Voice',
+      'homeHelpNew109Scan',
+      'homeHelpNew109PdfLarge',
+      'homeHelpNew109Hwp',
+      'homeHelpNew109IosHangul',
+    ],
+    // the Android app of this version is built without Google Drive
+    iosItemKeys: ['homeHelpNew109Drive'],
   },
 ]
 

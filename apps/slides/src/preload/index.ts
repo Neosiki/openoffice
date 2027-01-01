@@ -18,6 +18,7 @@ import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { DICTATION_BRIDGE_KEY, dictationBridge } from '@genoffice/electron-utils/dictation-bridge'
 import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { VERSION_TIMELINE_BRIDGE_KEY } from '@genoffice/electron-utils/version-timeline-channels'
 import { versionTimelineBridge } from '@genoffice/electron-utils/version-timeline-bridge'
@@ -146,6 +147,7 @@ import type {
   UiTheme,
   SetAltTextOp,
   SetEffectsOp,
+  SetTextEffectsOp,
   SetViewSettingsOp,
 } from '../shared/ipc'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
@@ -331,6 +333,7 @@ const api: SlidesApi = {
     slideIndex: number
     sourceId: string
     adjust: Record<string, number>
+    warp?: string
     groupId?: string
     preview?: boolean
   }) => ipcRenderer.invoke('slides:set-shape-adjust', op),
@@ -344,6 +347,7 @@ const api: SlidesApi = {
     ipcRenderer.invoke('slides:set-text-body-props', op),
   clipboardContents: () => ipcRenderer.invoke('slides:clipboard-contents'),
   setEffects: (op: SetEffectsOp) => ipcRenderer.invoke('slides:set-effects', op),
+  setTextEffects: (op: SetTextEffectsOp) => ipcRenderer.invoke('slides:set-text-effects', op),
   clipboardExternal: (only?: 'image' | 'text' | 'html') =>
     ipcRenderer.invoke('slides:clipboard-external', only),
   pasteContent: (op: PasteContentOp) => ipcRenderer.invoke('slides:paste-content', op),
@@ -462,8 +466,15 @@ const api: SlidesApi = {
   setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
   saveMedia: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:save-media', slideIndex, sourceId),
-  insertModel3d: (slideIndex: number, fitWidthPx: number) =>
-    ipcRenderer.invoke('slides:insert-model3d', slideIndex, fitWidthPx),
+  pickModel3d: () => ipcRenderer.invoke('slides:pick-model3d'),
+  addModel3d: (op) => ipcRenderer.invoke('slides:add-model3d', op),
+  getModel3dData: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-data', slideIndex, sourceId),
+  getModel3dState: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:model3d-state', slideIndex, sourceId),
+  setModel3dView: (op) => ipcRenderer.invoke('slides:set-model3d-view', op),
+  screenSources: () => ipcRenderer.invoke('slides:screen-sources'),
+  captureScreenSource: (op) => ipcRenderer.invoke('slides:capture-screen-source', op),
   setLink: (op: SetLinkOp) => ipcRenderer.invoke('slides:set-link', op),
   getLink: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:get-link', slideIndex, sourceId),
@@ -762,6 +773,7 @@ contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 const appChoice = appChoiceBridge()
 // Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
 contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
+contextBridge.exposeInMainWorld(DICTATION_BRIDGE_KEY, dictationBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,

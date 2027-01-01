@@ -1,4 +1,4 @@
-import type { NoteProps } from '@genoffice/docx-engine'
+import { formatNumber, type NoteProps } from '@genoffice/docx-engine'
 
 export type NoteKind = 'footnote' | 'endnote'
 
@@ -66,7 +66,7 @@ function toChicago(n: number): string {
   return CHICAGO[idx].repeat(reps)
 }
 
-/** display text of note number `n` in a w:numFmt (unknown formats fall back to decimal) */
+/** display text of note number `n` in a w:numFmt (formats not listed here as the lists write them, else decimal) */
 export function formatNoteNumber(fmt: string | undefined, n: number): string {
   switch (fmt) {
     case 'lowerRoman':
@@ -80,7 +80,7 @@ export function formatNoteNumber(fmt: string | undefined, n: number): string {
     case 'chicago':
       return toChicago(n)
     default:
-      return String(n)
+      return fmt ? formatNumber(n, fmt) : String(n)
   }
 }
 

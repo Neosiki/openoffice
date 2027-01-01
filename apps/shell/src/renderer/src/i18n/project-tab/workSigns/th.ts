@@ -6,5 +6,5 @@ export const th = {
   homeAsking: '{count} คำถาม',
   homeStopped: 'หยุดแล้ว {count} ฉบับ',
   homeMade: 'เอกสารใหม่ {count} ฉบับ',
-  homeWriting: 'กำลังเขียน {count} ฉบับ',
+  homeWriting: 'กำลังทำ {count} ฉบับ',
 } satisfies Record<keyof typeof en, string>

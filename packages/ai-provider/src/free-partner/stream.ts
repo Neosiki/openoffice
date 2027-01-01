@@ -60,13 +60,14 @@ export function withoutImages(messages: AgentMessage[]): {
   return { messages: dropped ? out : messages, dropped }
 }
 
-function requestOf(client: FreePartnerClient, config: AiProviderConfig) {
+/** `solarOnly`: every AI answer in the request is known to be Solar's (see FreePartnerClient.chat) */
+function requestOf(client: FreePartnerClient, config: AiProviderConfig, solarOnly: boolean) {
   return {
     baseUrl: `${client.baseUrl}/v1`,
     // the key stays empty: the client puts the token in
     config: { ...config, apiKey: '', model: FREE_PARTNER_MODEL_ID },
     chatFetch: (wd: StreamWatchdog, _url: string, init: RequestInit) =>
-      client.chat(init, () => wd.touch()),
+      client.chat(init, () => wd.touch(), solarOnly),
   }
 }
 
@@ -77,6 +78,7 @@ export async function streamFreePartner(
   tools: AgentToolDef[],
   maxTokens: number,
   cb: StreamCallbacks,
+  options: { solarOnly?: boolean } = {},
 ): Promise<void> {
   const client = enabledClient()
   const stripped = withoutImages(messages)
@@ -85,7 +87,7 @@ export async function streamFreePartner(
   if (fitted.foldedSteps > 0) {
     console.info(`[free-ai] left out ${fitted.foldedSteps} earlier tool steps to fit the request`)
   }
-  const request = requestOf(client, config)
+  const request = requestOf(client, config, options.solarOnly === true)
   // the service's fixed "documents only" sentence never reaches the screen, even for a moment
   const filter = createFreePartnerOffTopicFilter((text) => cb.onDelta(text))
   await streamOpenAiCompatible(
@@ -109,7 +111,8 @@ export async function chatFreePartner(
   user: string,
 ): Promise<AiChatResponse> {
   const client = enabledClient()
-  const request = requestOf(client, config)
+  // a one-off text request: nobody here knows which AI wrote the text in it
+  const request = requestOf(client, config, false)
   const result = await chatOpenAiCompatible(wd, request.baseUrl, request.config, system, user, {
     chatFetch: request.chatFetch,
     maxTokens: FREE_PARTNER_MAX_OUTPUT_TOKENS,

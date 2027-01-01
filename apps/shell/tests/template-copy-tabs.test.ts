@@ -160,6 +160,21 @@ const copy = (
 
 const tabOf = (id: string) => manager.list().find((tab) => tab.id === id)
 
+describe('a map from outline text', () => {
+  it('opens a new untitled map tab and hands it the text once', () => {
+    const id = manager.openMindmapFromOutline('# Plan\n\n- Plan\n')
+    expect(createMindmapView).toHaveBeenCalledTimes(1)
+    expect(createMindmapView.mock.calls[0]?.[0]).toBeUndefined()
+    const tab = tabOf(id)
+    expect(tab).toMatchObject({ kind: 'mindmap', active: true })
+    expect(tab?.filePath).toBeUndefined()
+    expect(queueMindmapSeedFor).toHaveBeenCalledTimes(1)
+    expect(queueMindmapSeedFor).toHaveBeenCalledWith(manager.webContentsForTab(id), {
+      outline: '# Plan\n\n- Plan\n',
+    })
+  })
+})
+
 describe('a template copy opens as a new untitled document', () => {
   it.each([
     ['docs', 'letter.docx', createDocsView],

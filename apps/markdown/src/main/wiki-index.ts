@@ -9,6 +9,7 @@
  * tree once, re-reads only what changed, and the expensive half (resolving
  * every target to a file) runs just for those.
  */
+import { indentedCodeFilter } from './wiki-indent'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, join, relative } from 'node:path'
 
@@ -45,6 +46,36 @@ export function nodeVaultFs(): VaultFs {
   }
 }
 
+/** Only an equally long run closes a code span. Unmatched runs stay in the prose. */
+function withoutInlineCode(line: string): string {
+  if (!line.includes('`')) return line
+  // Know which openers can close without repeatedly scanning the rest of a long line.
+  const last = new Map<number, number>()
+  for (const run of line.matchAll(/`+/g)) last.set(run[0].length, run.index)
+  let width = 0
+  let from = 0
+  let out = ''
+  for (const run of line.matchAll(/`+/g)) {
+    const size = run[0].length
+    if (width) {
+      if (size === width) {
+        from = run.index + size
+        width = 0
+      }
+      continue
+    }
+    // A backslash can escape the first tick of an opener, never a closing tick.
+    let start = run.index
+    while (start > 0 && line[start - 1] === '\\') start--
+    const escaped = (run.index - start) % 2
+    const opener = size - escaped
+    if ((last.get(opener) ?? -1) <= run.index) continue
+    out += line.slice(from, run.index + escaped) + ' '
+    width = opener
+  }
+  return out + line.slice(from)
+}
+
 /**
  * The wiki targets one document carries, in order, deduplicated. Fenced code
  * blocks and inline code spans are stripped first — they are where a vault
@@ -56,11 +87,13 @@ export function nodeVaultFs(): VaultFs {
 export function extractWikiTargets(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
+  const isCode = indentedCodeFilter()
   let inFence = false
   let fence = ''
-  for (const line of text.split('\n')) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
+  for (const line of text.split(/\r\n?|\n/)) {
+    const opens = /^ {0,3}(```|~~~)/.exec(line)
     if (opens) {
+      isCode('')
       const marker = opens[1]!
       if (!inFence) {
         inFence = true
@@ -71,8 +104,8 @@ export function extractWikiTargets(text: string): string[] {
       }
       continue
     }
-    if (inFence) continue
-    const clean = line.replace(/`[^`\n]*`/g, ' ')
+    if (inFence || isCode(line)) continue
+    const clean = withoutInlineCode(line)
     for (const match of clean.matchAll(WIKI_TARGET_RE)) {
       const target = match[1]!
       if (!seen.has(target)) {
@@ -84,7 +117,9 @@ export function extractWikiTargets(text: string): string[] {
   return out
 }
 
-const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
+// Match the editor's WIKI_LINK_RE after an even number of backslashes.
+// Embedded links share the same opening brackets and target syntax.
+const WIKI_TARGET_RE = /(?<!\\)(?:\\\\)*\[\[([^[\]|\n]+?)(?:\|[^[\]\n]+)?\]\]/g
 
 /**
  * `#tag` as Obsidian reads it: `#` followed by a letter (any script), then
@@ -93,16 +128,18 @@ const WIKI_TARGET_RE = /!?\[\[([^[|\n]+?)(?:\|[^[|\n]*)?\]\]/g
  * extractWikiTargets uses — and not the fragment of a link destination or a
  * URL (`[x](#heading)`, `https://a.b/#top`), which are anchors, not tags.
  */
-const TAG_RE = /(^|[^\w#/])#(\p{L}[\p{L}\p{N}/_-]*)/gu
+const TAG_RE = /(^|[^\p{L}\p{N}\p{M}_#/])#(\p{L}[\p{L}\p{N}\p{M}/_-]*)/gu
 
 export function extractTags(text: string): string[] {
   const out: string[] = []
   const seen = new Set<string>()
+  const isCode = indentedCodeFilter()
   let inFence = false
   let fence = ''
-  for (const line of text.split('\n')) {
-    const opens = /^\s{0,3}(```|~~~)/.exec(line)
+  for (const line of text.split(/\r\n?|\n/)) {
+    const opens = /^ {0,3}(```|~~~)/.exec(line)
     if (opens) {
+      isCode('')
       const marker = opens[1]!
       if (!inFence) {
         inFence = true
@@ -113,13 +150,19 @@ export function extractTags(text: string): string[] {
       }
       continue
     }
-    if (inFence) continue
-    const clean = line
-      .replace(/`[^`\n]*`/g, ' ')
+    if (inFence || isCode(line)) continue
+    const clean = withoutInlineCode(line)
       .replace(/\]\([^)\n]*\)/g, ']')
       .replace(/<[a-z][a-z0-9+.-]*:[^>\s]*>/gi, ' ')
       .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ')
+      .replace(WIKI_TARGET_RE, ' ')
     for (const match of clean.matchAll(TAG_RE)) {
+      // A backslash escapes the hash only when its run has odd length.
+      if (match[1] === '\\') {
+        let first = match.index
+        while (first > 0 && clean[first - 1] === '\\') first--
+        if ((match.index - first + 1) % 2 === 1) continue
+      }
       const tag = match[2]!
       if (!seen.has(tag)) {
         seen.add(tag)

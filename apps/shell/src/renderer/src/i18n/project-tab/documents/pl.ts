@@ -3,7 +3,7 @@ import type { en } from './en'
 export const pl = {
   pickTitle: 'Wybierz dokumenty, które mają być zgodne',
   pickLead:
-    'Wspólne treści, takie jak daty, miejsca i kwoty, są ujednolicane w wybranych dokumentach. Pozostałe pliki są materiałami źródłowymi i nigdy się nie zmieniają.',
+    'Wspólne treści, takie jak daty, miejsca i kwoty, są ujednolicane w wybranych dokumentach. Pozostałe pliki są materiałami źródłowymi i nie są ujednolicane.',
   pickLater: 'Później można to zmienić dla każdego dokumentu.',
   pickSkip: 'Pomiń',
   pickCancel: 'Anuluj',

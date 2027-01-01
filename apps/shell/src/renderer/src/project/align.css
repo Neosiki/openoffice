@@ -283,6 +283,21 @@
   padding-block: 8px;
 }
 
+.align-run {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.align-text {
+  display: block;
+}
+
+.align-words,
+.align-wanted {
+  color: var(--text-secondary);
+}
+
 /* as the document shows them until they are confirmed */
 .align-changes ins {
   padding: 0 2px;

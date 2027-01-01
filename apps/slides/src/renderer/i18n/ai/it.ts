@@ -74,6 +74,11 @@ export const it = {
   aiQueueHint: 'Segna che cosa cambiare in qualsiasi diapositiva, poi invia tutto insieme.',
   aiQueueSend: 'Invia modifiche ({count})',
   aiQueueDiscard: 'Scarta',
+  aiSampleTitle: 'Usare cifre di esempio in un grafico?',
+  aiSampleBody:
+    "L'IA vuole inserire nelle diapositive {n} grafico/i o diagramma/i con cifre di esempio inventate invece di dati reali. Ognuno sarà indicato come dati di esempio.",
+  aiSampleAllow: 'Usa esempi',
+  aiSampleDecline: 'Non aggiungere',
   aiQueueDiscardConfirm: 'Scartare tutte le modifiche in coda ({count})?',
   aiQueueRowEdit: 'Modifica',
   aiQueuePending: 'Modifiche non inviate: {count}',
@@ -251,6 +256,11 @@ export const it = {
   aiTplPreviewAlt: 'Anteprima della copertina: {name}',
   aiTplAppliesToNew:
     "Le diapositive esistenti restano come sono. Questo modello si applica alle diapositive che l'IA creerà d'ora in poi.",
+  aiTplAppliesOnGenerate:
+    "Modello selezionato. Inserisci un argomento qui sotto e l'IA creerà le diapositive in questo stile.",
+  aiTplApplyToExisting: 'Applica alle diapositive attuali',
+  aiTplApplyExistingPrompt:
+    'Applica il modello selezionato a tutte le diapositive esistenti mantenendo tutto il testo e i dati attuali.',
   aiTplFontsNotice:
     'I caratteri del modello sono inclusi in questa app. Altri programmi, come PowerPoint, potrebbero mostrare un carattere diverso.',
   aiTplOpenFonts: 'Apri la cartella dei caratteri',

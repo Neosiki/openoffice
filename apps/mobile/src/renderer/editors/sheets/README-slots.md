@@ -26,6 +26,8 @@ XLS-T7이 편집기 종류·열기·문서 뼈대를 깔았고, XLS-T8~T11이 �
 - 저장(`save/documentSlot.ts`)은 PC `handleSave`·`handleExportCsv`·`handleExportOds`를 그대로 부르고, 휴대폰 `desktopApi`가 받는다. 쓸 수 있는 `.xlsx`·`.xlsm`은 원본에, `.xls`·읽기 전용·제목 없음·되살린 문서는 `원래이름.xlsx`(매크로면 `.xlsm`)를 채운 다른 이름으로 저장으로 간다. `.csv`는 저장할 때마다 CSV·엑셀·취소를 묻는다(CSV는 세션에 먼저 넣고 원본에 마지막으로 쓴다. 읽기 전용이면 새 파일로 내보낸다). 한 문서에 저장 일은 한 번에 하나다(저장 중 복구 사본은 건너뛰고, 두 번째 저장은 `sheetsSaveBusy`로 거절).
 - 보기 모드는 고치지 않는다: Univer의 기본 컨텍스트 메뉴를 끄고(`contextMenu: false`) 우리 칸 메뉴(`grid/CellMenuSheet.tsx`)로 바꿨다. 보기 모드에서 칸을 길게 누르거나 우클릭하면 [복사] 한 줄만 보인다(2판 V5, Q1). 편집 기록이 기록하는 변경(`journalListensTo`)은 무엇이 보냈든 취소한다(`grid/viewModeGuard.ts`). 확대·틀 고정과 불러오기 쓰기는 지나간다. 되돌리기·다시 하기는 AI 창의 한 번 되돌리기(`withAiUndoPass`)만 지나가고, 키보드 Ctrl+Z 같은 나머지는 취소한다.
 - 조건부 서식(2판 V5): `toolbar/ConditionalFormatSheet.tsx`와 `toolbar/cfModel.ts`로 4개 유형(셀 강조·데이터 막대·색조·OOXML 아이콘 집합 17종)을 보고 고치고 지우며, `journal/editJournal.ts`의 `CF_RULE_COMMAND_PATTERN` 게이트와 `decorationsPendingSheets` 가드로 PC와 같은 저장 가능 규칙만 통과시킨다. AI 조건부 서식 연산(`add_conditional_format`·`clear_conditional_formats`)도 열고 `ai/protectedPlan.ts`로 보호 시트 판정을 거친다.
+- 어두운 모드의 색은 그리는 순간에만 바로잡는다(`grid/darkCellContrast.ts`): 채움 위의 글자, 바닥색, 격자선, 셀 편집 칸의 글자. 셀 스타일 인터셉터로 바꾸지 않는다. Univer가 복사와 행·열 넣기에서 인터셉터를 거친 스타일을 통합 문서에 되돌려 적어, 어두운 모드의 색이 파일에 저장된다.
+- 스크롤한 그림은 그린 자리가 움직인 만큼만 옮긴다(`grid/scrollCacheAlign.ts`). Univer의 반올림 차이로 100%가 아닌 확대에서 선과 글자가 어긋나 쌓이던 것을 막는다. 두 모듈은 `tests/sheets-paint-chromium.test.ts`가 지킨다. Univer를 올리면 그 시험부터 본다.
 - PC 상태 표시줄 글 가운데 진행·확인 줄(스트리밍·색인·재계산 대체·"적용했습니다")은 알림으로 띄우지 않는다(`journal/statusLines.ts`). 문지기의 거절과 오류는 알림이다.
 
 ## 편집 기록(journal/)에서 아직 다시 적지 않은 PC 동작

@@ -3,7 +3,7 @@ import type { en } from './en'
 export const es = {
   pickTitle: 'Elige los documentos que deben coincidir',
   pickLead:
-    'El contenido común, como fechas, lugares e importes, se unifica entre los documentos que elijas. Los demás archivos quedan como documentos de referencia y no se modifican nunca.',
+    'El contenido común, como fechas, lugares e importes, se unifica entre los documentos que elijas. Los demás archivos quedan como documentos de referencia y no se unifican.',
   pickLater: 'Más tarde puedes cambiarlo en cada documento.',
   pickSkip: 'Omitir',
   pickCancel: 'Cancelar',

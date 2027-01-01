@@ -34,9 +34,10 @@ export interface CompareResult {
 
 const MAX_DIFF_LINES = 4000
 
-/** lines, trimmed, internal whitespace collapsed, blanks dropped */
+/** lines, trimmed, internal whitespace collapsed, blanks dropped, letters stored in parts put together */
 export function normalizePageText(text: string): string[] {
   return text
+    .normalize('NFC')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter((line) => line !== '')

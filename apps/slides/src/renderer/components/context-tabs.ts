@@ -10,6 +10,7 @@ export type ContextTab =
   | 'pictureFormat'
   | 'playback'
   | 'smartArtDesign'
+  | 'model3dFormat'
   | 'shapeFormat'
 /** Canvas request to activate a contextual tab (seq distinguishes repeated requests for the same tab) */
 export interface ContextTabRequest {
@@ -51,6 +52,8 @@ const TABS: Record<NonNullable<ContextElementType>, ContextTab[]> = {
 
 /** a video or a sound is a picture that also plays */
 const MEDIA_TABS: ContextTab[] = ['pictureFormat', 'playback']
+/** a 3D model has a tab of its own in place of Picture Format */
+const MODEL3D_TABS: ContextTab[] = ['model3dFormat']
 /** a real diagram has SmartArt Design before its format tab, as PowerPoint does */
 const DIAGRAM_TABS: ContextTab[] = ['smartArtDesign', 'shapeFormat']
 
@@ -60,17 +63,20 @@ const DIAGRAM_TABS: ContextTab[] = ['smartArtDesign', 'shapeFormat']
  */
 export const contextTabsFor = (
   type: ContextElementType | undefined,
-  special?: 'media' | 'diagram' | null,
+  special?: 'media' | 'diagram' | 'model3d' | null,
 ): ContextTab[] =>
   special === 'media'
     ? MEDIA_TABS
     : special === 'diagram'
       ? DIAGRAM_TABS
-      : type
-        ? TABS[type]
-        : NO_TABS
+      : special === 'model3d'
+        ? MODEL3D_TABS
+        : type
+          ? TABS[type]
+          : NO_TABS
 
 /** Tab a double-click on a non-text object jumps to (PowerPoint opens the object's tools) */
 export function contextualTabFor(node: RenderNode): ContextTab | null {
-  return contextTabsFor(contextElementTypeForNode(node))[0] ?? null
+  const special = node.type === 'picture' && node.model3d ? 'model3d' : null
+  return contextTabsFor(contextElementTypeForNode(node), special)[0] ?? null
 }

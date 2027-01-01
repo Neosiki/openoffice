@@ -3,20 +3,50 @@ import { FormulaError, type Scalar } from './formula-scalars'
 
 type Numbers = ArrayLike<number> & Iterable<number>
 
-/** `less`: 1 for a sample, 0 for all there are. */
-export function variance(numbers: Numbers, less: 0 | 1): number | FormulaError {
+/** The smallest number that still has all its digits. */
+const LEAST_WHOLE = 2 ** -1022
+
+/** Scale only where the squares do not fit a number: scaling rounds, and the variance of
+ * 69, 33 and 45 would no longer be 224. Shift before scaling so nearby large values keep
+ * their differences. Take the square root before restoring the scale when only the
+ * deviation fits. */
+function spread(numbers: Numbers, less: 0 | 1, root: boolean): number | FormulaError {
   if (numbers.length <= less) return FormulaError.DIV
+  let low = Infinity
+  let high = -Infinity
+  for (const value of numbers) {
+    low = Math.min(low, value)
+    high = Math.max(high, value)
+  }
+  if (low === high) return 0
+  const range = high - low
+  // For opposite extremes even the distance between them may not fit.
+  const origin = Number.isFinite(range) ? low : 0
+  const plain = squaresAround(numbers, origin, 1) / (numbers.length - less)
+  if (Number.isFinite(plain) && plain >= LEAST_WHOLE) return root ? Math.sqrt(plain) : plain
+  const scale = Number.isFinite(range) ? range : Math.max(-low, high)
+  const normalized = squaresAround(numbers, origin, scale) / (numbers.length - less)
+  const result = root ? Math.sqrt(normalized) * scale : normalized * scale * scale
+  return Number.isFinite(result) ? result : FormulaError.NUM
+}
+
+/** The sum of the squared distances from the mean, in units of `scale` from `origin`. */
+function squaresAround(numbers: Numbers, origin: number, scale: number): number {
   let sum = 0
-  for (const value of numbers) sum += value
+  for (const value of numbers) sum += (value - origin) / scale
   const mean = sum / numbers.length
   let squares = 0
-  for (const value of numbers) squares += (value - mean) ** 2
-  return squares / (numbers.length - less)
+  for (const value of numbers) squares += ((value - origin) / scale - mean) ** 2
+  return squares
+}
+
+/** `less`: 1 for a sample, 0 for all there are. */
+export function variance(numbers: Numbers, less: 0 | 1): number | FormulaError {
+  return spread(numbers, less, false)
 }
 
 export function deviation(numbers: Numbers, less: 0 | 1): Scalar {
-  const spread = variance(numbers, less)
-  return typeof spread === 'number' ? Math.sqrt(spread) : spread
+  return spread(numbers, less, true)
 }
 
 export function product(numbers: Numbers): Scalar {

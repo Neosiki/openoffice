@@ -22,7 +22,7 @@ export const MODEL3D_EMU_PER_METER = 36_000_000
 /** PowerPoint's default camera: perspective, 45° field of view (60,000ths of a degree). */
 export const MODEL3D_FOV = 2_700_000
 
-/** am3d:rot, in 60,000ths of a degree, applied to the model about its x, y and z axes. */
+/** am3d:rot, in 60,000ths of a degree: the model turned about the x axis, then y, then z. */
 export interface Model3dRotation {
   ax: number
   ay: number
@@ -30,6 +30,17 @@ export interface Model3dRotation {
 }
 
 export const NO_ROTATION: Model3dRotation = { ax: 0, ay: 0, az: 0 }
+
+export interface FrameSize {
+  cx: number
+  cy: number
+}
+
+/** How much a frame resized from `from` to `to` scales the model in it: the side that grew less. */
+export const frameScale = (from: FrameSize, to: FrameSize): number =>
+  from.cx > 0 && from.cy > 0 && to.cx > 0 && to.cy > 0
+    ? Math.min(to.cx / from.cx, to.cy / from.cy)
+    : 1
 
 /** How PowerPoint frames a model: scaled to one meter across, centred, the camera backed off to fit it. */
 export function model3dFraming(bounds: GlbBounds | null) {
@@ -78,6 +89,8 @@ export interface Model3dXmlOptions {
   posterRId: string
   bounds: GlbBounds | null
   rot?: Model3dRotation
+  /** The square its field of view spans, in EMUs (model3d-view.ts); the frame's longer side when omitted */
+  viewport?: number
 }
 
 /** The slide's mc:AlternateContent for a new model. */
@@ -101,7 +114,7 @@ export function model3dXml(o: Model3dXmlOptions): string {
     rotXml(o.rot ?? NO_ROTATION) +
     '<am3d:postTrans dx="0" dy="0" dz="0"/></am3d:trans>' +
     `<am3d:raster rName="Office3DRenderer" rVer="16.0.8326"><am3d:blip r:embed="${o.posterRId}"/></am3d:raster>` +
-    `<am3d:objViewport viewportSz="${Math.max(cx, cy)}"/>` +
+    `<am3d:objViewport viewportSz="${Math.round(o.viewport ?? Math.max(cx, cy))}"/>` +
     `<am3d:ambientLight><am3d:clr>${scrgb(MODEL3D_LIGHTS.ambient.rgb)}</am3d:clr>` +
     `<am3d:illuminance n="${MODEL3D_LIGHTS.ambient.illuminance}" d="${MODEL3D_RATIO_ONE}"/></am3d:ambientLight>` +
     MODEL3D_LIGHTS.points
@@ -136,7 +149,7 @@ const FALLBACK_XFRM = /<mc:Fallback\b[^>]*>[\s\S]*?(<a:xfrm\b[^>]*>[\s\S]*?<\/a:
 
 /**
  * Copies the Fallback picture's frame, which the editor moves and resizes, to the Choice:
- * the graphicFrame's p:xfrm, the model's own extent and its viewport.
+ * the graphicFrame's p:xfrm, the model's own extent and its viewport, which grows with the frame.
  */
 export function syncModel3dFrame(xml: string): string {
   const fallback = FALLBACK_XFRM.exec(xml)?.[1]
@@ -146,15 +159,19 @@ export function syncModel3dFrame(xml: string): string {
   const ext = /<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(fallback)
   let out = xml.replace(CHOICE_FRAME, (_m, head: string) => head + pXfrm)
   if (ext) {
-    const [, cx, cy] = ext
+    const to = { cx: Number(ext[1]), cy: Number(ext[2]) }
+    let scale = 1
     out = out
       .replace(
-        /(<am3d:spPr>\s*<a:xfrm\b[^>]*>[\s\S]*?)<a:ext cx="\d+" cy="\d+"\/>/,
-        (_m, head: string) => `${head}<a:ext cx="${cx}" cy="${cy}"/>`,
+        /(<am3d:spPr>\s*<a:xfrm\b[^>]*>[\s\S]*?)<a:ext cx="(\d+)" cy="(\d+)"\/>/,
+        (_m, head: string, cx: string, cy: string) => {
+          scale = frameScale({ cx: Number(cx), cy: Number(cy) }, to)
+          return `${head}<a:ext cx="${to.cx}" cy="${to.cy}"/>`
+        },
       )
       .replace(
-        /<am3d:objViewport viewportSz="\d+"/,
-        `<am3d:objViewport viewportSz="${Math.max(Number(cx), Number(cy))}"`,
+        /<am3d:objViewport viewportSz="(\d+)"/,
+        (_m, size: string) => `<am3d:objViewport viewportSz="${Math.round(Number(size) * scale)}"`,
       )
   }
   return out

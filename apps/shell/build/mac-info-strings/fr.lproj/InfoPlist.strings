@@ -1,1 +1,1 @@
-"NSMicrophoneUsageDescription" = "Le microphone sert à enregistrer des notes vocales et à afficher le niveau sonore avant de commencer. L’app n’envoie d’elle-même les enregistrements nulle part.";
+"NSMicrophoneUsageDescription" = "Le microphone sert à enregistrer des notes vocales et la narration des diapositives, à afficher le niveau sonore avant de commencer et à écrire sur cet ordinateur ce que vous dictez à l’IA. L’app n’envoie d’elle-même les enregistrements nulle part.";

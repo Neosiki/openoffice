@@ -149,6 +149,26 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew109PdfRead:
+    'Leggere i PDF: puoi vedere due pagine affiancate, rendere la carta crema o scura o mostrare solo il testo. L’app può anche leggere ad alta voce con una voce del dispositivo.',
+  homeHelpNew109PdfStudy:
+    'Scrivere e studiare nei PDF: ci sono pennello, penna tratteggiata, più tipi di carta per appunti e immagini. Trasforma la scrittura a mano in testo e copri con il nastro ciò che vuoi memorizzare. Se registri mentre scrivi, durante l’ascolto tocca ciò che hai scritto per sentire l’audio da quel momento.',
+  homeHelpNew109Drive:
+    'Google Drive: collegalo nelle Impostazioni per aprire e modificare i file che scegli in Drive. Quando salvi, tornano in Drive.',
+  homeHelpNew109SheetUndo:
+    'Excel: nelle cartelle di lavoro con moltissimi valori, annullare una modifica e poi salvare poteva cancellare i valori di alcune celle. Il problema è risolto. Controlla se mancano valori nei file salvati in quel modo.',
+  homeHelpNew109SheetTouch:
+    'Excel: toccando due volte una cella spesso non si apriva e Incolla nel menu della cella non faceva nulla. Entrambi i problemi sono risolti.',
+  homeHelpNew109Voice:
+    'Note vocali: i promemoria scritti durante la registrazione compaiono nel testo e la trascrizione può diventare un file di testo, Excel o CSV. Se non arriva alcun suono, puoi cambiare microfono.',
+  homeHelpNew109Scan:
+    'Scansioni: il testo di un PDF scansionato può essere riconosciuto sul dispositivo, così puoi cercarlo e copiarlo. Inoltre l’app poteva chiudersi scansionando molte pagine. Il problema è risolto.',
+  homeHelpNew109PdfLarge:
+    'PDF: lo schermo non si blocca più per secondi quando scrivi in un documento grande o lo salvi. Appena inizi a modificare, l’ultima penna usata scrive subito.',
+  homeHelpNew109Hwp:
+    'HWP: scegli l’allineamento direttamente dalla barra degli strumenti. Il testo eliminato con le revisioni attive appariva e veniva salvato come testo normale. Il problema è risolto.',
+  homeHelpNew109IosHangul:
+    'iPhone e iPad: il coreano digitato in una cella di Excel risultava alterato. Il problema è risolto. Se succede ancora, scrivici con l’invio di feedback.',
   homeHelpNew108Voice:
     'Novità: le note vocali. Registra una riunione o una conversazione e leggi chi ha detto cosa. La trascrizione avviene sul dispositivo; i modelli vocali (circa 640 MB) si scaricano una sola volta.',
   homeHelpNew108PdfInk:

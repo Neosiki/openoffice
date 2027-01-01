@@ -79,6 +79,13 @@ describe('linkFormula', () => {
     expect(linkFormula("Bob's", 0, 0)).toBe("='Bob''s'!A1")
     expect(linkFormula('2024', 0, 0)).toBe("='2024'!A1")
   })
+
+  it('quotes names that read as a cell or a value', () => {
+    for (const name of ['Q1', 'fy2026', 'R1C1', 'TRUE']) {
+      expect(linkFormula(name, 0, 0)).toBe(`='${name}'!A1`)
+    }
+    expect(linkFormula('Quarter1', 0, 0)).toBe('=Quarter1!A1')
+  })
 })
 
 describe('transformCell', () => {

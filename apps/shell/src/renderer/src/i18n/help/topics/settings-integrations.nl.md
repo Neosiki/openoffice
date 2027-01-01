@@ -65,11 +65,11 @@ Met de instellingen kun je GenOffice registreren als verwerker van .docx / .xlsx
 
 ## MCP-integratie (voor gevorderde gebruikers / AI-clients)
 
-**Integraties** is het paneel dat GenOffice met een coding agent verbindt, en daarvoor is er een eigen artikel: Verbinden met een coding agent. De korte versie — kies een route (de opdrachtregel, of MCP), volg dat onderdeel en start daarna een nieuw gesprek en stel je vraag.
+**Integraties** is de plek waar andere AI-programma’s verbinding maken met GenOffice, en daarvoor is er een eigen artikel: Verbinden met een coding agent. De korte versie — druk op **Verbinden** in de rij van het programma, sluit Claude Desktop af en open het opnieuw (of open een nieuw gesprek in de andere programma’s), en stel dan je vraag.
 
-Onder **Lokale HTTP-server** kan de app de server ook zelf draaien — een inschakelschakelaar en een poort —, terwijl **Geavanceerd** de URL voor de statuscontrole en het logbestand toevoegt, in plaats van hem over te laten aan de assistent. Hij luistert alleen op localhost.
+Onder **Handmatig instellen ▸ Lokale HTTP-server** kan de app de server ook zelf draaien — een inschakelschakelaar en een poort —, en **Geavanceerd** voegt de URL voor de statuscontrole en het logbestand toe. Hij luistert alleen op localhost.
 
-Bovenaan **Instellingen ▸ Integraties** groepeert **Verbonden services** Google Drive, Notion, Canva, Obsidian-kluis, Korean Law MCP, kordoc MCP en eigen MCP-servers boven het gedeelte voor codeeragents.
+Bovenaan **Instellingen ▸ Integraties** groepeert **Verbonden services** Google Drive, Notion, Canva, Obsidian-kluis, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP en eigen MCP-servers die je toevoegt. Daar gebruikt de AI van GenOffice tools van buiten; onder **GenOffice gebruiken vanuit andere AI-programma’s** is het andersom.
 
 ## Commandoregel in één oogopslag
 

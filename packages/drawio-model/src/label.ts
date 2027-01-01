@@ -9,12 +9,18 @@ const NAMED_ENTITIES: Record<string, string> = {
   nbsp: ' ',
 }
 
+function decodeCodePoint(code: number, whole: string): string {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : whole
+}
+
 function decodeHtmlEntities(text: string): string {
   return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, ref: string) => {
     if (ref.startsWith('#x') || ref.startsWith('#X')) {
-      return String.fromCodePoint(parseInt(ref.slice(2), 16))
+      return decodeCodePoint(parseInt(ref.slice(2), 16), match)
     }
-    if (ref.startsWith('#')) return String.fromCodePoint(parseInt(ref.slice(1), 10))
+    if (ref.startsWith('#')) return decodeCodePoint(parseInt(ref.slice(1), 10), match)
     return NAMED_ENTITIES[ref] ?? match
   })
 }

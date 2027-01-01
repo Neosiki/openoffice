@@ -47,6 +47,23 @@
   padding-inline-end: 16px;
 }
 
+.work-planned.is-out .project-row-name {
+  color: var(--text-secondary);
+}
+
+.project-input.work-way {
+  flex: 0 1 auto;
+  font-size: 13px;
+}
+
+.work-plan .project-section + .project-lead {
+  margin-top: 8px;
+}
+
+.work-plan .project-lead + .project-section {
+  margin-top: 24px;
+}
+
 .work-choice {
   display: flex;
   align-items: flex-start;

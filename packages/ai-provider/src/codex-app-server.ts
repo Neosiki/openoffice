@@ -1,13 +1,14 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import type { AgentImage, AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import type {
   AiChatResponse,
+  AiProgramFacts,
   AiProviderConfig,
   AiSubscriptionModel,
   AiSubscriptionUsage,
@@ -22,7 +23,12 @@ import {
 } from './protocols/shared'
 import { aiEffortOf, aiEffortsOf, type AiEffort } from './effort'
 import { AiRunError } from './run-error'
-import { subscriptionModelsOf, subscriptionVersionAtLeast } from './subscription/contract'
+import {
+  CODEX_PROFILE_MIN_VERSION,
+  subscriptionModelsOf,
+  subscriptionProgramPathOf,
+  subscriptionVersionAtLeast,
+} from './subscription/contract'
 import { onSubscriptionLoginChange, onSubscriptionOffChange } from './subscription/launch'
 import { createTrackedTempDir, removeTrackedTempDir } from './subscription/temp-dirs'
 import { resolveSubscriptionProgram, type SubscriptionProgram } from './subscription/locate'
@@ -32,7 +38,13 @@ import {
   spawnSubscriptionProgram,
   type SubscriptionSpawn,
 } from './subscription/process'
-import { codexAccountInfo, setCodexAccountSource } from './subscription/status'
+import { shownProgramPath, shownProgramText } from './subscription/program-text'
+import {
+  checkedCodexVersion,
+  codexAccountInfo,
+  programFileOf,
+  setCodexAccountSource,
+} from './subscription/status'
 import { createStreamWatchdog } from './watchdog'
 import {
   CODEX_IMAGE_INSTRUCTIONS,
@@ -56,6 +68,12 @@ interface CodexAppServerTurn {
     inputJson: string
   }>
 }
+
+/**
+ * Cross-layer contract with the agent loop (see agent-core `loop.ts`): a turn
+ * that fails with this mark and delivered nothing is replayed.
+ */
+const EMPTY_STREAM_MARK = '(empty stream)'
 
 export interface RpcMessage {
   id?: unknown
@@ -234,8 +252,11 @@ function cancelledError(): Error {
   return error
 }
 
-function unsafeToolsError(message: string): AiRunError {
-  return new AiRunError('unsafe-tools', message, { provider: 'codex' })
+function unsafeToolsError(message: string, program?: AiProgramFacts): AiRunError {
+  return new AiRunError('unsafe-tools', message, {
+    provider: 'codex',
+    ...(program ? { program } : {}),
+  })
 }
 
 function signedOutError(): AiRunError {
@@ -362,7 +383,7 @@ class CodexAppServerClient {
   private version: string | undefined
 
   constructor(
-    program: SubscriptionProgram,
+    readonly program: SubscriptionProgram,
     private readonly onClosed: () => void,
   ) {
     // Sanitised environment, no shell, registered so that quitting or crashing ends it. The
@@ -830,7 +851,7 @@ export function parseCodexAppServerTurn(
     })
   }
   if (!parsed.text && toolCalls.length === 0) {
-    throw new Error('Codex app-server returned no content')
+    throw new Error(`Codex app-server returned no content ${EMPTY_STREAM_MARK}`)
   }
   return { text: parsed.text, toolCalls }
 }
@@ -1007,13 +1028,12 @@ async function assertNoMcpServers(client: CodexAppServerClient, threadId: string
     checked = false
   }
   if (checked && attached === 0) return
-  const error = unsafeToolsError(
-    checked
-      ? 'Codex attached an MCP server to the run although all of them were switched off'
-      : 'Codex could not confirm that no MCP server is attached to the run',
-  )
-  client.stop(error)
-  throw error
+  const message = checked
+    ? 'Codex attached an MCP server to the run although all of them were switched off'
+    : 'Codex could not confirm that no MCP server is attached to the run'
+  // the process ends first: nothing waits with a server attached
+  client.stop(unsafeToolsError(message))
+  throw unsafeToolsError(message, await codexFacts(client, message))
 }
 
 async function startNativeThread(
@@ -1027,9 +1047,12 @@ async function startNativeThread(
     mcpServers = codexMcpServerOverrides(
       await client.request('config/read', { includeLayers: false, cwd: tempDir }),
     )
-  } catch {
+  } catch (error) {
     // without the names nothing can be switched off, so nothing is started
-    throw unsafeToolsError('Codex could not report its configured MCP servers')
+    throw unsafeToolsError(
+      'Codex could not report its configured MCP servers',
+      await codexFacts(client, error instanceof Error ? error.message : String(error)),
+    )
   }
   const threadId = await startThreadWithPermissions(client, config, tempDir, mcpServers, purpose)
   await assertNoMcpServers(client, threadId)
@@ -1044,6 +1067,7 @@ async function startThreadWithPermissions(
   purpose: CodexThreadPurpose,
 ): Promise<string> {
   let profileResult: unknown
+  let refusal: string | undefined
   try {
     profileResult = await client.request(
       'thread/start',
@@ -1054,15 +1078,21 @@ async function startThreadWithPermissions(
     }
   } catch (error) {
     if (purpose === 'chat' && error instanceof AiRunError) throw error
-    if (refusesWithoutProfile(purpose)) throw codexPermissionProfileRequired()
     // Older Codex builds can reject the profile keys. Image threads keep their fallback.
+    refusal = error instanceof Error ? error.message : String(error)
   }
   // Discard a thread whose permissions could not be confirmed before it receives any input.
   const abandoned = optionalThreadId(profileResult)
   if (abandoned) {
     await client.request('thread/delete', { threadId: abandoned }).catch(() => undefined)
   }
-  if (refusesWithoutProfile(purpose)) throw codexPermissionProfileRequired()
+  if (refusesWithoutProfile(purpose)) {
+    throw await codexProfileNotConfirmed(
+      client,
+      refusal ??
+        `thread/start applied another permission profile: ${activePermissionProfileId(profileResult) ?? 'none'}`,
+    )
+  }
   return threadIdFrom(
     await client.request(
       'thread/start',
@@ -1080,12 +1110,53 @@ function refusesWithoutProfile(purpose: CodexThreadPurpose): boolean {
   return purpose === 'chat' && process.platform !== 'win32'
 }
 
-function codexPermissionProfileRequired(): AiRunError {
-  return new AiRunError(
-    'needs-update',
-    'Codex did not confirm the required permission profile. Update Codex and try again.',
-    { provider: 'codex' },
+/** The version of the running Codex: its own word, else what the status check read from this copy */
+function knownCodexVersion(client: CodexAppServerClient): string | undefined {
+  return client.codexVersion ?? checkedCodexVersion(client.program)
+}
+
+/** Only a version that is known can be too old */
+function isCodexBeforeProfiles(version: string | undefined): version is string {
+  return version !== undefined && !subscriptionVersionAtLeast(version, CODEX_PROFILE_MIN_VERSION)
+}
+
+/**
+ * Why a chat was not started without its permission profile: a Codex known to
+ * be too old for one, or anything else, which an update may not change.
+ */
+async function codexProfileNotConfirmed(
+  client: CodexAppServerClient,
+  reason: string,
+): Promise<AiRunError> {
+  const version = knownCodexVersion(client)
+  if (isCodexBeforeProfiles(version)) {
+    return new AiRunError(
+      'needs-update',
+      `Codex ${version} is too old for this app; version ${CODEX_PROFILE_MIN_VERSION} or newer is required`,
+      { provider: 'codex' },
+    )
+  }
+  return unsafeToolsError(
+    'Codex did not confirm the permission profile of the run, so nothing was sent to the model',
+    await codexFacts(client, reason),
   )
+}
+
+/**
+ * Which Codex was not gone on with, and why. For the screen alone: an error's
+ * message can reach a console, so the path and the reason stay out of it.
+ */
+async function codexFacts(client: CodexAppServerClient, reason: string): Promise<AiProgramFacts> {
+  const version = knownCodexVersion(client)
+  const path = subscriptionProgramPathOf(await programFileOf(client.program))
+  const home = homedir()
+  // `path` is the file behind any link, so the home folder is looked for under that name too
+  const homes = [home, await realpath(home).catch(() => home)]
+  return {
+    ...(version ? { version } : {}),
+    ...(path ? { path: shownProgramPath(path, homes) } : {}),
+    reason: shownProgramText(reason),
+  }
 }
 
 const USAGE_WINDOWS: Record<number, AiUsageWindow> = { 300: 'five_hour', 10080: 'seven_day' }
@@ -1697,14 +1768,17 @@ function defaultModelFor(client: CodexAppServerClient): Promise<string> {
       (error: unknown) => {
         if (error instanceof AiRunError) throw error
         const detail = error instanceof Error ? error.message : String(error)
-        if (RPC_UNSUPPORTED.test(detail)) {
+        // "invalid request" also answers a request Codex knows and turns down
+        if (RPC_UNSUPPORTED.test(detail) && isCodexBeforeProfiles(knownCodexVersion(client))) {
           throw new AiRunError(
             'needs-update',
             'Codex is too old for this app: it cannot list its models, so there is no default model to run with',
             { provider: 'codex' },
           )
         }
-        throw new Error(`Codex could not report its default model: ${detail}`, { cause: error })
+        throw new Error(`Codex could not report its default model: ${shownProgramText(detail)}`, {
+          cause: error,
+        })
       },
     )
   defaultModels.set(client, reading)
@@ -1938,11 +2012,8 @@ async function runImageThread(
     // the process ended or a request failed: no answer about the picture came
     if (turnError !== undefined) throw turnError
     if (record.fileIdOnly) {
-      throw new AiRunError(
-        'needs-update',
-        'This Codex does not hand the picture data to the app; update Codex and try again',
-        { provider: 'codex' },
-      )
+      // the version was checked before the turn: this Codex is not known to be too old
+      return refusedImage('Codex made a picture but did not hand its data to the app.')
     }
     if (record.otherFailure !== undefined) {
       return refusedImage(`Codex could not make the picture (${record.otherFailure}).`)

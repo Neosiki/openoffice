@@ -150,6 +150,26 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew109PdfRead:
+    'PDFs lesen: Sie können zwei Seiten nebeneinander sehen, das Papier cremefarben oder dunkel stellen oder nur den Text anzeigen. Die App kann auch mit einer Stimme Ihres Geräts vorlesen.',
+  homeHelpNew109PdfStudy:
+    'In PDFs schreiben und lernen: Es gibt Pinselstift, Strichlinienstift, mehr Notizpapiere und Bilder. Wandeln Sie Handschrift in Text um und decken Sie mit Klebeband ab, was Sie sich merken möchten. Wenn Sie beim Schreiben aufnehmen, tippen Sie beim Anhören auf das Geschriebene, um den Ton ab diesem Moment zu hören.',
+  homeHelpNew109Drive:
+    'Google Drive: Nach dem Verbinden in den Einstellungen können Sie in Drive ausgewählte Dateien öffnen und bearbeiten. Beim Speichern werden sie wieder in Drive hochgeladen.',
+  homeHelpNew109SheetUndo:
+    'Excel: In Arbeitsmappen mit sehr vielen Werten konnten beim Speichern nach dem Rückgängigmachen die Werte einiger Zellen verloren gehen. Das ist behoben. Bitte prüfen Sie so gespeicherte Dateien auf fehlende Werte.',
+  homeHelpNew109SheetTouch:
+    'Excel: Doppeltes Tippen öffnete eine Zelle oft nicht, und Einfügen im Zellmenü blieb ohne Wirkung. Beides ist behoben.',
+  homeHelpNew109Voice:
+    'Sprachnotizen: Notizen, die Sie während der Aufnahme schreiben, erscheinen im Text, und aus der Mitschrift lässt sich eine Text-, Excel- oder CSV-Datei erstellen. Kommt kein Ton an, können Sie das Mikrofon wechseln.',
+  homeHelpNew109Scan:
+    'Scans: Der Text eines gescannten PDFs lässt sich auf dem Gerät erkennen, sodass Sie ihn suchen und kopieren können. Außerdem konnte sich die App beim Scannen vieler Seiten schließen. Das ist behoben.',
+  homeHelpNew109PdfLarge:
+    'PDF: Beim Schreiben in großen Dokumenten und beim Speichern bleibt der Bildschirm nicht mehr sekundenlang stehen. Sobald Sie mit dem Bearbeiten beginnen, schreibt der zuletzt benutzte Stift sofort.',
+  homeHelpNew109Hwp:
+    'HWP: Die Ausrichtung lässt sich direkt in der Symbolleiste wählen. Text, der bei aktiver Änderungsverfolgung gelöscht wurde, erschien als normaler Text und wurde so gespeichert. Das ist behoben.',
+  homeHelpNew109IosHangul:
+    'iPhone und iPad: In Excel-Zellen eingegebenes Koreanisch wurde durcheinandergebracht. Das ist behoben. Falls es noch auftritt, sagen Sie uns bitte über das Feedback Bescheid.',
   homeHelpNew108Voice:
     'Neu: Sprachnotizen. Nehmen Sie eine Besprechung oder ein Gespräch auf und lesen Sie nach, wer was gesagt hat. Das Verschriftlichen geschieht auf dem Gerät; die Sprachmodelle (etwa 640 MB) werden nur einmal geladen.',
   homeHelpNew108PdfInk:

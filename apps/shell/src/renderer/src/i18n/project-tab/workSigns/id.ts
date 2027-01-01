@@ -6,5 +6,5 @@ export const id = {
   homeAsking: '{count} pertanyaan',
   homeStopped: '{count} terhenti',
   homeMade: '{count} dokumen baru',
-  homeWriting: '{count} sedang ditulis',
+  homeWriting: '{count} sedang dikerjakan',
 } satisfies Record<keyof typeof en, string>

@@ -60,5 +60,6 @@ export const tr = {
     'Seçimin üstündeki veya içindeki satırlar kayıtlı yükseklikten büyük. Tüm tabloyu seçin.',
   errNoRoom: 'Metin eşit satır yüksekliğine sığmıyor.',
   errNestedRefused: 'Bu işlem iç içe tabloda kullanılamaz.',
+  errNoTablePlace: 'Buraya tablo eklenemez. Metne dokunun, ardından yeniden deneyin.',
   errGeneric: 'Tablo yapısı güncellenemedi.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -1,17 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import * as CFB from 'cfb'
+import JSZip from 'jszip'
 import { assertZipInflatesWithinLimits } from '@genoffice/docx-engine'
 import { hangulFileAsItReads } from '@genoffice/hwp5-wasm/load'
-import {
-  concealedParagraph,
-  concealerOf,
-  hiddenByParagraph,
-  hiddenKey,
-  hwpHiddenRangesOf,
-  hwpMemoListOf,
-  type HwpHiddenRange,
-} from './hwp-redaction'
+import { concealInDocument, concealerOf, hwpHiddenRangesOf, hwpMemoListOf } from './hwp-redaction'
 import { RedactionMarkError } from './redaction-error'
 
 /**
@@ -92,22 +86,6 @@ interface TableCell {
   row: number
   col: number
   paragraphs: string[]
-  /** the paragraphs as written, hidden spans included: what the plain-text export matches */
-  originals: string[]
-}
-
-/** hidden ranges by the walked paragraph they sit in (hwp-redaction.ts) */
-type Hidden = Map<string, HwpHiddenRange[]>
-
-/** a walked paragraph's entry: its text with hidden spans as labels, covering what it was */
-function paragraphEntry(
-  original: string,
-  length: number,
-  ranges: HwpHiddenRange[] | undefined,
-  read: (offset: number, count: number) => string,
-): Entry {
-  if (!ranges) return lineEntry(original)
-  return { text: concealedParagraph(length, ranges, read), covers: coversOf(original) }
 }
 
 /**
@@ -118,13 +96,7 @@ function paragraphEntry(
  * by " | " like the Word reader does it. A table that lays out a page (one
  * column, or cells that hold running text) comes out as its paragraphs in order.
  */
-function tableEntries(
-  doc: HwpDocument,
-  sec: number,
-  para: number,
-  ctrl: number,
-  hidden?: Hidden,
-): Entry[] | null {
+function tableEntries(doc: HwpDocument, sec: number, para: number, ctrl: number): Entry[] | null {
   let dims: { rowCount: number; colCount: number; cellCount: number }
   try {
     dims = JSON.parse(doc.getTableDimensions(sec, para, ctrl))
@@ -135,29 +107,16 @@ function tableEntries(
   for (let cell = 0; cell < dims.cellCount; cell++) {
     const info = JSON.parse(doc.getCellInfo(sec, para, ctrl, cell)) as { row: number; col: number }
     const paragraphs: string[] = []
-    const originals: string[] = []
     const count = doc.getCellParagraphCount(sec, para, ctrl, cell)
     for (let k = 0; k < count; k++) {
       const length = doc.getCellParagraphLength(sec, para, ctrl, cell, k)
-      if (length > 0) {
-        const read = (offset: number, n: number) =>
-          doc.getTextInCell(sec, para, ctrl, cell, k, offset, n)
-        const step = { controlIndex: ctrl, cellIndex: cell, cellParaIndex: k }
-        const original = read(0, length)
-        const ranges = hidden?.get(hiddenKey(sec, para, step))
-        paragraphs.push(paragraphEntry(original, length, ranges, read).text)
-        originals.push(original)
-      }
+      if (length > 0) paragraphs.push(doc.getTextInCell(sec, para, ctrl, cell, k, 0, length))
     }
-    cells.push({ row: info.row, col: info.col, paragraphs, originals })
+    cells.push({ row: info.row, col: info.col, paragraphs })
   }
   const asRows =
     dims.colCount >= 2 && cells.every((cell) => cell.paragraphs.length <= MAX_ROW_CELL_PARAGRAPHS)
-  if (!asRows) {
-    return cells.flatMap((cell) =>
-      cell.paragraphs.map((text, i) => ({ text, covers: coversOf(cell.originals[i]!) })),
-    )
-  }
+  if (!asRows) return cells.flatMap((cell) => cell.paragraphs.map(lineEntry))
 
   // a merged cell sits at its first row and column; the places it spans stay empty,
   // so the columns still line up, but a row does not end in a run of empty places
@@ -169,7 +128,7 @@ function tableEntries(
     const row = rows[cell.row]
     if (!row || cell.col >= dims.colCount) continue
     row.cells[cell.col] = cell.paragraphs.map(normalize).filter(Boolean).join(' ')
-    row.covers.push(...cell.originals.flatMap(coversOf))
+    row.covers.push(...cell.paragraphs.flatMap(coversOf))
   }
   return rows
     .filter((row) => row.covers.length > 0)
@@ -214,23 +173,50 @@ function commentLines(memos: readonly Memo[]): string[] {
   return lines
 }
 
+/**
+ * Header and footer text. The body walk and the engine's plain-text export both
+ * leave it out, so a reader that only joins those two never sees it.
+ */
+function headerFooterEntries(doc: HwpDocument): Entry[] {
+  const entries: Entry[] = []
+  const seen = new Set<string>()
+  for (let section = 0; section < doc.getSectionCount(); section++) {
+    for (const isHeader of [true, false]) {
+      for (const applyTo of [0, 1, 2]) {
+        const key = `${section}:${isHeader ? 1 : 0}:${applyTo}`
+        if (seen.has(key)) continue
+        try {
+          const header = JSON.parse(doc.getHeaderFooter(section, isHeader, applyTo)) as {
+            exists?: boolean
+            text?: string
+          }
+          if (!header.exists) continue
+          seen.add(key)
+          const text = String(header.text ?? '')
+            .replace(/\t+$/g, '')
+            .trim()
+          if (text) entries.push(lineEntry(text))
+        } catch {
+          // a section without that header or footer
+        }
+      }
+    }
+  }
+  return entries
+}
+
 /** The body of the document, paragraph by paragraph, each followed by the tables it holds. */
-function bodyEntries(doc: HwpDocument, hidden?: Hidden): Entry[] {
+function bodyEntries(doc: HwpDocument): Entry[] {
   const entries: Entry[] = []
   const sections = doc.getSectionCount()
   for (let sec = 0; sec < sections; sec++) {
     const paragraphs = doc.getParagraphCount(sec)
     for (let para = 0; para < paragraphs; para++) {
       const length = doc.getParagraphLength(sec, para)
-      if (length > 0) {
-        const read = (offset: number, count: number) => doc.getTextRange(sec, para, offset, count)
-        entries.push(
-          paragraphEntry(read(0, length), length, hidden?.get(hiddenKey(sec, para)), read),
-        )
-      }
+      if (length > 0) entries.push(lineEntry(doc.getTextRange(sec, para, 0, length)))
       const controls = (JSON.parse(doc.getControlTextPositions(sec, para)) as unknown[]).length
       for (let ctrl = 0; ctrl < controls; ctrl++) {
-        const table = tableEntries(doc, sec, para, ctrl, hidden)
+        const table = tableEntries(doc, sec, para, ctrl)
         if (table) entries.push(...table)
       }
     }
@@ -240,11 +226,20 @@ function bodyEntries(doc: HwpDocument, hidden?: Hidden): Entry[] {
 
 const ENTITY = /&#(\d+);|&#x([0-9a-fA-F]+);/g
 
-/** The engine's plain-text export writes some characters as numeric references. */
-const decodeEntities = (text: string) =>
-  text.replace(ENTITY, (_match, dec?: string, hex?: string) =>
-    String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16)),
-  )
+/**
+ * The engine's plain-text export writes some characters as numeric references
+ * (emoji, no-break spaces, and other non-ASCII). ASCII stays as the document
+ * wrote it, so a literal `&#65;` is not turned into `A`. A reference outside
+ * Unicode is left as written: decoding it would throw and drop the whole read.
+ */
+function decodeEntities(text: string): string {
+  return text.replace(ENTITY, (match, dec?: string, hex?: string) => {
+    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16)
+    if (!Number.isInteger(code) || code <= 0x7f || code > 0x10ffff) return match
+    if (code >= 0xd800 && code <= 0xdfff) return match
+    return String.fromCodePoint(code)
+  })
+}
 
 /**
  * Put back what the walk over paragraphs and tables did not reach. The engine's
@@ -271,21 +266,32 @@ function withMissingText(
   })
   /** occurrences of a line already matched */
   const taken = new Map<string, number>()
+  const takeCover = (cover: string): number | null => {
+    const list = places.get(cover)
+    const used = taken.get(cover) ?? 0
+    if (!list || used >= list.length) return null
+    taken.set(cover, used + 1)
+    return list[used]!
+  }
   /** lines put back, by the entry they follow (-1: in front of everything) */
   const extras = new Map<number, string[]>()
   let pointer = -1
-  for (const raw of decodeEntities(flat).split(/\r?\n/)) {
-    const line = normalize(raw)
-    if (!line) continue
-    const list = places.get(line)
-    const used = taken.get(line) ?? 0
-    if (list && used < list.length) {
-      taken.set(line, used + 1)
-      pointer = Math.max(pointer, list[used]!)
+  for (const raw of flat.split(/\r?\n/)) {
+    const literal = normalize(raw)
+    const decoded = normalize(decodeEntities(raw))
+    if (!literal && !decoded) continue
+    const matchedLiteral = literal ? takeCover(literal) : null
+    const matched = matchedLiteral ?? (decoded && decoded !== literal ? takeCover(decoded) : null)
+    if (matched !== null) {
+      pointer = Math.max(pointer, matched)
       continue
     }
+    if (!decoded) continue // nothing but special spaces
+    const decodedRaw = decodeEntities(raw)
     // the cells of a table inside a table cell arrive on one line, tab-separated
-    const put = raw.includes('\t') ? rowText(raw.split('\t').map(normalize)) : raw.trim()
+    const put = decodedRaw.includes('\t')
+      ? rowText(decodedRaw.split('\t').map(normalize))
+      : decodedRaw.trim()
     // a line no walked paragraph accounts for can hold hidden words too
     const text = conceal ? conceal(put) : put
     const bucket = extras.get(pointer)
@@ -302,6 +308,47 @@ function withMissingText(
 }
 
 const hwpxZipOptions = { allowHwpxBinDataTrailer: true }
+const HWP_TRACKED = 0x4000
+
+/** Whether a Hangul file still holds text deleted while changes were tracked. */
+async function hangulFileHasTrackedChanges(bytes: Uint8Array): Promise<boolean> {
+  if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const zip = await JSZip.loadAsync(bytes)
+    const header = Object.keys(zip.files).find((name) => /^contents\/header\.xml$/i.test(name))
+    if (!header) return false
+    const xml = await zip.file(header)!.async('string')
+    // an empty list, written as one closed tag, holds nothing that was deleted
+    return /<(?:[\w.-]+:)?trackChanges(?:\s[^>]*)?(?<!\/)>/.test(xml)
+  }
+  if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    try {
+      const cfb = CFB.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
+        type: 'buffer',
+      })
+      const header = CFB.find(cfb, '/FileHeader')
+      if (!header?.content || header.content.length < 40) return false
+      const flags = Buffer.from(header.content as Uint8Array).readUInt32LE(36)
+      return (flags & HWP_TRACKED) !== 0 && cfb.FullPaths.some((path) => /\/ViewText\//i.test(path))
+    } catch {
+      return false
+    }
+  }
+  return false
+}
+
+/**
+ * Bytes the engine may read: tracked deletions already taken out, or the file
+ * itself when it has none. If those deletions cannot be taken out, the read
+ * stops rather than handing the deleted text on as ordinary text.
+ */
+async function hangulBytesForRead(bytes: Uint8Array): Promise<Uint8Array> {
+  const prepared = hangulFileAsItReads(bytes)
+  if (prepared !== bytes) return prepared
+  if (await hangulFileHasTrackedChanges(bytes)) {
+    throw new Error('The document has tracked changes that cannot be applied')
+  }
+  return prepared
+}
 
 /** One memo as the engine lists it: where its anchor sits in the body, and the note itself. */
 export interface HwpMemo {
@@ -366,7 +413,7 @@ export async function checkedHwpBytes(bytes: Uint8Array, ext: string): Promise<U
   const fits = ext === 'hwpx' ? zip : ext === 'hwp' ? zip || ole || hwp3 : false
   if (!fits) throw new Error(`Content mismatch: the .${ext} file is not a Hangul document`)
   if (zip) await assertZipInflatesWithinLimits(bytes, undefined, hwpxZipOptions)
-  return hangulFileAsItReads(bytes)
+  return hangulBytesForRead(bytes)
 }
 
 /**
@@ -384,21 +431,21 @@ export async function hwpToText(bytes: Uint8Array): Promise<string> {
   let doc: HwpDocument
   try {
     // a copy: the engine may keep or change the buffer it is given
-    doc = new HwpDocument(new Uint8Array(hangulFileAsItReads(bytes)))
+    doc = new HwpDocument(new Uint8Array(await hangulBytesForRead(bytes)))
   } catch (thrown) {
     throw engineError(thrown)
   }
   try {
     const memos = hwpMemoListOf(doc)
     const ranges = hwpHiddenRangesOf(doc, memos)
-    const hidden = ranges.length > 0 ? hiddenByParagraph(ranges) : undefined
+    concealInDocument(doc, ranges)
+    const conceal = ranges.length > 0 ? concealerOf(ranges) : undefined
     const flat = JSON.parse(doc.getTextFileText()) as string
-    const lines = withMissingText(
-      bodyEntries(doc, hidden),
-      flat,
-      ranges.length > 0 ? concealerOf(ranges) : undefined,
+    const lines = withMissingText(bodyEntries(doc), flat, conceal)
+    const headers = headerFooterEntries(doc).map((entry) =>
+      conceal ? conceal(entry.text) : entry.text,
     )
-    return [...lines, ...commentLines(memos)].join('\n')
+    return [...headers, ...lines, ...commentLines(memos)].join('\n')
   } catch (thrown) {
     if (thrown instanceof RedactionMarkError) throw thrown
     throw engineError(thrown)

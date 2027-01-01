@@ -212,6 +212,11 @@ function scanParts(bytes: Uint8Array): ScannedPart[] {
     if (part.dataStart + 30 > bytes.byteLength || at(part.dataStart, 4) !== LOCAL_SIG) {
       throw new Error(`zip: corrupt local header for ${part.name}`)
     }
+    // Readers that trust the local header would treat this part as encrypted
+    // even when the central directory copy of the flag is clear.
+    if (at(part.dataStart + 6, 2) & FLAG_ENCRYPTED) {
+      throw new Error('zip: encrypted entries are not supported')
+    }
     const start = part.dataStart + 30 + at(part.dataStart + 26, 2) + at(part.dataStart + 28, 2)
     if (start > bytes.byteLength || part.csize > bytes.byteLength - start) {
       throw new Error(

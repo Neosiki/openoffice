@@ -75,6 +75,11 @@ export const cs = {
   aiQueueHint: 'Označte, co změnit na kterékoli stránce, a pak vše odešlete najednou.',
   aiQueueSend: 'Odeslat úpravy ({count})',
   aiQueueDiscard: 'Zahodit',
+  aiSampleTitle: 'Použít v grafu ukázková čísla?',
+  aiSampleBody:
+    'AI chce na snímky vložit grafy nebo diagramy ({n}) s vymyšlenými ukázkovými čísly místo skutečných dat. Každý bude označen jako ukázková data.',
+  aiSampleAllow: 'Použít ukázku',
+  aiSampleDecline: 'Nepřidávat',
   aiQueueDiscardConfirm: 'Zahodit všechny úpravy ve frontě ({count})?',
   aiQueueRowEdit: 'Upravit',
   aiQueuePending: 'Neodeslané úpravy: {count}',
@@ -250,6 +255,10 @@ export const cs = {
   aiTplPreviewAlt: 'Náhled titulního snímku: {name}',
   aiTplAppliesToNew:
     'Stávající snímky zůstanou beze změny. Tato šablona se použije na snímky, které AI vytvoří od této chvíle.',
+  aiTplAppliesOnGenerate: 'Šablona vybrána. Níže zadejte téma a AI vytvoří snímky v tomto stylu.',
+  aiTplApplyToExisting: 'Použít na aktuální snímky',
+  aiTplApplyExistingPrompt:
+    'Použijte vybranou šablonu na všechny stávající snímky a zachovejte veškerý stávající text a data.',
   aiTplFontsNotice:
     'Písma šablony jsou součástí této aplikace. Jiné programy, například PowerPoint, mohou zobrazit jiné písmo.',
   aiTplOpenFonts: 'Otevřít složku s písmy',

@@ -114,7 +114,7 @@ export function pickHandles(mark: ChartPick): Array<{ x: number; y: number }> {
  */
 export function recolorPickOp(
   sel: ChartSelection,
-  data: { kind: string; series: Array<{ values: number[] }> },
+  data: { kind: string; series: Array<{ values: Array<number | null> }> },
   color: string,
 ): Pick<EditChartOp, 'pointColors' | 'seriesColors'> {
   if (sel.pt != null) return { pointColors: { [sel.row]: { [sel.pt]: color } } }

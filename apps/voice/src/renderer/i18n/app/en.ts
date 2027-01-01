@@ -34,9 +34,6 @@ export const en = {
   openSettings: 'Open settings',
   tryAgain: 'Try again',
   language: 'Spoken language',
-  languageAuto: 'Detect automatically',
-  languageUnknown:
-    'Speech in {name}, the language of the app, cannot be written down. You can still record it, and other languages are written down.',
   noEngineHere:
     'This computer cannot write down speech. Recording, listening and memos work all the same.',
   startRecording: 'Start recording',

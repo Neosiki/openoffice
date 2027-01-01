@@ -26,8 +26,8 @@ Eine Sprachnotiz nimmt eine Besprechung, ein Interview oder einen Vortrag auf un
 
 ## In Text umwandeln
 
-- Beim ersten Mal werden Sie gefragt, ob die Sprachmodelle heruntergeladen werden sollen, etwa 500 MB. Danach geht es ohne Internet.
-- Es werden 14 Sprachen verstanden, darunter Englisch, Koreanisch, Japanisch und Chinesisch, und bis zu 8 Sprechende unterschieden.
+- Beim ersten Mal werden Sie gefragt, ob die Sprachmodelle heruntergeladen werden sollen, etwa 150 MB. Danach geht es ohne Internet. Für eine neue Sprache wird einmal ein eigenes Modell geladen, etwa 40 MB.
+- Verstanden werden alle 22 Anzeigesprachen der App, und bis zu 8 Sprechende werden unterschieden. Die gesprochene Sprache wählen Sie auf dem Startbildschirm; zuerst ist es die Sprache der App.
 - Wie lange das dauert, hängt von Ihrem Computer ab. Sie können weiterarbeiten und den Text korrigieren, der schon da ist.
 - Ein Computer am Stromnetz mit genug freiem Arbeitsspeicher (insgesamt mindestens 16 GB) beginnt schon während der Aufnahme. So ist auch bei einer langen Aufnahme der Text bald nach dem Ende da.
 - Der Text ist nicht fehlerfrei. Namen, Zahlen und Stellen, an denen mehrere gleichzeitig sprechen, sind oft falsch. Drücken Sie auf die Zeit neben einem Absatz, um ab dort zu hören.

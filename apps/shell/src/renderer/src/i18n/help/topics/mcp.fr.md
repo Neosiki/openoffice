@@ -4,11 +4,11 @@ GenOffice parle le Model Context Protocol : un agent de programmation peut donc 
 
 ## L’enregistrer depuis l’application
 
-C’est dans **Paramètres ▸ Intégrations** qu’on fait cela. Le panneau a deux moitiés, et vous pouvez utiliser l’une, l’autre, ou les deux.
+Cela se fait dans **Paramètres ▸ Intégrations**, sous **Utiliser GenOffice depuis d’autres programmes d’IA**.
 
-**La compétence.** Une ligne par agent de programmation trouvé sur cette machine — Claude Code, le dossier partagé `~/.agents` (lu par Codex, Cursor, Gemini CLI, Copilot CLI et OpenCode), Windsurf —, chacune avec **Installer**, **Mettre à jour** et **Désinstaller**, plus **Installer dans un autre dossier…**, **Télécharger le skill (zip)** et **Copier le chemin**. Si votre assistant n’est pas dans la liste, indiquez à GenOffice un dossier depuis lequel il lit `SKILL.md`, ou enregistrez le zip et laissez l’assistant l’installer. La compétence et le MCP peuvent coexister : l’assistant choisit l’un des deux, et ils font exactement les mêmes choses. Une copie installée auparavant dans le dossier propre de l’un de ces cinq outils reste listée sous la ligne du dossier partagé et continue d’être mise à jour ; une fois la compétence installée dans le dossier partagé, vous pouvez supprimer cette copie.
+**Un clic par programme.** Chaque programme d’IA trouvé sur cette machine a sa ligne : Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Connecter** montre d’abord le fichier qui sera écrit, puis ajoute GenOffice aux réglages MCP de ce programme. Un programme qui lit les compétences reçoit aussi la compétence. **Déconnecter** retire l’entrée MCP et laisse la compétence. Si un autre programme utilise déjà le nom `ieumoffice`, la ligne propose **Remplacer**. Si le fichier de réglages contient des commentaires que l’application ne peut pas garder, la ligne affiche l’entrée à coller. **Vérifier la connexion** lance le serveur une fois, comme le ferait un programme d’IA, et indique combien d’outils il propose. Claude Desktop affiche les outils GenOffice une fois quitté puis rouvert ; les autres, dans une nouvelle conversation ou une nouvelle fenêtre.
 
-**MCP.** Deux voies sont proposées : **Lancé par l’assistant (recommandé)**, où vous ajoutez la configuration affichée à votre client et où l’assistant lance le serveur lui-même, et le **Serveur HTTP local**, que l’application fait tourner pour vous. Dans les deux cas, l’assistant finit par parler à GenOffice et vous ne tapez jamais une commande.
+**À la main.** **Configurer à la main** contient le reste : la compétence seule (par agent, dans un autre dossier, en zip ou avec `npx`), la commande Claude Code et le JSON à coller, le **Serveur HTTP local** que l’application peut faire tourner pour vous, et la ligne de commande `ieumoffice`. **Voir le guide de chaque programme** ouvre le guide pas à pas sur le site.
 
 ## L’enregistrer depuis la ligne de commande
 

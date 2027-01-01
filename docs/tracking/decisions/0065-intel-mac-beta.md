@@ -25,6 +25,6 @@ Intel판을 묶는 장치는 원본에서 받은 그대로 저장소에 있다. 
 
 - Intel Mac 사용자도 릴리스 페이지에서 Intel용 dmg를 받는다. 처음 열 때의 경고와 허용 순서는 Apple Silicon판과 같다(README의 "Mac (베타)").
 - 저장소 주인은 어느 Mac판도 직접 확인할 수 없다. Intel판은 빌드 기계의 Rosetta 실행이 실제 Intel CPU를 대신하는 확인이라, Intel Mac에서 무엇이 되는지는 사용자 보고로 `docs/tracking/status.md`에 남긴다.
-- Mac 빌드는 앱 둘을 묶고 엑셀 처리 프로그램을 두 번 컴파일해 시간이 늘었다(제한 시간 90분).
+- Mac 빌드는 앱 둘을 묶고 엑셀 처리 프로그램을 두 번 컴파일해 시간이 늘었다(제한 시간 90분, 2027-01-01부터 150분).
 - 시험 `apps/shell/tests/update-feed-config.test.ts`가 기본 설정은 Apple Silicon 하나이고, `GENOFFICE_MAC_X64=1`이면 두 CPU와 CPU 이름이 붙은 dmg가 나오는 것을 지킨다.
 - 0031의 "대상"과 "택하지 않은 것"의 Intel 항목은 이 결정으로 바뀌었다.

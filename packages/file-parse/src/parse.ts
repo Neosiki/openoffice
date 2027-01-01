@@ -2,6 +2,7 @@ import { open, readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { REDACT_NS } from '@genoffice/agent-core/redact-range'
 import { OdtNotTextError, isOdtOpenError } from '@genoffice/odt-engine'
+import { PLAIN_TEXT_EXTS } from './attachable'
 import { diagramFormatOf, readDiagramText } from './diagram'
 import { docToText } from './doc'
 import { docxToText } from './docx'
@@ -16,7 +17,8 @@ import { xmindToText } from './xmind'
 import { voiceNoteToText } from './voicenote'
 import { whiteboardToText } from './whiteboard'
 import { readZipTextParts } from './zip-text-parts'
-import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { decodeCsvBuffer, looksKorean } from '@genoffice/xlsx-gateway/gateway/csv-import'
+import { decodeHtmlBytes } from './html-charset'
 import { redactHtmlSource } from './html-redaction'
 import { redactMarkdownSource } from './markdown-redaction'
 import { getInteractiveParseSidecar, SidecarInfraError } from './sidecar-client'
@@ -40,20 +42,6 @@ const IMAGE_MIMES: Record<string, string> = {
   gif: 'image/gif',
   webp: 'image/webp',
 }
-
-const TEXT_EXTS = new Set([
-  'txt',
-  'md',
-  'markdown',
-  'csv',
-  'tsv',
-  'json',
-  'xml',
-  'html',
-  'htm',
-  'log',
-  'py',
-])
 
 /**
  * Formats whose own editor can withhold a span from a model: the text is handed
@@ -88,11 +76,27 @@ function isUtf32BomDeclared(bytes: Buffer | Uint8Array): boolean {
 }
 
 /**
- * BOM-aware text decode; invalid UTF-8 falls back to windows-1252 so callers
+ * Whether these bytes are binary data under a plain-text extension (e.g. an
+ * MPEG transport stream saved as `.ts`, which is also the TypeScript
+ * extension): a NUL byte with no UTF-16 BOM. UTF-16 text legitimately has a
+ * NUL byte in every ASCII code unit's other half, so a BOM-declared UTF-16
+ * file is never checked here; everything else that decodes as UTF-8 or
+ * windows-1252 should not contain one.
+ */
+function looksLikeBinary(bytes: Buffer): boolean {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return false // UTF-16LE BOM (UTF-32LE caught separately)
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return false // UTF-16BE BOM
+  return bytes.includes(0)
+}
+
+/**
+ * BOM-aware text decode; invalid UTF-8 that is clearly Korean is read as the Korean
+ * Windows encoding, and any other falls back to windows-1252 so callers
  * index what survives. null only for a BOM-declared UTF-32 file.
  */
-function decodeTextBytes(bytes: Buffer): string | null {
-  if (isUtf32BomDeclared(bytes)) return null
+export function decodeTextBytes(source: Uint8Array): string | null {
+  if (isUtf32BomDeclared(source)) return null
+  const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength)
   if (bytes[0] === 0xff && bytes[1] === 0xfe) {
     return bytes.toString('utf16le', 2)
   }
@@ -105,7 +109,16 @@ function decodeTextBytes(bytes: Buffer): string | null {
   try {
     return FATAL_UTF8_DECODER.decode(payload)
   } catch {
-    return WINDOWS_1252_DECODER.decode(payload)
+    return koreanText(payload) ?? WINDOWS_1252_DECODER.decode(payload)
+  }
+}
+
+function koreanText(bytes: Uint8Array): string | null {
+  try {
+    const text = new TextDecoder('euc-kr', { fatal: true }).decode(bytes)
+    return looksKorean(text) ? text : null
+  } catch {
+    return null
   }
 }
 
@@ -313,14 +326,31 @@ export async function parseFileToText(
     }
   }
   try {
-    if (TEXT_EXTS.has(ext)) {
+    if (PLAIN_TEXT_EXTS.has(ext)) {
       const bytes = await readFile(filePath)
+      if (isUtf32BomDeclared(bytes)) {
+        return {
+          ok: false,
+          kind: 'text',
+          error:
+            'Unsupported text encoding: BOM-declared UTF-32 cannot be decoded (UTF-8 and UTF-16 are supported)',
+        }
+      }
+      // csv/tsv go through decodeCsvBuffer, which reads BOM-less UTF-16 (Excel writes it; editors strip the BOM).
+      if (ext !== 'csv' && ext !== 'tsv' && looksLikeBinary(bytes)) {
+        return {
+          ok: false,
+          kind: 'text',
+          error: `Content mismatch: .${ext} file looks like binary data (a NUL byte with no UTF-16 byte order mark)`,
+        }
+      }
       const text =
         ext === 'csv' || ext === 'tsv'
-          ? isUtf32BomDeclared(bytes)
-            ? null
-            : decodeCsvBuffer(bytes)
-          : decodeTextBytes(bytes)
+          ? decodeCsvBuffer(bytes)
+          : ext === 'html' || ext === 'htm'
+            ? decodeHtmlBytes(bytes)
+            : decodeTextBytes(bytes)
+      // null only for a BOM-declared UTF-32 file, already ruled out above
       if (text === null) {
         return {
           ok: false,

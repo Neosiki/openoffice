@@ -136,7 +136,8 @@ describe('3D model', () => {
     expect(xml).toContain(
       '<am3d:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4000000" cy="5000000"/>',
     )
-    expect(xml).toContain('<am3d:objViewport viewportSz="5000000"/>')
+    // 4/3 as wide and 5/2 as tall: the model grows by the lesser, as PowerPoint sizes it
+    expect(xml).toContain('<am3d:objViewport viewportSz="4000000"/>')
     expect(xml).toContain(
       '<p:spPr><a:xfrm><a:off x="200" y="300"/><a:ext cx="4000000" cy="5000000"/></a:xfrm>',
     )

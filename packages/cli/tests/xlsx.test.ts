@@ -738,3 +738,38 @@ describe('package validity', () => {
     await expectSingleStylesPart(out)
   })
 })
+
+describe('sheet read range endpoint validation with the native engine', () => {
+  it.skipIf(!sidecar)(
+    'rejects a trailing colon instead of silently returning the first cell',
+    async () => {
+      const dir = tempDir()
+      const input = join(dir, 'endpoints.json')
+      writeFileSync(
+        input,
+        JSON.stringify([
+          [1, 2],
+          [3, 4],
+        ]),
+      )
+      const out = join(dir, 'endpoints.xlsx')
+      expect((await run(['create', '--type', 'xlsx', '--from', input, '--out', out])).code).toBe(0)
+      const before = readFileSync(out)
+      const trailing = await run(['sheet', 'read', out, '--range', 'A1:', '--json'])
+      expect(trailing.code).toBe(1)
+      expect(trailing.json().error).toBe('invalid_argument')
+      expect(readFileSync(out)).toEqual(before)
+      const empty = await run(['sheet', 'read', out, '--range', '', '--json'])
+      expect(empty.code).toBe(0)
+      expect(empty.json().detail.rows).toEqual([
+        [1, 2],
+        [3, 4],
+      ])
+      const valid = await run(['sheet', 'read', out, '--range', 'A1:B2', '--json'])
+      expect(valid.json().detail.rows).toEqual([
+        [1, 2],
+        [3, 4],
+      ])
+    },
+  )
+})

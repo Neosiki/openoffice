@@ -7,6 +7,7 @@ import {
   resolveRelTarget,
   type MutablePackage,
 } from './xlsx-drawing-add'
+import { decodeXmlText } from './xlsx-escapes'
 import { escapeRegExp, renameSheetReferencesInChart, SheetEditError } from './xlsx-sheets'
 
 /// Relationship kinds (last segment of the Type URI) whose target belongs to
@@ -272,7 +273,7 @@ function parseRelationshipTags(relsXml: string): RelationshipTag[] {
     tags.push({
       tag,
       kind: type.slice(type.lastIndexOf('/') + 1),
-      target: decodeAttribute(/\bTarget="([^"]*)"/.exec(tag)?.[1] ?? ''),
+      target: decodeXmlText(/\bTarget="([^"]*)"/.exec(tag)?.[1] ?? ''),
       external: /\bTargetMode="External"/.test(tag),
     })
   }
@@ -283,13 +284,4 @@ function retarget(tag: string, target: string): string {
   return tag.replace(/(\bTarget=")[^"]*(")/, (_full, open: string, close: string) => {
     return `${open}${target.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}${close}`
   })
-}
-
-function decodeAttribute(value: string): string {
-  return value
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }

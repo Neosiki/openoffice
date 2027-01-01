@@ -65,11 +65,11 @@ Settings can register GenOffice as the handler for .docx / .xlsx / .pptx / .pdf 
 
 ## MCP integration (for advanced users / AI clients)
 
-**Integrations** is the pane that connects GenOffice to a coding agent, and it has its own article: Connecting a coding agent. The short version — pick a route (the command line, or MCP), follow that section, then start a new chat and ask.
+**Integrations** is where other AI apps connect to GenOffice, and it has its own article: Connecting a coding agent. The short version — press **Connect** on the app's row, quit and reopen Claude Desktop (or open a new chat in the other apps), then ask.
 
-Under **Local HTTP server** the app can run the server itself — an enable switch, a port — and **Advanced** adds the health-check URL and the log file. It listens on localhost only.
+Under **Set up by hand ▸ Local HTTP server** the app can run the server itself — an enable switch, a port — and **Advanced** adds the health-check URL and the log file. It listens on localhost only.
 
-At the top of **Settings ▸ Integrations**, **Connected services** groups Google Drive, Notion, Canva, Obsidian Vault, Korean Law MCP, kordoc MCP, and any custom MCP servers you add above the coding-agent section.
+At the top of **Settings ▸ Integrations**, **Connected services** groups Google Drive, Notion, Canva, Obsidian Vault, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP, and any custom MCP servers you add. There GenOffice's AI uses outside tools; under **Use GenOffice from other AI apps** it is the other way round.
 
 ## Command-line cheat sheet
 

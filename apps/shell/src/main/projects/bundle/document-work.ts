@@ -8,6 +8,11 @@ import { readText, type IndexedText, type ReadText } from './document-text'
 import type { TextUnit } from './files/types'
 import { amountCellsIn, readLinkedCells, type AmountCell, type LinkedCell } from './linked-cells'
 import { lookIn } from './look'
+import { revise } from './revise/revise'
+import { reviseWorkbook, type NeedsCommand, type Pass } from './revise/sheet'
+import { isWorkbook } from './revise/sheet-view'
+import type { DocumentView, Revised, ReviseInput, ViewPart } from './revise/types'
+import { viewOf, type NotRevisable } from './revise/view'
 import { rewriteDocument } from './rewrite'
 import type {
   BundleDocument,
@@ -43,6 +48,9 @@ export interface WorkRequests {
   holdOld: { texts: readonly string[]; shared: readonly SharedValue[] }
   rewrite: { document: BundleDocument; request: RewriteRequest }
   hashOf: { path: string }
+  view: { ext: string; bytes: Uint8Array; part?: ViewPart }
+  /** `pass`: for a workbook, what came of the command so far */
+  revise: { input: ReviseInput; pass?: Pass }
 }
 
 export interface WorkAnswers {
@@ -54,6 +62,8 @@ export interface WorkAnswers {
   holdOld: boolean[]
   rewrite: RewriteResult
   hashOf: string | null
+  view: DocumentView | NotRevisable
+  revise: Revised | NeedsCommand
 }
 
 export type WorkKind = keyof WorkRequests
@@ -104,6 +114,12 @@ export class DocumentWork {
         return this.rewrite(work)
       case 'hashOf':
         return hashFile(work.path)
+      case 'view':
+        return viewOf(work.ext, work.bytes, work.part)
+      case 'revise':
+        return isWorkbook(work.input.ext)
+          ? reviseWorkbook(work.input, work.pass)
+          : revise(work.input)
     }
   }
 
@@ -170,6 +186,9 @@ export class DocumentWork {
 export function handedOver(answer: WorkAnswers[WorkKind]): ArrayBuffer[] {
   if (answer === null || typeof answer !== 'object') return []
   if ('held' in answer) return [answer.held.marks.buffer as ArrayBuffer]
+  if ('draft' in answer) return [answer.draft.buffer as ArrayBuffer]
   if (!('after' in answer)) return []
-  return [answer.before.buffer as ArrayBuffer, answer.after.buffer as ArrayBuffer]
+  const { after } = answer
+  const own = 'before' in answer ? [answer.before, after] : [after]
+  return own.map(({ buffer }) => buffer as ArrayBuffer)
 }

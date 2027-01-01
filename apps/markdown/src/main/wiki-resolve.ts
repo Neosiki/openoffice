@@ -129,6 +129,13 @@ function escapesVault(name: string): boolean {
   return name.split(/[\\/]/).some((segment) => segment === '..')
 }
 
+function explicitFile(ext: string): boolean {
+  return (
+    NOTE_EXTS.includes(ext.toLowerCase()) ||
+    /^\.(?:png|jpe?g|gif|webp|svg|bmp|avif|ico)$/i.test(ext)
+  )
+}
+
 /**
  * The file type a target spells out, or ''. A dot in a title (`2026.11.03 Minutes`,
  * `v1.2 plan`) starts none: a type is a few Latin letters and digits, not digits alone.
@@ -140,8 +147,12 @@ export function targetExtension(name: string): string {
 
 /** the candidates a bare name can stand for, in the order they are tried */
 function candidatePaths(dir: string, name: string): string[] {
-  if (targetExtension(name)) return [join(dir, name)]
-  return NOTE_EXTS.map((ext) => join(dir, `${name}${ext}`))
+  const ext = extname(name).toLowerCase()
+  const exact = join(dir, name)
+  if (explicitFile(ext)) return [exact]
+  const notes = NOTE_EXTS.map((suffix) => exact + suffix)
+  // A dotted stem such as Plan.v2 can still name the adjacent Plan.v2.md.
+  return ext ? [exact, ...notes] : notes
 }
 
 async function firstExisting(fs: WikiFs, dir: string, name: string): Promise<string | null> {
@@ -236,16 +247,30 @@ export async function resolveWikiLinks(
           const listing = listings[i]!
           budget -= listing.files.length + listing.dirs.length
           const relDir = slashes(relative(options.root, dir))
+          // Match bare stems in candidatePaths order regardless of directory listing order.
+          const preferred = new Map<string, string>()
+          for (const file of listing.files) {
+            const ext = extname(file)
+            const rank = NOTE_EXTS.indexOf(ext.toLowerCase())
+            if (rank < 0) continue
+            const stem = basename(file, ext)
+            const prior = preferred.get(stem)
+            if (!prior || rank < NOTE_EXTS.indexOf(extname(prior).toLowerCase()))
+              preferred.set(stem, file)
+          }
           for (const file of listing.files) {
             // indexed under both spellings: a bare `[[Name]]` matches the stem,
             // an explicit `[[Figure 1.png]]` has to match the file as written
             const stem = basename(file, extname(file))
-            const names = new Set([file, stem])
+            const names = new Set([file])
+            if (!explicitFile(extname(stem)) && (preferred.get(stem) ?? file) === file)
+              names.add(stem)
             if (wantedPaths.length > 0 && relDir) {
+              const spellings = [...names].map((name) => `${relDir}/${name}`)
               for (const key of wantedPaths) {
                 if (!wanted.has(key)) continue
                 const tail = `/${key}`
-                for (const spelled of [`${relDir}/${file}`, `${relDir}/${stem}`]) {
+                for (const spelled of spellings) {
                   if (spelled.endsWith(tail)) names.add(key)
                 }
               }

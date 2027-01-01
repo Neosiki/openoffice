@@ -101,7 +101,8 @@ export function localFileName(driveName: string, extension: string): string {
     .replace(/[. ]+$/, '')
     .trim()
   const base = extensionOf(cleaned) === extension ? cleaned.slice(0, -extension.length) : cleaned
-  const reserved = /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(base)
+  // Windows treats CON, NUL.txt and COM1.log as the same device name
+  const reserved = /^(con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(base)
   const safe = (reserved ? `_${base}` : base).slice(0, 120) || 'document'
   return `${safe}${extension}`
 }

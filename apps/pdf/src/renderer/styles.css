@@ -26,6 +26,8 @@
   /* content-side constants: pages are paper, page overlays sit on paper —
    * these never follow the theme */
   --pdf-paper: #fff;
+  --pdf-paper-cream: #f6eedb; /* the cream of the phone app */
+  --pdf-paper-dark: #000; /* white paper inverted */
   --pdf-on-accent: var(--brand-on-accent);
   --pdf-select: #c43e1c;
   --pdf-select-glow: rgb(196 62 28 / 90%);
@@ -1601,6 +1603,26 @@ button {
 
 .pdf-night .pdf-page {
   box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+}
+
+/* Cream paper: one sheet of color over each page, which white paper takes on and black ink does
+   not. Lying over the pending edits as well, it colors them like the page they will be saved
+   into. Menus and the text being typed lie above it. */
+.pdf-cream .pdf-page::after {
+  content: '';
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  background: var(--pdf-paper-cream);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* the box being typed in lies above the sheet; its paper (sampled from the page) is colored here */
+.pdf-cream .pdf-textedit-input,
+.pdf-cream .pdf-ink-textarea.is-edit {
+  background-image: linear-gradient(var(--pdf-paper-cream), var(--pdf-paper-cream));
+  background-blend-mode: multiply;
 }
 
 .pdf-sign-drop {
@@ -3969,6 +3991,33 @@ button {
 
 .rb-menu button:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.rb-menu .pdf-paper-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rb-menu .pdf-paper-choice.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pdf-paper-swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--pdf-paper);
+}
+
+.pdf-paper-swatch[data-paper='cream'] {
+  background: var(--pdf-paper-cream);
+}
+
+.pdf-paper-swatch[data-paper='dark'] {
+  background: var(--pdf-paper-dark);
 }
 
 .rb-menu button:disabled {

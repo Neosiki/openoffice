@@ -575,6 +575,10 @@ describe('the lines on the way to a printer', () => {
     expect(solidLinesAsBars(line(10, 120, 10.000001, 20))).toBe(
       '<rect x="9.76" y="20" width="0.48" height="100" fill="#666666"/>',
     )
+    // as the engine draws a thin one for print
+    expect(solidLinesAsBars(line(10, 20, 110, 20, ' shape-rendering="crispEdges"'))).toBe(
+      '<rect x="10" y="19.76" width="100" height="0.48" fill="#666666"/>',
+    )
   })
 
   it('keep slanted, dashed and marked lines, and everything else, as drawn', () => {
@@ -593,9 +597,11 @@ describe('the lines on the way to a printer', () => {
         readFileSync(join(__dirname, 'fixtures', 'generated-form-tables-hancom.hwpx')),
       ),
     )
-    const svg = doc.renderPageSvg(0)
+    // the pages a print job has (printPages)
+    const svg = doc.renderPageSvgWithProfile(0, 'print')
     const borders = svg.match(/<line /g)!.length
     expect(borders).toBeGreaterThan(10)
+    expect(svg).toContain('shape-rendering="crispEdges"')
     const printed = solidLinesAsBars(svg)
     expect(printed).not.toContain('<line ')
     expect(printed.match(/<rect /g)!.length - (svg.match(/<rect /g)?.length ?? 0)).toBe(borders)

@@ -126,6 +126,8 @@ export const fr = {
     'La clé de sécurité de l’appareil a changé : les informations de connexion IA enregistrées ont été supprimées. Reconnectez-vous.',
   aiKeyStoreUnavailable: 'Vérification impossible pour le moment. Réessayez.',
   aiKeyStoreSaveBlocked: 'Enregistrement impossible pour le moment. Réessayez dans un instant.',
+  aiFreeSolarKeyStore:
+    'Solar Free n’a pas pu démarrer, car le stockage sécurisé de l’appareil n’est pas disponible pour le moment. Déverrouillez l’appareil et réessayez dans un instant. Si le problème persiste, redémarrez l’appareil.',
   aiPlaceholderAsk: 'Poser une question',
   aiNewChat: 'Nouvelle discussion',
   aiNewChatTitle: 'Commencer une nouvelle discussion ?',

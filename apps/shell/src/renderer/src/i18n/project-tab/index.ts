@@ -19,6 +19,7 @@ import { shared } from './shared'
 import { shell } from './shell'
 import { suggest } from './suggest'
 import { work } from './work'
+import { workEdit } from './workEdit'
 import { workPanel } from './workPanel'
 import { workSigns } from './workSigns'
 import type { ProjectTabGroup, ProjectTabKeys, ProjectTabStrings } from './types'
@@ -35,6 +36,7 @@ export const projectTabStrings: ProjectTabStrings = {
   shell,
   suggest,
   work,
+  workEdit,
   workPanel,
   workSigns,
 }

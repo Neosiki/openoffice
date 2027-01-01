@@ -3,6 +3,7 @@ import { isValidProjectId, type ProjectId } from '@genoffice/project-store'
 import {
   PROJECT_BUNDLE_EVENTS,
   type BundleDone,
+  type ShownView,
   type WorkspaceView,
 } from '@genoffice/project-store/bundle-api'
 import { canonicalPath, relativeInside } from './paths'
@@ -38,7 +39,7 @@ export interface ProjectWorkspace {
    * tab) when the project is not in the list; one whose folder is gone opens and
    * says so itself.
    */
-  open(projectId: ProjectId, view?: WorkspaceView): BundleDone
+  open(projectId: ProjectId, view?: WorkspaceView | ShownView): BundleDone
   /** Opens or focuses the project's tab; its page's webContents id, or null as `open` */
   openPage(projectId: ProjectId): number | null
   /** the tab's page asked for its project: from now on it hears `onShowView` */
@@ -53,9 +54,9 @@ export interface ProjectWorkspace {
 
 export function createProjectWorkspace(deps: ProjectWorkspaceDeps): ProjectWorkspace {
   const listening = new Set<number>()
-  const waiting = new Map<number, { projectId: ProjectId; view: WorkspaceView }>()
+  const waiting = new Map<number, { projectId: ProjectId } & ShownView>()
 
-  const show = (target: number, event: { projectId: ProjectId; view: WorkspaceView }): void => {
+  const show = (target: number, event: { projectId: ProjectId } & ShownView): void => {
     if (!listening.has(target)) {
       waiting.set(target, event)
       return
@@ -98,7 +99,7 @@ export function createProjectWorkspace(deps: ProjectWorkspaceDeps): ProjectWorks
     open(projectId, view) {
       const target = openPage(projectId)
       if (target === null) return { status: 'missing' }
-      if (view) show(target, { projectId, view })
+      if (view) show(target, { projectId, ...(typeof view === 'string' ? { view } : view) })
       return { status: 'ok' }
     },
     listens(sender) {

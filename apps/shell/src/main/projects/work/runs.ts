@@ -1,14 +1,23 @@
 import { createHash } from 'node:crypto'
 import type { QuestionCardAnswer } from '@genoffice/agent-core'
 import type { ProjectId } from '@genoffice/project-store'
-import type { WorkStop } from '@genoffice/project-store/work-api'
+import type { ChangedCount, WaitsForDocument, WorkStop } from '@genoffice/project-store/work-api'
 import { jobOf, type WorkBoard, type WorkEntry } from './board'
 import type { WorkEvent } from './events'
+import type { JobEvent } from './job-state'
 import { FileRefused } from './landing'
 import type { Landing, StoredJob } from './records'
 import type { WritingStep } from './snapshot'
 import { failedStop } from './stops'
-import type { DocumentJob, MadeFile, RunDocument, RunOutcome, RunReport } from './types'
+import type {
+  Applied,
+  ApplyChanges,
+  DocumentJob,
+  MadeFile,
+  RunDocument,
+  RunOutcome,
+  RunReport,
+} from './types'
 
 /** Carries each document from the start of its run to its file in the project */
 
@@ -40,6 +49,8 @@ export interface RunsDeps {
   land(job: DocumentJob, file: MadeFile): Promise<{ path: string }>
   /** Where a file `land` wrote for this document is, by its hash; null when there is none */
   landed(job: DocumentJob, file: { name: string; hash: string }): Promise<string | null>
+  /** Puts the changes of an `edit` into its document */
+  apply: ApplyChanges
   now(): number
   log(message: string, error?: unknown): void
 }
@@ -50,7 +61,18 @@ export interface RunsOwner {
   /** A place may be free */
   look(): void
   nextTurn(): number
+  /** How often the app said that a document may be free */
+  news(): number
+  /** The changes of the document wait until it is free. `since`: `news` before that was found out */
+  keepWaiting(entry: WorkEntry, reason: WaitsForDocument, since: number): void
 }
+
+/** What a document whose changes only have to get into its file has instead of one */
+const NO_CONNECTION: Connection = { key: '', single: false, estimateMB: 0 }
+
+/** With the changes made nothing is asked of a model any more: these do not stop the document */
+const STOPS_ONLY_MODELS: ReadonlySet<WorkStop['why']> = new Set(['ai-off', 'limit', 'connection'])
+export const stopsReady = ({ why }: WorkStop): boolean => !STOPS_ONLY_MODELS.has(why)
 
 /** One run that goes on, or waits for an answer */
 export interface Live {
@@ -62,10 +84,10 @@ export interface Live {
   question: { resolve(answer: QuestionCardAnswer): void; reject(error: Error): void } | null
   /** It asked something, so the answer can have come too late for it */
   hasAsked: boolean
-  /** Its file is being written: it ends as made, whoever stops it now */
+  /** Its file is being written: once that is done it ends as made, whoever stops it now */
   isLanding: boolean
-  /** Somebody did: nothing may follow from its end */
-  wasHalted: boolean
+  /** Why somebody stopped it meanwhile: nothing may follow from its end */
+  halted: WorkStop | null
   ended: Promise<void>
 }
 
@@ -105,7 +127,9 @@ export class WorkRuns {
     const { board } = this.deps
     const isWriting = ({ projectId, id }: Live) =>
       board.find(projectId, id)?.job.state.kind === 'writing'
-    return [...[...this.lives.values()].filter(isWriting), ...this.ending]
+    return [...[...this.lives.values()].filter(isWriting), ...this.ending].filter(
+      ({ connection }) => connection !== NO_CONNECTION,
+    )
   }
 
   /** Something else is done with the connection; it holds a place until `live.ended` */
@@ -117,7 +141,7 @@ export class WorkRuns {
   /** The document got a place: its run begins, or goes on with the answer it waited for */
   begin(entry: WorkEntry, connection: Connection): void {
     const { projectId, job } = entry
-    const { board, now } = this.deps
+    const { board } = this.deps
     board.advance(entry, { type: 'begin' })
     this.steps.set(job.id, { step: 'thinking' })
     const kept = board.keep(projectId)
@@ -130,16 +154,33 @@ export class WorkRuns {
       })
       return
     }
+    this.open(entry, connection, kept)
+  }
+
+  /** The changes of the document are made: puts them into it, without a model and a place */
+  putIn(entry: WorkEntry): void {
+    const { projectId, job } = entry
+    const { board } = this.deps
+    if (this.lives.has(job.id) || !board.advance(entry, { type: 'begin' })) return
+    this.steps.set(job.id, { step: 'building' })
+    this.open(entry, NO_CONNECTION, board.keep(projectId))
+  }
+
+  private open(
+    { projectId, job: { id } }: WorkEntry,
+    connection: Connection,
+    kept: Promise<boolean>,
+  ): void {
     const live: Live = {
-      ...{ projectId, id: job.id, connection, since: now() },
+      ...{ projectId, id, connection, since: this.deps.now() },
       abort: new AbortController(),
       question: null,
       hasAsked: false,
       isLanding: false,
-      wasHalted: false,
+      halted: null,
       ended: Promise.resolve(),
     }
-    this.lives.set(job.id, live)
+    this.lives.set(id, live)
     live.ended = this.carry(live, kept)
   }
 
@@ -156,7 +197,7 @@ export class WorkRuns {
   async recover(entry: WorkEntry): Promise<void> {
     const { landing } = entry.job
     const path = landing && (await this.findLanded(entry, landing))
-    if (path) await this.setMade(entry, path, landing, false)
+    if (path) await this.setMade(entry, { ...landing, path }, false)
   }
 
   private isCurrent(live: Live): boolean {
@@ -169,15 +210,16 @@ export class WorkRuns {
   }
 
   /** Never rejects */
-  private async carry(live: Live, kept: Promise<unknown>): Promise<void> {
+  private async carry(live: Live, kept: Promise<boolean>): Promise<void> {
     try {
-      await kept
+      const isKept = await kept
       const entry = this.entryOf(live)
+      if (entry?.job.ready) return await this.apply(live, isKept)
       const landing = entry?.job.landing
       // an earlier run may have come as far as its file before the app or the folder went
       const path = entry && landing ? await this.findLanded(entry, landing) : null
       const now = this.entryOf(live)
-      if (now && landing && path) await this.setMade(now, path, landing, true)
+      if (now && landing && path) await this.setMade(now, { ...landing, path }, true)
       else if (now) await this.settle(live, await this.outcomeOf(live, now))
     } catch (error) {
       this.deps.log('[work] a document could not be carried on', error)
@@ -241,7 +283,13 @@ export class WorkRuns {
     if (!entry) return
     const { projectId, id, connection } = live
     const isWriting = entry.job.state.kind === 'writing'
-    if (outcome.kind === 'made' && isWriting) return this.land(live, entry, outcome)
+    const isEdit = entry.job.how === 'edit'
+    if (outcome.kind === 'made' && isWriting && !isEdit) return this.land(live, entry, outcome)
+    if (outcome.kind === 'changed' && isWriting && isEdit) {
+      this.deps.board.advance(entry, { type: 'ready', said: outcome.said })
+      this.steps.set(id, { step: 'building' })
+      return this.apply(live, await this.deps.board.keep(projectId))
+    }
 
     const stop = outcome.kind === 'stopped' ? outcome.stop : null
     const isOfConnection = stop?.why === 'limit' || stop?.why === 'connection'
@@ -297,25 +345,75 @@ export class WorkRuns {
         : this.owner.stop({ why: 'folder' }, { projectId })
     }
     const now = this.entryOf(live)
-    if (now) await this.setMade(now, path, landing, !live.wasHalted)
+    if (now) await this.setMade(now, { ...landing, path }, !live.halted)
+  }
+
+  /** Puts the changes of an `edit` into its document, or leaves them for when it is free */
+  private async apply(live: Live, isKept: boolean): Promise<void> {
+    const { board } = this.deps
+    const { projectId, id } = live
+    const entry = this.entryOf(live)
+    // stopped while it was written down
+    if (!entry) return
+    if (!isKept) return this.owner.stop(NOT_KEPT, { id })
+    const since = this.owner.news()
+    live.isLanding = true
+    let applied: Applied
+    try {
+      applied = await this.deps.apply(jobOf(entry))
+    } catch (error) {
+      this.deps.log('[work] the changes of a document could not be put into it', error)
+      applied = { status: 'stop', stop: failedStop('build') }
+    }
+    live.isLanding = false
+    const now = this.entryOf(live)
+    if (!now) return
+    if (applied.status === 'done') {
+      const { path, made, left, reopen } = applied
+      const { format, ready } = now.job
+      const changed = { made, left }
+      const document = { path, format, said: ready?.said ?? '', changed, ...(reopen && { reopen }) }
+      return this.setMade(now, document, !live.halted)
+    }
+    const halted = live.halted && stopsReady(live.halted) ? live.halted : null
+    // the end of the app ends the command, too: that is no failure of the document
+    const isCutShort = halted && applied.status === 'stop' && applied.stop.why === 'failed'
+    const stop = applied.status === 'stop' && !isCutShort ? applied.stop : halted
+    if (stop) return this.owner.stop(stop, stop.why === 'folder' ? { projectId } : { id })
+    if (applied.status !== 'wait' || !board.advance(now, { type: 'hold' })) return
+    this.steps.delete(id)
+    this.lives.delete(id)
+    // at once: until it is known what the document waits for, every look would try again
+    this.owner.keepWaiting(now, applied.for, since)
+    await board.keep(projectId)
   }
 
   /** `mayAnswer`: the closing answer may follow when it is the last one */
   private async setMade(
     entry: WorkEntry,
-    path: string,
-    { format, said }: Landing,
+    document: Pick<Landing, 'format' | 'said'> & {
+      path: string
+      changed?: ChangedCount
+      reopen?: 'stuck'
+    },
     mayAnswer: boolean,
   ): Promise<void> {
     const { board } = this.deps
     const { projectId, order, job } = entry
-    if (!board.advance(entry, { type: 'made', path, format, at: this.deps.now() })) return
+    const { path, format, said, changed, reopen } = document
+    const event: JobEvent = {
+      ...{ type: 'made' as const, path, format, at: this.deps.now() },
+      ...(changed && { changed }),
+    }
+    if (!board.advance(entry, event)) return
     this.steps.delete(job.id)
     const made: WorkEvent = {
       kind: 'made',
       ...{ projectId, chatId: order.chatId, job: jobOf(entry), path, said, read: job.read },
       drive: board.holdsDrive(entry),
       ...(job.format === 'hwp' && format === 'hwpx' && { asHwpx: true as const }),
+      ...(changed && { changed }),
+      ...(reopen && { reopen }),
     }
     await board.keep(projectId, made, ...board.finish(projectId, order.id, mayAnswer))
   }

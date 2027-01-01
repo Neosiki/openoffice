@@ -17,6 +17,7 @@ export class ImageExportSessions {
       name
         .replace(/[/\\:*?"<>|]/g, '_')
         .slice(0, 80)
+        .replace(/[\uD800-\uDBFF]$/, '')
         .trim() || 'Untitled'
     const dir = await mkdtemp(join(parent, `${base}-images-`))
     const id = randomUUID()

@@ -202,6 +202,40 @@ describe('security boundaries', () => {
     }
   })
 
+  it('leaves a note that is not UTF-8 as it is instead of writing back damaged text', async () => {
+    const file = join(vaultA, 'Old.md')
+    // "# 회의" and a line of ASCII, in EUC-KR
+    const bytes = Buffer.from('2320c8b8c0c70a706c616e0a', 'hex')
+    await writeFile(file, bytes)
+    const edits: Array<[string, Record<string, unknown>]> = [
+      ['append_note', { content: 'more' }],
+      ['append_note', { content: 'more', heading: 'plan' }],
+      ['update_note', { old_text: 'plan', new_text: 'done' }],
+    ]
+    for (const [tool, input] of edits) {
+      const result = await executeObsidianTool(
+        tool,
+        { vault: 'Personal', path: 'Old.md', ...input },
+        vaults(),
+        makeDeps(),
+      )
+      expect(result.isError).toBe(true)
+      expect(result.output).toContain('UTF-8')
+      expect(await readFile(file)).toEqual(bytes)
+    }
+
+    // a byte order mark is UTF-8, and stays
+    await writeFile(file, '\uFEFF# 회의\n', 'utf8')
+    const ok = await executeObsidianTool(
+      'append_note',
+      { vault: 'Personal', path: 'Old.md', content: '끝' },
+      vaults(),
+      makeDeps(),
+    )
+    expect(ok.isError).toBe(false)
+    expect(await readFile(file, 'utf8')).toBe('\uFEFF# 회의\n끝')
+  })
+
   it('refuses append/update/delete on open tabs and read_note on unsaved open tabs', async () => {
     const target = join(vaultA, 'Roadmap.md')
     const deps = makeDeps({
@@ -250,6 +284,24 @@ describe('security boundaries', () => {
     expect(deps.parseFileToText).toHaveBeenCalledTimes(1)
     expect(res.output).toContain('{{redacted}}')
     expect(res.output).toContain('Roadmap.md')
+  })
+
+  it('follows wikilinks and image embeds whose pipe is escaped for a table', async () => {
+    await writeFile(join(vaultA, 'plan.png'), Buffer.from('89504e470d0a1a0a0000000d', 'hex'))
+    await writeFile(
+      join(vaultA, 'Table.md'),
+      '| Note | Picture |\n| --- | --- |\n| [[Projects/Alpha\\|Alpha]] | ![[plan.png\\|100]] |\n',
+      'utf8',
+    )
+    const cacheImageBytes = vi.fn(() => 'file:///cache/plan.png')
+    const read = await executeObsidianTool(
+      'read_note',
+      { vault: 'Personal', path: 'Table.md' },
+      vaults(),
+      makeDeps({ cacheImageBytes }),
+    )
+    expect(read.output).toContain('[[Projects/Alpha]] -> Projects/Alpha.md')
+    expect(read.output).toContain('(plan.png) -> file:///cache/plan.png')
   })
 
   it('moves notes to OS trash on delete_note and NEVER falls back to unlink when trashItem fails', async () => {
@@ -381,6 +433,34 @@ describe('7 Obsidian tools & multi-vault rules', () => {
     expect(pickerNotes.some((n) => n.vaultId === 'a' && n.relPath === 'Welcome.md')).toBe(true)
     expect(pickerNotes.some((n) => n.vaultId === 'b' && n.relPath === 'Sprint.md')).toBe(true)
     expect(pickerNotes.some((n) => n.relPath.includes('.obsidian'))).toBe(false)
+  })
+
+  it('does not rewrite a note that holds hidden text, which the AI only saw as its placeholder', async () => {
+    const singleVault = [twoVaults()[0]!]
+    const note = join(vaultA, 'Contacts.md')
+    const raw =
+      '# Contacts\n\nCall <span class="redact-span" data-redaction="" data-label="phone">010-1234-5678</span> today.\n'
+    await writeFile(note, raw, 'utf8')
+    const deps = makeDeps()
+    for (const input of [
+      // the whole note as the AI read it: the number would become "{{phone}}"
+      { path: 'Contacts.md', content: '# Contacts\n\nCall {{phone}} tomorrow.\n' },
+      // a replacement that would reach into the hidden words, which the AI never saw
+      { path: 'Contacts.md', old_text: '5678', new_text: '0000', replace_all: true },
+    ]) {
+      const res = await executeObsidianTool('update_note', input, singleVault, deps)
+      expect(res.isError).toBe(true)
+      expect(await readFile(note, 'utf8')).toBe(raw)
+    }
+    // adding at the end leaves what is there as it is
+    const appended = await executeObsidianTool(
+      'append_note',
+      { path: 'Contacts.md', content: '- one more' },
+      singleVault,
+      deps,
+    )
+    expect(appended.isError).toBe(false)
+    expect(await readFile(note, 'utf8')).toBe(`${raw}- one more`)
   })
 
   it('uses parseFileToText and skips unsaved open notes in search_notes and list_notes', async () => {

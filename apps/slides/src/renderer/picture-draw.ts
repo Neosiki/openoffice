@@ -272,6 +272,8 @@ export function reflectedSpan(node: RenderNode): { top: number; bottom: number; 
     const line = (pic.stroke?.widthPx ?? 0) / (pic.body ? 2 : 1)
     return { top: 0 - line, bottom: h + line, reach: line }
   }
-  const half = ((node as ShapeRenderNode).stroke?.widthPx ?? 0) / 2
+  const { stroke, base } = node as ShapeRenderNode
+  const half = (stroke?.widthPx ?? 0) / 2
+  if (base) return { top: base.y, bottom: base.stand, reach: half }
   return { top: 0 - half, bottom: h + half, reach: half }
 }

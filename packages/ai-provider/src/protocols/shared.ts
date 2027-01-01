@@ -28,6 +28,20 @@ export function endpointUrl(baseUrl: string, path: string, search?: string): str
 export const MAX_SSE_LINE_BYTES = 4 * 1024 * 1024
 export const MAX_RESPONSE_BODY_BYTES = MAX_SSE_LINE_BYTES
 
+const HALF_CHARACTER = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
+
+/**
+ * A request body as JSON. A text cut inside an emoji ends in half a character, which
+ * `JSON.stringify` writes as `\ud83d` and some services refuse; it becomes U+FFFD.
+ */
+export function requestJson(body: unknown): string {
+  const json = JSON.stringify(body)
+  if (!/\\ud[89a-f]/.test(json)) return json
+  return JSON.stringify(body, (_key, value: unknown) =>
+    typeof value === 'string' ? value.replace(HALF_CHARACTER, '\ufffd') : value,
+  )
+}
+
 export class ResponseBodyTooLargeError extends Error {
   constructor(
     readonly receivedBytes: number,

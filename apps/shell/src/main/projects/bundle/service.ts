@@ -26,6 +26,7 @@ import type {
   SharedSuggestion,
   StoredBundle,
   StoredSharedItem,
+  TakeLeftResult,
   WorkspaceView,
 } from '@genoffice/project-store/bundle-api'
 import { BUNDLE_LIMITS } from '@genoffice/project-store/bundle-api'
@@ -37,10 +38,13 @@ import { CloudVerdicts } from './cloud'
 import { extOf, locate, nameIn, pathKeys, type BundleGuide } from './documents'
 import { bundlePath, withOldValue, type BundleChange, type ValueSearch } from './file'
 import { ForAi } from './for-ai'
+import { FreedDocuments } from './freed'
 import { linkView } from './links'
 import type { PreviewSource } from './preview'
 import { ProjectReading, tallyIn, type Found } from './project-reading'
 import { Proposals, type ReadProposals } from './proposals'
+import type { Reviser } from './revise/reviser'
+import type { Revisions } from './revisions'
 import { Roles } from './roles'
 import {
   currencyFor,
@@ -61,8 +65,8 @@ import type { HeldValue } from './values/types'
  * request meet them. The parts decide each their own thing (`roles`, `links`, `for-ai`,
  * `proposals`, `aligner`); here is what a screen asks for, and when the documents are read.
  *
- * Nothing here writes a document but `apply`, `revert` and `undoRevert`, which stand for a
- * press of the person's. Every argument was checked by the caller (`ipc.ts`).
+ * Nothing here writes a document but `apply`, `takeLeft`, `revert` and `undoRevert`, which stand
+ * for a press of the person's, and `revisions.land` for work the person started. Every argument was checked by the caller (`ipc.ts`).
  */
 
 export interface BundleServiceDeps extends Pick<
@@ -78,11 +82,13 @@ export interface BundleServiceDeps extends Pick<
   | 'openPathsOf'
   | 'reopenFile'
   | 'chooseExportPath'
+  | 'aligning'
   | 'log'
   | 'writeFile'
 > {
   guide: BundleGuide
   reader: BundleReader
+  reviser: Reviser
   statePath: string
   /** `writeJsonAtomic` of the app */
   writeState(path: string, value: unknown): void
@@ -103,9 +109,19 @@ export interface BundleServiceDeps extends Pick<
   /** Opens a document in its editor; whether that worked */
   openDocument(path: string): Promise<boolean>
   openWorkspace(projectId: ProjectId, view?: WorkspaceView): BundleDone
+  /** The person is done with checking what the app changed in a document */
+  changesConfirmed?(projectId: ProjectId, path: string): void
   language(): Lang
   /** Something shown of the project may be another thing now */
   changed(projectId: ProjectId): void
+  /** The project's tab asked, and its documents were read: the folder as it is now */
+  documentsRead?(projectId: ProjectId, folder: ReadFolder): void
+}
+
+/** The files an AI may see, and the documents the person makes, folder-relative */
+export interface ReadFolder {
+  files: readonly VisibleFile[]
+  made: readonly string[]
 }
 
 export interface BundleService {
@@ -136,6 +152,7 @@ export interface BundleService {
   answerDiffers(id: ProjectId, path: string, answer: 'align' | 'keep'): Promise<BundleDone>
   changes(id: ProjectId, path: string): Promise<ChangeList | null>
   confirmChanges(id: ProjectId, path: string): Promise<BundleDone>
+  takeLeft(id: ProjectId, path: string, run: string, left: string): Promise<TakeLeftResult>
   revert(id: ProjectId, path: string, force: boolean): Promise<RevertResult>
   undoRevert(id: ProjectId, path: string, force: boolean): Promise<RevertResult>
   exportCopy(id: ProjectId, path: string): Promise<BundleDone>
@@ -161,6 +178,14 @@ export interface BundleService {
    * person asked for it by name
    */
   documentMade(path: string, sources: readonly string[], isAsked?: boolean): Promise<void>
+  /** An AI changed the document for its project, from these files too (all folder-relative) */
+  documentChanged(id: ProjectId, path: string, sources: readonly string[]): Promise<void>
+  /**
+   * The person has a document changed whose role nobody decided: it is one they make from now
+   * on. `isNew` when it was none before, which `letGo` takes back
+   */
+  takeUp(id: ProjectId, path: string): Promise<BundleDone & { isNew: boolean }>
+  letGo(id: ProjectId, path: string): Promise<BundleDone>
   /** A document or a folder was renamed or moved inside the app: once for a folder */
   moved(oldPath: string, newPath: string): Promise<void>
   /** The project's name, its rules or its place in the list changed */
@@ -176,6 +201,10 @@ export interface BundleService {
   /** What is known of the project after a reading that began now; null when it is gone */
   read(id: ProjectId): Promise<Found | null>
   aligner: Aligner
+  /** The changes of documents an AI is asked for */
+  revisions: Pick<Revisions, 'mayChange' | 'heldBy' | 'land'>
+  /** Hears of the saves by itself; what opens, closes and works is told to it */
+  freed: FreedDocuments
   roles: Roles
   state: BundleState
   /**
@@ -248,6 +277,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
 
   const aligner = createAligner({
     reader,
+    reviser: deps.reviser,
     dataDir: deps.dataDir,
     platform,
     now: deps.now,
@@ -272,6 +302,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       deps.fileWritten(path)
     },
     chooseExportPath: deps.chooseExportPath,
+    ...(deps.aligning && { aligning: deps.aligning }),
     log,
     writeFile: deps.writeFile,
   })
@@ -418,6 +449,9 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     return { kind: 'idle', editedAt: new Date(mtimeMs).toISOString() }
   }
 
+  const byAiOf = ({ byAi }: Found, relPath: string) =>
+    Object.entries(byAi).find(([path]) => keyOf(path) === keyOf(relPath))?.[1]
+
   /** The row of a file in the lists */
   const documentRow = (
     id: ProjectId,
@@ -430,6 +464,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     const changed = unconfirmed.get(keyOf(relPath)) ?? 0
     const tally = tallyIn(found)
     const own = tally.documents.get(relPath)
+    const byAi = byAiOf(found, relPath)
     return {
       path: relPath,
       name: nameIn(relPath),
@@ -439,6 +474,7 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       places: own?.places ?? {},
       state: stateOf(id, { ...found, tally }, { path: relPath, changed, mtimeMs: file.mtimeMs }),
       changed,
+      ...(byAi && { byAi }),
     }
   }
 
@@ -519,8 +555,16 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       project.owesTell = true
       void end.then(() => tell(id))
     }
+    void end.then(() => tellRead(id, reading))
     const snapshot = found && (await snapshotOf(id, found))
     return snapshot ? { ...snapshot, counting: isCounting } : { status: 'missing' }
+  }
+
+  const tellRead = (id: ProjectId, { found, failure }: ProjectReading): void => {
+    if (!found || failure) return
+    const { bundle, files } = found.folder
+    const made = bundle.documents.filter(({ role }) => role === 'made').map(({ path }) => path)
+    deps.documentsRead?.(id, { files, made })
   }
 
   // ────────────────────────── shared content ──────────────────────────
@@ -915,7 +959,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     return turn
   }
 
-  const documentSaved: BundleService['documentSaved'] = (path) =>
+  const freed = new FreedDocuments({ platform, log })
+  const documentSaved: BundleService['documentSaved'] = async (path) => {
+    await followSaved(path)
+    freed.saved(path)
+  }
+  const followSaved = (path: string): Promise<void> =>
     inTurn(async () => {
       cloud.isHere(path)
       deps.filesChanged()
@@ -954,6 +1003,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
       deps.filesChanged()
       const id = await roles.made(path, sources, isAsked)
       if (id) refresh(id)
+    }, undefined)
+
+  const documentChanged: BundleService['documentChanged'] = (id, path, sources) =>
+    inTurn(async () => {
+      await roles.changed(id, path, sources)
+      refresh(id)
     }, undefined)
 
   const moved: BundleService['moved'] = (oldPath, newPath) =>
@@ -1016,7 +1071,13 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     forgetKept: (id, only) => andRefresh(id, aligner.forgetKept(id, only)),
     answerDiffers,
     changes: (id, path) => aligner.changes(id, path),
-    confirmChanges: (id, path) => andRefresh(id, aligner.confirm(id, path)),
+    confirmChanges: async (id, path) => {
+      const result = await andRefresh(id, aligner.confirm(id, path))
+      if (result.status === 'ok') deps.changesConfirmed?.(id, path)
+      return result
+    },
+    takeLeft: (id, path, run, left) =>
+      andRefresh(id, aligner.revisions.takeLeft(id, path, run, left)),
     revert: (id, path, force) => andRefresh(id, aligner.revert(id, path, { force })),
     undoRevert: (id, path, force) => andRefresh(id, aligner.undoRevert(id, path, { force })),
     exportCopy: (id, path) => aligner.exportCopy(id, path),
@@ -1039,6 +1100,9 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
     onMarksChanged: (listener) => aligner.onMarksChanged(listener),
     documentSaved,
     documentMade,
+    documentChanged,
+    takeUp: (id, path) => andRefresh(id, roles.takeUp(id, path)),
+    letGo: (id, path) => andRefresh(id, roles.letGo(id, path)),
     moved,
     projectChanged: refresh,
     left(id) {
@@ -1059,6 +1123,12 @@ export function createBundleService(deps: BundleServiceDeps): BundleService {
 
     read,
     aligner,
+    revisions: {
+      mayChange: (...about) => aligner.revisions.mayChange(...about),
+      heldBy: (...about) => aligner.revisions.heldBy(...about),
+      land: (ask) => andRefresh(ask.projectId, aligner.revisions.land(ask)),
+    },
+    freed,
     roles,
     state,
     settleDiffers,

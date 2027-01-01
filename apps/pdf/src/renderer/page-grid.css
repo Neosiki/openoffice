@@ -238,6 +238,16 @@
   background: var(--accent);
 }
 
+/* Cream paper, matching .pdf-scroll.pdf-cream */
+.pdf-grid.pdf-cream .pdf-grid-box::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--pdf-paper-cream);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
 /* Night reading mode: invert rendered page bitmaps only, matching .pdf-scroll.pdf-night */
 .pdf-grid.pdf-night .pdf-grid-box canvas:not(.pdf-night-images),
 .pdf-grid.pdf-night .pdf-thumb-livepreview {

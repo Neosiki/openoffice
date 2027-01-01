@@ -177,6 +177,46 @@ describe('Word text for the AI', () => {
     expect(text).toBe('Title\nShown text\nA1 | B1\nLast')
   })
 
+  it('keeps the values under a merged cell in their columns', async () => {
+    const merged = (mark: string, text: string) =>
+      `<w:tc><w:tcPr><w:vMerge${mark}/></w:tcPr>${p(text)}</w:tc>`
+    const bodyXml =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr>${merged(' w:val="restart"', 'Q1')}${cell('Kim')}${cell('10')}</w:tr>` +
+      `<w:tr>${merged('', '')}${cell('Lee')}${cell('20')}</w:tr></w:tbl>`
+    const parsed = await parseDocxForRead(await buildDocx({ bodyXml }))
+    expect(docxParsedText(parsed)).toContain('Q1 | Kim | 10\n | Lee | 20')
+
+    const pm = (text: string, attrs: Record<string, number> = {}) => ({
+      type: 'docTableCell',
+      attrs,
+      content: [{ type: 'docParagraph', content: [{ type: 'text', text }] }],
+    })
+    const row = (...content: ReturnType<typeof pm>[]) => ({ type: 'docTableRow', content })
+    const text = docxEditorText({
+      type: 'doc',
+      content: [
+        {
+          type: 'docTable',
+          content: [
+            row(pm('A', { colspan: 2, rowspan: 2 }), pm('B'), pm('C', { rowspan: 3 })),
+            row(pm('b2')),
+            row(pm('a3'), pm('a4'), pm('b3')),
+            row(pm('w'), pm('x'), pm('y'), pm('z')),
+          ],
+        },
+        { type: 'docParagraph', content: [{ type: 'text', text: 'end' }] },
+      ],
+    })
+    expect(text.split('\n')).toEqual([
+      'A | B | C',
+      ' | b2 |',
+      'a3 | a4 | b3 |',
+      'w | x | y | z',
+      'end',
+    ])
+  })
+
   it('splits long text into parts the model can read one by one', () => {
     const line = 'x'.repeat(999)
     const text = Array.from({ length: 50 }, () => line).join('\n')

@@ -1,6 +1,6 @@
 /** The lines above documents between the watcher, the tab manager and the shell's page */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OnSave } from '../src/main/projects/bundle/on-save'
+import type { SaveNoticesDeps } from '../src/main/save-notices'
 import { SAVE_NOTICE_CHANNELS, type LineRect, type SaveNotice } from '../src/shared/save-notice-api'
 
 const electron = vi.hoisted(() => ({
@@ -29,6 +29,7 @@ let open: { tabId: string; notice: SaveNotice }[]
 let heights: Map<string, number>
 let inSight: Set<string>
 let notices: InstanceType<typeof SaveNotices>
+let tabs: NonNullable<ReturnType<SaveNoticesDeps['tabs']>>
 const answer = vi.fn(async () => true)
 const page = { id: PAGE, isDestroyed: () => false, send: vi.fn(), focus: vi.fn() }
 const focusActiveView = vi.fn()
@@ -42,7 +43,7 @@ beforeEach(() => {
   open = []
   heights = new Map()
   inSight = new Set(['t1', 't2'])
-  const tabs = {
+  tabs = {
     setLineAbove: (id: string, height: number | null) => {
       if (height === null) heights.delete(id)
       else heights.set(id, height)
@@ -54,7 +55,7 @@ beforeEach(() => {
     focusActiveView,
   }
   notices = new SaveNotices({
-    onSave: () => ({ notices: () => open, answer }) as unknown as OnSave,
+    sources: () => [{ notices: () => open, answer }],
     tabs: () => tabs,
     page: () => page as never,
   })
@@ -131,5 +132,37 @@ describe('the key to the line', () => {
     expect(page.send).toHaveBeenLastCalledWith(SAVE_NOTICE_CHANNELS.focus, 2)
     ask('leave', PAGE)
     expect(focusActiveView).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('two who have lines', () => {
+  it('get one line for a tab, that of the first, and each its own answers', async () => {
+    const ai = { notice: { number: -1, ai: 'changing' as const } }
+    const [ofFirst, ofSecond] = [vi.fn(async () => true), vi.fn(async () => true)]
+    let isFirst = true
+    notices = new SaveNotices({
+      sources: () => [
+        { notices: () => (isFirst ? [{ tabId: 't1', notice: notice(1) }] : []), answer: ofFirst },
+        {
+          notices: () => [
+            { tabId: 't1', ...ai },
+            { tabId: 't2', notice: { ...ai.notice, number: -2 } },
+          ],
+          answer: ofSecond,
+        },
+      ],
+      tabs: () => tabs,
+      page: () => page as never,
+    })
+    notices.registerIpc()
+    notices.update()
+    const numbers = () => (ask('get', PAGE) as { number: number }[]).map(({ number }) => number)
+    expect(numbers()).toEqual([1, -2])
+    ask('answer', PAGE, -2, 'stop')
+    expect(ofSecond).toHaveBeenCalledExactlyOnceWith(-2, 'stop')
+    ask('answer', PAGE, 1, 'close')
+    isFirst = false
+    await vi.waitFor(() => expect(numbers()).toEqual([-1, -2]))
+    expect(ofFirst).toHaveBeenCalledTimes(1)
   })
 })

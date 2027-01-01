@@ -61,6 +61,22 @@ export interface RealFolderFile {
   segments: string[]
 }
 
+async function namedOnDisk(
+  root: string,
+  path: string,
+  platform: NodeJS.Platform,
+): Promise<RealFolderFile | null> {
+  let real: string
+  try {
+    real = (await realpathNative(path)).normalize('NFC')
+  } catch {
+    return null
+  }
+  const rel = relativeInside(root, real, platform)
+  if (rel === null) return null
+  return { path: real, segments: rel.split('/') }
+}
+
 /**
  * `plainFileIn` for a path someone else named (the AI's read tool): the file as it
  * is named on disk. On Windows one entry answers to several spellings: an 8.3 short
@@ -76,16 +92,23 @@ export async function realPlainFileIn(
   platform: NodeJS.Platform = process.platform,
 ): Promise<RealFolderFile | null> {
   const path = await plainFileIn(root, segments)
-  if (!path) return null
-  let real: string
-  try {
-    real = (await realpathNative(path)).normalize('NFC')
-  } catch {
-    return null
-  }
-  const rel = relativeInside(root, real, platform)
-  if (rel === null) return null
-  return { path: real, segments: rel.split('/') }
+  return path === null ? null : namedOnDisk(root, path, platform)
+}
+
+/**
+ * A file of the folder that has a second name, maybe outside of it (a hard link). Nothing of it
+ * is read: this only tells such a file from one that is not there. Named as `realPlainFileIn`
+ * names a plain one; null for every other entry.
+ */
+export async function secondNameIn(
+  root: string,
+  segments: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): Promise<RealFolderFile | null> {
+  const path = join(root, ...segments)
+  const info = await lstatOrNull(path)
+  if (!info?.isFile() || info.nlink < 2) return null
+  return namedOnDisk(root, path, platform)
 }
 
 /** The entry names of `<root>/<segments>` when it is a real folder (no link on the way); [] otherwise */

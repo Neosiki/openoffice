@@ -3,7 +3,7 @@ import { FileBadge } from '../Home'
 import { useProjectTabText } from '../i18n/project-tab'
 import { useI18n } from '../locale'
 import { folderOf } from './document-path'
-import { editedText } from './document-rows'
+import { editedText } from './DocumentRowContent'
 
 interface PickedFile {
   path: string

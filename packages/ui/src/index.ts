@@ -72,6 +72,15 @@ export {
   type DocMentionStringKey,
 } from './strings-doc-mention'
 export { AiComposer } from './AiComposer'
+export { windowDictation, type DictationBridge } from './dictation/bridge'
+export {
+  DictationButton,
+  dictationKey,
+  DictationNoticeLine,
+  DictationRow,
+  DictationWords,
+} from './dictation/DictationParts'
+export { useDictation, type Dictation } from './dictation/use-dictation'
 export { clipboardPictureIsRendering } from './clipboard-picture'
 export {
   SKILL_CHIPS_MAX,
@@ -377,6 +386,18 @@ export {
   type SystemFontSource,
   type SystemFonts,
 } from './system-fonts'
+export {
+  familiesAndWeights,
+  familyOfFont,
+  fontRows,
+  isRegisteredFontWeight,
+  officeFamilyName,
+  registerFontWeights,
+  registeredFontWeights,
+  type FontRow,
+} from './font-weights'
+export { useFontRows, type FontRowList } from './use-font-rows'
+export { FontWeightToggle } from './FontWeightToggle'
 export {
   WORDART_PRESETS,
   wordArtSolidColor,

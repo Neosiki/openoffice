@@ -3,7 +3,7 @@ import type { en } from './en'
 export const cs = {
   pickTitle: 'Vyberte dokumenty, které se mají shodovat',
   pickLead:
-    'Společný obsah, třeba data, místa a částky, se sjednocuje mezi vybranými dokumenty. Ostatní soubory zůstávají referenčními dokumenty a nikdy se nemění.',
+    'Společný obsah, třeba data, místa a částky, se sjednocuje mezi vybranými dokumenty. Ostatní soubory zůstávají referenčními dokumenty a nesjednocují se.',
   pickLater: 'Později to můžete u každého dokumentu změnit.',
   pickSkip: 'Přeskočit',
   pickCancel: 'Zrušit',

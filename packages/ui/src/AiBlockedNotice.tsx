@@ -42,7 +42,11 @@ export function AiBlockedNotice({
   readonly resetsAt?: number | undefined
   /** why free Solar stopped, on kind 'free-ai' (the cause's `freeCode`) */
   readonly freeCode?: string | undefined
-  /** the text to show for a kind this package has no wording for */
+  /**
+   * the text of the failure as the transport worded it: shown for a kind this
+   * package has no wording for, and for a Codex whose safety settings were not
+   * confirmed, where it also names the program and the reason
+   */
   readonly message?: string | undefined
   readonly settings: Pick<AiSettings, 'meteredAccepted'>
   readonly statuses: AiSubscriptionStatuses
@@ -67,7 +71,9 @@ export function AiBlockedNotice({
       />
     )
   }
-  const reason = aiRunErrorText(lang, { kind, provider, resetsAt, freeCode }) ?? message
+  const worded = aiRunErrorText(lang, { kind, provider, resetsAt, freeCode })
+  const text = kind === 'unsafe-tools' && provider === 'codex' ? message || worded : worded
+  const [reason, ...details] = (text ?? message)?.split('\n') ?? []
   // only Claude can start with tools of its own, and that error names no provider
   const blocked = provider ?? (kind === 'unsafe-tools' ? 'claude-code' : undefined)
   // free Solar's "documents only" answer is no failure of the connection: another AI is
@@ -86,6 +92,11 @@ export function AiBlockedNotice({
       data-free-code={kind === 'free-ai' ? freeCode : undefined}
     >
       {reason && <p className="ai-sub-blocked-reason">{reason}</p>}
+      {details.map((detail, index) => (
+        <p key={index} className="ai-sub-blocked-detail">
+          {detail}
+        </p>
+      ))}
       {option && (
         <>
           {option.metered && (

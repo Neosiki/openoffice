@@ -58,6 +58,11 @@ export class SpeechQueue {
     }
   }
 
+  /** Whether something is written down that somebody waits for. */
+  get isBusy(): boolean {
+    return this.line.some(({ makesWay }) => !makesWay)
+  }
+
   /** Ends what is running and what waits; resolves when all of it has ended. */
   async stopAll(): Promise<void> {
     if (this.line.length === 0) return

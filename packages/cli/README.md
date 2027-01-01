@@ -107,7 +107,7 @@ ieumoffice skill remove codex   # remove a copy this app wrote (here: the older 
 ieumoffice install-cli   # put ieumoffice on the PATH
 ieumoffice mcp --http 3000 [--host 127.0.0.1] [--token secret]   # Streamable HTTP for clients on other machines; omit --http for stdio
 ieumoffice mcp --compact-schemas   # advertise ops/cells/data as plain arrays instead of the per-op schema (smaller tools/list; also GENOFFICE_MCP_COMPACT_SCHEMAS=1)
-ieumoffice mcp install all   # register the stdio server with every coding agent found (or one: claude-code, codex, cursor, gemini, copilot, opencode, windsurf)
+ieumoffice mcp install all   # register the stdio server with every AI app found (or one: claude-desktop, claude-code, codex, cursor, vscode, gemini, copilot, opencode, windsurf)
 ieumoffice mcp list          # each agent's MCP config and whether ieumoffice is registered; `mcp uninstall <agent>` removes the entry
 ```
 

@@ -79,6 +79,9 @@ import {
   windowMcpState,
   windowMcpUsableServers,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
 import type { Lang } from '@genoffice/i18n'
@@ -681,6 +684,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
       tools?: ToolActivity[]
       attachments?: AttachmentMeta[]
       skillChips?: SkillChipRef[]
+      mark: AnswerMark
     }>
   >([])
 
@@ -700,8 +704,9 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     tools?: ToolActivity[],
     atts?: AttachmentMeta[],
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
-    persistDocumentMessage(role, text, tools, atts, skillChips)
+    persistDocumentMessage(role, text, tools, atts, skillChips, mark)
   }
 
   /** the per-document chat store */
@@ -711,11 +716,12 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     tools?: ToolActivity[],
     atts?: AttachmentMeta[],
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const ids = chatIdsRef.current
     if (!window.projectApi) return
     if (!ids) {
-      pendingPersistRef.current.push({ role, text, tools, attachments: atts, skillChips })
+      pendingPersistRef.current.push({ role, text, tools, attachments: atts, skillChips, mark })
       return
     }
     void window.projectApi
@@ -727,6 +733,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(atts && atts.length > 0 ? { attachments: atts } : {}),
         ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+        ...mark,
       })
       .catch(() => {
         /* the transcript is a convenience: failures are silent */
@@ -750,6 +757,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   const loopRef = useRef<AgentLoop<TurnPoint> | null>(null)
   if (!loopRef.current) {
     loopRef.current = new AgentLoop<TurnPoint>({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       // a local model that reported no tool support answers in text only
@@ -850,7 +858,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             tools: last.tools?.filter((tl) => !tl.running),
             ...(changes !== null ? { changes } : {}),
           }))
-          persistMessage('assistant', final, runToolsRef.current)
+          persistMessage(
+            'assistant',
+            final,
+            runToolsRef.current,
+            undefined,
+            undefined,
+            answerMark(loopRef.current),
+          )
           setBusy(false)
         },
         onError: (error) => {
@@ -915,7 +930,14 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
           .then((ids) => {
             chatIdsRef.current = ids
             for (const msg of pendingPersistRef.current.splice(0)) {
-              persistDocumentMessage(msg.role, msg.text, msg.tools, msg.attachments, msg.skillChips)
+              persistDocumentMessage(
+                msg.role,
+                msg.text,
+                msg.tools,
+                msg.attachments,
+                msg.skillChips,
+                msg.mark,
+              )
             }
             return ids
           })
@@ -960,7 +982,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
         if (applied && !loopRef.current?.busy) {
           // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
           windowMcpState()?.newConversation()
-          loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+          loopRef.current?.restore(msgs.map(keptAnswer))
           const seen = new Set(sentAttachmentsRef.current.map((a) => a.path))
           for (const a of msgs.flatMap((m) => restoredAtts(m) ?? [])) {
             if (seen.has(a.path)) continue

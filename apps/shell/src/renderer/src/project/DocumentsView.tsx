@@ -112,11 +112,17 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
     }),
     ...(!snapshot.unwritable && { hideFromAi: (path: string) => void hideFromAi(path) }),
     answerDiffers: (row, answer) => void answerDiffers(row, answer),
+    keepAsIs: (path) => void keepAsIs(path),
     tryAgain: () => void reload(),
     onShow,
   }
 
   const items = madeItems(snapshot, work.snapshot)
+  /** the line of a document of the work, wherever its file is by then */
+  const rowsOf = (id: string): string[] => {
+    const item = items.find((each) => each.work?.id === id)
+    return [`work:${id}`, ...(item ? [rowOf(item)] : [])]
+  }
 
   /** changes the work in a way that needs no AI; `focus`: the rows that take the focus then */
   const change = async (
@@ -136,11 +142,15 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
   /** one document, or all that have stopped */
   const resume = async (id?: string): Promise<void> => {
     if (pressed !== null) return
-    setMessage(null)
     if (id === undefined) nextFocus(['work:stop'])
-    const outcome = await begin(id ?? ALL, () =>
+    await start(id ?? ALL, () =>
       window.projectWorkApi?.resume({ projectId, ...(id !== undefined && { id }) }),
     )
+  }
+
+  const start = async (what: string, ask: Parameters<typeof begin>[1]): Promise<void> => {
+    setMessage(null)
+    const outcome = await begin(what, ask)
     if (!outcome) return
     if (outcome.status !== 'ok') {
       setMessage({ ...startMessage(workTx, shell, outcome, 'document'), failed: true })
@@ -148,20 +158,33 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
     await work.reload()
   }
 
+  const keepAsIs = async (path: string): Promise<void> => {
+    nextFocus([`document:${path}`])
+    await act(() => window.projectWorkApi?.keepAsIs({ projectId, path }))
+    await work.reload()
+  }
+
   const takeOff = (id: string): void => {
     const rows = items.map(rowOf)
     const at = items.findIndex((item) => item.id === id)
+    // the line of a document that exists stays
+    const own = items[at]?.document ? [rows[at]!] : []
     void change(
       () => window.projectWorkApi?.remove({ projectId, id }),
-      [...rows.slice(at + 1), ...rows.slice(0, at).reverse()],
+      [...own, ...rows.slice(at + 1), ...rows.slice(0, at).reverse()],
     )
   }
 
   const workActions: WorkActions = {
-    stop: (id) => void change(() => window.projectWorkApi?.stop({ projectId, id }), [`work:${id}`]),
+    stop: (id) => void change(() => window.projectWorkApi?.stop({ projectId, id }), rowsOf(id)),
     resume: (id) => void resume(id),
     takeOff,
     answer: (id) => onShow({ kind: 'question', id }),
+    // its plan opens by itself, as every new one does
+    reflect: (path) => {
+      if (pressed === null)
+        void start(path, () => window.projectWorkApi?.reflect({ projectId, path }))
+    },
     pressed,
   }
 
@@ -227,7 +250,8 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
         rows={snapshot.made}
         items={items}
         actions={actions}
-        work={aiOn ? workActions : null}
+        work={workActions}
+        aiOn={aiOn}
         sharedNames={sharedNames}
         trace={
           traced !== null && tracedName !== undefined ? { id: traced, name: tracedName } : null
@@ -240,6 +264,7 @@ export function DocumentsView(props: DocumentsViewProps): ReactElement {
       <ReferenceSection
         rows={snapshot.reference}
         otherCount={snapshot.otherCount}
+        aiOn={aiOn}
         actions={actions}
         sharedNames={sharedNames}
         dragged={dragged}

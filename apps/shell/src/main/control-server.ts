@@ -107,6 +107,7 @@ export function startControlServer(
 function serve(socket: Socket, token: string, handler: ControlHandler): void {
   let buffer = ''
   let done = false
+  let started = false
   const finish = (reply: ControlReply | null) => {
     if (done) return
     done = true
@@ -117,13 +118,15 @@ function serve(socket: Socket, token: string, handler: ControlHandler): void {
   socket.setTimeout(30_000, () => finish(null))
   socket.on('error', () => finish(null))
   socket.on('data', (chunk: string) => {
-    if (done) return
+    if (done || started) return
     buffer += chunk
     if (buffer.length > CONTROL_MAX_REQUEST_BYTES) return finish(null)
     const nl = buffer.indexOf('\n')
     if (nl < 0) return
     const envelope = parseEnvelope(buffer.slice(0, nl))
     if (!envelope || !tokenMatches(envelope.token, token)) return finish(null)
+    // One request per connection: ignore later bytes while the handler is still running.
+    started = true
     handler(envelope.request).then(finish, (err: unknown) =>
       finish({
         ok: false,

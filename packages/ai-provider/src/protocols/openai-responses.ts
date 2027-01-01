@@ -15,6 +15,7 @@ import {
   throwIfToolJsonOverBudget,
   openAiUsage,
   type StreamCallbacks,
+  requestJson,
 } from './shared'
 
 /**
@@ -125,7 +126,7 @@ function requestBody(
   options: OpenAiResponsesOptions,
   stream: boolean,
 ): string {
-  return JSON.stringify({
+  return requestJson({
     model: config.model,
     instructions: system,
     input,

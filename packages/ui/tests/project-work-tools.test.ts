@@ -67,6 +67,54 @@ describe('the answer to a plan', () => {
 
 const names = (skill: { tools: { name: string }[] }) => skill.tools.map(({ name }) => name)
 
+describe('changing documents', () => {
+  it('is handed on with the path, how and one line for the person', async () => {
+    const { make, request } = await tab()
+    const change = { how: ' edit ', path: 'a/plan.docx', summary: ' A buffet ', what: 'x' }
+    await make({ documents: [change, { ...PLAN, how: '', path: ' ' }] })
+    expect(request.mock.lastCall![0].documents).toEqual([
+      { how: 'edit', path: 'a/plan.docx', summary: 'A buffet', what: 'x', name: '', format: '' },
+      PLAN,
+    ])
+  })
+
+  it('has every way in the tool, and says what cannot be changed', async () => {
+    const { skill } = await tab()
+    const { inputSchema, description } = skill.tools.find(
+      ({ name }) => name === 'project_make_documents',
+    )!
+    const { items } = (inputSchema as any).properties.documents
+    expect(items.properties.how.enum).toEqual(['new', 'edit', 'copy'])
+    expect(items.required).toEqual(['how', 'what'])
+    expect(description).toMatch(/never changed before that/)
+    expect(skill.systemPrompt).toMatch(/cannot change formatting, pictures, charts/)
+    expect(skill.systemPrompt).toMatch(/one edit for each/)
+    expect(skill.systemPrompt).not.toMatch(/new documents only/)
+  })
+
+  it('tells the AI which documents cannot be changed, and why', async () => {
+    const cannot = [
+      { path: 'rules.hwpx', how: 'edit', why: 'reference' },
+      { path: 'a\nb.docx', how: 'copy', why: 'tracked' },
+      { path: 'c.docx', how: 'edit', why: 'write-failed' },
+    ] as const
+    const { make } = await tab({ answer: { status: 'planned', count: 1, cannot: [...cannot] } })
+    const { output, isError } = await make({ documents: [PLAN] })
+    expect(isError).toBeUndefined()
+    expect(output).toMatch(/a plan with 1 document\b/)
+    expect(output.split('\n').slice(-3)).toEqual([
+      expect.stringMatching(/^- rules.hwpx: cannot be changed, it is a reference document/),
+      expect.stringMatching(/^- a b.docx: cannot be copied, it has tracked changes/),
+      '- c.docx: cannot be changed, it cannot be changed now',
+    ])
+    const none = await tab({ answer: { status: 'planned', count: 0, cannot: [cannot[0]] } })
+    const { output: nothing } = await none.make({ documents: [PLAN] })
+    expect(nothing).toMatch(/nothing can be started/)
+    expect(nothing).not.toMatch(/a plan with/)
+    expect(nothing).toContain('- rules.hwpx: cannot be changed')
+  })
+})
+
 describe('who has the two tools', () => {
   it('only a panel that asks for them; another one is refused', async () => {
     const run = createProjectRun({ bridge: fakeProjectBridge().bridge, projectId: () => 'p1' })!

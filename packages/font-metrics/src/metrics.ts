@@ -10,6 +10,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { familyOfWeight, weightFaces } from './face-weights'
 import {
   fontDirsGeneration,
   getAppFontIndex,
@@ -17,6 +18,8 @@ import {
   readTable,
   readTableDir,
   styleScore,
+  type FaceRef,
+  type FontIndex,
 } from './sfnt'
 
 export interface FaceVerticalMetrics {
@@ -121,6 +124,34 @@ function cacheValid(entry: CacheEntry): boolean {
 }
 
 /**
+ * The files behind a name that is a weight of a variable font (`Noto Sans KR DemiLight`): no name
+ * table has it, and the weights of one file share their line.
+ */
+function variableFaces(name: string, byFamily: FontIndex['byFamily']): FaceRef[] | undefined {
+  const family = familyOfWeight(name)
+  const files = family ? byFamily.get(norm(family)) : undefined
+  return files?.filter((face) => {
+    try {
+      const fd = openSync(face.path, 'r')
+      try {
+        const tables = readTableDir(fd, face.offset)
+        const names = tables && readTable(fd, tables, 'name', 1 << 20)
+        const fvar = tables && readTable(fd, tables, 'fvar', 1 << 16)
+        return (
+          !!names &&
+          !!fvar &&
+          weightFaces(names, null, fvar).some((weight) => norm(weight.name) === norm(name))
+        )
+      } finally {
+        closeSync(fd)
+      }
+    } catch {
+      return false
+    }
+  })
+}
+
+/**
  * Vertical metrics of the installed family's Regular-ish face, or null when the
  * family is not installed (exact normalized-name match only). Results persist
  * across runs keyed by font path+mtime+size; installed-set changes invalidate
@@ -140,7 +171,8 @@ export function familyVerticalMetrics(family: string): FaceVerticalMetrics | nul
   if (hit && cacheValid(hit)) return hit.m
 
   // the Word editor's lookup: the app's own font folders count (configureExtraFontDirs)
-  const candidates = getAppFontIndex().byFamily.get(key)
+  const { byFamily } = getAppFontIndex()
+  const candidates = byFamily.get(key) ?? variableFaces(family, byFamily)
   const face = candidates?.length
     ? [...candidates].sort((a, b) => styleScore(b, []) - styleScore(a, []))[0]
     : undefined

@@ -63,17 +63,22 @@ export async function readMergeDataSource(path: string): Promise<MergeDataSource
 /**
  * A header cell that is empty names no field, and two cells with the same
  * name would fight over one value: the second becomes "Name2", the way Word
- * names them.
+ * names them. The number goes up until no other column of the file has the
+ * name, so "Name, Name2, Name" keeps all three.
  */
 function namedHeaders(rows: readonly (readonly string[])[]): readonly (readonly string[])[] {
   const header = rows[0]
   if (!header) return []
-  const seen = new Map<string, number>()
+  const written = new Set(header.map((raw) => raw.trim()))
+  const used = new Set<string>()
   const names = header.map((raw, index) => {
-    const name = raw.trim() || `Column${index + 1}`
-    const count = seen.get(name) ?? 0
-    seen.set(name, count + 1)
-    return count === 0 ? name : `${name}${count + 1}`
+    const own = raw.trim()
+    const base = own || `Column${index + 1}`
+    let name = base
+    const isTaken = () => used.has(name) || (name !== own && written.has(name))
+    for (let n = 2; isTaken(); n++) name = `${base}${n}`
+    used.add(name)
+    return name
   })
   return [names, ...rows.slice(1)]
 }

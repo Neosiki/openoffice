@@ -49,7 +49,7 @@ describe('note numbering', () => {
     expect(formatNoteNumber('lowerLetter', 27)).toBe('aa')
     expect(formatNoteNumber('upperLetter', 2)).toBe('B')
     expect(formatNoteNumber('chicago', 5)).toBe('**')
-    expect(formatNoteNumber('decimalEnclosedCircle', 3)).toBe('3')
+    expect(formatNoteNumber('decimalEnclosedCircle', 3)).toBe('③')
     setNoteNumFmts({ endnote: { numFmt: 'decimal' }, footnote: { numFmt: 'lowerRoman' } })
     try {
       expect(noteMarkText('endnote', 1)).toBe('1')
@@ -82,5 +82,17 @@ describe('note numbering', () => {
     expect(formatNoteNumber('chicago', 5)).toBe('**')
     expect(formatNoteNumber('chicago', 1e9)).toBe('1000000000')
     expect(formatNoteNumber('lowerLetter', 1e9).length).toBeLessThan(100)
+  })
+})
+
+describe('note number formats of Korean documents', () => {
+  it.each([
+    ['decimalEnclosedCircle', ['①', '②', '③']],
+    ['ganada', ['가', '나', '다']],
+    ['chosung', ['ㄱ', 'ㄴ', 'ㄷ']],
+    ['numberInDash', ['- 1 -', '- 2 -', '- 3 -']],
+    ['someNewFormat', ['1', '2', '3']],
+  ])('writes %s', (fmt, marks) => {
+    expect([1, 2, 3].map((n) => formatNoteNumber(fmt, n))).toEqual(marks)
   })
 })

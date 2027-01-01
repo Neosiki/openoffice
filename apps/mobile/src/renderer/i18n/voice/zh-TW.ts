@@ -20,9 +20,6 @@ export const zhTW = {
   voiceMicrophoneDenied: 'GenOffice 無法使用麥克風。請在手機設定中允許。',
   voiceOpenSettings: '開啟設定',
   voiceLanguage: '說話的語言',
-  voiceLanguageAuto: '自動辨識',
-  voiceLanguageUnknown:
-    '介面語言{name}的談話無法轉成文字。仍然可以錄音，其他語言的談話會轉成文字。',
   voiceNoEngine: '這支手機無法把談話轉成文字。把筆記傳送到電腦，就可以在電腦上轉成文字。',
   voiceStartRecording: '開始錄音',
   voiceStarting: '正在開始',

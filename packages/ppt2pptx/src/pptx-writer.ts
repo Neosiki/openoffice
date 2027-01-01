@@ -241,7 +241,9 @@ function paragraphXml(paragraph: ResolvedParagraph, slideNumber: number): string
         : '') +
       (paragraph.bulletSize && paragraph.bulletSize > 0
         ? `<a:buSzPct val="${paragraph.bulletSize * 1000}"/>`
-        : '') +
+        : paragraph.bulletSize && paragraph.bulletSize < 0
+          ? `<a:buSzPts val="${-paragraph.bulletSize * 100}"/>`
+          : '') +
       (paragraph.bulletFont ? `<a:buFont typeface="${escapeXml(paragraph.bulletFont)}"/>` : '') +
       bulletMarkXml(paragraph)
   }

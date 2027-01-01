@@ -13,14 +13,16 @@
 //! cut      --in F --to-ms B --out O              the beginning of an Ogg Opus file
 //! recover  --dir D                               ends an abandoned session folder
 //! mp3-head --in F --out O                        MP4 header that makes it seek exactly
+//! hear     --model F --language L --threads N    writes down speech (see `hear`)
 //! ```
 //!
 //! After any `--in`, `--at N --len N` picks a run of bytes inside the file: a
 //! sound inside a note. Files named by `--speech`, `--opus` and `--out` must not
-//! exist yet. The answer is one line of JSON on stdout, except for `range`. A
+//! exist yet. The answer is one line of JSON on stdout, except for `range` and `hear`. A
 //! failure is one line of JSON on stderr, `{"error","message"}`, which never
 //! names a file, and an exit code (see [`Failure`]).
 
+mod hear;
 mod limit;
 
 use std::ffi::OsString;
@@ -63,6 +65,8 @@ enum Failure {
     /// The kind of sound old phones recorded: `unsupported`, by its name.
     /// 14 is taken by the recorder.
     Amr = 15,
+    /// The model for the language cannot be loaded.
+    Model = 16,
 }
 
 impl Failure {
@@ -81,6 +85,7 @@ impl Failure {
             Failure::InUse => "in-use",
             Failure::Locked => "locked",
             Failure::Amr => "amr",
+            Failure::Model => "model",
         }
     }
 
@@ -111,6 +116,7 @@ impl Failure {
 enum Stop {
     Usage(&'static str),
     Amr,
+    Model,
     Failed(Error),
 }
 
@@ -142,6 +148,7 @@ fn main() -> ExitCode {
         Some("cut") => cut(&a),
         Some("recover") => recover(&a),
         Some("mp3-head") => mp3_head(&a),
+        Some("hear") => hear::hear(&a),
         _ => Err(Stop::Usage("unknown command")),
     });
     let failure = match answer {
@@ -160,6 +167,10 @@ fn main() -> ExitCode {
         Stop::Amr => {
             Failure::Amr.tell("AMR sound is not opened");
             Failure::Amr
+        }
+        Stop::Model => {
+            Failure::Model.tell("the model could not be loaded");
+            Failure::Model
         }
         Stop::Failed(e) => {
             let failure = Failure::of(&e);
@@ -192,6 +203,9 @@ struct Args {
     to_ms: Option<u64>,
     rate: Option<u32>,
     channels: Option<u32>,
+    model: Option<PathBuf>,
+    language: Option<String>,
+    threads: Option<u32>,
 }
 
 impl Args {
@@ -225,6 +239,9 @@ impl Args {
                 Some("--to-ms") => a.to_ms = Some(number()?),
                 Some("--rate") => a.rate = Some(small()?),
                 Some("--channels") => a.channels = Some(small()?),
+                Some("--model") => a.model = Some(value.into()),
+                Some("--language") => a.language = value.into_string().ok(),
+                Some("--threads") => a.threads = Some(small()?),
                 _ => return Err(Stop::Usage("unknown option")),
             }
         }

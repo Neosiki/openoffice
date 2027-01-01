@@ -6,6 +6,7 @@
  * in, and an atom's attribute cannot drift from what the save writes the way
  * a mark's did.
  */
+import { wikiEscapedAt } from './wikiEscape'
 import { Node } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 
@@ -20,7 +21,7 @@ export const WIKI_EMBED_RE = /^!\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+))?\]\]/
 export function wikiEmbedStart(src: string): number {
   for (let i = 0; i < src.length - 2; i++) {
     if (src[i] !== '!' || src[i + 1] !== '[' || src[i + 2] !== '[') continue
-    if (i > 0 && src[i - 1] === '\\') continue // `\!` is an escaped literal
+    if (wikiEscapedAt(src, i)) continue
     return i
   }
   return -1
@@ -56,7 +57,9 @@ export function embedInner(raw: string): string {
 export function embedWidth(raw: string): number | null {
   const match = WIKI_EMBED_RE.exec(raw)
   const hint = match?.[2] ?? ''
-  return /^\d{1,4}$/.test(hint) ? Number(hint) : null
+  // Obsidian also writes `200x300`, and the size after a caption: `caption|200`
+  const size = /^(?:.*\|)?\s*(\d{1,4})(?:\s*x\s*\d{1,4})?\s*$/i.exec(hint)
+  return size ? Number(size[1]) : null
 }
 
 export interface WikiEmbedSpan {

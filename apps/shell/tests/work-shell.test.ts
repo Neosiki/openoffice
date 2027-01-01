@@ -4,6 +4,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PROJECT_WORK_CHANNELS, PROJECT_WORK_EVENTS } from '@genoffice/project-store/work-api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { reviserOver } from '../src/main/projects/bundle/revise/reviser'
+import type { RunSheet } from '../src/main/projects/bundle/revise/sheet-ops'
+import type { CliRunner } from '../src/main/mcp/cli-runner'
+import { createCachedFileLister } from '../src/main/projects/project-files'
+import { SameThread, workbook } from './helpers/bundle-reader'
+import { held, standIn } from './helpers/bundle-sheet-command'
 import { settingsFor, WorkApp, writes } from './helpers/work-app'
 import { untilStopped } from './helpers/work-fakes'
 
@@ -57,6 +63,9 @@ let open: { id: string; path: string; window: number; isUnloaded?: boolean }[]
 let marked: [string, boolean][]
 let sent: [number, string, unknown][]
 let written: string[]
+let command: CliRunner['run']
+/** For the changes while the AI makes them */
+let runSheet: RunSheet
 
 beforeEach(async () => {
   app = await WorkApp.open()
@@ -67,6 +76,8 @@ beforeEach(async () => {
   shell.turn = (request: never, caller: never) =>
     (app as unknown as { turn(...args: unknown[]): unknown }).turn(request, caller)
   ;[open, marked, sent, written] = [[], [], [], []]
+  command = async () => ({ ok: false, code: 1, stdout: '', stderr: '' })
+  runSheet = (...about) => own.runSheet(...about)
   writeFileSync(join(app.userData, 'ai-settings.json'), '{}')
   own = new ShellProjectWork({
     settingsPath: () => app.settingsPath,
@@ -75,6 +86,10 @@ beforeEach(async () => {
     projects: () => app as never,
     projectIpc: () => null,
     bundles: () => app.service,
+    reviser: () => reviserOver(new SameThread(), { runSheet: (...about) => runSheet(...about) }),
+    index: () => null,
+    showChanges: () => {},
+    noticesChanged: () => {},
     placer: {
       write: async (at: { root: string }, name: string, bytes: Uint8Array) => {
         const path = join(at.root, name)
@@ -82,9 +97,9 @@ beforeEach(async () => {
         return path
       },
     } as never,
-    files: Object.assign(async () => [], { invalidate: () => {} }),
+    files: createCachedFileLister({ ttlMs: 0 }),
     resolveCloudOnly: app.deps.resolveCloudOnly,
-    cli: () => ({ run: async () => ({ ok: false, code: 1, stdout: '', stderr: '' }) }),
+    cli: () => ({ run: (...about) => command(...about) }),
     docxFromMarkdown: async () => new Uint8Array(),
     documentWritten: (path) => void written.push(path),
     drive: () =>
@@ -185,6 +200,72 @@ describe('the shell', () => {
     await shell.closing!.stopForClosing()
     expect(hangs!.aborted).toBe(true)
     expect(standing()).toEqual({ 'A.hwpx': 'stopped: app-closed' })
+  })
+
+  describe('the command that changes a workbook', () => {
+    const at = () => join(app.root, 'budget.xlsx')
+    const BUDGET = { 예산: { A1: 100 } }
+    let signals: AbortSignal[]
+    const begin = async () => {
+      signals = []
+      command = async (_args, options) => {
+        signals.push(options!.signal!)
+        await untilStopped(options!.signal!).catch(() => {})
+        return { ok: false, code: -1, stdout: '', stderr: 'genoffice stopped' }
+      }
+      app.write('budget.xlsx', workbook(BUDGET))
+      app.model = ({ results, call, say }) => {
+        if (results) return say('done')
+        const changes = [{ sheet: '예산', cell: 'B1', value: '=A1*2' }]
+        call('change_document', { changes, done: true })
+      }
+      const { scope, chatId, said } = await app.say()
+      const document = { how: 'edit', path: 'budget.xlsx', summary: 'a sum', what: 'a sum' }
+      const documents = [{ ...document, name: '', format: '' }]
+      await ask('request', { scope, chatId, said, documents })
+      const { plan } = (await ask('open')) as { plan: { id: string } }
+      await ask('start', { planId: plan.id, mode: 'turn', ask: true })
+      await app.until(() => signals.length === 1)
+    }
+    const cells = () => held(new Uint8Array(readFileSync(at())))
+
+    it('ends when the person stops the document, and lets the next one convert', async () => {
+      await begin()
+      await ask('stop')
+      await app.until(() => signals[0]!.aborted)
+      expect(standing()).toEqual({ 'budget.xlsx': 'stopped: person' })
+      let isNext = false
+      command = async () => ((isNext = true), { ok: false, code: 1, stdout: '', stderr: '' })
+      await own.runSheet(new Uint8Array(), { first: [], rows: [], cells: [] } as never)
+      expect(isNext).toBe(true)
+      expect(signals).toHaveLength(1)
+    })
+
+    it.each([
+      ['the last window closes', () => shell.closing!.stopForClosing()],
+      ['the app ends', async () => own.close()],
+    ])(
+      'ends while the changes go in when %s; they go in later without an AI',
+      async (what, end) => {
+        runSheet = standIn().run
+        app.runSheet = (...about) => own.runSheet(...about)
+        await begin()
+        const turns = app.turns.length
+        const ended = end()
+        // before anything is waited for: the app may be gone right after it
+        expect(signals[0]!.aborted).toBe(true)
+        await ended
+        await app.until(() => standing()['budget.xlsx'] !== 'writing')
+        expect(standing()).toEqual({ 'budget.xlsx': 'stopped: app-closed' })
+        expect(cells()).toEqual({ 예산: { A1: '100' } })
+        if (what === 'the app ends') return
+        app.runSheet = standIn().run
+        expect(await ask('resume')).toMatchObject({ status: 'ok' })
+        await app.until(() => standing()['budget.xlsx'] === 'done')
+        expect(cells()).toEqual({ 예산: { A1: '100', B1: '=A1*2 → 200' } })
+        expect(app.turns).toHaveLength(turns)
+      },
+    )
   })
 
   it('forgets a made document whose file is gone once the person is back in the app', async () => {
@@ -289,6 +370,15 @@ describe('index.ts (read as text: it needs a running Electron)', () => {
     const drive = between('driveService = registerDriveIpc({', '\n  })')
     expect(drive).toContain('madeFromDrive: (path) => projectWork.isFromDrive(path)')
     expect(drive).toContain('taskHoldsDrive: (taskId) => projectWork.taskHoldsDrive(taskId)')
+    const bundles = between('new ProjectBundles({', '\n})')
+    expect(bundles).toContain('projectWork.documentsRead(projectId, folder)')
+    expect(bundles).toContain('projectWork.aligning(projectId, path)')
+    expect(bundles).toContain('aiNotices: () => projectWork.notices')
+    expect(bundles).toContain('projectWork.runSheet(')
+    const work = between('new ShellProjectWork({', '\n})')
+    expect(work).toContain('reviser: () => projectBundles.reviser')
+    expect(work).toContain('noticesChanged: () => projectBundles.saveNotices.update()')
+    expect(work).toMatch(/projectWorkspace\.open\(projectId, \{ view: 'changes', path \}\)/)
     const services = between('function projectFolderServices()', '\n}\n')
     expect(services).toContain('workNow: (projectId) => projectWork.now(projectId)')
     expect(services).toContain('noteGiven: (owner, paths) => projectWork.noteGiven(owner, paths)')

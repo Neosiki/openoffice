@@ -3,7 +3,7 @@ import type { en } from './en'
 export const ms = {
   title: 'Tempat yang diubah dalam {name}',
   titleCount: 'Tempat yang diubah dalam {name}: {count}',
-  lead: 'Aplikasi menyimpan salinan sebelum setiap penyelarasan, jadi anda boleh mengembalikannya walaupun selepas menutup dokumen. “Selesai menyemak” memadam salinan itu. Selepas 30 hari, salinan tetap dipadam.',
+  lead: 'Aplikasi menyimpan salinan sebelum setiap perubahan, jadi anda boleh mengembalikannya walaupun selepas menutup dokumen. “Selesai menyemak” memadam salinan itu. Selepas 30 hari, salinan tetap dipadam.',
   reading: 'Membaca tempat yang diubah…',
   none: 'Tiada tempat yang diubah untuk disemak.',
   changedTo: 'diubah kepada',
@@ -16,14 +16,14 @@ export const ms = {
   revert: 'Kembalikan',
   ask: 'Yang disunting selepas itu juga akan hilang.',
   askNo: 'Batal',
-  reverted: 'Penyelarasan telah dikembalikan.',
+  reverted: 'Dokumen kembali seperti sebelum diubah.',
   revertedAt: 'Dikembalikan: {when}.',
   undo: 'Buat asal pengembalian',
-  undone: 'Dokumen kembali selaras.',
+  undone: 'Perubahan ada semula dalam dokumen.',
   stuck:
     'Fail telah diubah, tetapi tab yang terbuka masih menunjukkan teks lama. Tutup dan buka semula.',
 
-  gone: 'Fail tidak ditemui. Mungkin namanya telah ditukar. Anda boleh menyimpan salinan sebelum penyelarasan terakhir.',
+  gone: 'Fail tidak ditemui. Mungkin namanya telah ditukar. Anda boleh menyimpan salinan sebelum perubahan terakhir.',
   exportCopy: 'Simpan salinan sebagai…',
   exportFailed:
     'Tidak dapat menyimpan di situ. Pilih nama lain, dan bukan fail yang sedang terbuka.',

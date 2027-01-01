@@ -74,6 +74,11 @@ export const en = {
   aiQueueHint: 'Mark what to change on any page, then send them all at once.',
   aiQueueSend: 'Send edits ({count})',
   aiQueueDiscard: 'Discard',
+  aiSampleTitle: 'Use example figures in a chart?',
+  aiSampleBody:
+    'The AI wants to put {n} chart(s) or diagram(s) with made-up example figures, not real data, on the slides. Each one will be labeled as example data.',
+  aiSampleAllow: 'Use examples',
+  aiSampleDecline: "Don't add",
   aiQueueDiscardConfirm: 'Discard all queued edits ({count})?',
   aiQueueRowEdit: 'Edit',
   aiQueuePending: 'Unsent edits: {count}',
@@ -249,6 +254,11 @@ export const en = {
   aiTplPreviewAlt: '{name} cover preview',
   aiTplAppliesToNew:
     'Your existing slides stay as they are. This template applies to slides the AI makes from now on.',
+  aiTplAppliesOnGenerate:
+    'Template selected. Enter a topic below and the AI will build slides in this style.',
+  aiTplApplyToExisting: 'Apply to current slides',
+  aiTplApplyExistingPrompt:
+    'Apply the selected template to all existing slides while keeping all existing text and data.',
   aiTplFontsNotice:
     'Template fonts are included in this app. Other programs such as PowerPoint may show a different font.',
   aiTplOpenFonts: 'Open fonts folder',

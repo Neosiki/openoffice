@@ -26,8 +26,8 @@ A voice note records a meeting, an interview or a lecture and turns it into text
 
 ## Turn it into text
 
-- The first time, you are asked to download the speech models, about 500 MB. After that this works without the internet.
-- It understands 14 languages, among them English, Korean, Japanese and Chinese, and tells up to 8 speakers apart.
+- The first time, you are asked to download the speech models, about 150 MB. After that this works without the internet. A language you have not used before needs its own model, about 40 MB, once.
+- It understands all 22 languages this app can be shown in, and tells up to 8 speakers apart. Choose the spoken language on the start screen; at first it is the language of the app.
 - How long this takes depends on your computer. You can go on working, and correct the text that is already there.
 - A computer that is plugged in and has memory to spare (16 GB or more in all) begins while you are still recording. So even a long recording has its text soon after it ends.
 - The text is not perfect. Names, numbers and places where several people talk at once are often wrong. Press the time beside a paragraph to listen from there.

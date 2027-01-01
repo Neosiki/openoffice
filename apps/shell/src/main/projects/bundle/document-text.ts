@@ -57,18 +57,19 @@ function lineUnits(text: string): TextUnit[] {
 const MAX_XML_BYTES = 56 * 1024 * 1024
 const ZIPPED: ReadonlySet<string> = new Set(['docx', 'xlsx', 'xlsm', 'pptx', 'hwpx'])
 
-function holdsTooMuch(ext: string, bytes: Uint8Array): boolean {
+export function holdsTooMuch(ext: string, bytes: Uint8Array, most = MAX_XML_BYTES): boolean {
   if (!ZIPPED.has(ext)) return false
   try {
     const parts = openZip(bytes).entries.filter(({ name }) => /\.xml$/i.test(name))
-    return parts.reduce((sum, { size }) => sum + size, 0) > MAX_XML_BYTES
+    return parts.reduce((sum, { size }) => sum + size, 0) > most
   } catch {
     // its reader says what is wrong with it
     return false
   }
 }
 
-async function isHiding(ext: string, bytes: Uint8Array, text: DocumentText | null) {
+/** Whether it holds a mark that hides something from AIs, or nobody can say that it holds none */
+export async function isHiding(ext: string, bytes: Uint8Array, text: DocumentText | null) {
   if (!HANGUL.has(ext)) return (await hidingMarksOf(`x.${ext}`, bytes)) !== 'none'
   // a Hangul file whose memos nobody could look at
   if (!text) return true

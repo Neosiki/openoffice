@@ -43,7 +43,7 @@ builtIn('datetime', 22, 77)
 builtIn('any', 34, 35, 55, 56)
 
 /** The first section of a format code without quoted and escaped characters */
-function bareCode(code: string): string {
+export function bareCode(code: string): string {
   let out = ''
   let quoted = false
   for (let at = 0; at < code.length; at++) {

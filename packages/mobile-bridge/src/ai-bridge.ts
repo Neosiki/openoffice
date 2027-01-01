@@ -1,9 +1,9 @@
 import type {
-  AgentMessage,
   AgentStreamCallbacks,
   AgentStreamHandle,
   AgentStreamRequest,
   AgentTransport,
+  KeptAgentMessage,
 } from '@genoffice/agent-core'
 import {
   AI_PROVIDERS,
@@ -952,6 +952,7 @@ async function importKeyProviderProtocols() {
     runError,
     effort,
     freePartner,
+    freePartnerRules,
   ] = await Promise.all([
     import('../../ai-provider/src/protocols/openai-compatible'),
     import('../../ai-provider/src/protocols/openai-responses'),
@@ -962,6 +963,7 @@ async function importKeyProviderProtocols() {
     import('../../ai-provider/src/run-error'),
     import('../../ai-provider/src/key-effort'),
     import('../../ai-provider/src/free-partner/stream'),
+    import('../../ai-provider/src/free-partner'),
   ])
   return {
     streamOpenAiCompatible: openAiCompatible.streamOpenAiCompatible,
@@ -973,6 +975,7 @@ async function importKeyProviderProtocols() {
     aiStreamErrorFields: runError.aiStreamErrorFields,
     keyEffortBody: effort.keyEffortBody,
     streamFreePartner: freePartner.streamFreePartner,
+    solarAnswer: freePartnerRules.solarAnswer,
   }
 }
 
@@ -1030,6 +1033,8 @@ interface TurnContext {
   readonly callbacks: AgentStreamCallbacks
   readonly options: MobileAgentTransportOptions
   readonly signal: AbortSignal
+  /** what `onDone` says about who answers this turn; empty until the provider is known */
+  readonly answer: { meta?: { solar?: true } }
   /** settles the turn once (running the cleanups first); later calls do nothing */
   finish(fn: () => void): void
   isFinished(): boolean
@@ -1210,6 +1215,8 @@ function runKeyProviderStream(
       // read before the wire id replaces the model: the table is by the listed id
       const effortBody = pc.keyEffortBody(provider, config, endpoint.protocol)
       if (endpoint.model) config = { ...config, model: endpoint.model }
+      // whose answer this turn is: the conversation keeps it (agent-core answer-source.ts)
+      turn.answer.meta = pc.solarAnswer(provider, config.model)
       const maxTokens = options.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS
       let stopReason: string | undefined
       const cb = {
@@ -1245,9 +1252,11 @@ function runKeyProviderStream(
       const protocols = pc
       if (endpoint.protocol === 'upstage-free') {
         // as PC stream.ts: the free client sends (its token, answer codes, quota), one cap
-        await protocols.streamFreePartner(config, request.system, messages, tools, maxTokens, cb)
+        await protocols.streamFreePartner(config, request.system, messages, tools, maxTokens, cb, {
+          solarOnly: request.solarOnly === true,
+        })
         if (stopReason) callbacks.onStopReason?.(stopReason)
-        turn.finish(() => callbacks.onDone())
+        turn.finish(() => callbacks.onDone(turn.answer.meta))
         return
       }
       await protocols.withOutputCapFallback(baseUrl, config.model, maxTokens, (cap) => {
@@ -1307,11 +1316,11 @@ function runKeyProviderStream(
         }
       })
       if (stopReason) callbacks.onStopReason?.(stopReason)
-      turn.finish(() => callbacks.onDone())
+      turn.finish(() => callbacks.onDone(turn.answer.meta))
     } catch (err) {
       if (turn.isFinished()) return
       if (signal.aborted) {
-        turn.finish(() => callbacks.onDone())
+        turn.finish(() => callbacks.onDone(turn.answer.meta))
         return
       }
       const pcFields: PcStreamErrorFields = pc ? pc.aiStreamErrorFields(err) : {}
@@ -1363,6 +1372,7 @@ export function createMobileAgentTransport(
         request,
         callbacks,
         options,
+        answer: {},
         signal: controller.signal,
         finish(fn) {
           if (finished) return
@@ -1393,7 +1403,7 @@ export function createMobileAgentTransport(
           if (finished || controller.signal.aborted) return
           controller.abort()
           if (rustStarted) void client.cancelAiStream(requestId).catch(() => {})
-          turn.finish(() => callbacks.onDone())
+          turn.finish(() => callbacks.onDone(turn.answer.meta))
         },
       }
     },
@@ -1406,21 +1416,21 @@ export function createMobileAgentTransport(
  */
 export class MobileAiMemoryStore {
   private docKey: string | null = null
-  private messages: AgentMessage[] = []
+  private messages: KeptAgentMessage[] = []
 
   getDocKey(): string | null {
     return this.docKey
   }
 
-  getMessages(): readonly AgentMessage[] {
+  getMessages(): readonly KeptAgentMessage[] {
     return this.messages
   }
 
-  setMessages(next: readonly AgentMessage[]): void {
+  setMessages(next: readonly KeptAgentMessage[]): void {
     this.messages = [...next]
   }
 
-  append(message: AgentMessage): void {
+  append(message: KeptAgentMessage): void {
     this.messages = [...this.messages, message]
   }
 

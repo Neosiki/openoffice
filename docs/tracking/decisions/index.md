@@ -234,6 +234,7 @@
 | [0239](0239-free-partner-provider.md)                         | 로그인 없는 Solar Free(Upstage 제공)를 사람이 켜야 쓰는 제공자로 더하고, 토큰은 뒷단에만 둔다                     | 2026-12-11 |
 | [0240](0240-hwp-form-review.md)                               | 한글 양식을 작성 직전과 비교하고, PC에서 빈칸을 한 곳씩 보완한다                                                  | 2026-12-13 |
 | [0241](0241-html-infographics.md)                             | HTML AI가 인포그래픽 12종을 고르고, 앱이 근거를 원문과 대조해 정적 그림으로 넣는다                                | 2026-12-16 |
+| [0242](0242-slides-infographics.md)                           | 슬라이드 AI도 인포그래픽 12종을 쓰고, 9종은 도형 묶음, 막대·선·도넛은 PowerPoint 차트로 넣는다                    | 2026-12-17 |
 | [0243](0243-pdf-pii-mask.md)                                  | PDF 도구에 "개인정보 가리기"를 더해 찾기→검토→지운 PDF·가명 글을 만들고, 잔여 메타데이터까지 지운다               | 2026-12-18 |
 | [0244](0244-mobile-settings-pages.md)                         | 모바일 설정을 짧은 첫 화면과 안쪽 화면으로 나누고, 지우기 전에 묻는다(0239의 설정 안 동의 칸 자리를 바꿈)         | 2026-12-19 |
 | [0245](0245-image-editor.md)                                  | 사진·그림 편집기는 Rust 엔진을 새로 짜고, 사람과 AI가 같은 편집 명령을 쓴다                                       | 2026-12-19 |
@@ -297,3 +298,12 @@
 | [0304](0304-table-pen-and-command-search.md)                  | 표의 펜과 지우개는 PowerPoint에서 잰 대로 나누고 합치고, 명령 찾기는 진짜 단추를 누른다                           | 2026-12-29 |
 | [0305](0305-compare-two-decks.md)                             | 두 덱의 비교는 지금도 다른 것만 보여 주고, 고른 것만 가져온다                                                     | 2026-12-29 |
 | [0306](0306-pattern-fill-and-cell-effects.md)                 | 무늬는 쪽에 붙어 있고, 셀의 입체는 잰 표로 그리고, 표의 효과는 표 전체에 건다                                     | 2026-12-29 |
+| [0307](0307-change-documents-in-a-project.md)                 | 프로젝트의 AI는 있는 문서를 사람이 본 계획으로만, 글과 줄만 고친다                                                | 2026-12-29 |
+| [0308](0308-text-effects-from-letter-outlines.md)             | 휜 글과 글의 효과는 글자의 윤곽으로 그린다                                                                        | 2026-12-29 |
+| [0309](0309-3d-models-and-screenshots.md)                     | 3D 모델은 PowerPoint에서 잰 카메라로 그리고, 스크린샷은 창의 제 크기로 찍는다                                     | 2026-12-29 |
+| [0310](0310-open-documents-from-a-web-link.md)                | 웹 페이지의 링크로 문서를 연다. 링크는 주소만 나르고, 받기 전에 늘 묻는다                                         | 2026-12-30 |
+| [0311](0311-connect-other-ai-apps.md)                         | 설정 → 연동에서 AI 프로그램마다 [연결] 하나로 MCP를 등록하고, 손으로 하는 길은 한 곳에 접는다                     | 2026-12-17 |
+| [0312](0312-webdav-servers-on-pc.md)                          | PC에서 WebDAV 서버(NAS, Nextcloud)의 파일을 사본으로 열고, 바뀌지 않았을 때만 올린다                              | 2026-12-31 |
+| [0313](0313-dictation-on-this-computer.md)                    | AI 창에서 말로 적는다. 소리는 이 PC에서만 글로 옮기고, 보내는 것은 사람이 한다                                    |
+| [0314](0314-font-weights-by-office-names.md)                  | 글꼴의 굵기는 목록에서 펼쳐 고르고, 파일에는 Office가 부르는 이름으로 적는다                                      | 2026-12-31 |
+| [0315](0315-write-down-speech-with-tinyasr.md)                | 받아쓰기는 언어마다 작은 모델(TinyASR)로 하고, 화자별로 잘라 듣는다                                               | 2026-12-31 |

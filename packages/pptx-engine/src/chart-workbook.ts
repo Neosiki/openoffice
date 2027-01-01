@@ -29,8 +29,8 @@ export const colLetter = (i: number): string => {
 export interface ChartWorkbookData {
   categories: string[]
   series: Array<{ name: string; values: (number | null | undefined)[] }>
-  /** column A as numbers instead of category names: a scatter chart's x values */
-  xValues?: number[]
+  /** column A as numbers instead of category names: a scatter chart's x values (null = empty cell) */
+  xValues?: Array<number | null>
 }
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -56,11 +56,9 @@ export function chartWorkbookParts({
   const dataRows = categories.map((category, i) => {
     const rowNum = i + 2
     const x = xValues?.[i]
-    const cells = [
-      x !== undefined
-        ? `<c r="A${rowNum}"><v>${x}</v></c>`
-        : `<c r="A${rowNum}" t="s"><v>${si(category)}</v></c>`,
-    ]
+    const cells: string[] = []
+    if (x === undefined) cells.push(`<c r="A${rowNum}" t="s"><v>${si(category)}</v></c>`)
+    else if (x !== null) cells.push(`<c r="A${rowNum}"><v>${x}</v></c>`)
     series.forEach((ser, j) => {
       const val = ser.values[i]
       if (val != null && Number.isFinite(val)) {

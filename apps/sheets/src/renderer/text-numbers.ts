@@ -84,7 +84,8 @@ export function textNumber(source: string): number | null {
   if (text !== source && PLAIN_NUMBER.test(text)) return written(text)
   if (GROUPED_NUMBER.test(text)) return written(text.replaceAll(',', ''))
   const percentage = PERCENTAGE.exec(text)
-  if (percentage) return written(percentage[1]!)! / 100
+  // Apply the scale while reading the digits, before an oversized mantissa can overflow.
+  if (percentage) return written(percentage[1]! + 'e-2')
   const time = TIME_TEXT.exec(text)
   if (time) return partOfDay(time[1]!, time[2]!, time[3])
   const half = TWELVE_HOUR_TIME.exec(text)
@@ -109,9 +110,10 @@ export function textNumber(source: string): number | null {
  * kin. With a space before it a date or a time is a mere text there.
  */
 export function soughtNumber(text: string): number | null {
-  const isAfterSpace = text.startsWith(' ')
-  const isMoment = [DATE_TEXT, TIME_TEXT, TWELVE_HOUR_TIME].some((form) => form.test(text))
-  return isAfterSpace && isMoment ? null : textNumber(text)
+  if (!text.startsWith(' ')) return textNumber(text)
+  const normalized = halfWidth(text)
+  const isMoment = [DATE_TEXT, TIME_TEXT, TWELVE_HOUR_TIME].some((form) => form.test(normalized))
+  return isMoment ? null : textNumber(normalized)
 }
 
 /**

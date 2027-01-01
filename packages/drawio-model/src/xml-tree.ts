@@ -220,11 +220,17 @@ export function escapeXmlText(value: string): string {
     .replace(/>/g, '&gt;')
 }
 
+function decodeCodePoint(code: number, whole: string): string {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : whole
+}
+
 /** Decodes the five XML entities and character references in raw character data. */
 export function decodeXmlText(raw: string): string {
-  return raw.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (_match, ref: string) => {
-    if (ref.startsWith('#x')) return String.fromCodePoint(parseInt(ref.slice(2), 16))
-    if (ref.startsWith('#')) return String.fromCodePoint(parseInt(ref.slice(1), 10))
+  return raw.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (match, ref: string) => {
+    if (ref.startsWith('#x')) return decodeCodePoint(parseInt(ref.slice(2), 16), match)
+    if (ref.startsWith('#')) return decodeCodePoint(parseInt(ref.slice(1), 10), match)
     return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[ref]!
   })
 }

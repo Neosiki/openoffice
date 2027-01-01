@@ -59,6 +59,8 @@ describe('localFileName', () => {
   it('replaces characters and names Windows refuses', () => {
     expect(localFileName('a/b:c?.pdf', '.pdf')).toBe('a_b_c_.pdf')
     expect(localFileName('CON', '.docx')).toBe('_CON.docx')
+    expect(localFileName('NUL.txt', '.pdf')).toBe('_NUL.txt.pdf')
+    expect(localFileName('com1.log', '.docx')).toBe('_com1.log.docx')
     expect(localFileName('trailing. ', '.md')).toBe('trailing.md')
     expect(localFileName('', '.md')).toBe('document.md')
   })

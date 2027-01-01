@@ -19,6 +19,7 @@ import type { BundleChange } from './file'
 import { AlignMarks } from './marks'
 import { PreviewStore, type PreviewInput } from './preview'
 import { ChangedDocuments } from './revert'
+import { Revisions, type RevisionDeps } from './revisions'
 import { standing } from './standing'
 import type { BundleDocument, BundleReader } from './types'
 
@@ -26,7 +27,8 @@ import type { BundleDocument, BundleReader } from './types'
  * Shows the places that hold an old value, changes the documents after the person's click,
  * and takes that back (decision 0287).
  *
- * This is the part of the app that changes documents nobody has open. Three rules hold for
+ * With `revisions.ts`, which puts in what an AI was asked to change, this is the part of the app
+ * that changes documents nobody has open. Three rules hold for
  * every write: it is decided inside the write whether the file may be written at all
  * (`standing.ts`), the bytes of before and a record are on disk first (`copies.ts`), and a
  * failure leaves the file as it was (`document-write.ts`).
@@ -73,6 +75,11 @@ export interface AlignerDeps {
   reopenFile(path: string): Promise<'ok' | 'stuck' | 'none'>
   /** The file changed: lists and the search index read it again */
   noteWritten(path: string): void
+  /**
+   * Asked right before other shared values are written into a document, or are taken back out;
+   * what it answers with is called right after that
+   */
+  aligning?(projectId: ProjectId, relPath: string): Promise<() => Promise<void>>
   /** Asks the person where to save a copy; null when they changed their mind */
   chooseExportPath(suggestedName: string): Promise<string | null>
   /** Never gets text of a document */
@@ -92,6 +99,8 @@ export interface Aligner {
   forgetKept(projectId: ProjectId, only: { shared?: string; path?: string }): Promise<BundleDone>
   /** Unconfirmed changed places per document, also of documents that are gone */
   unconfirmed(projectId: ProjectId): Promise<Record<string, number>>
+  /** Of the same, what AIs did */
+  byAi(projectId: ProjectId): ReturnType<CopyStore['byAi']>
   /** Every document of which a copy from before some change is kept, whatever it is by now */
   copied(projectId: ProjectId): Promise<string[]>
   changes(projectId: ProjectId, relPath: string): Promise<ChangeList | null>
@@ -103,6 +112,8 @@ export interface Aligner {
     options: { force: boolean },
   ): Promise<RevertResult>
   exportCopy(projectId: ProjectId, relPath: string): Promise<BundleDone>
+  /** What an AI is asked to change in the documents */
+  revisions: Revisions
   /** The document has a password now: nothing of it may stay readable in the copies */
   forgetProtected(path: string): Promise<void>
   /** The unconfirmed changed places of a document, over every project that holds it */
@@ -115,7 +126,7 @@ export interface Aligner {
   cleanUp(): Promise<void>
 }
 
-export function createAligner(deps: AlignerDeps): Aligner {
+export function createAligner(deps: RevisionDeps): Aligner {
   const copies = new CopyStore(deps)
   const writer = new DocumentWriter(deps)
   const marks = new AlignMarks(deps, copies)
@@ -136,12 +147,14 @@ export function createAligner(deps: AlignerDeps): Aligner {
     keep: (projectId, previewId, placeIds) => alignment.keep(projectId, previewId, placeIds),
     forgetKept: (projectId, only) => alignment.forgetKept(projectId, only),
     unconfirmed: (projectId) => copies.unconfirmed(projectId),
+    byAi: (projectId) => copies.byAi(projectId),
     copied: (projectId) => copies.copied(projectId),
     changes: (projectId, relPath) => changed.changes(projectId, relPath),
     confirm: (projectId, relPath) => changed.confirm(projectId, relPath),
     revert: (projectId, relPath, options) => changed.revert(projectId, relPath, options),
     undoRevert: (projectId, relPath, options) => changed.undoRevert(projectId, relPath, options),
     exportCopy: (projectId, relPath) => changed.exportCopy(projectId, relPath),
+    revisions: new Revisions(deps, { copies, writer, marks }),
     forgetProtected: (path) => changed.forgetProtected(path),
     marksOf: (path) => marks.of(path),
     onMarksChanged: (listener) => marks.onChanged(listener),

@@ -114,6 +114,8 @@ export const zhTW = {
   aiVaultResetNotice: '裝置的安全金鑰已變更，已儲存的 AI 連線資訊已刪除。請重新連線。',
   aiKeyStoreUnavailable: '暫時無法確認。請再試一次。',
   aiKeyStoreSaveBlocked: '暫時無法儲存。請稍後再試一次。',
+  aiFreeSolarKeyStore:
+    '裝置的安全儲存空間暫時無法使用，未能啟動 Solar Free。請解鎖裝置，稍後再試一次。如果問題持續，請重新啟動裝置。',
   aiPlaceholderAsk: '詢問這份文件',
   aiNewChat: '新對話',
   aiNewChatTitle: '開始新對話？',

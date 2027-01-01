@@ -31,6 +31,9 @@ export interface TextSpec {
     /** a bullet colour (0xBBGGRR) and whether fBulletHasColor says the bullet uses it */
     bulletColorRgb?: number
     bulletHasColor?: boolean
+    /** BulletSize: >0 percent of the text, <0 absolute points; fBulletHasSize defaults on */
+    bulletSize?: number
+    bulletHasSize?: boolean
   }
   /** MetaCharacter atoms (record type + the position of the '*' they stand for) */
   metaChars?: Array<{ type: number; position: number }>
@@ -198,10 +201,22 @@ function styleTextProp(length: number, style: NonNullable<TextSpec['style']>): U
   const paragraph: Uint8Array[] = [u32(length + 1), u16(0)]
   let pMask = 0
   const pFields: Uint8Array[] = []
-  if (style.bullet !== undefined || style.bulletHasColor !== undefined) {
+  if (
+    style.bullet !== undefined ||
+    style.bulletHasColor !== undefined ||
+    style.bulletHasSize !== undefined ||
+    style.bulletSize !== undefined
+  ) {
+    const hasSize = style.bulletHasSize ?? style.bulletSize !== undefined
     pMask |=
-      (style.bullet !== undefined ? 0x0001 : 0) | (style.bulletHasColor !== undefined ? 0x0004 : 0)
-    pFields.push(u16((style.bullet ? 1 : 0) | (style.bulletHasColor ? 4 : 0)))
+      (style.bullet !== undefined ? 0x0001 : 0) |
+      (style.bulletHasColor !== undefined ? 0x0004 : 0) |
+      (style.bulletHasSize !== undefined || style.bulletSize !== undefined ? 0x0008 : 0)
+    pFields.push(u16((style.bullet ? 1 : 0) | (style.bulletHasColor ? 4 : 0) | (hasSize ? 8 : 0)))
+  }
+  if (style.bulletSize !== undefined) {
+    pMask |= 0x0040
+    pFields.push(i16(style.bulletSize))
   }
   if (style.bulletColorRgb !== undefined) {
     pMask |= 0x0020

@@ -116,6 +116,7 @@ export const vi = {
   saveStateDirty: 'Chưa lưu',
   saveStateSaving: 'Đang lưu…',
   saveStateFailed: 'Không lưu được',
+  doneSaveCancelled: 'Đã hủy lưu. Các thay đổi chưa được lưu vào tệp.',
   readonlyShareNotice: 'Không thể ghi đè tệp chia sẻ tạm thời. Hãy dùng Lưu thành.',
   hwpTrackingDroppedNotice: 'Đã mở theo văn bản hiện tại; lịch sử thay đổi sẽ không giữ khi lưu.',
   hwpProtectedSaveError: 'Không thể lưu tài liệu HWP có mật khẩu hoặc bản phân phối.',

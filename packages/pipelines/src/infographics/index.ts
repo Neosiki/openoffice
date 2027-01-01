@@ -1,5 +1,6 @@
 /**
- * Infographic kinds, request checks and figure math shared by the editors.
+ * Infographic kinds, request checks, document alignment, the
+ * in-figure phrases and figure math shared by the editors.
  *
  * This entry runs unchanged in a browser renderer: it imports only files of
  * its own folder, no Node module, document engine or UI package
@@ -33,6 +34,23 @@ export {
   type InfographicVerification,
   type VerifyInfographicOptions,
 } from './verify'
+export {
+  alignEvidencePieces,
+  alignSequences,
+  INFOGRAPHIC_ALIGN_LIMITS,
+  survivingEvidence,
+  WITHHELD_MARK,
+  type EvidencePieceAlignment,
+  type InfographicAlignLimits,
+} from './align'
+export {
+  hasInfographicSampleNotice,
+  INFOGRAPHIC_PHRASE_LANGS,
+  INFOGRAPHIC_PHRASES,
+  infographicPhraseForm,
+  type InfographicPhraseLang,
+  type InfographicPhrases,
+} from './phrases'
 export {
   decimalsOf,
   progressToTarget,

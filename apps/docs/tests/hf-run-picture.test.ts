@@ -63,6 +63,17 @@ describe('inline picture after a header tab', () => {
 })
 
 describe('pictures survive header text edits', () => {
+  it('applyHfText keeps a picture whose paragraph has no line in the new text', () => {
+    const title: HfParagraph = { align: 'center', runs: [{ text: 'Title' }] }
+    const logo: HfParagraph = { align: 'center', runs: [{ text: '', image: picture }] }
+    const gone: HfParagraph = { align: 'center', runs: [{ text: 'second line' }] }
+    const edited = applyHfText({ text: 'Title', paras: [title, logo, gone] }, 'New title')
+    expect(edited.paras?.map((p) => p.runs)).toEqual([
+      [{ text: 'New title' }],
+      [{ text: '', image: picture }],
+    ])
+  })
+
   it('applyHfText keeps a leading picture first and a trailing one last', () => {
     const lead: HfParagraph = { runs: [{ text: '', image: picture }, { text: 'Title' }] }
     const trail: HfParagraph = { runs: [{ text: 'Title\t' }, { text: '', image: picture }] }

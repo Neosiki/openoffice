@@ -56,9 +56,29 @@ const objectAt = (slide: RenderSlide, x: number, y: number) =>
 
 const NONE: InheritedGuides = { layout: [], master: [] }
 
+/** Whether the pointer is on the frame of a picked object, out to the edge of its handles */
+export const onPickedFrame = (
+  slide: RenderSlide,
+  picked: readonly string[],
+  x: number,
+  y: number,
+  reach: number,
+): boolean =>
+  slide.nodes.some(
+    ({ sourceId, box }) =>
+      picked.includes(sourceId) &&
+      x >= box.x - reach &&
+      x <= box.x + box.w + reach &&
+      y >= box.y - reach &&
+      y <= box.y + box.h + reach,
+  )
+/** Half a handle, in pixels of the screen */
+const HANDLE_REACH = 8
+
 export function useViewTools({
   slide,
   current,
+  selectedIds,
   path,
   deck,
   masterOpen,
@@ -72,6 +92,7 @@ export function useViewTools({
 }: {
   slide: RenderSlide | undefined
   current: number
+  selectedIds: readonly string[]
   path: string | null
   /** changes whenever another deck is open */
   deck: unknown
@@ -112,7 +133,8 @@ export function useViewTools({
     }
   }, [slide, current, showGuides, masterOpen])
 
-  // An object is in front of the guides: where one is, the pointer goes through to it
+  // An object is in front of the guides, and so are the handles of a picked one: where they are,
+  // the pointer goes through to them
   useEffect(() => {
     const page = pageRef.current
     if (!page || !slide || !showGuides) return
@@ -121,11 +143,15 @@ export function useViewTools({
       const at = page.getBoundingClientRect()
       const x = ((e.clientX - at.left) / at.width) * slide.widthPx
       const y = ((e.clientY - at.top) / at.height) * slide.heightPx
-      page.classList.toggle('over-object', !!objectAt(slide, x, y))
+      const reach = (HANDLE_REACH / at.width) * slide.widthPx
+      page.classList.toggle(
+        'over-object',
+        !!objectAt(slide, x, y) || onPickedFrame(slide, selectedIds, x, y, reach),
+      )
     }
     page.addEventListener('pointermove', onMove, true)
     return () => page.removeEventListener('pointermove', onMove, true)
-  }, [pageRef, slide, showGuides])
+  }, [pageRef, slide, showGuides, selectedIds])
 
   const w = slide?.widthPx ?? 0
   const h = slide?.heightPx ?? 0

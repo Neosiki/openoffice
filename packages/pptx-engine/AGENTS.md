@@ -48,6 +48,8 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`는 zip 전체를 �
 - `listEmbeddedFonts`는 내장 글꼴을 풀지 않고 부품만 돌려준다. 푸는 일(`eotToSfnt`)은 쓰는 쪽이 필요할 때 한다. 큰 한글 글꼴은 하나에 1초가 걸린다. 압축 묶음이 16MB를 넘는 글꼴은 PowerPoint도 읽지 못하므로 거절한다(`vendor/mtx/README.md`).
 - 저장할 때마다 `stripStaleEmbeddedFonts`가 돈다. 내장 글꼴 서브셋은 늘릴 수 없어서, 편집으로 서브셋에 없는 글자가 들어간 face는 떼어 낸다. 그대로 두면 서브셋을 엄격히 따르는 뷰어에서 글자가 보이지 않는다. 다만 라틴 전용 글꼴(`sfntServesEastAsian`이 거짓)은 동아시아 글자를 넣어도 떼지 않는다. 그 글자는 어차피 다른 글꼴이 그린다. 손대지 않은 덱은 영향이 없다.
 - 요소 영속 id는 요소 자신의 `p:cNvPr` 안에서만 찾는다. `a16:creationId`가 있으면 `e_<GUID 앞 8자>`, 없으면 `e_<cNvPr id>`다. 그룹 조각에는 자식의 바이트가 들어 있어서 범위를 좁히지 않으면 그룹이 자식의 GUID를 물려받는다. GUID를 새긴 뒤에도 예전 `e_<cNvPr id>` 형태는 별칭으로 계속 통한다.
+- **3D 모델의 회전 순서, 틀, 화각은 PowerPoint에서 잰 규칙이다(`model3d-view.ts`, 결정 0309).** 원본의 순서(XYZ)로 되돌리지 않는다. 틀의 크기를 바꾸는 곳은 `am3d:objViewport`도 같은 비율로 바꿔야 한다(`syncModel3dFrame`, `setModel3dView`). 규칙은 다시 재서 `ppt-model3d.json`과 함께 고친다.
+- **워드아트 변형의 곡선은 규격의 정의에서 읽는다(`text-warps.ts`, `text-warp.ts`, 결정 0308).** 도형의 정의와 같은 꼴이고 표는 손으로 고치지 않는다. 곡선에 글을 맞추는 일은 `packages/pptx-render`가 한다.
 - **무늬로 채우는 편집은 `pattern-fill.ts`의 `patternFillXml`을 거친다(결정 0306).** 지금 파일에 있는 `a:pattFill`에서 고르지 않은 색의 노드를 그대로 가져오므로, 무늬만 바꿀 때 테마 연결이 남는다. 표의 효과는 `a:tblPr`의 목록이고, 비어 있어도 표 스타일의 효과를 끈다.
 - 레이아웃 관계를 잃은 손상된 슬라이드는 열기를 거부하지 않고 첫 마스터의 레이아웃으로 그린다. 가운데 제목 자리표시자가 있으면 제목 레이아웃, 아니면 첫 레이아웃이다.
 - 어두운 마스터는 색 이름을 바꿔 매핑한다(`clrMap`). 색을 풀기 전에 매핑부터 세운다.
@@ -89,6 +91,8 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`는 zip 전체를 �
 - **연결선의 끝은 도형이 그려지는 자리에 놓는다.** 연결선 따라가기 자체는 원본의 `connector-follow.ts`다. 우리 수정은 `drawnPoint`·`memberFrame`으로, 배율이 걸린 그룹 안쪽 도형의 자리를 렌더러와 같은 규칙으로 셈한다. 배율 규칙은 `pptx-render`의 `buildGroup`·`placeTransform`과 같아야 한다. `chExt`가 0이거나 없으면 그룹 자신의 `ext`로 대신하고(배율이 걸린 그룹 안에서는 바깥 배율이 된다), 음수면 1:1이다. 90도 단위가 아닌 각도는 렌더러와 같은 근사다. 같은 `cNvPr` id가 겹치면 최상위 요소가 이긴다. 시험: `tests/connector-follow-group.test.ts`.
 - **그룹 안쪽 도형의 위치·뒤집기를 XML에 쓸 수 없으면 실패로 알린다.** `editGroupChildTransform`·`flipGroupChild`는 고칠 xfrm 자리가 없으면(`p:xfrm` 없는 `graphicFrame`, 자기 xfrm이 없는 중첩 그룹 등) `false`를 돌려주고 모델·그룹 XML·`structureDirty`를 그대로 둔다. 전에는 모델만 바뀐 채 `true`였다. 이미 같은 값이라 XML이 그대로인 것은 성공이다. 시험: 같은 파일.
 - **확장자 등록은 대소문자를 가리지 않는다.** `[Content_Types].xml`의 `Default`에 `JPG`와 `jpg`가 함께 있으면 PowerPoint가 파일을 열지 못한다. 그림과 영상을 넣을 때 `hasDefaultFor`가 대소문자 없이 견주고, 이미 겹친 덱은 저장할 때 `dropRepeatedDefaults`가 하나만 남긴다. 시험: `tests/repeated-extension.test.ts`.
+- **차트를 고칠 때 스스로 적은 글자색과 데이터 표시 형식을 지킨다(결정 0242).** `NewChartOptions.dataLabelFormat`(64자 이하, `General` 아님)은 데이터 표시만의 `c:numFmt`이고, 없으면 `numberFormat`을 따른다. 다시 만들 때(`editChartElement`)는 `c:chartSpace`의 `c:txPr`에 RGB로 적힌 글자색(`textColor`)과 데이터 표시가 스스로 적은 형식을 지킨다. 테마 색과 옛 `c:style` 41~48의 흰 글자는 고정 색으로 바꾸지 않으려고 넘기지 않는다. 슬라이드 AI의 인포그래픽 차트가 `textSizePt` 14, 덱 글자색, `#,##0`을 쓴다. 시험: `tests/chart-text-size.test.ts`, `tests/chart-text-color-format.test.ts`.
+- **차트의 빈 칸은 고친 뒤에도 빈 칸이다(저장소 주인 결정, 2026-12-31).** 원본은 `chartDataRows`가 빈 값을 0으로 읽어, 모양만 바꿔도 파일과 내장 통합 문서에 0이 적힌다. 여기서는 `getChartElementData`와 `editChartElement`의 `series.values`에서 `null`이 빈 칸이고, 분산형의 빈 X는 빈 글이다. 0으로 채우지 않는다. 빈 칸을 어떻게 그릴지(`c:dispBlanksAs`)도 파일에 있던 대로 둔다(`blanksAs`, 없었으면 적지 않음). 시험: `tests/chart-empty-cells.test.ts`.
 
 ## 테스트
 

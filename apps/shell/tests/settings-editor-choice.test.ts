@@ -264,7 +264,7 @@ describe('Settings → Editors and AI: which sections show', () => {
 
   it('leaves the MCP servers card out of Integrations while AI is off', async () => {
     await open(fakeChoice({ aiFeatures: false }), { section: 'integrations' })
-    expect(host.querySelector('.set-intg-hero')).toBeTruthy()
+    expect(host.querySelector('[data-testid="intg-programs"]')).toBeTruthy()
     expect(host.querySelector('[data-testid="mcp-servers"]')).toBeNull()
     act(() => root.unmount())
     root = createRoot(host)

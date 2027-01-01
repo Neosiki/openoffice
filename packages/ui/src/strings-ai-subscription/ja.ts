@@ -65,6 +65,8 @@ export const ja = {
     '{provider} のプログラムが独自のツールを有効にしたまま起動したため、安全のため実行を停止しました。',
   errMeteredNotAccepted:
     '{provider} の接続は従量課金のログインで、まだ許可されていません。接続設定で「それでも使用」を選ぶと使えます。',
+  errSafetyNotConfirmed: '{provider} の安全設定を確認できなかったため、開始しませんでした。',
+  errReasonLabel: '理由:',
   errNeedsUpdate:
     '{provider} のプログラムが古く、この機能を利用できません。更新してからもう一度お試しください。',
   errHeadlessLimit: '自動呼び出しの 1 時間あたりの上限に達しました。',
@@ -223,7 +225,8 @@ export const ja = {
   errSolarMonth: '今月のSolar Free 提供分を使い切りました。来月また使えます。',
   errSolarShared:
     '今日は複数のネットワークで使われたため、このネットワークでは無料利用が制限されました。今日すでに使ったネットワークでは引き続き使えます。',
-  errSolarTooNew: '無料利用がしばらく制限されています。数時間後にもう一度お試しください。',
+  errSolarTooNew:
+    '無料利用が一時的に制限されています。新しく開始してから最長1日間、制限されることがあります。アプリを削除して再インストールすると、待ち時間が最初からやり直しになります。',
   errSolarRevoked:
     '無料利用の権限が取り消されました。設定 → AI でSolar Free をもう一度オンにしてください。',
   errSolarRegion:

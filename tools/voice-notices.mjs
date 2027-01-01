@@ -81,12 +81,15 @@ resources/native. They are built with the crates below and with libopus.
 
   out += sub('Speech models')
   out += `
-Silero VAD ships with the speech engine. The other two are not in this package: the app
-fetches them when the person first asks to have speech written down.
+Silero VAD is a part of ieum-voice-tool. The models that write down speech and that tell
+voices apart are not in this package: the app fetches them when the person first asks to
+have speech written down.
 `
-  const licenses = join(root, 'vendor/speech-kit/licenses')
-  for (const file of readdirSync(licenses).sort()) {
-    out += sub(`Speech models: ${file}`) + `${read(join(licenses, file))}\n`
+  const files = ['vendor/tinyasr/licenses', 'vendor/speech-kit/licenses'].flatMap((dir) =>
+    readdirSync(join(root, dir)).map((file) => [file, join(root, dir, file)]),
+  )
+  for (const [file, path] of new Map(files)) {
+    out += sub(`Speech models: ${file}`) + `${read(path)}\n`
   }
   return out + sub('Microsoft Visual C++ runtime (Windows)') + `${VC_RUNTIME}\n`
 }

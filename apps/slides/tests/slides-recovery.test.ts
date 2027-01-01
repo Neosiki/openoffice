@@ -422,6 +422,22 @@ describe('writing copies', () => {
     expect(reopened.deck.slides.length).toBeGreaterThan(0)
   })
 
+  it('says with the save that an edit made while the file was written is still unsaved', async () => {
+    const path = makeDeckFile()
+    const tab = new FakeContents(214)
+    await call(tab, 'slides:open-path', path, FIT)
+    const target = join(dirname(path), 'late-edit.pptx')
+    const saveAs = () => {
+      showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: target })
+      return call(tab, 'slides:save-as', 'late-edit.pptx')
+    }
+    hoisted.beforeRecentRead = async () => {
+      call(tab, 'slides:add-blank-slide', { sourceIndex: 0, before: false, fitWidthPx: FIT })
+    }
+    expect(await saveAs()).toMatchObject({ ok: true, dirty: true })
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true, dirty: false })
+  })
+
   it('sets, changes and removes the open password only on a manual save', async () => {
     const path = makeDeckFile()
     const tab = new FakeContents(213)
@@ -431,11 +447,11 @@ describe('writing copies', () => {
       pending: true,
       willProtect: true,
     })
-    expect(await call(tab, 'slides:save', true)).toMatchObject({ ok: true, passwordPending: true })
+    expect(await call(tab, 'slides:save', true)).toMatchObject({ ok: true, dirty: true })
     expect(isEncryptedOoxml(readFileSync(path))).toBe(false)
     expect(await call(tab, 'slides:is-dirty')).toBe(true)
 
-    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true, passwordPending: false })
+    expect(await call(tab, 'slides:save')).toMatchObject({ ok: true, dirty: false })
     const first = readFileSync(path)
     expect(isEncryptedOoxml(first)).toBe(true)
     expect(

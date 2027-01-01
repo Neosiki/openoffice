@@ -86,6 +86,14 @@ describe('parseWikiHeads', () => {
 })
 
 describe('this document as the fragment source', () => {
+  it('keeps an exponent on a heading when completing a link in the same note', () => {
+    const { editor } = openDoc('# x^2\n\n## A^beta ^part')
+    expect(docFragmentItems(editor.state.doc, '')).toEqual([
+      { kind: 'heading', text: 'x^2', level: 1 },
+      { kind: 'heading', text: 'A^beta', level: 2 },
+    ])
+  })
+
   const editorOf = () => {
     const { editor } = openDoc('# Alpha\n\nBody line. ^b1\n\n## Second')
     return editor

@@ -374,11 +374,15 @@ function ensureCliBundleCarriesAppVersion() {
 // build/bundled-python.lock.json and copied to resources/python by the
 // per-platform extraResources entries below (`${arch}` expands per pack, so
 // each mac arch package gets its own runtime, not a shared fat one).
-// A target whose runtime cannot be prepared (offline, PyPI or GitHub down, no
-// pinned runtime for it, e.g. Windows ARM64) is packaged WITHOUT Python: the
-// folder is removed so a stale one cannot ship, electron-builder skips the
-// absent source, and the app's self-check reports the runtime unavailable.
+// A dropped connection is tried again. When the runtime still cannot be
+// prepared (PyPI or GitHub down, no pinned runtime for the target, e.g.
+// Windows ARM64), a Windows or Mac pack stops. A Linux one, and any pack with
+// IEUM_ALLOW_NO_PYTHON=1, goes on WITHOUT Python: the folder is removed so a
+// stale one cannot ship, electron-builder skips the absent source, and the
+// app's self-check reports the runtime unavailable.
 const PYTHON_RUNTIME_DIR = join(__dirname, 'python-runtime')
+// seconds between the tries, as long as build/mac-notarize.cjs waits
+const PYTHON_RETRY_DELAYS = '15,30,60,120'
 
 // builder-util's Arch enum, by value
 const ARCH_NAMES = ['ia32', 'x64', 'armv7l', 'arm64', 'universal']
@@ -388,11 +392,22 @@ function prepareBundledPython(context) {
   // every real pack names its arch; a context without one has no runtime to prepare
   if (!arch) return
   const key = `${context.electronPlatformName}-${arch}`
+  // IEUM_ALLOW_NO_PYTHON=1 is the explicit escape hatch for offline local
+  // packs, which have no connection to wait for either
+  const mayGoWithout = process.env.IEUM_ALLOW_NO_PYTHON === '1'
+  const tool = (name) => join(__dirname, '../../tools', name)
+  const retry = [
+    tool('retry-on-network-error.mjs'),
+    '--delays',
+    PYTHON_RETRY_DELAYS,
+    process.execPath,
+  ]
   try {
     execFileSync(
       process.execPath,
       [
-        join(__dirname, '../../tools/prepare-bundled-python.mjs'),
+        ...(mayGoWithout ? [] : retry),
+        tool('prepare-bundled-python.mjs'),
         '--platform',
         context.electronPlatformName,
         '--arch',
@@ -402,10 +417,8 @@ function prepareBundledPython(context) {
     )
   } catch (err) {
     rmSync(join(PYTHON_RUNTIME_DIR, key), { recursive: true, force: true })
-    // Windows is the platform the owner checks, so a Windows pack without
-    // Python is a broken pack, not a degraded one; IEUM_ALLOW_NO_PYTHON=1 is
-    // the explicit escape hatch for offline local packs.
-    if (context.electronPlatformName === 'win32' && process.env.IEUM_ALLOW_NO_PYTHON !== '1') {
+    // a Windows or Mac pack without Python is a broken pack, not a degraded one
+    if (context.electronPlatformName !== 'linux' && !mayGoWithout) {
       throw new Error(
         `the bundled Python runtime for ${key} could not be prepared ` +
           `(set IEUM_ALLOW_NO_PYTHON=1 to pack without it): ` +
@@ -458,8 +471,8 @@ function machOFilesIn(dir) {
 // 0196). This afterSign check makes that a packaging guarantee: every
 // executable and library in the shipped runtime must carry a valid signature
 // and, for a Developer ID build, that identity with hardened runtime, or the
-// build fails before notarization results are trusted. A pack without Python
-// passes with a warning.
+// build fails before the app is notarized. A pack without Python
+// (IEUM_ALLOW_NO_PYTHON=1) passes with a warning.
 function verifyBundledPythonSignatures(context) {
   if (context.electronPlatformName !== 'darwin') return
   const pyDir = join(packagedResourcesDir(context), 'python')
@@ -826,6 +839,9 @@ const FILE_ASSOCIATIONS = [
 const config = {
   appId: APP_ID,
   productName: PRODUCT_NAME,
+  // Document links from web pages (src/main/web-open.ts). macOS and Linux
+  // register the scheme from here; NSIS does it in build/installer.nsh.
+  protocols: [{ name: PRODUCT_NAME, schemes: [PACKAGED_APP_NAME], role: 'Viewer' }],
   // Resolved from the installed electron package so dependency bumps can
   // never leave a stale hard-coded pin behind (packaging would silently ship
   // the old runtime).
@@ -1098,7 +1114,8 @@ const config = {
     gatekeeperAssess: false,
     entitlements: voice.macEntitlements ?? 'build/entitlements.mac.plist',
     entitlementsInherit: voice.macEntitlements ?? 'build/entitlements.mac.plist',
-    notarize: true,
+    // afterSign notarizes (build/mac-notarize.cjs)
+    notarize: false,
     extraResources: [
       {
         from: '../sheets/native/xlsx-engine/target/release/xlsx-sidecar',
@@ -1328,6 +1345,11 @@ const config = {
   },
   afterSign: async (context) => {
     verifyBundledPythonSignatures(context)
+    // after the checks above, before the dmg and the zip are made from the app
+    if (context.electronPlatformName === 'darwin' && process.env.GENOFFICE_MAC_SIGN === '1') {
+      const { notarize } = require(join(__dirname, 'build/mac-notarize.cjs'))
+      await notarize(join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`))
+    }
   },
   beforePack: async (context) => {
     prepareBundledPython(context)
@@ -1414,21 +1436,22 @@ if (winSignMode) {
 // The release build sets GENOFFICE_MAC_SIGN=1 with the Developer ID
 // certificate in CSC_LINK / CSC_KEY_PASSWORD and the App Store Connect key in
 // APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER: the app is signed with
-// hardened runtime and notarized, and build/notarize-dmg.js notarizes and
-// staples each dmg. Any other build (a fork's pull request, a local build
-// without the certificate) stays signed ad hoc as before (decision 0031):
+// hardened runtime, the afterSign hook notarizes it, and
+// build/notarize-dmg.js notarizes and staples each dmg. Both go through
+// build/mac-notarize.cjs, which survives a dropped connection;
+// electron-builder's own notarization does not, so it stays off. Any other
+// build (a fork's pull request, a local build without the certificate) stays
+// signed ad hoc as before (decision 0031):
 // Apple Silicon needs some signature before it runs a binary at all, and
 // hardened runtime stays off because, signed ad hoc, its library validation
 // rejects the Electron frameworks.
 if (process.env.GENOFFICE_MAC_SIGN === '1') {
   delete config.mac.identity
   config.mac.hardenedRuntime = true
-  config.mac.notarize = true
   config.dmg.sign = true
 } else {
   config.mac.identity = '-'
   config.mac.hardenedRuntime = false
-  config.mac.notarize = false
   config.dmg.sign = false
 }
 // Every dmg names its CPU (decision 0065). electron-builder leaves the arch

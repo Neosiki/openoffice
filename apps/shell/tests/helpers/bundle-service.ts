@@ -27,6 +27,7 @@ import {
   type BundleService,
   type BundleServiceDeps,
 } from '../../src/main/projects/bundle/service'
+import { reviserOver } from '../../src/main/projects/bundle/revise/reviser'
 import { STATE_FILE } from '../../src/main/projects/bundle/state'
 import type { BundleReader } from '../../src/main/projects/bundle/types'
 import { createCachedFileLister } from '../../src/main/projects/project-files'
@@ -55,11 +56,15 @@ export class ServiceWorld {
   readonly changed: string[] = []
   readonly opened: string[] = []
   readonly reopened: string[] = []
+  /** documents whose tabs do not open them again */
+  readonly stuck = new Set<string>()
   readonly states = new Map<string, OpenState>()
   readonly cloudOnly = new Set<string>()
   readonly sources = new Map<string, string[]>()
   readonly indexed = new Map<string, string>()
   recent: string[] = []
+  /** documents the person checked the changes of */
+  readonly confirmed: string[] = []
   unsaved: string[] | 'unknown' = []
   language: 'ko' | 'en' | 'ja' = 'ko'
   time = Date.now()
@@ -92,6 +97,7 @@ export class ServiceWorld {
     this.deps = {
       guide: this.guide,
       reader: this.reader,
+      reviser: reviserOver(this.thread),
       dataDir: this.userData,
       statePath: this.statePath,
       writeState: writeJsonAtomic,
@@ -119,10 +125,12 @@ export class ServiceWorld {
       openPathsOf: () => [],
       reopenFile: async (path) => {
         this.reopened.push(path)
+        if (this.stuck.has(path)) return 'stuck'
         return this.states.has(path) ? 'ok' : 'none'
       },
       openDocument: async (path) => this.opened.push(path) > 0,
       openWorkspace: () => ({ status: 'ok' }),
+      changesConfirmed: (_id, path) => void this.confirmed.push(path),
       chooseExportPath: async () => null,
       language: () => this.language,
       changed: (id) => void this.changed.push(id),

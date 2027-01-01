@@ -27,7 +27,7 @@ Un projet s’ouvre dans son propre onglet, où vous gardez cohérents les docum
 Ouvrez un projet depuis **Projets** sur l’Accueil, ou avec **Ouvrir le projet** dans un panneau IA. La conversation du projet est à gauche et vos documents sont au centre.
 
 - **Documents que vous créez** : les documents à garder cohérents entre eux. La première fois, l’onglet vous demande de les choisir. **Passer** remet ce choix à plus tard. Tant que moins de deux documents sont choisis, **Choisir les documents**, sous **Contenu commun**, le rouvre ; ensuite, c’est le bouton **Documents**. Une fois le choix fait, les documents créés par l’IA dans ce projet et ceux du dossier que vous modifiez et enregistrez dans l’application s’ajoutent d’eux-mêmes.
-- **Documents de référence** : les autres fichiers. L’harmonisation ne les modifie jamais. Pour passer un document d’une liste à l’autre, faites glisser sa ligne ou utilisez son menu. Il reste là où vous l’avez mis.
+- **Documents de référence** : les autres fichiers. L’harmonisation ne les modifie jamais, et l’IA non plus, sauf si vous appuyez sur **Commencer** dans un plan. Pour passer un document d’une liste à l’autre, faites glisser sa ligne ou utilisez son menu. Il reste là où vous l’avez mis.
 - Chaque ligne indique ce qu’il reste à faire : anciens endroits, endroits modifiés à vérifier, ou **Harmonisation impossible** avec la raison, par exemple un mot de passe, des modifications non enregistrées ou un autre programme qui utilise le fichier. L’Accueil affiche ces nombres à côté du nom du projet.
 - Vous pouvez afficher cet onglet à côté d’un document en vue partagée, mais pas le déplacer dans une fenêtre à part.
 
@@ -63,8 +63,8 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 
 ## Endroits modifiés et retour en arrière
 
-- L’application garde une copie d’avant chaque harmonisation. Appuyez sur **Vérifier** dans la ligne du document pour voir ses endroits modifiés.
-- **Revenir en arrière** remet le fichier dans l’état d’avant la dernière harmonisation, même après avoir fermé l’application. Si vous avez modifié le document depuis, elle vous le demande d’abord, car ces modifications disparaissent aussi. Le contenu commun garde sa valeur. **Rétablir l’harmonisation** remet l’harmonisation en place.
+- L’application garde une copie du document d’avant chaque modification, que vous l’ayez harmonisé ou fait modifier par l’IA. Appuyez sur **Vérifier** dans la ligne du document pour voir ses endroits modifiés.
+- **Revenir en arrière** remet le fichier dans l’état d’avant la dernière modification, même après avoir fermé l’application. Si vous avez modifié le document depuis, elle vous le demande d’abord, car ce que vous avez fait disparaît aussi. Le contenu commun garde sa valeur. **Rétablir les modifications** remet la modification en place.
 - **Vérification terminée** supprime les copies. Elles sont de toute façon supprimées au bout de 30 jours.
 - À l’ouverture du document, les endroits modifiés sont marqués en jaune jusqu’à ce que vous appuyiez sur **Vérification terminée** ou **Revenir en arrière**, ou que vous y fassiez une nouvelle demande à l’IA. Ces marques ne sont jamais enregistrées, imprimées ni exportées. Certains endroits, comme les en-têtes et les pieds de page, n’ont pas de marque.
 
@@ -83,9 +83,9 @@ Le **Contenu commun** réunit ce que plusieurs documents ont en commun : dates, 
 
 ## Confier du travail
 
-Dans la conversation du projet, écrivez par exemple « Prépare les documents de cette année à partir de l’atelier de printemps de l’an dernier ». L’IA répartit le travail en documents, et l’application les rédige sous forme de nouveaux fichiers. Les documents que vous avez déjà ne sont pas modifiés. Vous pouvez confier jusqu’à huit documents Hangul, Word, Excel, PowerPoint et Markdown à la fois.
+Dans la conversation du projet, écrivez par exemple « Prépare les documents de cette année à partir de l’atelier de printemps de l’an dernier ». L’IA répartit le travail en documents, et l’application les rédige en arrière-plan. Il peut s’agir de nouveaux documents ou de modifications dans ceux que vous avez déjà, comme expliqué plus bas sous **Modifier les documents que vous avez déjà**. Vous pouvez confier jusqu’à douze documents Hangul, Word, Excel, PowerPoint et Markdown à la fois.
 
-- S’il y a au moins deux documents, ou des valeurs pour le contenu commun, **À vérifier avant de commencer** s’ouvre d’abord. Utilisez **Retirer** pour un document dont vous ne voulez pas et **Modifier** pour une date ou un lieu, puis appuyez sur **Commencer**. Rien n’est rédigé avant. Un document seul commence tout de suite.
+- S’il y a au moins deux documents, des valeurs pour le contenu commun, ou un document existant à modifier, **À vérifier avant de commencer** s’ouvre d’abord. Utilisez **Retirer** pour un document dont vous ne voulez pas et **Modifier** pour une date ou un lieu, puis appuyez sur **Commencer**. Rien n’est rédigé avant. Un seul nouveau document commence tout de suite.
 - **L’un après l’autre** termine un document avant de passer au suivant. **En même temps** est plus rapide, mais la limite de votre abonnement est aussi atteinte plus tôt, et les autres documents attendent si le PC manque de mémoire. Les IA gratuites, les IA de votre propre PC, Antigravity et GitHub Copilot rédigent un seul document à la fois.
 - La rédaction continue quand vous ouvrez d’autres documents ou fermez l’onglet du projet. Les lignes sous **Documents que vous créez** montrent où en est chacun, et **Arrêter** interrompt la rédaction.
 - Quand une information ne figure dans aucun fichier, l’IA pose ses questions une fois par document. Appuyez sur **Répondre** dans la ligne du document. Ce que vous laissez sans réponse reste dans le document sous la forme ○○○.
@@ -94,6 +94,19 @@ Dans la conversation du projet, écrivez par exemple « Prépare les documents d
 - Un document terminé porte la mention **Nouveau document** jusqu’à ce que vous l’ouvriez. Ouvrez-le et vérifiez que ce que l’IA a écrit est exact.
 - L’IA qui rédige les documents ne lit que les fichiers de ce projet. Elle ne peut ni chercher sur le Web ni ajouter de photos, et elle n’utilise aucun de vos serveurs MCP ni aucune de vos compétences.
 - Les nouveaux documents sont enregistrés en haut du dossier de projet. Ce qui est déjà rédigé et vos réponses restent uniquement sur ce PC, jusqu’à la création du document.
+
+## Modifier les documents que vous avez déjà
+
+Dans la conversation du projet, écrivez par exemple « Le déjeuner devient un buffet, mets-le dans les documents » : l’IA trouve les documents qui en parlent et les modifie. Avant toute modification d’un document que vous avez déjà, le plan s’affiche toujours, même pour un seul document, et rien ne change tant que vous n’avez pas appuyé sur **Commencer**.
+
+- Demandez « le rapport de cette année à partir de celui de l’an dernier », et l’IA modifie une copie. L’ancien document reste tel quel, et la mise en forme, les tableaux et les images sont conservés dans le nouveau. Dans le plan, vous pouvez passer de **Modifier une copie** à **Rédiger à neuf**.
+- L’IA modifie le texte, les paragraphes et les lignes de tableau, et dans les fichiers Excel les valeurs, les formules et les lignes. Elle ne peut pas modifier la mise en forme, les images, les graphiques ni les colonnes d’un tableau, ni ajouter de nouveaux tableaux ou de nouvelles diapositives. Pour cela, ouvrez le document et modifiez-le directement.
+- Vous pouvez continuer à écrire dans le document et l’enregistrer pendant que l’IA y travaille. S’il contient des modifications non enregistrées, l’IA attend que vous enregistriez. Si un autre programme comme Word l’a ouvert, elle attend qu’il y soit fermé. Quand les modifications sont insérées, un document que vous avez ouvert est rouvert, et vous ne pouvez plus annuler ce que vous y aviez fait avant.
+- Quand c’est terminé, appuyez sur **Vérifier** dans la ligne du document pour voir chaque endroit que l’IA a modifié. Si tout est juste, appuyez sur **Vérification terminée**. Sinon, appuyez sur **Revenir en arrière**.
+- Les endroits que vous avez vous-même modifiés et enregistrés entre-temps restent tels que vous les avez écrits. Sous **Non inséré**, vous voyez votre texte et celui de l’IA côte à côte, et **Prendre le texte de l’IA** ne change que cet endroit. Si l’application ne trouve pas où mettre un texte, utilisez **Copier le texte** et insérez-le vous-même.
+- Les documents qui ne peuvent pas être modifiés figurent dans le plan avec la raison. Un document avec un suivi des modifications, des parties cachées à l’IA, un mot de passe ou une signature, ou qui n’est pas téléchargé sur ce PC, n’est ni modifié ni copié. D’un fichier en lecture seule, seule une copie peut être modifiée.
+- Un document que vous avez vous-même désigné comme document de référence n’est pas modifié non plus. Appuyez sur **Mettre parmi les documents que vous créez** dans le plan pour l’autoriser. Tout document de référence que l’IA modifie passe parmi les documents que vous créez.
+- Si un fichier que l’IA a lu pour l’un de ces documents change plus tard, la ligne du document vous le dit. **Mettre à jour** prépare un plan pour reprendre ces changements, et rien ne change tant que vous n’avez pas appuyé sur **Commencer**. Avec **Laisser tel quel**, ce changement ne vous est plus signalé.
 
 ## Consignes et mémoire
 
@@ -128,7 +141,7 @@ Dans la conversation du projet, écrivez par exemple « Prépare les documents d
 **Paramètres**, en haut de l’onglet du projet, ouvre ce qui suit.
 
 - **Général** : le nom (le changer ne renomme pas le dossier), le chemin du dossier, **Ouvrir dans l’Explorateur de fichiers** (sur Mac, **Afficher dans le Finder**), l’état, et si l’IA lit `AGENTS.md` et `CLAUDE.md` et tient une mémoire. Quand le projet est utilisé sans consignes, **Utiliser aussi les consignes** apparaît.
-- **Confier du travail** : s’il faut afficher le plan avant de commencer, l’ordre de rédaction et le nombre de documents en même temps, s’il faut empêcher la mise en veille du PC pendant la rédaction, et les notifications. Sous **IA à utiliser**, vous pouvez choisir une IA pour la conversation de ce projet et une autre pour la rédaction des documents. Ces réglages restent uniquement sur ce PC.
+- **Confier du travail** : s’il faut afficher le plan avant de commencer (il s’affiche toujours avant la modification d’un document que vous avez déjà), l’ordre de rédaction et le nombre de documents en même temps, s’il faut empêcher la mise en veille du PC pendant la rédaction, et les notifications. Sous **IA à utiliser**, vous pouvez choisir une IA pour la conversation de ce projet et une autre pour la rédaction des documents. Ces réglages restent uniquement sur ce PC.
 - **Consignes** : la zone des consignes, et les `AGENTS.md` et `CLAUDE.md` lus avec elle.
 - **Mémoire** : la liste des notes, **Tout modifier** et **Mettre en ordre**.
 - **Fichiers** : les fichiers que voit l’IA et ceux qui lui sont cachés. Cliquez sur un nom de fichier pour l’ouvrir.
@@ -139,7 +152,7 @@ Dans la conversation du projet, écrivez par exemple « Prépare les documents d
 
 - Les consignes, la mémoire, le contenu commun et les conversations sont conservées sous forme de fichiers texte dans un dossier `.ieumoffice`, à l’intérieur du dossier de projet. Déplacez le dossier ou copiez-le sur un autre PC, et elles suivent. Sur l’autre PC, choisissez-le une fois avec **Ajouter un dossier** dans un panneau IA, ou **Utiliser un dossier existant** sur l’écran Projets de l’Accueil.
 - Le dossier `.ieumoffice` n’est créé que lorsqu’il y a quelque chose à écrire. Vous pouvez ouvrir et modifier ses fichiers dans le Bloc-notes.
-- Les copies d’avant une harmonisation restent sur ce PC et non dans le dossier : un autre PC ne peut donc pas revenir sur cette harmonisation.
+- Les copies d’avant une modification restent sur ce PC et non dans le dossier : un autre PC ne peut donc pas revenir sur cette modification. Le texte des fichiers que l’IA a lus pour créer ou modifier un document reste aussi sur ce PC, pour que l’application sache si l’un d’eux change.
 - Ce que vous tapez dans une conversation peut se retrouver dans la mémoire. Pour écarter quelque chose, supprimez-le avec **Effacer** sur la ligne « Mémorisé », ou désactivez la mémoire.
 - Si vous choisissez un dossier synchronisé comme projet, ses consignes, sa mémoire et ses conversations sont aussi envoyées vers ce service. L’application vous le dit une fois, la première fois que vous le choisissez.
 - Dans un dossier partagé utilisé par plusieurs personnes, la mémoire et les conversations peuvent se mélanger.

@@ -124,6 +124,8 @@ export const ms = {
     'Kunci keselamatan peranti telah berubah, jadi maklumat sambungan AI yang disimpan telah dipadam. Sila sambung semula.',
   aiKeyStoreUnavailable: 'Tidak dapat menyemak sekarang. Cuba lagi.',
   aiKeyStoreSaveBlocked: 'Tidak dapat menyimpan sekarang. Cuba lagi sebentar nanti.',
+  aiFreeSolarKeyStore:
+    'Solar Free tidak dapat dimulakan kerana storan selamat peranti tidak tersedia sekarang. Buka kunci peranti dan cuba lagi sebentar nanti. Jika ia berterusan, mulakan semula peranti.',
   aiPlaceholderAsk: 'Tanya tentang dokumen',
   aiNewChat: 'Sembang baharu',
   aiNewChatTitle: 'Mulakan sembang baharu?',

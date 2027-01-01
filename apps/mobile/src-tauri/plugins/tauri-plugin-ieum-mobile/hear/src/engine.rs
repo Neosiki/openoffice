@@ -1,19 +1,18 @@
-//! The speech engine, and what of it is used here.
+//! The two speech engines, and what of them is used here.
 
+use std::path::PathBuf;
 use std::thread::available_parallelism;
 
+use ieum_voice_words::Unusable;
 use transcribe_cpp::{
     Backend, CancelToken, DiarizeOptions, DiarizeSession, DiarizeSessionOptions, Error, Model,
-    ModelOptions, RunOptions, Session, SessionOptions, TimestampKind, Transcript, TranscriptStyle,
-    VadOptions, VadSession, VadSessionOptions,
+    ModelOptions,
 };
 
 use crate::Trouble;
-use crate::detect;
 use crate::heard::Stretch;
-use crate::level::level;
 use crate::models::{self, Models};
-use crate::pieces::{Ear, Heard, Span};
+use crate::pieces::{Ear, Token};
 
 /// Gives the sound part by part, and nothing when it is over.
 pub type Parts<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<f32>>, Trouble>;
@@ -22,8 +21,8 @@ pub type Parts<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<f32>>, Trouble>;
 /// more than one large model in memory.
 pub trait Engine: Send {
     fn voices(&mut self) -> Result<Box<dyn Voices>, Trouble>;
-    /// `language`: one of the model's codes, or `None` to let it find out.
-    fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble>;
+    /// `language`: a code that [`models::language`] gives.
+    fn words(&mut self, language: &'static str) -> Result<Box<dyn Ear>, Trouble>;
 }
 
 pub trait Voices {
@@ -47,39 +46,14 @@ fn threads_on(cores: usize) -> usize {
     }
 }
 
-fn threads() -> i32 {
-    let cores = available_parallelism().map_or(1, usize::from);
-    i32::try_from(threads_on(cores)).unwrap_or(1)
+fn threads() -> usize {
+    threads_on(available_parallelism().map_or(1, usize::from))
 }
 
 fn trouble(e: Error) -> Trouble {
     match e {
         Error::Aborted { .. } => Trouble::Stopped,
-        Error::OutputTruncated {
-            partial: Some(partial),
-            ..
-        }
-        | Error::OutputRepetition {
-            partial: Some(partial),
-            ..
-        } => Trouble::Cut(Box::new(heard(*partial))),
         _ => Trouble::Engine,
-    }
-}
-
-fn heard(result: Transcript) -> Heard {
-    let stretches = result
-        .segments
-        .into_iter()
-        .map(|s| (s.t0_ms, s.t1_ms, s.text));
-    let words = result
-        .words
-        .into_iter()
-        .map(|w| (w.t0_ms, w.t1_ms, w.text, w.seg_index));
-    Heard {
-        text: result.text,
-        stretches: stretches.collect(),
-        words: words.collect(),
     }
 }
 
@@ -89,57 +63,47 @@ impl Speech {
         Self { models, stop }
     }
 
-    fn load(&self, model: &models::Model) -> Result<Model, Trouble> {
-        let path = self.models.find(model).ok_or(Trouble::NoModel)?;
-        let options = ModelOptions {
-            backend: Backend::Cpu,
-            ..Default::default()
-        };
-        Model::load_with(path, &options).map_err(|_| {
-            if self.models.drop_damaged(model) {
-                Trouble::NoModel
-            } else {
-                Trouble::Model
-            }
-        })
+    fn path(&self, model: &models::Model) -> Result<PathBuf, Trouble> {
+        self.models.find(model).ok_or(Trouble::NoModel)
+    }
+
+    /// The engine would not take it.
+    fn refused(&self, model: &models::Model) -> Trouble {
+        if self.models.drop_damaged(model) {
+            Trouble::NoModel
+        } else {
+            Trouble::Model
+        }
     }
 }
 
 impl Engine for Speech {
     fn voices(&mut self) -> Result<Box<dyn Voices>, Trouble> {
-        let model = self.load(&models::DIARIZE)?;
+        let path = self.path(&models::DIARIZE)?;
+        let options = ModelOptions {
+            backend: Backend::Cpu,
+            ..Default::default()
+        };
+        let model = Model::load_with(path, &options).map_err(|_| self.refused(&models::DIARIZE))?;
         let mut session = model
             .diarize_session_with(&DiarizeSessionOptions {
-                n_threads: threads(),
+                n_threads: i32::try_from(threads()).unwrap_or(1),
             })
             .map_err(trouble)?;
         session.set_cancel_token(&self.stop);
         Ok(Box::new(session))
     }
 
-    fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble> {
-        let detector = self.load(&models::DETECT)?;
-        let model = self.load(self.models.transcribe())?;
-        let detector = detector
-            .vad_session_with(&VadSessionOptions { n_threads: 1 })
-            .map_err(trouble)?;
-        let options = SessionOptions {
-            n_threads: threads(),
-            ..Default::default()
-        };
-        let mut session = model.session_with(&options).map_err(trouble)?;
-        session.set_cancel_token(&self.stop);
-        let how = RunOptions {
-            timestamps: TimestampKind::Word,
-            // Fillers and words said twice are left out.
-            transcript_style: TranscriptStyle::Clean,
-            language: language.map(str::to_owned),
-            ..Default::default()
+    fn words(&mut self, language: &'static str) -> Result<Box<dyn Ear>, Trouble> {
+        let model = models::transcribe(language).ok_or(Trouble::Model)?;
+        let loaded = ieum_voice_words::load(&self.path(model)?, threads());
+        let Ok(Ok(models)) = loaded else {
+            return Err(self.refused(model));
         };
         Ok(Box::new(Words {
-            detector,
-            session,
-            how,
+            models,
+            language,
+            stop: self.stop.clone(),
         }))
     }
 }
@@ -162,33 +126,22 @@ impl Voices for DiarizeSession {
 }
 
 struct Words {
-    detector: VadSession,
-    session: Session,
-    how: RunOptions,
+    models: ieum_voice_words::Models,
+    language: &'static str,
+    stop: CancelToken,
 }
 
 impl Ear for Words {
-    fn transcribe(&mut self, pcm: &[f32]) -> Result<Heard, Trouble> {
-        self.session.run(pcm, &self.how).map(heard).map_err(trouble)
-    }
-
-    fn find_speech(&mut self, pcm: &[f32]) -> Result<Vec<Span>, Trouble> {
-        if pcm.is_empty() {
-            return Ok(Vec::new());
+    /// It cannot be interrupted, but what it is given is short.
+    fn hear(&mut self, pcm: &[f32]) -> Result<Vec<Token>, Trouble> {
+        if self.stop.is_cancelled() {
+            return Err(Trouble::Stopped);
         }
-        let options = VadOptions {
-            threshold: detect::THRESHOLD,
-            min_speech_ms: detect::MIN_SPEECH_MS,
-            min_silence_ms: detect::MIN_SILENCE_MS,
-            speech_pad_ms: detect::PAD_MS,
-            ..Default::default()
-        };
-        let found = self.detector.run(&level(pcm), &options).map_err(trouble)?;
-        let segments = found
-            .segments
-            .iter()
-            .map(|s| (s.start_sample, s.end_sample));
-        Ok(detect::spans(segments, pcm.len()))
+        let heard = ieum_voice_words::hear(&self.models, self.language, pcm);
+        if self.stop.is_cancelled() {
+            return Err(Trouble::Stopped);
+        }
+        heard.map_err(|Unusable| Trouble::Engine)
     }
 }
 

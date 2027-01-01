@@ -118,6 +118,7 @@ export const it = {
   saveStateDirty: 'Non salvato',
   saveStateSaving: 'Salvataggio…',
   saveStateFailed: 'Salvataggio non riuscito',
+  doneSaveCancelled: 'Salvataggio annullato. Le modifiche non sono ancora in un file.',
   readonlyShareNotice:
     'I file condivisi temporanei non possono essere sovrascritti. Usa Salva con nome.',
   hwpTrackingDroppedNotice:

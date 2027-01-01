@@ -66,7 +66,8 @@ export function tokenizeFootnoteDefinition(
       continue
     }
     if (line[0] === '\t' || /^ {4}/.test(line)) {
-      bodyLines.push(...pendingBlanks, line[0] === '\t' ? line.slice(1) : line.slice(4))
+      for (const blank of pendingBlanks) bodyLines.push(blank)
+      bodyLines.push(line[0] === '\t' ? line.slice(1) : line.slice(4))
       pendingBlanks = []
       keptEnd = end
       pos = end

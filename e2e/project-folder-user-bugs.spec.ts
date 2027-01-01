@@ -60,9 +60,10 @@ async function setup(name: string): Promise<Setup> {
   return { launched, app, page, tab, proj, run }
 }
 
+// While the AI answers, the same button is [Stop]: wait for [Send] to be back.
 async function send(page: Page, text: string): Promise<void> {
   await page.locator('.ai-composer textarea').first().fill(text)
-  await page.locator('.ai-composer .ai-send-btn').first().click()
+  await page.locator('.ai-composer .ai-send-btn:not(.ai-stop-btn)').first().click()
 }
 
 async function openDoc(s: Setup, file: string, urlPart: string): Promise<Page> {

@@ -27,7 +27,7 @@ Dự án mở trong một tab riêng, nơi bạn giữ cho các tài liệu củ
 Mở dự án từ **Dự án** ở Trang chủ hoặc bằng **Mở dự án** trong bảng AI. Bên trái là trò chuyện của dự án, ở giữa là các tài liệu của bạn.
 
 - **Tài liệu bạn soạn** là những tài liệu được giữ khớp với nhau. Lần đầu, tab sẽ yêu cầu bạn chọn. **Bỏ qua** để lại sau. Khi mới chọn chưa đến hai tài liệu, **Chọn tài liệu** trong phần **Nội dung dùng chung** mở lại phần chọn. Từ hai tài liệu trở lên, hãy dùng nút **Tài liệu**. Sau khi chọn, tài liệu do AI tạo trong dự án này và tài liệu trong thư mục mà bạn sửa rồi lưu trong ứng dụng sẽ tự được thêm vào.
-- **Tài liệu tham khảo** là các tệp còn lại. Việc thống nhất không bao giờ thay đổi chúng. Kéo hàng hoặc dùng menu của hàng để chuyển tài liệu giữa hai danh sách. Tài liệu ở nguyên nơi bạn đặt.
+- **Tài liệu tham khảo** là các tệp còn lại. Việc thống nhất không bao giờ thay đổi chúng, và AI cũng không thay đổi trừ khi bạn nhấn **Bắt đầu** trong một kế hoạch. Kéo hàng hoặc dùng menu của hàng để chuyển tài liệu giữa hai danh sách. Tài liệu ở nguyên nơi bạn đặt.
 - Mỗi hàng cho biết còn việc gì: chỗ còn nội dung cũ, chỗ đã đổi cần kiểm tra, hoặc **Không thống nhất được** kèm lý do, chẳng hạn có mật khẩu, có thay đổi chưa lưu hay chương trình khác đang dùng tệp. Trang chủ hiện các con số này cạnh tên dự án.
 - Bạn có thể đặt tab cạnh một tài liệu ở chế độ chia đôi, nhưng không chuyển được sang cửa sổ riêng.
 
@@ -63,8 +63,8 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 
 ## Chỗ đã đổi và quay lại
 
-- Ứng dụng giữ một bản sao từ trước mỗi lần thống nhất. Nhấn **Kiểm tra** ở hàng của tài liệu để xem các chỗ đã đổi.
-- **Quay lại như trước** đưa tệp về trạng thái trước lần thống nhất gần nhất, kể cả sau khi đã đóng ứng dụng. Nếu bạn đã sửa tài liệu sau đó, ứng dụng hỏi trước, vì những chỗ sửa ấy cũng mất theo. Nội dung dùng chung giữ nguyên giá trị. **Thống nhất lại** khôi phục lần thống nhất đó.
+- Ứng dụng giữ một bản sao của tài liệu từ trước mỗi lần thay đổi, dù bạn thống nhất tài liệu hay nhờ AI sửa. Nhấn **Kiểm tra** ở hàng của tài liệu để xem các chỗ đã đổi.
+- **Quay lại như trước** đưa tệp về trạng thái trước lần thay đổi gần nhất, kể cả sau khi đã đóng ứng dụng. Nếu bạn đã sửa tài liệu sau đó, ứng dụng hỏi trước, vì những chỗ sửa ấy cũng mất theo. Nội dung dùng chung giữ nguyên giá trị. **Hủy việc quay lại** khôi phục lần thay đổi đó.
 - **Đã kiểm tra xong** xóa các bản sao. Dù sao chúng cũng bị xóa sau 30 ngày.
 - Khi mở tài liệu, các chỗ đã đổi được tô vàng cho đến khi bạn nhấn **Đã kiểm tra xong** hoặc **Quay lại như trước**, hoặc gửi yêu cầu mới cho AI ở đó. Phần tô này không bao giờ được lưu, in hay xuất ra. Một số chỗ, như đầu trang và chân trang, không được tô.
 
@@ -83,9 +83,9 @@ Khi xong, ứng dụng đọc lại tài liệu và cho biết còn sót gì. �
 
 ## Giao việc
 
-Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài liệu hội thảo mùa xuân năm ngoái, chuẩn bị tài liệu cho năm nay". AI chia công việc thành từng tài liệu, và ứng dụng viết chúng thành các tệp mới. Các tài liệu bạn đang có không bị thay đổi. Mỗi lần bạn có thể giao tối đa tám tài liệu Hangul, Word, Excel, PowerPoint và Markdown.
+Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài liệu hội thảo mùa xuân năm ngoái, chuẩn bị tài liệu cho năm nay". AI chia công việc thành từng tài liệu, và ứng dụng viết chúng ở chế độ nền. Đó có thể là tài liệu mới, hoặc là thay đổi trong tài liệu bạn đang có như mô tả ở phần **Sửa tài liệu đang có** bên dưới. Mỗi lần bạn có thể giao tối đa mười hai tài liệu Hangul, Word, Excel, PowerPoint và Markdown.
 
-- Khi có từ hai tài liệu trở lên, hoặc có giá trị cần đưa vào nội dung dùng chung, màn hình **Hãy kiểm tra trước khi bắt đầu** sẽ mở ra trước. Dùng **Bỏ** với tài liệu bạn không cần và **Sửa** với ngày hoặc địa điểm, rồi nhấn **Bắt đầu**. Trước đó không có gì được viết. Nếu chỉ có một tài liệu thì việc viết bắt đầu ngay.
+- Khi có từ hai tài liệu trở lên, có giá trị cần đưa vào nội dung dùng chung, hoặc cần sửa một tài liệu đang có, màn hình **Hãy kiểm tra trước khi bắt đầu** sẽ mở ra trước. Dùng **Bỏ** với tài liệu bạn không cần và **Sửa** với ngày hoặc địa điểm, rồi nhấn **Bắt đầu**. Trước đó không có gì được viết. Nếu chỉ có một tài liệu mới thì việc viết bắt đầu ngay.
 - **Lần lượt** viết xong một tài liệu rồi mới viết tài liệu tiếp theo. **Cùng lúc** xong sớm hơn nhưng hạn mức gói đăng ký cũng hết nhanh hơn, và các tài liệu còn lại sẽ chờ nếu máy thiếu bộ nhớ. AI miễn phí, AI chạy trên máy của bạn, Antigravity và GitHub Copilot chỉ viết mỗi lần một tài liệu.
 - Việc viết vẫn tiếp tục khi bạn mở tài liệu khác hoặc đóng tab của dự án. Các hàng trong **Tài liệu bạn soạn** cho biết mỗi tài liệu đã đến đâu, và **Dừng** sẽ dừng tài liệu đó.
 - Khi có điều không tệp nào ghi, AI hỏi một lần cho mỗi tài liệu. Nhấn **Trả lời** ở hàng của tài liệu. Những gì bạn không trả lời sẽ được ghi là ○○○ trong tài liệu.
@@ -94,6 +94,19 @@ Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài li�
 - Tài liệu đã xong được đánh dấu **Tài liệu mới** cho đến khi bạn mở. Hãy mở ra và kiểm tra xem những gì AI viết có đúng không.
 - AI viết tài liệu chỉ đọc các tệp của dự án này. Nó không tìm kiếm trên web hay thêm ảnh được, và không dùng máy chủ MCP hay kỹ năng nào của bạn.
 - Tài liệu mới được lưu ở cấp trên cùng của thư mục dự án. Phần đang viết dở và câu trả lời của bạn chỉ nằm trên máy này cho đến khi tài liệu được tạo xong.
+
+## Sửa tài liệu đang có
+
+Trong trò chuyện của dự án, hãy nói chẳng hạn "Bữa trưa đổi thành tiệc đứng rồi, đưa vào các tài liệu liên quan nhé", AI sẽ tìm những tài liệu có nhắc đến điều đó và sửa. Trước khi sửa một tài liệu đang có, kế hoạch luôn được hiển thị, kể cả khi chỉ có một tài liệu, và không có gì thay đổi cho đến khi bạn nhấn **Bắt đầu**.
+
+- Hãy nhờ "làm báo cáo năm nay từ báo cáo năm ngoái", AI sẽ sửa trên một bản sao. Tài liệu cũ vẫn giữ nguyên, còn định dạng, bảng và hình ảnh được giữ lại trong tài liệu mới. Trong kế hoạch, bạn có thể đổi từ **Sao chép rồi sửa** sang **Viết mới**.
+- AI sửa chữ, đoạn văn và hàng của bảng; trong tệp Excel thì sửa giá trị, công thức và hàng. AI không sửa được định dạng, hình ảnh, biểu đồ hay cột của bảng, và không thêm được bảng hay trang chiếu mới. Những phần đó, bạn hãy mở tài liệu ra và tự sửa.
+- Bạn vẫn có thể viết tiếp và lưu tài liệu trong khi AI đang sửa. Nếu có thay đổi chưa lưu, AI chờ đến khi bạn lưu. Nếu chương trình khác như Word đang mở tài liệu, AI chờ đến khi tài liệu được đóng ở đó. Khi các thay đổi được đưa vào, tài liệu bạn đang mở sẽ được mở lại, và bạn không hoàn tác được những gì đã làm trong đó trước đấy nữa.
+- Khi xong, nhấn **Kiểm tra** ở hàng của tài liệu để xem từng chỗ AI đã sửa. Nếu đúng, nhấn **Đã kiểm tra xong**. Nếu không, nhấn **Quay lại như trước**.
+- Những chỗ bạn tự sửa và lưu trong lúc đó vẫn giữ nguyên như bạn viết. Trong **Chỗ chưa đưa vào**, bạn thấy phần của mình và phần AI viết đặt cạnh nhau, và **Dùng phần AI viết** chỉ đổi đúng chỗ đó. Nếu ứng dụng không tìm được chỗ cho một đoạn, hãy dùng **Sao chép đoạn này** rồi tự đưa vào.
+- Những tài liệu không sửa được sẽ có trong kế hoạch kèm lý do. Tài liệu có theo dõi thay đổi, có phần được ẩn khỏi AI, có mật khẩu hoặc chữ ký, hoặc chưa tải về máy này thì không được sửa và cũng không được sao chép. Với tệp chỉ đọc, chỉ có thể sửa trên bản sao.
+- Tài liệu do chính bạn đặt làm tài liệu tham khảo cũng không bị sửa. Nhấn **Chuyển vào các tài liệu bạn soạn** trong kế hoạch để cho phép. Mọi tài liệu tham khảo được AI sửa sẽ chuyển sang các tài liệu bạn soạn.
+- Nếu sau này một tệp AI đã đọc cho một trong các tài liệu này thay đổi, hàng của tài liệu sẽ báo cho bạn. **Cập nhật theo** lập kế hoạch để đưa các thay đổi vào, và không có gì thay đổi cho đến khi bạn nhấn **Bắt đầu**. Với **Giữ nguyên**, bạn sẽ không được báo về thay đổi đó nữa.
 
 ## Chỉ dẫn và ghi nhớ
 
@@ -128,7 +141,7 @@ Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài li�
 **Cài đặt** ở phía trên tab của dự án mở các phần sau.
 
 - **Chung**: tên (đổi tên dự án không đổi tên thư mục), đường dẫn thư mục, **Mở trong File Explorer** (trên máy Mac là **Hiện trong Finder**), trạng thái, và việc AI có đọc `AGENTS.md`, `CLAUDE.md` và lưu ghi nhớ hay không. Khi dự án đang dùng mà không theo chỉ dẫn, nút **Dùng cả chỉ dẫn** sẽ hiện ra.
-- **Giao việc**: có cho xem kế hoạch trước khi bắt đầu hay không, thứ tự viết và số tài liệu viết cùng lúc, có giữ cho máy không ngủ trong khi viết hay không, và thông báo. Trong **AI sử dụng**, bạn có thể chọn một AI cho phần trò chuyện của dự án này và một AI khác để viết tài liệu. Các cài đặt này chỉ nằm trên máy này.
+- **Giao việc**: có cho xem kế hoạch trước khi bắt đầu hay không (trước khi sửa một tài liệu đang có thì kế hoạch luôn được hiển thị), thứ tự viết và số tài liệu viết cùng lúc, có giữ cho máy không ngủ trong khi viết hay không, và thông báo. Trong **AI sử dụng**, bạn có thể chọn một AI cho phần trò chuyện của dự án này và một AI khác để viết tài liệu. Các cài đặt này chỉ nằm trên máy này.
 - **Chỉ dẫn**: ô viết chỉ dẫn, cùng `AGENTS.md` và `CLAUDE.md` được đọc kèm.
 - **Ghi nhớ**: danh sách ghi chú, **Sửa tất cả** và **Sắp xếp gọn**.
 - **Tệp**: các tệp AI nhìn thấy và những tệp được giữ khỏi AI. Nhấp vào tên tệp để mở tệp đó.
@@ -139,7 +152,7 @@ Trong trò chuyện của dự án, hãy nói chẳng hạn "Dựa vào tài li�
 
 - Chỉ dẫn, ghi nhớ, nội dung dùng chung và cuộc trò chuyện được lưu dưới dạng tệp văn bản trong thư mục `.ieumoffice` bên trong thư mục dự án. Khi bạn di chuyển thư mục hoặc chép sang máy khác, chúng đi theo. Trên máy khác, chỉ cần chọn thư mục đó một lần bằng **Thêm thư mục** trong bảng AI hoặc **Dùng thư mục có sẵn** trên màn hình Dự án của Trang chủ.
 - Thư mục `.ieumoffice` chỉ được tạo khi có gì đó cần ghi. Bạn có thể mở và sửa các tệp trong đó bằng Notepad.
-- Bản sao từ trước khi thống nhất nằm trên máy này chứ không nằm trong thư mục, nên máy khác không thể quay lại lần thống nhất đó.
+- Bản sao từ trước khi thay đổi nằm trên máy này chứ không nằm trong thư mục, nên máy khác không thể quay lại lần thay đổi đó. Phần chữ của các tệp AI đã đọc để tạo hoặc sửa tài liệu cũng nằm trên máy này, để ứng dụng biết khi một trong các tệp đó thay đổi.
 - Những gì bạn gõ trong cuộc trò chuyện có thể được đưa vào ghi nhớ. Để giữ một điều nào đó lại, hãy xóa nó bằng **Xóa** trên dòng "Đã ghi nhớ", hoặc tắt ghi nhớ.
 - Nếu bạn chọn một thư mục đồng bộ làm dự án, chỉ dẫn, ghi nhớ và cuộc trò chuyện của nó cũng được tải lên dịch vụ đó. Ứng dụng báo cho bạn một lần, vào lần đầu bạn chọn.
 - Trong thư mục dùng chung của nhiều người, ghi nhớ và cuộc trò chuyện có thể bị lẫn vào nhau.

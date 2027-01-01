@@ -16,7 +16,7 @@
  */
 import { LegacyDocError, isLegacyDocError } from './errors'
 import type { FibInfo } from './fib'
-import { iterateSprms, readSprmU16, readSprmU32, readSprmU8 } from './sprm'
+import { iterateSprms, readSprmI16, readSprmU16, readSprmU32, readSprmU8 } from './sprm'
 import { borderLineAt, type BorderLine } from './tables'
 
 export interface SectionMargins {
@@ -261,6 +261,8 @@ function applySepx(draft: SectionDraft, grpprl: Uint8Array, sectionIndex: number
     const operation = sprm.opcode & 0x1ff
     const byte = readSprmU8(sprm.operand)
     const word = readSprmU16(sprm.operand)
+    // sprmSDyaTop / sprmSDyaBottom are YAS: a negative value is an exact page-edge margin
+    const signedWord = readSprmI16(sprm.operand)
     const borderSide = PAGE_BORDER_SIDES[operation]
     if (borderSide) {
       const line = pageBorderOf(sprm.operand, operation >= SPRM_S_BRC_TOP)
@@ -291,10 +293,10 @@ function applySepx(draft: SectionDraft, grpprl: Uint8Array, sectionIndex: number
         if (word !== undefined) draft.margins.right = word
         break
       case SPRM_S_DYA_TOP:
-        if (word !== undefined) draft.margins.top = word
+        if (signedWord !== undefined) draft.margins.top = signedWord
         break
       case SPRM_S_DYA_BOTTOM:
-        if (word !== undefined) draft.margins.bottom = word
+        if (signedWord !== undefined) draft.margins.bottom = signedWord
         break
       case SPRM_S_DZA_GUTTER:
         if (word !== undefined) draft.margins.gutter = word

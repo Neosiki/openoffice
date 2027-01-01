@@ -5,6 +5,7 @@
 /// fillText still draws the fallback while a face is in flight, and Univer measures a
 /// cell once, so a finished face re-lays the grid out (installTemplateFontRefresh).
 
+import { isRegisteredFontWeight } from '@genoffice/ui'
 import { TEMPLATE_FONT_FACE_REGISTRATIONS, templateFontUrl } from '@genoffice/ui/template-fonts'
 
 import { TEMPLATE_FONT_FAMILY_KEYS } from '../shared/template-font-faces'
@@ -88,7 +89,8 @@ export function workbookTemplateFontUses(
   return uses
 }
 
-/// Calls `refresh` (once per frame at most) whenever a bundled face finishes loading.
+/// Calls `refresh` (once per frame at most) whenever a bundled face, or the face of a
+/// font weight (noteFontsInUse), finishes loading.
 export function installTemplateFontRefresh(
   refresh: () => void,
   fonts:
@@ -103,7 +105,8 @@ export function installTemplateFontRefresh(
   let disposed = false
   const listener = (event: Event): void => {
     const faces = (event as FontFaceSetLoadEvent).fontfaces ?? []
-    if (!faces.some((face) => isTemplateFontFamily(face.family))) return
+    if (!faces.some(({ family }) => isTemplateFontFamily(family) || isRegisteredFontWeight(family)))
+      return
     if (queued) return
     queued = true
     schedule(() => {

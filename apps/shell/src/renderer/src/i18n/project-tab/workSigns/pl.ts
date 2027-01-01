@@ -7,5 +7,5 @@ export const pl = {
   homeStopped: 'Zatrzymane: {count}',
   homeMade:
     '{count, plural, one {# nowy dokument} few {# nowe dokumenty} many {# nowych dokumentów}}',
-  homeWriting: 'W trakcie pisania: {count}',
+  homeWriting: 'W toku: {count}',
 } satisfies Record<keyof typeof en, string>

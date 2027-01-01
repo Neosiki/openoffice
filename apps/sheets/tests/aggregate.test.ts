@@ -96,3 +96,18 @@ describe('formatRangeAggregate', () => {
     expect(text).not.toContain('b: 1')
   })
 })
+
+describe('formatRangeAggregate with small numbers', () => {
+  it('keeps the digits of values below one', () => {
+    const aggregator = createRangeAggregator()
+    for (const value of [0.00002, 0.00004, 0.1]) aggregator.add(value)
+    const text = formatRangeAggregate('A1:A3', aggregator.finish(0), 0)
+    expect(text).toContain('sum: 0.10006, average: 0.0333533, min: 0.00002, max: 0.1')
+  })
+
+  it('keeps four decimals from one on', () => {
+    const aggregator = createRangeAggregator()
+    for (const value of [1234.56789, 1]) aggregator.add(value)
+    expect(formatRangeAggregate('A1:A2', aggregator.finish(0), 0)).toContain('sum: 1,235.5679')
+  })
+})

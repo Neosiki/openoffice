@@ -34,9 +34,13 @@ export function routeLink(
   spinePaths: readonly string[],
 ): LinkRoute {
   if (href === null || href.trim() === '') return { kind: 'none' }
+  const written = href.trim()
+  // Protocol-relative links inherit the chapter's epub-asset: scheme if resolved
+  // against it, then openableLink refuses the original `//…` form.
+  if (written.startsWith('//')) return { kind: 'outside', url: `https:${written}` }
   let resolved: string
   try {
-    resolved = new URL(href.trim(), chapterUrl).href
+    resolved = new URL(written, chapterUrl).href
   } catch {
     return { kind: 'none' }
   }

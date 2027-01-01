@@ -160,6 +160,7 @@ import {
   type VisualActionContext,
 } from './visual-actions'
 import type { ChartDialogKind, ChartEditData, ShapeEditChanges } from './WorkbookVisuals'
+import { noteFontsInUse } from './system-fonts'
 import { workbookData } from './workbook-data'
 import { clampZoomPercent, clampZoomRatio, stepZoomPercent } from './zoom-range'
 
@@ -2054,6 +2055,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         break
       case 'font-family': {
         const undoTopBefore = topUndoElement(runtime)
+        noteFontsInUse([argument])
         range.setFontFamily(argument)
         if (argument.length > 0 && argument.length <= 128) {
           recordFullHeightColumnStyle({ fontFamily: argument }, undoTopBefore)

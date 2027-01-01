@@ -36,6 +36,28 @@ describe('extractChapterText', () => {
     )
   })
 
+  it('keeps a table row on one line, with a place for every cell', () => {
+    const row = (...cells: string[]) => `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`
+    const src = chapter(
+      `<table><thead>${row('', 'Plan', 'Done')}</thead><tbody>` +
+        row('<p>Kim</p>', '<p>10</p><p>pages</p>', '<div>9<br/>pages</div>') +
+        row('Lee', '', '<p>7</p>') +
+        '</tbody></table>',
+    )
+    expect(extractChapterText(src)).toBe(
+      ['\tPlan\tDone', 'Kim\t10 pages\t9 pages', 'Lee\t\t7'].join('\n\n'),
+    )
+  })
+
+  it('reads a table that only frames the page as ordinary blocks', () => {
+    expect(
+      extractChapterText(chapter('<table><tr><td><p>One.</p><p>Two.</p></td></tr></table>')),
+    ).toBe('One.\n\nTwo.')
+    expect(
+      extractChapterText(chapter('<table><tr><td><h2>T</h2><p>a</p></td><td>b</td></tr></table>')),
+    ).toBe('## T\n\na\n\nb')
+  })
+
   it('keeps the line structure of pre', () => {
     const src = chapter('<pre>a  b\n  c</pre><p>d</p>')
     expect(extractChapterText(src)).toBe('a  b\n  c\n\nd')

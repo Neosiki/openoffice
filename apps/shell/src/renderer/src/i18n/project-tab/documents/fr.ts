@@ -3,7 +3,7 @@ import type { en } from './en'
 export const fr = {
   pickTitle: 'Choisissez les documents à garder cohérents',
   pickLead:
-    'Le contenu commun, comme les dates, les lieux et les montants, est harmonisé entre les documents choisis. Les autres fichiers restent des documents de référence et ne sont jamais modifiés.',
+    'Le contenu commun, comme les dates, les lieux et les montants, est harmonisé entre les documents choisis. Les autres fichiers restent des documents de référence et ne sont pas harmonisés.',
   pickLater: 'Vous pourrez changer cela plus tard, document par document.',
   pickSkip: 'Passer',
   pickCancel: 'Annuler',

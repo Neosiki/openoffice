@@ -188,6 +188,7 @@ describe('antigravityAgentAction and MCP allowlist helpers', () => {
 async function makeFakeAgentAcp(config: {
   tierId?: string | null
   authRequired?: boolean
+  planUnread?: boolean
   permissionScenario?: Array<{
     toolCall: Record<string, unknown>
     expectOutcome: 'allow' | 'deny'
@@ -258,6 +259,10 @@ rl.on('line', async (line) => {
   if (msg.method === 'session/new') {
     if (cfg.authRequired) {
       send({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'Authentication required' } })
+      return
+    }
+    if (cfg.planUnread) {
+      send({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-unread', configOptions: [] } })
       return
     }
     send({
@@ -367,6 +372,24 @@ describe('startAntigravityAgentSession', () => {
         { locate: async () => unknownTier.program, registry: null },
       ),
     ).rejects.toMatchObject({ kind: 'metered-not-accepted', provider: 'antigravity' })
+
+    const unread = await makeFakeAgentAcp({ planUnread: true })
+    await expect(
+      startAntigravityAgentSession(
+        {
+          projectRoot,
+          sessionDir,
+          mode: 'ask-commands',
+          model: '',
+          instructions: '',
+          openDocuments: [],
+          protectedPaths: [],
+          meteredAccepted: false,
+        },
+        () => undefined,
+        { locate: async () => unread.program, registry: null },
+      ),
+    ).rejects.toMatchObject({ problem: { type: 'no-answer', step: 'session/new' } })
 
     const signedOut = await makeFakeAgentAcp({ authRequired: true })
     await expect(

@@ -72,6 +72,11 @@ export const ar = {
   aiQueueHint: 'حدِّد ما تريد تغييره في أي شريحة ثم أرسلها دفعة واحدة.',
   aiQueueSend: 'إرسال التعديلات ({count})',
   aiQueueDiscard: 'تجاهل',
+  aiSampleTitle: 'هل تريد استخدام أرقام توضيحية في رسم بياني؟',
+  aiSampleBody:
+    'يريد الذكاء الاصطناعي وضع {n} رسم بياني أو مخطط بأرقام توضيحية مختلقة بدل البيانات الحقيقية على الشرائح. سيُكتب على كل منها أن بياناته توضيحية.',
+  aiSampleAllow: 'استخدم الأمثلة',
+  aiSampleDecline: 'لا تضف',
   aiQueueDiscardConfirm: 'تجاهل كل التعديلات في القائمة ({count})؟',
   aiQueueRowEdit: 'تعديل',
   aiQueuePending: 'تعديلات لم تُرسل: {count}',
@@ -247,6 +252,11 @@ export const ar = {
   aiTplPreviewAlt: 'معاينة غلاف {name}',
   aiTplAppliesToNew:
     'شرائحك الحالية تبقى كما هي. يُطبَّق هذا القالب على الشرائح التي ينشئها الذكاء الاصطناعي من الآن فصاعدًا.',
+  aiTplAppliesOnGenerate:
+    'تم تحديد القالب. أدخل موضوعًا أدناه وسينشئ الذكاء الاصطناعي الشرائح بهذا النمط.',
+  aiTplApplyToExisting: 'تطبيق على الشرائح الحالية',
+  aiTplApplyExistingPrompt:
+    'طبّق القالب المحدد على جميع الشرائح الحالية مع الحفاظ على جميع النصوص والبيانات الموجودة.',
   aiTplFontsNotice:
     'خطوط القالب مضمّنة في هذا التطبيق. قد تعرض برامج أخرى مثل PowerPoint خطًا مختلفًا.',
   aiTplOpenFonts: 'فتح مجلد الخطوط',

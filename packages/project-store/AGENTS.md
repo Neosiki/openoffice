@@ -7,8 +7,8 @@
 껍데기 앱 뒷단과 화면이 함께 쓰는 약속도 여기에 있다. 구현은 `apps/shell/src/main/projects/`다.
 
 - `src/folder-api.ts`: 프로젝트 폴더(결정 0088)의 창구, 파일 이름, 도구 이름 `PROJECT_TOOL_NAMES`(일곱, 뒤의 셋은 프로젝트 탭에만 있다), 짧은 파일 목록의 모양 `ProjectOverview`, 대화 정보의 `kind`.
-- `src/bundle-api.ts`(하위 경로 `/bundle-api`): 문서 묶음(결정 0287)의 창구와 값·역할·거절 까닭의 형식.
-- `src/work-api.ts`(하위 경로 `/work-api`): 일 맡기기(결정 0301)의 창구, 계획·상태·멈춘 까닭·설정의 형식, 한도(`WORK_LIMITS`), 처음 설정(`DEFAULT_WORK_SETTINGS`), 대화의 줄(`WORK_NOTE_TOOL`, `WorkNote`). 형식과 상수만 둔다. `WorkNote`는 대화 파일에 남으므로 있는 칸의 뜻을 바꾸지 않는다.
+- `src/bundle-api.ts`(하위 경로 `/bundle-api`): 문서 묶음(결정 0287)의 창구와 값·역할·거절 까닭의 형식. 맡긴 AI가 고친 곳과 넣지 않은 곳(`ChangeRun.byAi`, `LeftText`, `takeLeft`, 결정 0307)도 여기 있다.
+- `src/work-api.ts`(하위 경로 `/work-api`): 일 맡기기(결정 0301, 있는 문서 고치기는 0307)의 창구, 계획·상태·기다리는 까닭·멈춘 까닭·설정의 형식, 한도(`WORK_LIMITS`), 처음 설정(`DEFAULT_WORK_SETTINGS`), 대화의 줄(`WORK_NOTE_TOOL`, `WorkNote`). 형식과 상수만 둔다. `WorkNote`는 대화 파일에 남으므로 있는 칸의 뜻을 바꾸지 않는다.
 - `src/align-marks.ts`(하위 경로 `/align-marks`): 맞춘 자리를 앞뒤 글자 24개로 적고 편집기가 보이는 글에서 다시 찾는 순수 함수. Node를 쓰지 않는다. 찾지 못하면 아무 자리도 주지 않는다.
 
 ## 맡지 않는 것 (경계)

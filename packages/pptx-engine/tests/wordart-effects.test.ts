@@ -40,7 +40,7 @@ describe('WordArt run effects', () => {
     )
     const r = el.text!.paragraphs[0]!.runs[0]!
     expect(r.glow).toEqual({ color: '#ED7D31', radius: 53100 })
-    expect(r.reflection).toBe(true)
+    expect(r.reflection).toEqual({ blurRad: 12700, startA: 0.5, endPos: 1, dist: 0 })
   })
 
   it('parses bodyPr text extrusion (sp3d + camera tilt)', () => {

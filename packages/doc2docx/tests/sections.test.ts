@@ -230,6 +230,25 @@ describe('synthetic sections', () => {
     })
   })
 
+  it('reads negative top and bottom margins as signed YAS values', async () => {
+    // MS-DOC YAS: a negative sprmSDyaTop/Bottom is an exact distance from the page edge.
+    // -1440 twips is 0xFA60 little-endian; reading it as unsigned yields 64096.
+    const bytes = syntheticSectionDoc({
+      sections: [
+        {
+          sepxSprms: concat(sprm(0x9023, [0x60, 0xfa]), sprm(0x9024, [0x60, 0xfa])),
+        },
+      ],
+    })
+    const layout = readLegacyDocLayout(bytes)
+    expect(layout.sections[0]!.margins.top).toBe(-1440)
+    expect(layout.sections[0]!.margins.bottom).toBe(-1440)
+    const { docx } = await convertLegacyDocToDocx(bytes)
+    const sectPr = sectPrOf((await zipText(docx, 'word/document.xml'))!)
+    expect(sectPr).toContain('w:top="-1440"')
+    expect(sectPr).toContain('w:bottom="-1440"')
+  })
+
   it('writes landscape orientation and w:titlePg', async () => {
     const bytes = syntheticSectionDoc({
       sections: [{ sepxSprms: concat(CUSTOM_SEPX, sprm(0x300a, [0x01])) }],

@@ -35,9 +35,6 @@ export const es = {
   openSettings: 'Abrir ajustes',
   tryAgain: 'Reintentar',
   language: 'Idioma hablado',
-  languageAuto: 'Detectar automáticamente',
-  languageUnknown:
-    'Lo que se diga en {name}, el idioma de la aplicación, no se puede transcribir. Puedes grabarlo igualmente, y los demás idiomas sí se transcriben.',
   noEngineHere:
     'Este equipo no puede transcribir la voz. Grabar, escuchar y los apuntes funcionan igual.',
   startRecording: 'Empezar a grabar',

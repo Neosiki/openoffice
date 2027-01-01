@@ -27,7 +27,7 @@ Proyek terbuka di tab tersendiri, tempat Anda menjaga dokumen-dokumen dari satu 
 Buka proyek dari **Proyek** di Beranda atau dengan **Buka proyek** di panel AI. Obrolan proyek ada di kiri dan dokumen Anda di tengah.
 
 - **Dokumen yang Anda buat** dijaga agar selaras satu sama lain. Saat pertama kali, tab meminta Anda memilihnya. **Lewati** menunda pilihan itu. Selama yang dipilih kurang dari dua, **Pilih dokumen** di bagian **Konten bersama** membukanya lagi. Setelah itu, gunakan tombol **Dokumen**. Setelah memilih, dokumen yang dibuat AI di proyek ini dan dokumen di folder yang Anda edit dan simpan di aplikasi akan masuk dengan sendirinya.
-- **Dokumen referensi** adalah file lainnya. Penyelarasan tidak pernah mengubahnya. Seret barisnya atau pakai menunya untuk memindahkan dokumen di antara dua daftar. Dokumen tetap di tempat Anda menaruhnya.
+- **Dokumen referensi** adalah file lainnya. Penyelarasan tidak pernah mengubahnya, dan AI juga tidak mengubahnya kecuali Anda menekan **Mulai** di sebuah rencana. Seret barisnya atau pakai menunya untuk memindahkan dokumen di antara dua daftar. Dokumen tetap di tempat Anda menaruhnya.
 - Setiap baris menunjukkan yang masih perlu dikerjakan: tempat lama, tempat yang diubah untuk diperiksa, atau **Tidak dapat diselaraskan** beserta alasannya, misalnya kata sandi, perubahan yang belum disimpan, atau program lain yang sedang memakai file itu. Beranda menampilkan jumlahnya di samping nama proyek.
 - Tab ini bisa ditaruh di samping dokumen dalam tampilan terpisah, tetapi tidak bisa dipindahkan ke jendela tersendiri.
 
@@ -63,8 +63,8 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 
 ## Tempat yang diubah dan cara mengembalikannya
 
-- Aplikasi menyimpan salinan dari sebelum setiap penyelarasan. Tekan **Periksa** di baris dokumen untuk melihat tempat yang diubah.
-- **Kembalikan** mengembalikan file ke keadaan sebelum penyelarasan terakhir, bahkan setelah aplikasi ditutup. Jika Anda mengedit dokumen sesudahnya, aplikasi bertanya dahulu karena suntingan itu ikut hilang. Konten bersama tetap pada nilainya. **Urungkan pengembalian** memulihkan penyelarasan itu.
+- Aplikasi menyimpan salinan dokumen dari sebelum setiap perubahan, baik Anda menyelaraskannya maupun meminta AI mengubahnya. Tekan **Periksa** di baris dokumen untuk melihat tempat yang diubah.
+- **Kembalikan** mengembalikan file ke keadaan sebelum perubahan terakhir, bahkan setelah aplikasi ditutup. Jika Anda mengedit dokumen sesudahnya, aplikasi bertanya dahulu karena suntingan itu ikut hilang. Konten bersama tetap pada nilainya. **Urungkan pengembalian** memulihkan perubahan itu.
 - **Selesai memeriksa** menghapus salinannya. Salinan juga dihapus setelah 30 hari.
 - Saat dokumen dibuka, tempat yang diubah ditandai kuning sampai Anda menekan **Selesai memeriksa** atau **Kembalikan**, atau mengirim permintaan baru ke AI di sana. Tanda ini tidak pernah disimpan, dicetak, atau diekspor. Beberapa tempat, seperti header dan footer, tidak diberi tanda.
 
@@ -83,9 +83,9 @@ Setelah selesai, aplikasi membaca ulang dokumen dan menyebutkan yang tersisa. Ha
 
 ## Menyerahkan pekerjaan
 
-Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakarya musim semi tahun lalu". AI membagi pekerjaan itu menjadi beberapa dokumen, dan aplikasi menulisnya sebagai file baru. Dokumen yang sudah ada tidak diubah. Anda bisa menyerahkan hingga delapan dokumen Hangul, Word, Excel, PowerPoint, dan Markdown sekaligus.
+Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakarya musim semi tahun lalu". AI membagi pekerjaan itu menjadi beberapa dokumen, dan aplikasi menulisnya di latar belakang. Hasilnya bisa berupa dokumen baru, atau perubahan pada dokumen yang sudah ada seperti dijelaskan di bagian **Mengubah dokumen yang sudah ada** di bawah. Anda bisa menyerahkan hingga dua belas dokumen Hangul, Word, Excel, PowerPoint, dan Markdown sekaligus.
 
-- Jika ada dua dokumen atau lebih, atau ada nilai untuk konten bersama, layar **Periksa ini sebelum dimulai** terbuka lebih dulu. Tekan **Keluarkan** pada dokumen yang tidak Anda inginkan dan **Edit** untuk mengubah tanggal atau tempat, lalu tekan **Mulai**. Sebelum itu tidak ada yang ditulis. Jika hanya satu dokumen, penulisannya langsung dimulai.
+- Jika ada dua dokumen atau lebih, ada nilai untuk konten bersama, atau ada dokumen lama yang akan diubah, layar **Periksa ini sebelum dimulai** terbuka lebih dulu. Tekan **Keluarkan** pada dokumen yang tidak Anda inginkan dan **Edit** untuk mengubah tanggal atau tempat, lalu tekan **Mulai**. Sebelum itu tidak ada yang ditulis. Jika hanya satu dokumen baru, penulisannya langsung dimulai.
 - **Satu per satu** menyelesaikan satu dokumen sebelum dokumen berikutnya. **Bersamaan** lebih cepat selesai, tetapi batas langganan Anda juga lebih cepat habis, dan dokumen lainnya menunggu jika memori PC tidak cukup. AI gratis, AI di PC Anda sendiri, Antigravity, dan GitHub Copilot menulis satu dokumen dalam satu waktu.
 - Penulisan tetap berjalan saat Anda membuka dokumen lain atau menutup tab proyek. Baris di bawah **Dokumen yang Anda buat** menunjukkan sejauh mana setiap dokumen, dan **Hentikan** menghentikannya.
 - Jika ada hal yang tidak tercantum di file mana pun, AI bertanya satu kali untuk setiap dokumen. Tekan **Jawab** di barisnya. Yang tidak Anda jawab tertulis sebagai ○○○ di dokumen.
@@ -94,6 +94,19 @@ Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakar
 - Dokumen yang selesai ditandai **Dokumen baru** sampai Anda membukanya. Buka dan periksa apakah yang ditulis AI sudah benar.
 - AI yang menulis dokumen hanya membaca file proyek ini. AI itu tidak bisa mencari di web atau menambahkan foto, dan tidak memakai server MCP maupun skill Anda.
 - Dokumen baru disimpan di bagian teratas folder proyek. Bagian yang sudah ditulis dan jawaban Anda hanya tersimpan di PC ini sampai dokumennya jadi.
+
+## Mengubah dokumen yang sudah ada
+
+Di obrolan proyek, tulis misalnya "Makan siang sekarang prasmanan, masukkan itu ke dokumen", lalu AI mencari dokumen yang menyebutkannya dan mengubahnya. Sebelum dokumen yang sudah ada diubah, rencana selalu ditampilkan, meskipun hanya satu dokumen, dan tidak ada yang berubah sampai Anda menekan **Mulai**.
+
+- Minta "laporan tahun ini berdasarkan laporan tahun lalu", dan AI mengubah salinannya. Dokumen lama tetap seperti semula, dan format, tabel, serta gambarnya tetap ada di dokumen baru. Di rencana, Anda bisa beralih dari **Ubah salinannya** ke **Tulis baru**.
+- AI mengubah teks, paragraf, dan baris tabel, dan di file Excel nilai, rumus, serta baris. AI tidak bisa mengubah format, gambar, grafik, atau kolom tabel, dan tidak bisa menambahkan tabel atau slide baru. Untuk itu, buka dokumennya dan ubah di sana.
+- Anda bisa terus menulis di dokumen dan menyimpannya selagi AI mengerjakannya. Jika ada perubahan yang belum disimpan, AI menunggu sampai Anda menyimpan. Jika program lain seperti Word sedang membukanya, AI menunggu sampai dokumen itu ditutup di sana. Saat perubahan dimasukkan, dokumen yang sedang Anda buka akan dibuka ulang, dan yang Anda lakukan di dalamnya sebelum itu tidak bisa diurungkan lagi.
+- Setelah selesai, tekan **Periksa** di baris dokumen untuk melihat setiap tempat yang diubah AI. Jika sudah benar, tekan **Selesai memeriksa**. Jika tidak, tekan **Kembalikan**.
+- Tempat yang sementara itu Anda edit dan simpan sendiri tetap seperti yang Anda tulis. Di **Tidak dimasukkan**, tulisan Anda dan tulisan AI ditampilkan berdampingan, dan **Gunakan tulisan AI** hanya mengubah tempat itu. Jika aplikasi tidak menemukan tempat untuk suatu teks, gunakan **Salin teks** lalu masukkan sendiri.
+- Dokumen yang tidak bisa diubah dicantumkan di rencana beserta alasannya. Dokumen dengan perubahan terlacak, dengan bagian yang disembunyikan dari AI, dengan kata sandi atau tanda tangan, atau yang belum diunduh ke PC ini tidak diubah dan tidak disalin. Untuk file hanya-baca, yang bisa diubah hanya salinannya.
+- Dokumen yang Anda sendiri jadikan dokumen referensi juga tidak diubah. Tekan **Pindahkan ke dokumen yang Anda buat** di rencana untuk mengizinkannya. Setiap dokumen referensi yang diubah AI pindah ke dokumen yang Anda buat.
+- Jika file yang dibaca AI untuk salah satu dokumen ini berubah kemudian, baris dokumen memberi tahu Anda. **Perbarui** membuat rencana untuk memasukkan perubahan itu, dan tidak ada yang berubah sampai Anda menekan **Mulai**. Dengan **Biarkan apa adanya**, Anda tidak diberi tahu lagi tentang perubahan itu.
 
 ## Instruksi dan memori
 
@@ -128,7 +141,7 @@ Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakar
 **Pengaturan** di bagian atas tab proyek membuka hal-hal berikut.
 
 - **Umum**: nama (mengganti nama proyek tidak mengganti nama folder), jalur folder, **Buka di File Explorer** (di Mac **Tampilkan di Finder**), statusnya, serta apakah AI membaca `AGENTS.md` dan `CLAUDE.md` dan menyimpan memori. Jika proyek dipakai tanpa instruksi, muncul **Gunakan instruksi juga**.
-- **Menyerahkan pekerjaan**: apakah rencana ditampilkan sebelum mulai, urutan penulisan dan berapa dokumen yang ditulis bersamaan, apakah PC dijaga tetap menyala saat menulis, serta pemberitahuan. Di **AI yang digunakan**, Anda bisa memilih satu AI untuk obrolan proyek ini dan AI lain untuk menulis dokumen. Pengaturan ini hanya tersimpan di PC ini.
+- **Menyerahkan pekerjaan**: apakah rencana ditampilkan sebelum mulai (sebelum dokumen yang sudah ada diubah, rencana selalu ditampilkan), urutan penulisan dan berapa dokumen yang ditulis bersamaan, apakah PC dijaga tetap menyala saat menulis, serta pemberitahuan. Di **AI yang digunakan**, Anda bisa memilih satu AI untuk obrolan proyek ini dan AI lain untuk menulis dokumen. Pengaturan ini hanya tersimpan di PC ini.
 - **Instruksi**: kotak instruksi, serta `AGENTS.md` dan `CLAUDE.md` yang ikut dibaca.
 - **Memori**: daftar catatan, **Sunting semua** dan **Rapikan**.
 - **File**: file yang dilihat AI dan file yang disembunyikan darinya. Klik nama file untuk membukanya.
@@ -139,7 +152,7 @@ Di obrolan proyek, tulis misalnya "Siapkan dokumen tahun ini berdasarkan lokakar
 
 - Instruksi, memori, konten bersama, dan obrolan disimpan sebagai file teks di folder `.ieumoffice` di dalam folder proyek. Jika folder dipindahkan atau disalin ke PC lain, semuanya ikut terbawa. Di PC lain, pilih folder itu sekali dengan **Tambah folder** di panel AI atau **Gunakan folder yang ada** di layar Proyek pada Beranda.
 - Folder `.ieumoffice` hanya dibuat jika ada sesuatu yang perlu ditulis. Anda bisa membuka dan menyunting file di dalamnya dengan Notepad.
-- Salinan dari sebelum penyelarasan tersimpan di PC ini, bukan di folder, jadi penyelarasan itu tidak bisa dikembalikan dari PC lain.
+- Salinan dari sebelum perubahan tersimpan di PC ini, bukan di folder, jadi perubahan itu tidak bisa dikembalikan dari PC lain. Teks file yang dibaca AI untuk membuat atau mengubah dokumen juga tersimpan di PC ini, agar aplikasi tahu jika salah satunya berubah.
 - Apa yang Anda ketik dalam obrolan bisa masuk ke memori. Agar sesuatu tidak tersimpan, hapus dengan **Hapus** pada baris "Diingat", atau nonaktifkan memori.
 - Jika Anda memilih folder yang disinkronkan sebagai proyek, instruksi, memori, dan obrolannya juga ikut diunggah ke layanan tersebut. Aplikasi memberi tahu Anda sekali, saat pertama kali folder itu dipilih.
 - Di folder bersama yang dipakai beberapa orang, memori dan obrolan bisa tercampur.

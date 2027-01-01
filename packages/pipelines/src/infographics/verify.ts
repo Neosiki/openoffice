@@ -10,6 +10,7 @@ import {
   type InfographicRequest,
   type InfographicRow,
 } from './request'
+import { tableBacks } from './table'
 import { matchForm, numberTokens, occurrences, type NumberToken } from './text'
 
 /** Text the conversation may use as evidence: the user's messages, a document read, an attachment, a search result. Hidden content is already removed by the caller. */
@@ -51,6 +52,8 @@ export type InfographicVerification =
  *   number after the later of label and period, or it sits between the label
  *   and a following period. The passage must give no other number for the
  *   row, and a unit written right after the number must be the row's unit.
+ * - Or a table holds it: the evidence quotes the table's line, and the request
+ *   names both that line and the value's column (`tableBacks`).
  * - A sample needs `sampleAllowed` and no evidence on any row.
  */
 export function verifyInfographicRequest(
@@ -90,8 +93,19 @@ export function verifyInfographicRequest(
     const names =
       evidence === '' ? [] : material.filter((m) => m.form.includes(evidence)).map((m) => m.name)
     rowSources.push([...new Set(names)])
-    for (const reason of rowProblems(row, evidence, names.length > 0))
-      problems.push({ row: i, reason })
+    let reasons = rowProblems(row, evidence, names.length > 0)
+    if (reasons.length > 0 && names.length > 0) {
+      const texts = sources.filter((_, k) => material[k]!.form.includes(evidence))
+      const inTable = tableBacks(
+        row,
+        request.title,
+        evidence,
+        texts.map((source) => source.text),
+      )
+      if (inTable === true) reasons = []
+      else if (inTable) reasons = [inTable]
+    }
+    for (const reason of reasons) problems.push({ row: i, reason })
     stated.push(...numberTokens(evidence))
   })
   const backing = new Set(rowSources.flat())

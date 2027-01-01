@@ -1,3 +1,4 @@
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extractTags, wikiTags } from '../src/main/wiki-index'
 import type { VaultFs } from '../src/main/wiki-index'
@@ -28,7 +29,7 @@ describe('extractTags', () => {
 
 const memFs = (files: Record<string, string>): VaultFs => ({
   list: async (_dir) => ({
-    files: Object.keys(files).map((f) => f.split('/').pop()!),
+    files: Object.keys(files).map((f) => basename(f)),
     dirs: [],
   }),
   read: async (path) => files[path] ?? '',
@@ -39,12 +40,15 @@ const memFs = (files: Record<string, string>): VaultFs => ({
 describe('wikiTags', () => {
   it('collects tags across files with counts, most used first', async () => {
     const fs = memFs({
-      '/vault/A.md': 'has #work and #urgent',
-      '/vault/B.md': 'more #work',
-      '/vault/C.md': 'no tags here',
+      [join('/vault', 'A.md')]: 'has #work and #urgent',
+      [join('/vault', 'B.md')]: 'more #work',
+      [join('/vault', 'C.md')]: 'no tags here',
     })
     const tags = await wikiTags('/vault', fs)
-    expect(tags[0]).toEqual({ tag: 'work', files: ['/vault/A.md', '/vault/B.md'] })
+    expect(tags[0]).toEqual({
+      tag: 'work',
+      files: [join('/vault', 'A.md'), join('/vault', 'B.md')],
+    })
     expect(tags[1]!.tag).toBe('urgent')
   })
 })

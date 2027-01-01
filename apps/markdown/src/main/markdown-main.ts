@@ -40,6 +40,7 @@ import {
   ensurePrintLayoutIpc,
   imageSaveDialogSpec,
 } from '@genoffice/electron-utils/print-arranged'
+import { isOnAnotherHost } from '@genoffice/electron-utils/network-path'
 import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
@@ -51,7 +52,10 @@ import {
 } from '@genoffice/ai-search'
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
+import type { MindMapTreeNode } from '@genoffice/agent-core'
+import { parseMindMapTree } from '@genoffice/agent-core/mind-map'
 import { ImageExportSessions } from './image-export'
+import { documentText } from './document-text'
 import { plainPrintWindow, printMarkdownDocument } from './print-document'
 import { printMarkdownPdf } from './print-pdf'
 import { registerMarkdownPrintLayout } from './print-layout'
@@ -751,6 +755,19 @@ export function setMarkdownHwpExport<L extends HwpCopyLoss>(lent: MarkdownHwpExp
   hwpExport = lent as unknown as MarkdownHwpExport
 }
 
+/**
+ * The AI mind map card's "make a GenOffice mind map": the shell opens a new,
+ * unsaved map tab from the tree. Resolves false when nothing opened. Without
+ * it (the standalone app) the card's button does nothing.
+ */
+let openMindMapHook: ((wc: WebContents, tree: MindMapTreeNode) => Promise<boolean>) | null = null
+
+export function setMarkdownOpenMindMapHook(
+  hook: (wc: WebContents, tree: MindMapTreeNode) => Promise<boolean>,
+): void {
+  openMindMapHook = hook
+}
+
 /** Fired after a "convert & open in Docs" export — the shell routes the new .docx to a docs tab */
 let docxExportedHook: ((path: string) => void) | null = null
 /** One marked cache session per app process. Old crash leftovers are removed after seven days. */
@@ -1145,11 +1162,15 @@ function registerImageProtocol(): void {
     }
     if (/^\/[a-zA-Z]:\//.test(target)) target = target.slice(1)
     target = resolve(target)
+    const documents = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+    if (isOnAnotherHost(target, [...documents, configuredDefaultSaveDir(app)])) {
+      return new Response(null, { status: 403 })
+    }
     if (!DISPLAY_IMAGE_EXTS.has(extname(target).toLowerCase()) || !existsSync(target)) {
       return new Response(null, { status: 404 })
     }
     let served: string | null = null
-    for (const doc of new Set([...openPathByWc.values(), ...savePathByWc.values()])) {
+    for (const doc of documents) {
       const dir = resolve(dirname(doc))
       // isInDocDir handles filesystem-root docs ("/", "C:\") whose dir
       // already ends in a separator — dir + sep would 403 every sibling.
@@ -1243,7 +1264,7 @@ function registerMarkdownIpc(): void {
     const bytes = await readFile(path)
     // The reader's copy: this view's save guard compares against this state
     await rememberDiskState(e.sender.id, path, bytes)
-    return bytes.toString('utf8')
+    return documentText(bytes)
   })
 
   ipcMain.handle(MARKDOWN_CHANNELS.recoveryOpen, (e) => recovery.resolveOpen(e.sender))
@@ -1621,6 +1642,14 @@ function registerMarkdownIpc(): void {
       })
     },
   )
+
+  ipcMain.handle(MARKDOWN_CHANNELS.openMindMapInEditor, async (e, raw: unknown) => {
+    if (!openMindMapHook) return false
+    // the renderer's tree is read again with the tool's own limits (labels, nodes, depth)
+    const parsed = parseMindMapTree({ root: raw }, 0)
+    if (!parsed.ok) return false
+    return openMindMapHook(e.sender, parsed.tree)
+  })
 
   ipcMain.handle(MARKDOWN_CHANNELS.saveImageAs, async (e, src: unknown) => {
     if (typeof src !== 'string') return { ok: false }

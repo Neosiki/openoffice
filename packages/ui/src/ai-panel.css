@@ -871,6 +871,158 @@
   outline-offset: 2px;
 }
 
+/* ---- Dictation ---------------------------------------------------------- */
+
+/* The box keeps the keyboard, out of sight, while the words are shown in its place. */
+.ai-input-box[data-dictating] textarea {
+  position: absolute;
+  height: 1px !important;
+  min-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ai-dictation-words {
+  box-sizing: border-box;
+  min-height: 42px;
+  max-height: 168px;
+  margin: 8px 0 4px;
+  padding: 0 12px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 21px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--color-text-primary);
+  cursor: text;
+}
+
+.ai-dictation-loose {
+  color: var(--color-text-tertiary);
+}
+
+.ai-dictation-here {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  vertical-align: -3px;
+  background: currentColor;
+}
+
+.ai-dictation-wave {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.ai-dictation-wave i {
+  flex: none;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--color-text-primary);
+}
+
+.ai-dictation-state {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* The wave says that it listens; the words are there for who cannot see it. */
+.ai-dictation-row[data-phase='listening'] .ai-dictation-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.ai-dictation-time {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-dictation-wave {
+    display: none;
+  }
+
+  .ai-dictation-row[data-phase='listening'] .ai-dictation-state {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+
+.ai-dictation-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  margin: 0 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.ai-dictation-notice > span,
+.ai-dictation-notice > label {
+  flex: 1 1 180px;
+}
+
+.ai-dictation-notice label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ai-dictation-notice select {
+  height: 28px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.ai-dictation-link {
+  height: 28px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ai-dictation-link.primary {
+  color: var(--accent, var(--color-border-brand));
+}
+
+.ai-dictation-link:focus-visible {
+  outline: 2px solid var(--accent, var(--color-border-brand));
+  outline-offset: 2px;
+}
+
 /* ---- Unified "+" Attach Popover Menu ------------------------------------ */
 
 .ai-attach-menu {

@@ -3,7 +3,7 @@ import type { en } from './en'
 export const it = {
   pickTitle: 'Scegli i documenti da tenere coerenti',
   pickLead:
-    'I contenuti comuni, come date, luoghi e importi, vengono uniformati tra i documenti scelti. Gli altri file restano documenti di riferimento e non vengono mai modificati.',
+    'I contenuti comuni, come date, luoghi e importi, vengono uniformati tra i documenti scelti. Gli altri file restano documenti di riferimento e non vengono uniformati.',
   pickLater: 'Potrai cambiarlo più tardi, documento per documento.',
   pickSkip: 'Salta',
   pickCancel: 'Annulla',

@@ -136,6 +136,12 @@ describe('assertZipInflatesWithinLimits', () => {
     encrypted.writeUInt16LE(0x1, centralOfPart + 8)
     await expect(assertZipInflatesWithinLimits(encrypted, LIMITS)).rejects.toThrow(/encrypted/)
 
+    // Encrypted flag only on the local header: some readers honour that copy.
+    const localEncrypted = Buffer.from(good)
+    const localHeader = localEncrypted.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+    localEncrypted.writeUInt16LE(0x1, localHeader + 6)
+    await expect(assertZipInflatesWithinLimits(localEncrypted, LIMITS)).rejects.toThrow(/encrypted/)
+
     // Garbage that is not a zip at all.
     await expect(assertZipInflatesWithinLimits(Buffer.from('not a zip'), LIMITS)).rejects.toThrow(
       /end of central directory/,

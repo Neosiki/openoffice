@@ -23,14 +23,18 @@ html[data-ai-panel-side='right'] .ai-panel-resizer {
 
 /* Sheets has a two-column grid instead of the other apps' flex docks. */
 html[data-ai-panel-side='right'] .sheet-body {
-  grid-template-columns: minmax(0, 1fr) var(--copilot-width, 360px);
+  grid-template-columns: minmax(0, 1fr) calc(var(--copilot-width, 360px) * var(--ui-scale, 1));
 }
 
 html[data-ai-panel-side='right'] .sheet-body > .copilot {
   order: 1;
 }
 
-html[data-ai-panel-side='right'] .app-shell.copilot-collapsed .sheet-body {
+/* Not while the panel is switched off or hidden for a presentation: this rule would
+   outrank the sheet's own ones that drop the column, and leave a blank strip. */
+html[data-ai-panel-side='right']
+  .app-shell.copilot-collapsed:not(.sheet-presenting)
+  .sheet-body:not(.ai-dock-off) {
   grid-template-columns: minmax(0, 1fr) 34px;
 }
 

@@ -1547,7 +1547,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 .rb-font-family-menu button {
-  padding: 4px 16px 4px 32px;
+  padding: 4px 32px 4px 32px;
   font-size: 14px;
   position: relative;
   white-space: nowrap;
@@ -1558,6 +1558,10 @@ html.genoffice-popover-open .ribbon-tabs {
   margin-left: 8px;
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.rb-font-family-menu button.nested {
+  padding-left: 48px;
 }
 
 .rb-font-family-menu button.active {

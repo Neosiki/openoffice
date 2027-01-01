@@ -264,7 +264,7 @@ const NEXT_STEP: Record<NonNullable<MediaToolFailure['errorCode']>, string> = {
   'off-in-app': `do not retry: the user turned this subscription CLI off in ${PRODUCT_NAME}; it comes back on only from Settings > AI there`,
   'chat-only': `do not retry: the connection named in the message answers only in the AI chat of ${PRODUCT_NAME}; the user can choose another AI under Settings > AI there`,
   'unsafe-tools':
-    'do not retry: the subscription CLI came up with tools it must not have, so nothing was run; tell the user',
+    'do not retry: the safety settings of the subscription CLI could not be confirmed (it kept tools it must not have, or did not confirm its limits), so the run was stopped; tell the user',
   credits: 'do not retry: the provider account is out of credit, tell the user',
   network: 'check the network connection (HTTPS_PROXY is honoured), then retry once',
   'proxy-error':

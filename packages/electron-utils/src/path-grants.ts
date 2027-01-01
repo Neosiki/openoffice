@@ -15,7 +15,7 @@
 /// another view's reads. The ledger holds no Electron imports — callers wire
 /// `release` to their own destroyed handlers and keep this unit-testable.
 
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 /** grants per view; soft-capped so a runaway caller cannot grow it forever */
 const MAX_GRANTS_PER_VIEW = 512
@@ -83,5 +83,8 @@ export function createPathGrants(): PathGrants {
 export function isBesideDocument(docPath: string | undefined, filePath: string): boolean {
   if (!docPath) return false
   const rel = relative(dirname(resolve(docPath)), resolve(filePath))
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  // `..foo.md` is a sibling name, not a parent hop: only `..` and `..<sep>` leave the folder
+  const outside =
+    rel === '..' || rel.startsWith(`..${sep}`) || rel.startsWith('../') || rel.startsWith('..\\')
+  return rel !== '' && !outside && !isAbsolute(rel)
 }

@@ -78,11 +78,12 @@ export async function scanStreamedWorkbookErrors(
   let scanBudget = MAX_SCAN_CELLS
   const sheetIds = options?.liveSheetIds ?? state.file.sheets.map((meta) => meta.id)
   for (const sheetId of sheetIds) {
+    if (options?.isStale?.()) return { errors, truncated: true }
     const loaded = options?.loaded?.(sheetId)
     if (loaded) {
       for await (const { row, column, value } of loaded.cells()) {
-        if (typeof value !== 'string' || !ERROR_VALUE_RE.test(value)) continue
         if (options?.isStale?.()) return { errors, truncated: true }
+        if (typeof value !== 'string' || !ERROR_VALUE_RE.test(value)) continue
         errors.push({ sheetId, row, column, value })
       }
       continue

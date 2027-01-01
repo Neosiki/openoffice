@@ -58,7 +58,7 @@ import {
 } from './konva-adapter'
 import { ChartBody } from './ChartBody'
 import { needsTextFrameHitArea } from './text-hit-area'
-import { warpGlyphs, measureGlyph } from './text-warp'
+import { measureGlyph, textTilt, tiltGlyphs, warpGlyphs } from './text-warp'
 import { CANVAS_COLORS } from './canvas-colors'
 import { gradientOutline } from './gradient-outline'
 import { cellFace, solidCells } from './table-fills'
@@ -314,6 +314,7 @@ export const NodeBody = React.memo(function NodeBody({
             hideCellText && cell.row === hideCellText.row && cell.col === hideCellText.col
               ? []
               : layoutGlyphs(cell.text)
+          const letters = cellGlyphs.length ? cell.text?.art : undefined
           return (
             <React.Fragment key={i}>
               {/* Highlight backgrounds first, so a run's highlight never covers a neighbor's glyphs */}
@@ -331,7 +332,12 @@ export const NodeBody = React.memo(function NodeBody({
                     />
                   ),
               )}
-              {cellGlyphs.map((g, j) => (
+              {letters?.map((n) => (
+                <Group key={n.id} x={cell.x + cell.text!.insets.l} y={cell.y + cell.text!.insets.t}>
+                  <StaticNode node={n} images={images} />
+                </Group>
+              ))}
+              {(letters ? [] : cellGlyphs).map((g, j) => (
                 <Text
                   key={j}
                   x={cell.x + (cell.text?.insets.l ?? 0) + g.x}
@@ -403,20 +409,24 @@ export const NodeBody = React.memo(function NodeBody({
   const soft = shape.softEdgePx ?? 0
   const glowOv = soft ? null : shapeGlow(shape)
   const shadowProps = soft ? {} : shadowToKonva(shape.shadow, glowOv ? undefined : shape.glow)
-  let glyphs = hideText ? [] : shapeGlyphs(shape)
+  const letters = hideText ? undefined : shape.text?.art
+  let glyphs = hideText || (letters && shape.text?.txWarp) ? [] : shapeGlyphs(shape)
   // WordArt envelope warp: per-character transforms replace the straight runs
   const txWarp = shape.text?.txWarp
   const warped =
-    txWarp && glyphs.length
+    txWarp && !letters && glyphs.length
       ? warpGlyphs(
           glyphs,
           Math.max(box.w - (shape.text?.insets.l ?? 0) - (shape.text?.insets.r ?? 0), 1),
           Math.max(box.h - (shape.text?.insets.t ?? 0) - (shape.text?.insets.b ?? 0), 1),
           txWarp,
           measureGlyph,
+          shape.text?.lines[0]?.align,
         )
       : null
   if (warped) glyphs = warped
+  const tilt = letters || !glyphs.length ? null : textTilt(shape)
+  if (tilt) glyphs = tiltGlyphs(glyphs, box.w, box.h, tilt, measureGlyph)
 
   const line = shape.drawnLine && (
     <Path
@@ -476,7 +486,7 @@ export const NodeBody = React.memo(function NodeBody({
           <Path
             key={i}
             data={layer.path}
-            fillRule="evenodd"
+            fillRule={shape.fillRule ?? 'evenodd'}
             {...(layer.fill === shape.fill
               ? fillProps
               : fillToKonva(layer.fill, box.w, box.h, images, gradientOutline(shape), shown))}
@@ -587,6 +597,7 @@ export const NodeBody = React.memo(function NodeBody({
       box.w,
       box.h,
       caster.outlinePx,
+      shape.base,
     )
     if (ov) {
       const img = (
@@ -637,9 +648,15 @@ export const NodeBody = React.memo(function NodeBody({
               />
             ),
         )}
+        {letters?.map((node) => (
+          <Group key={node.id} x={shape.text!.insets.l} y={shape.text!.insets.t}>
+            <StaticNode node={node} images={images} />
+          </Group>
+        ))}
         {/* WordArt text extrusion: dark offset layers behind every glyph; PowerPoint's 3D
           material also tints the face glyphs with the extrusion color (front stays lighter) */}
         {shape.text?.extrusion &&
+          !letters &&
           glyphs.flatMap((g, i) =>
             [1, 0.5].map((k) => (
               <Text
@@ -663,6 +680,7 @@ export const NodeBody = React.memo(function NodeBody({
             )),
           )}
         {glyphs.map((g, i) => {
+          if (letters) return null
           if (g.image) {
             const img = images.get(g.image)
             if (!img) return null
@@ -693,6 +711,7 @@ export const NodeBody = React.memo(function NodeBody({
               scaleY={g.scaleY ?? 1}
               offsetX={g.offsetX ?? 0}
               offsetY={g.offsetY ?? 0}
+              skewX={g.skewX ?? 0}
               letterSpacing={g.letterSpacing ?? 0}
               unkerned={g.unkerned}
               fill={
@@ -726,7 +745,8 @@ export const NodeBody = React.memo(function NodeBody({
         {/* Reflections: faded mirror below each run (PowerPoint fades it out; approximated flat) */}
         {glyphs.map(
           (g, i) =>
-            g.reflection && (
+            g.reflection &&
+            !letters && (
               <Text
                 key={`rf${i}`}
                 x={(shape.text?.insets.l ?? 0) + g.x}

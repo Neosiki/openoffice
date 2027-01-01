@@ -537,6 +537,71 @@ describe('HWP mobile table structure UI', () => {
     expect(studio.commands).not.toHaveBeenCalledWith('edit:undo')
   })
 
+  describe('the sheet of a new table', () => {
+    beforeEach(() => studio.invoke.mockClear())
+    const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const press = (id: string) => act(() => byId(id)!.click())
+    const openSheet = async () => {
+      press('insert-panel-btn')
+      press('editor-insert-insertTable')
+      await settle()
+    }
+    const counts = () =>
+      [...document.querySelectorAll('[data-testid="hwp-insert-table-sheet"] output')].map((el) =>
+        Number(el.textContent),
+      )
+    const requests = () =>
+      studio.invoke.mock.calls
+        .filter(([, method]) => method === 'mobileTableAction')
+        .map(([, , args]) => args[0])
+
+    it('asks for rows and columns, draws them and puts the table in', async () => {
+      await mountHwp({ mode: 'edit' })
+      await openSheet()
+      expect(counts()).toEqual([3, 3])
+      press('hwp-insert-table-rows-inc')
+      press('hwp-insert-table-rows-inc')
+      press('hwp-insert-table-cols-dec')
+      expect(counts()).toEqual([5, 2])
+      // the frame, four lines across and one down
+      const picture = byId('hwp-insert-table-picture')!.getAttribute('d')!
+      expect(picture.match(/M/g)).toHaveLength(1 + 4 + 1)
+      press('hwp-insert-table-apply')
+      await settle()
+      expect(byId('hwp-insert-table-sheet')).toBeNull()
+      expect(requests()).toEqual([{ action: 'createTable', rows: 5, cols: 2 }])
+
+      // the next one starts from that size
+      await openSheet()
+      expect(counts()).toEqual([5, 2])
+      press('hwp-insert-table-cancel')
+      expect(byId('hwp-insert-table-sheet')).toBeNull()
+      expect(requests()).toHaveLength(1)
+    })
+
+    it('says where no table can go', async () => {
+      await mountHwp({ mode: 'edit' })
+      studio.invoke.mockImplementation(async (_plugin, method) =>
+        method === 'mobileTableAction'
+          ? { ok: false, reason: 'no_table_place', state: null }
+          : null,
+      )
+      await openSheet()
+      press('hwp-insert-table-apply')
+      await settle()
+      expect(document.body.textContent).toContain('여기에는 표를 넣을 수 없습니다.')
+    })
+
+    it('closes when editing ends', async () => {
+      const { renderMode } = await mountHwp({ mode: 'edit' })
+      await openSheet()
+      expect(byId('hwp-insert-table-sheet')).not.toBeNull()
+      renderMode('view')
+      await settle()
+      expect(byId('hwp-insert-table-sheet')).toBeNull()
+    })
+  })
+
   it('routes cell-selection menu merge through handleTableAction so merge failures show an error toast', async () => {
     studio.invoke.mockImplementation(async (_plugin, method, args) => {
       if (method === 'readMobileTableState') return studio.tableState

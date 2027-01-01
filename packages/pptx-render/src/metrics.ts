@@ -89,6 +89,13 @@ export interface GlyphOutline {
   bottom: number
 }
 
+/** The outline of a letter of drawn text, and what has to be made of it: its face is not italic or
+ *  not bold where the text is. */
+export interface TextOutline extends GlyphOutline {
+  slant?: true
+  thicken?: true
+}
+
 export interface FontMetricsProvider {
   /** Line metrics for this font + size. */
   metrics(style: RunStyle): FontMetrics
@@ -141,6 +148,12 @@ export interface FontMetricsProvider {
    * typeset from these, so a provider without it leaves them as text.
    */
   glyphOutline?(char: string, style: RunStyle): GlyphOutline | null
+  /**
+   * Outline of a character of the text as it is drawn: in the face of the style, or the one that
+   * stands in for a character it lacks. Null when no font at hand has it. A provider without it
+   * leaves warped text to the renderer, which can only turn and stretch whole letters.
+   */
+  textOutline?(char: string, style: RunStyle): TextOutline | null
   /** How a letter stands in vertical text; absent = by its width, in the middle of the column */
   upright?(char: string, style: RunStyle): UprightLetter
 }

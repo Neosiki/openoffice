@@ -185,7 +185,7 @@ Common mistakes
 
 ### addChart
 
-`{kind:"bar"|"barStacked"|"line"|"area"|"pie"|"doughnut"|"scatter"|"radar"|"comboBarLine"|…,categories:[…],series:[{name,values:[…]}],offset,title?,colorScheme?:["#RRGGBB"],holeSizePct?}`
+`{kind:"bar"|"barStacked"|"line"|"area"|"pie"|"doughnut"|"scatter"|"radar"|"comboBarLine"|…,categories:[…],series:[{name,values:[…]}],offset,title?,colorScheme?:["#RRGGBB"],holeSizePct?,textSizePt?,textColor?,dataLabelFormat?,legendPos?,dataLabels?,gridlines?,catAxisTitle?,valAxisTitle?,pointColors?}`
 
 Inserts a native, PowerPoint-editable chart. Further kinds: `barPercentStacked`,
 `lineStacked`, `linePercentStacked`, `areaStacked`, `areaPercentStacked`,
@@ -208,17 +208,26 @@ with `barDir:"bar"`), `line3D`, `area3D`, `area3DStacked`,
 `sunburst`, `histogram`, `pareto`, `boxWhisker`, which only PowerPoint 2016 or
 later and this app draw (other viewers leave the frame empty).
 
-| Field       | Type                                              | Notes                                                                                                                                                                                                                              |
-| ----------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| kind        | see signature                                     | `comboBarLine` draws the last series as a line on a secondary axis                                                                                                                                                                 |
-| categories  | string[]                                          | At least one; the x-axis labels                                                                                                                                                                                                    |
-| series      | array of `{name, values:number[]}`                | At least one; each `values` length should equal `categories` length                                                                                                                                                                |
-| offset      | `{x, y, cx, cy}` EMU                              |                                                                                                                                                                                                                                    |
-| title       | string                                            | Optional chart title                                                                                                                                                                                                               |
-| colorScheme | `"#RRGGBB"[]`                                     | Optional series colors, cycled; omit to follow the theme                                                                                                                                                                           |
-| holeSizePct | number                                            | Doughnut hole size (10..90)                                                                                                                                                                                                        |
-| barDir      | `"bar"`                                           | Optional: horizontal bars instead of columns                                                                                                                                                                                       |
-| dataSource  | `"user"` / `"document"` / `"search"` / `"sample"` | Where the numbers came from; checked by apply_ops before the batch runs (not part of the op itself). `"search"` needs a web_search or a successful read_url in this conversation; `"sample"` figures must be disclosed to the user |
+| Field           | Type                                              | Notes                                                                                                                                                                                                                              |
+| --------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| kind            | see signature                                     | `comboBarLine` draws the last series as a line on a secondary axis                                                                                                                                                                 |
+| categories      | string[]                                          | At least one; the x-axis labels                                                                                                                                                                                                    |
+| series          | array of `{name, values:number[]}`                | At least one; each `values` length should equal `categories` length                                                                                                                                                                |
+| offset          | `{x, y, cx, cy}` EMU                              |                                                                                                                                                                                                                                    |
+| title           | string                                            | Optional chart title                                                                                                                                                                                                               |
+| colorScheme     | `"#RRGGBB"[]`                                     | Optional series colors, cycled; omit to follow the theme                                                                                                                                                                           |
+| holeSizePct     | number                                            | Doughnut hole size (10..90)                                                                                                                                                                                                        |
+| barDir          | `"bar"`                                           | Optional: horizontal bars instead of columns                                                                                                                                                                                       |
+| textSizePt      | number                                            | Optional chart-wide text size in pt (1..400); unset keeps the PowerPoint default                                                                                                                                                   |
+| textColor       | "#RRGGBB"                                         | Optional chart-wide text color (title, axes, legend, labels); unset keeps the PowerPoint default                                                                                                                                   |
+| dataLabelFormat | string                                            | Optional number format of the data labels (e.g. "#,##0" for thousands separators), at most 64 characters                                                                                                                           |
+| legendPos       | `"b"` / `"t"` / `"r"` / `"l"` / `"none"`          | Optional legend position (default bottom)                                                                                                                                                                                          |
+| dataLabels      | boolean                                           | Optional: show each value on the chart                                                                                                                                                                                             |
+| gridlines       | boolean                                           | Optional: value-axis gridlines                                                                                                                                                                                                     |
+| catAxisTitle    | string                                            | Optional category-axis title                                                                                                                                                                                                       |
+| valAxisTitle    | string                                            | Optional value-axis title                                                                                                                                                                                                          |
+| pointColors     | `("#RRGGBB" \| null)[][]`                         | Optional per-point fills, per series then per point (e.g. doughnut slices)                                                                                                                                                         |
+| dataSource      | `"user"` / `"document"` / `"search"` / `"sample"` | Where the numbers came from; checked by apply_ops before the batch runs (not part of the op itself). `"search"` needs a web_search or a successful read_url in this conversation; `"sample"` figures must be disclosed to the user |
 
 ```json
 {
@@ -544,9 +553,9 @@ Writes one ink object as an InkML content part with a picture fallback: one stro
 
 ### setModel3dView (not-ai-callable)
 
-`{ax,ay,az,poster?,posterExt?} — rendering payload`
+`{ax,ay,az,camera?,viewport?,offset?,poster?,posterExt?} — rendering payload`
 
-Turns a 3D model (angles in 60,000ths of a degree) and stores the rendering the editor drew.
+Turns a 3D model (angles in 60,000ths of a degree), looks at it from `camera`, and stores the frame it then has and the rendering the editor drew.
 
 ### pasteElements (not-ai-callable)
 

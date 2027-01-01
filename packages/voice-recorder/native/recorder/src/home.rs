@@ -195,6 +195,14 @@ mod tests {
         let first = home.only_one().unwrap();
         assert!(matches!(home.only_one(), Err(Failure::Busy)));
         drop(first);
-        assert!(home.only_one().is_ok());
+        // Another test may start a program right now: until that runs, it holds
+        // every file of this process, and with them the lock.
+        let mut tries = 0;
+        while let Err(e) = home.only_one() {
+            assert_eq!(e, Failure::Busy);
+            tries += 1;
+            assert!(tries < 100, "the lock outlives the one who held it");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

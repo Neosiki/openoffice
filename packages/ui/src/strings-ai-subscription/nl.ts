@@ -66,6 +66,9 @@ export const nl = {
     'Het programma {provider} is gestart met eigen hulpmiddelen ingeschakeld; de uitvoering is uit veiligheid gestopt.',
   errMeteredNotAccepted:
     'De verbinding {provider} wordt per verbruik betaald en je hebt die nog niet toegestaan. Kies ‘Toch gebruiken’ in de verbindingsinstellingen om deze te gebruiken.',
+  errSafetyNotConfirmed:
+    'De veiligheidsinstellingen van {provider} konden niet worden bevestigd, dus het is niet gestart.',
+  errReasonLabel: 'Reden:',
   errNeedsUpdate:
     'Het programma {provider} is te oud voor deze functie. Werk het bij en probeer het opnieuw.',
   errHeadlessLimit: 'De uurlimiet voor automatische verzoeken is bereikt.',
@@ -230,7 +233,7 @@ export const nl = {
   errSolarShared:
     'Het gratis gebruik is op dit netwerk beperkt omdat het vandaag vanaf meerdere netwerken is gebruikt. Op de netwerken die je vandaag al gebruikte, werkt het nog.',
   errSolarTooNew:
-    'Het gratis gebruik is een tijdje beperkt. Probeer het over een paar uur opnieuw.',
+    'Het gratis gebruik is voorlopig beperkt. Dit kan tot een dag na de eerste start duren. Als je de app verwijdert en opnieuw installeert, begint de wachttijd opnieuw.',
   errSolarRevoked:
     'De toestemming voor gratis gebruik is ingetrokken. Zet Solar Free opnieuw aan via Instellingen → AI.',
   errSolarRegion:

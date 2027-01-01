@@ -4,11 +4,11 @@ GenOffice bercakap dengan Model Context Protocol, jadi ejen penulisan kod boleh 
 
 ## Mendaftarkannya dari aplikasi
 
-Tempatnya ialah **Tetapan ▸ Integrasi**. Panel itu mempunyai dua bahagian, dan anda boleh menggunakan satu sahaja atau kedua-duanya.
+Ini dilakukan dalam **Tetapan ▸ Integrasi**, di bawah **Guna GenOffice daripada program AI lain**.
 
-**Skill.** Satu baris bagi setiap ejen penulisan kod yang ditemui pada mesin ini — Claude Code, folder kongsi `~/.agents` (dibaca oleh Codex, Cursor, Gemini CLI, Copilot CLI dan OpenCode), Windsurf —, setiap satu dengan **Pasang**, **Kemas kini** dan **Nyahpasang**, tambahan lagi **Pasang ke folder lain…**, **Muat turun skill (zip)** dan **Salin laluan**. Jika pembantu anda tidak tersenarai, tunjukkan GenOffice folder tempat ia membaca `SKILL.md`, atau simpan fail zip itu dan biarkan pembantu memasangnya. Skill dan MCP boleh bersebelahan: pembantu akan memilih salah satu, dan keduanya melakukan perkara yang sama sekali. Salinan yang dipasang dahulu dalam folder sendiri salah satu daripada lima alat itu kekal tersenarai di bawah baris folder kongsi dan terus dikemas kini; selepas folder kongsi mempunyai skill itu, anda boleh membuang salinan tersebut.
+**Satu klik bagi setiap program.** Setiap program AI yang ditemui pada mesin ini mendapat satu baris: Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Copilot CLI, OpenCode, Windsurf. **Sambung** mula-mula menunjukkan fail yang akan ditulis, kemudian menambah GenOffice pada tetapan MCP program itu. Program yang membaca skill turut mendapat skill itu. **Putuskan sambungan** mengeluarkan entri MCP dan membiarkan skill. Jika program lain sudah menggunakan nama `ieumoffice`, baris itu menawarkan **Ganti**. Jika fail tetapan mempunyai ulasan yang tidak dapat dikekalkan oleh aplikasi, baris itu memaparkan entri untuk ditampal. **Semak sambungan** memulakan pelayan sekali, seperti yang dilakukan program AI, dan memberitahu berapa banyak alat yang ditawarkannya. Claude Desktop memaparkan alat GenOffice selepas anda menutupnya sepenuhnya dan membukanya semula; program lain dalam sembang atau tetingkap baharu.
 
-**MCP.** Dua laluan ditawarkan: **Dimulakan oleh pembantu (disyorkan)**, di mana anda menambah konfigurasi yang dipaparkan pada klien anda dan pembantu memulakan pelayan itu sendiri, serta **Pelayan HTTP tempatan**, yang dijalankan aplikasi untuk anda. Bagaimanapun, pembantu akhirnya bercakap dengan GenOffice dan anda tidak sekali pun perlu menaip arahan.
+**Secara manual.** **Tetapkan sendiri** mengandungi selebihnya: skill sahaja (bagi setiap ejen, ke folder lain, sebagai zip atau dengan `npx`), arahan Claude Code dan JSON untuk ditampal, **Pelayan HTTP tempatan** yang boleh dijalankan aplikasi untuk anda, dan baris arahan `ieumoffice`. **Lihat panduan bagi setiap program** membuka panduan langkah demi langkah di laman web.
 
 ## Mendaftarkannya dari baris arahan
 

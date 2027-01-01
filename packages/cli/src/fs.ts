@@ -1,29 +1,13 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import {
-  basename,
-  delimiter,
-  dirname,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from 'node:path'
-import { tempPathBeside } from '@genoffice/electron-utils/atomic-write'
+import { isUtf8 } from 'node:buffer'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { delimiter, dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { decodeCsv } from './formats/csv'
 import { assertNotOpenInGui } from './gui'
 import { assertPackageWithinLimits } from './limits'
+import { realizedPath, writeOutput } from './config-write'
 import { CliError, EXIT, type ErrorHints } from './result'
+
+export { realizedPath, writeOutput }
 
 const MISSING: ErrorHints = { reason: 'missing_argument' }
 
@@ -46,20 +30,6 @@ export function allowedRoots(env: NodeJS.ProcessEnv): string[] | null {
     .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => realizedPath(resolve(p)))
-}
-
-/** Real location of a path that may not exist yet: the nearest existing ancestor's realpath plus the rest. */
-export function realizedPath(abs: string): string {
-  const tail: string[] = []
-  let dir = abs
-  while (!existsSync(dir)) {
-    tail.unshift(basename(dir))
-    const parent = dirname(dir)
-    if (parent === dir) break
-    dir = parent
-  }
-  const real = existsSync(dir) ? realpathSync(dir) : dir
-  return tail.length ? join(real, ...tail) : real
 }
 
 export function isInside(root: string, path: string): boolean {
@@ -139,59 +109,6 @@ export function resolveInput(path: string | undefined, ctx: PathContext): string
   return abs
 }
 
-/** Windows: antivirus or the indexer briefly locks the rename target. */
-const RETRYABLE_RENAME = new Set(['EPERM', 'EACCES', 'EBUSY'])
-const RENAME_RETRIES = 4
-
-/**
- * Same-directory temp file + rename. Mirrors the app's atomic-write:
- * the target's mode is kept, a locked target is retried with backoff and,
- * failing that, overwritten in place. If that fallback fails, keep the
- * completed temp as a rescue copy because the target may already be truncated,
- * and name it in the error (`detail.rescue_path`).
- */
-export function writeOutput(abs: string, bytes: Uint8Array | string): void {
-  const tmp = tempPathBeside(abs)
-  const mode = existsSync(abs) ? statSync(abs).mode & 0o7777 : undefined
-  let keepTempOnError = false
-  try {
-    writeFileSync(tmp, bytes, mode === undefined ? {} : { mode })
-    if (mode !== undefined) {
-      try {
-        chmodSync(tmp, mode)
-      } catch {
-        // a mount without permissions (gvfs) refuses chmod; the temp was created with this mode, less the umask
-      }
-    }
-    for (let attempt = 0; ; attempt++) {
-      try {
-        renameSync(tmp, abs)
-        return
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code ?? ''
-        if (!RETRYABLE_RENAME.has(code)) throw err
-        if (attempt >= RENAME_RETRIES) {
-          keepTempOnError = true
-          writeFileSync(abs, bytes)
-          rmSync(tmp, { force: true })
-          return
-        }
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * 2 ** attempt)
-      }
-    }
-  } catch (err) {
-    if (!keepTempOnError) rmSync(tmp, { force: true })
-    else if (existsSync(tmp)) {
-      // the caller must learn where the finished edit went, or the rescue copy is lost too
-      const why = err instanceof Error ? err.message : String(err)
-      throw new CliError(EXIT.conversion, `${why}; the finished edit is kept in ${tmp}`, {
-        rescue_path: tmp,
-      })
-    }
-    throw err
-  }
-}
-
 export interface OutputOptions {
   /** used when `spec` is absent (edit in place, derived name) */
   fallback?: string
@@ -249,8 +166,50 @@ export function isUtf32Bom(bytes: Uint8Array): boolean {
 const UTF32_UNSUPPORTED: ErrorHints = { reason: 'unsupported' }
 
 /**
+ * UTF-16 without a BOM: NUL bytes sit on every other byte for ASCII-heavy text
+ * (JSON, XML, HTML, Markdown). Legacy encodings never carry 0x00, so a
+ * consistent NUL pattern means UTF-16. Sparse NULs (CJK text with a newline)
+ * still count when the bytes are not valid UTF-8 and the UTF-16 reading is
+ * ordinary text.
+ */
+export function sniffUtf16WithoutBom(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  if (bytes.length < 4 || bytes.length % 2 !== 0) return null
+  const sample = bytes.subarray(0, Math.min(bytes.length, 1024))
+  let pairs = 0
+  let evenNul = 0
+  let oddNul = 0
+  for (let i = 0; i + 1 < sample.length; i += 2) {
+    pairs += 1
+    if (sample[i] === 0) evenNul += 1
+    if (sample[i + 1] === 0) oddNul += 1
+  }
+  if (pairs < 2) return null
+  const nuls = evenNul + oddNul
+  if (nuls === 0) return null
+  const leading = Math.max(evenNul, oddNul)
+  if (leading < nuls * 0.75) return null
+  const endian = oddNul >= evenNul ? 'utf-16le' : 'utf-16be'
+  const density = nuls / (pairs * 2)
+  if (density >= 0.05 && leading >= 2) return endian
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return null
+  } catch {
+    const text = new TextDecoder(endian).decode(bytes)
+    if (text.includes('\0') || text.includes('\uFFFD')) return null
+    for (const character of text) {
+      const code = character.codePointAt(0) ?? 0
+      if (code < 0x20 && character !== '\n' && character !== '\r' && character !== '\t') return null
+    }
+    return endian
+  }
+}
+
+/**
  * A text file's bytes as text: UTF-16 with a byte order mark (what Windows PowerShell's `>` writes) is
- * decoded as UTF-16, anything else as UTF-8. A UTF-8 BOM stays for `stripBom`, as before.
+ * decoded as UTF-16, BOM-less UTF-16 is recognised by its NUL pattern, and what is not UTF-8 is read
+ * in the legacy charset a CSV file would be (code page 949 of Korean Windows).
+ * A UTF-8 BOM stays for `stripBom`, as before.
  */
 export function decodeText(bytes: Uint8Array): string {
   if (isUtf32Bom(bytes)) {
@@ -263,7 +222,10 @@ export function decodeText(bytes: Uint8Array): string {
   }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes)
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes)
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf-8')
+  const bomless = sniffUtf16WithoutBom(bytes)
+  if (bomless) return new TextDecoder(bomless).decode(bytes)
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return isUtf8(buffer) ? buffer.toString('utf-8') : decodeCsv(bytes)
 }
 
 export function readTextFile(path: string): string {

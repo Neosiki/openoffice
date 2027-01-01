@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { AgentMessage } from '@genoffice/agent-core'
+import { keptAnswer, type AgentMessage, type KeptAgentMessage } from '@genoffice/agent-core'
 import type {
   AppendProjectChatArgs,
   ChatMessage,
@@ -94,7 +94,7 @@ export function windowLegacyChatApi(): LegacyChatApi | null {
 /** What the hook needs of the panel's AgentLoop */
 export interface ProjectChatLoop {
   readonly busy: boolean
-  appendHistory(messages: readonly AgentMessage[]): number
+  appendHistory(messages: readonly KeptAgentMessage[]): number
 }
 
 /** One message as a panel shows it */
@@ -120,6 +120,8 @@ export interface ProjectChatEntry {
   attachments?: ChatMessage['attachments']
   scope?: ChatMessage['scope']
   skills?: ChatMessage['skills']
+  /** whose answer it is, where that is known; the loop reads it */
+  ai?: ChatMessage['ai']
 }
 
 /** The chat a panel shows now */
@@ -143,14 +145,14 @@ export type ProjectChatOpened =
   | ({
       kind: 'project'
       entries: ProjectChatEntry[]
-      /** role and text only: what the loop gets (`loop.reset()` then `loop.restore(model)`) */
-      model: AgentMessage[]
+      /** role, text and whose answer: what the loop gets (`loop.reset()` then `loop.restore(model)`) */
+      model: KeptAgentMessage[]
     } & Omit<Extract<ProjectActiveChat, { kind: 'project' }>, 'kind'>)
   | {
       kind: 'legacy'
       legacy: LegacyDocumentChat
       entries: ProjectChatEntry[]
-      model: AgentMessage[]
+      model: KeptAgentMessage[]
     }
   /** "no project" was chosen: show this document's per-document chat as before */
   | { kind: 'document' }
@@ -287,6 +289,7 @@ function entryOf(
     ...(m.attachments ? { attachments: m.attachments } : {}),
     ...(m.scope ? { scope: m.scope } : {}),
     ...(m.skills ? { skills: m.skills } : {}),
+    ...(m.ai ? { ai: m.ai } : {}),
   }
 }
 
@@ -307,15 +310,17 @@ function pickSkillBridge(bridge: ProjectSkillBridge): ProjectSkillBridge {
  * The conversation as a model gets it: without the app's own lines, and with a reply the app
  * wrote later joined to the reply before it, since some servers refuse two in a row.
  */
-function modelOf(messages: readonly ChatMessage[]): AgentMessage[] {
-  const model: { role: 'user' | 'assistant'; text: string }[] = []
+function modelOf(messages: readonly ChatMessage[]): KeptAgentMessage[] {
+  const model: { role: 'user' | 'assistant'; text: string; ai?: ChatMessage['ai'] }[] = []
   for (const message of messages) {
     if (isAppLine(message)) continue
     const { role, text } = message
     const last = model.at(-1)
     if (role === 'assistant' && last?.role === 'assistant') {
       last.text = [last.text, text].filter(Boolean).join('\n\n')
-    } else model.push({ role, text })
+      // joined text is Solar's only when both parts are
+      if (message.ai !== 'solar') delete last.ai
+    } else model.push(message.ai ? { role, text, ai: message.ai } : { role, text })
   }
   return model
 }
@@ -352,7 +357,7 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
   /** another window's question still waiting for its answer */
   let pendingUser: AgentMessage | null = null
   /** another window's finished exchanges, not yet in the loop */
-  let modelQueue: AgentMessage[] = []
+  let modelQueue: KeptAgentMessage[] = []
   /** records are written one after another, in the order they were handed over */
   let writes: Promise<void> = Promise.resolve()
   let unsubscribe: Array<() => void> = []
@@ -577,11 +582,11 @@ export function createProjectChatController(initial: ProjectChatOptions): Projec
     } else if (message.role === 'user') {
       pendingUser = { role: 'user', text: message.text }
     } else if (pendingUser) {
-      modelQueue.push(pendingUser, { role: 'assistant', text: message.text })
+      modelQueue.push(pendingUser, keptAnswer(message))
       pendingUser = null
     } else if (message.text) {
       // the answer main writes once all documents are done has no question of its own
-      modelQueue.push({ role: 'assistant', text: message.text })
+      modelQueue.push(keptAnswer(message))
     }
     void refreshChats()
   }

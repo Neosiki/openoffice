@@ -61,6 +61,12 @@
  *   block's letters, Enter and F3, and the format keys that act on the whole block)
  *   and the table-object keys (P/T/L/C/Ctrl+E) to the module, on the IME path too.
  *
+ * studio-frame-elements
+ *   The studio tells its own elements by `instanceof Node` and the like, which says no to an
+ *   element whose script object the browser made again as the app page's. Its font menu then
+ *   closed on a press on a font, before the click, and the font did not change (#1367). The
+ *   check is widened once, before anything else runs (studio-plugin/frame-elements.mjs).
+ *
  * studio-split-window
  *   창 나누기 (decision 0228): the View menu splits the editor into two panes of one document.
  *   The studio's own view stays the edited one; studio-plugin/split-window.mjs adds a mirror pane
@@ -104,6 +110,12 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
+ * studio-composed-enter
+ *   Enter right after a Hangul syllable ended the composition and broke no paragraph, so a
+ *   sentence without a full stop took two Enters. The browser sends the key again after
+ *   compositionend; the studio took that for a repeat of a key it had already answered. It
+ *   still does for the arrows (fcitx moved the caret twice), but no longer for Enter.
+ *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
  *   while the hidden div kept the character, composition events re-inserted the div's whole
@@ -132,6 +144,18 @@
  *   next key went into the text. Hangul 2024 keeps the block there (and, like the studio,
  *   drops it on redo and on undoing a resize). Both formats now carry the block the way the
  *   studio's own block delete does.
+ *
+ * studio-emptied-look
+ *   Erasing all of the first paragraph's text put its font and size back to the document's
+ *   default, and an undo brought the text back without them. The delete commands, a joined
+ *   paragraph and a composition that replaces or takes the whole text now keep the look the
+ *   text ended in (studio-plugin/emptied-look.mjs); the undo puts the paragraph back whole.
+ *
+ * studio-format-caret, studio-format-caret-place
+ *   A character or paragraph format leaves the caret where it is in the text, so the studio
+ *   did not ask the engine for its place again: after an alignment (or a font size over a
+ *   block) the caret was drawn where the text had been. The place is now asked for again
+ *   without touching the position or the block.
  *
  * studio-format-copy-safety, studio-format-copy, studio-format-copy-state
  *   The studio's format copy takes the cell's field name and form-edit flag with
@@ -330,6 +354,11 @@
  *   exact raw names before percent-decoded fallback, move and scroll the caret to the target
  *   bookmark, and skip applying visited-link purple formatting so TOC lines stay clean.
  *
+ * studio-table-grid-finger
+ *   The squares of the grid that asks for a new table's size are 16 px, for a mouse. Where a
+ *   finger picks (the phone, a touch screen) they are 28 px, the largest ten fit a phone 360 px
+ *   wide at. The grid gets a class too, by which the phone's Back closes it.
+ *
  * studio-mobile-keyboard-keeps-top, studio-mobile-keyboard-shows-caret
  *   On `host=ieum-mobile` the on-screen keyboard takes the lower part of the view. The studio
  *   keeps the middle of the view in place on every resize, so the page slid up by half the
@@ -365,6 +394,7 @@
 import { CELL_EDITS_MODULE } from '../studio-plugin/cell-edits.mjs'
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
+import { FRAME_ELEMENTS_MODULE } from '../studio-plugin/frame-elements.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
 import { HANGUL_FACES_MODULE } from '../studio-plugin/hangul-faces.mjs'
 import { HEADER_FOOTER_CELLS_MODULE } from '../studio-plugin/header-footer-cells.mjs'
@@ -393,6 +423,9 @@ export const PASSWORD_FLAG = 'passwordProtected'
 
 /** Module specifier the studio-plugin-allow patch imports; build-studio.mjs aliases it. */
 export const AGENT_PLUGIN_MODULE = '@ieum/agent-plugin'
+
+/** Module specifier the studio-frame-elements patch imports; build-studio.mjs aliases it. */
+export { FRAME_ELEMENTS_MODULE }
 
 /** Module specifier the studio-hancom-* patches import; build-studio.mjs aliases it. */
 export { HANCOM_KEYS_MODULE }
@@ -443,6 +476,16 @@ const PATCHES = {
     file: /[\\/]rhwp-studio[\\/]src[\\/]embed[\\/]protocol\.ts$/,
     find: "return protocol === 'http:' || protocol === 'https:';",
     replace: `return protocol === 'http:' || protocol === 'https:' || protocol === '${APP_SCHEME}:' || protocol === '${MOBILE_SCHEME}:';`,
+  },
+  // the call stands among the imports: nothing of the studio runs before it but the modules' own loading
+  'studio-frame-elements': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
+    find: "import { installMemoMarkers } from '@/ui/memo-markers';",
+    replace: [
+      `import { installFrameElements } from '${FRAME_ELEMENTS_MODULE}';`,
+      'installFrameElements();',
+      "import { installMemoMarkers } from '@/ui/memo-markers';",
+    ].join('\n'),
   },
   'studio-mobile-unload-guard': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
@@ -1327,6 +1370,24 @@ const PATCHES = {
       },
     ],
   },
+  // Enter that ends a composed syllable. The browser sends that key twice: once inside the
+  // composition, then, when the input method passes it on, as an ordinary keydown. The studio drops
+  // the second one for every key it answered at compositionend, but it answers Enter with nothing,
+  // so the paragraph never broke and Enter had to be pressed again. Leave Enter to the ordinary
+  // keydown; an input method that keeps the key for itself (picking a candidate) sends none.
+  'studio-composed-enter': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-text\.ts$/,
+    find: [
+      "  if (key === 'Enter') {",
+      "    this.flushDeferredPaginationIfNeeded('before-navigation', false);",
+      '    return true;',
+    ].join('\n'),
+    replace: [
+      "  if (key === 'Enter') {",
+      "    this.flushDeferredPaginationIfNeeded('before-navigation', false);",
+      '    return false;',
+    ].join('\n'),
+  },
   // Typing on iOS (studio-plugin/ios-input.mjs): the hidden div's text is mirrored into the
   // document as the only way in, composition events no longer re-insert the div's whole text or
   // empty it under the keyboard, and the mirror ends when the caret moves elsewhere.
@@ -1733,6 +1794,21 @@ const PATCHES = {
       {
         find: '        if (!parsed.ok) return undefined;',
         replace: '        if (!parsed.ok) return hasSelection ? this.cursor.getPosition() : null;',
+      },
+    ],
+  },
+  'studio-table-grid-finger': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]ui[\\/]table-create-dialog\.ts$/,
+    edits: [
+      {
+        find: 'const CELL_SIZE = 16;',
+        replace:
+          "const CELL_SIZE = globalThis.matchMedia?.('(pointer: coarse)').matches === true ? 28 : 16;",
+      },
+      {
+        find: "    this.popup = document.createElement('div');\n",
+        replace:
+          "    this.popup = document.createElement('div');\n    this.popup.className = 'ieum-table-grid';\n",
       },
     ],
   },
@@ -2705,6 +2781,157 @@ const PATCHES = {
         ].join('\n'),
       },
     ],
+  },
+  // All of a paragraph's text taken out, typed over or joined away: the empty paragraph keeps the
+  // look it ended in (studio-plugin/emptied-look.mjs), and one undo brings text and look back
+  'studio-emptied-look': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]command\.ts$/,
+    edits: [
+      {
+        find: "import { touchesMemoAnchor } from '../core/memo';",
+        replace: [
+          "import { touchesMemoAnchor } from '../core/memo';",
+          `import { keepLook, keepingLastLook, lookBeforeEmptying } from '${CELL_EDITS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '/**',
+          ' * 본문·셀에서 `deleteCount`자를 지우고 `text`를 넣는다. IME 조합과 수정(덮어쓰기) 입력이',
+          ' * 같이 쓴다. 조건이 맞으면 한 번의 local replace fast path로 처리한다.',
+          ' */',
+          'export function replaceTextWithMutationEffects(',
+        ].join('\n'),
+        replace: [
+          '/** ieum: a look set after an edit can move more than the page the edit answered for. */',
+          'function effectsWithLook(effects: TextMutationEffects): TextMutationEffects {',
+          '  return effects.affectedPageIndex !== undefined',
+          '    ? IMMEDIATE_TEXT_MUTATION_EFFECTS',
+          '    : { ...effects, bodyParagraph: undefined };',
+          '}',
+          '',
+          '/** ieum: the replacement below, keeping the look of a paragraph whose whole text it takes. */',
+          'export function replaceTextWithMutationEffects(',
+          '  wasm: WasmBridge,',
+          '  pos: DocumentPosition,',
+          '  deleteCount: number,',
+          '  text: string,',
+          '): TextMutationEffects {',
+          '  const look = lookBeforeEmptying(wasm, pos, deleteCount);',
+          '  const effects = ieumReplaceText(wasm, pos, deleteCount, text);',
+          '  return keepLook(wasm, pos, look) ? effectsWithLook(effects) : effects;',
+          '}',
+          '',
+          '/**',
+          ' * 본문·셀에서 `deleteCount`자를 지우고 `text`를 넣는다. IME 조합과 수정(덮어쓰기) 입력이',
+          ' * 같이 쓴다. 조건이 맞으면 한 번의 local replace fast path로 처리한다.',
+          ' */',
+          'function ieumReplaceText(',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    try {',
+          '      this.lastMutationEffects = deleteTextWithMutationEffects(wasm, this.position, this.count);',
+          '    } catch (error) {',
+        ].join('\n'),
+        replace: [
+          '    // ieum: putting the letters back does not bring the look back; the paragraph itself does',
+          '    let look = lookBeforeEmptying(wasm, this.position, this.count);',
+          '    const whole = look !== null && this.fragmentId === null;',
+          '    if (whole) this.fragmentId = captureTextFragment(wasm, this.position);',
+          '    if (this.fragmentId === null) look = null;',
+          '    try {',
+          '      this.lastMutationEffects = deleteTextWithMutationEffects(wasm, this.position, this.count);',
+          '      if (keepLook(wasm, this.position, look)) {',
+          '        this.lastMutationEffects = effectsWithLook(this.lastMutationEffects);',
+          '      } else if (whole) {',
+          '        this.discard(wasm);',
+          '      }',
+          '    } catch (error) {',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        wasm.deleteRangeInCellByPath(',
+          '          start.sectionIndex, start.parentParaIndex!, cellPathJson(start),',
+          '          cellParaIndexOf(start), start.charOffset, cellParaIndexOf(end), end.charOffset, true,',
+          '        );',
+        ].join('\n'),
+        replace: [
+          '        keepingLastLook(wasm, start, end, () => wasm.deleteRangeInCellByPath(',
+          '          start.sectionIndex, start.parentParaIndex!, cellPathJson(start),',
+          '          cellParaIndexOf(start), start.charOffset, cellParaIndexOf(end), end.charOffset, true,',
+          '        ));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '          wasm.deleteRange(',
+          '            start.sectionIndex, start.paragraphIndex, start.charOffset,',
+          '            end.paragraphIndex, end.charOffset, true,',
+          '          );',
+        ].join('\n'),
+        replace: [
+          '          keepingLastLook(wasm, start, end, () => wasm.deleteRange(',
+          '            start.sectionIndex, start.paragraphIndex, start.charOffset,',
+          '            end.paragraphIndex, end.charOffset, true,',
+          '          ));',
+        ].join('\n'),
+      },
+      {
+        find: '    this.removedParaMeta = JSON.parse(wasm.mergeParagraph(sec, para)).removedParaMeta;',
+        replace: [
+          '    const joined = { ...this.position, paragraphIndex: para - 1, charOffset: this.mergePointOffset };',
+          '    this.removedParaMeta = JSON.parse(keepingLastLook(wasm, joined, this.position, () =>',
+          '      wasm.mergeParagraph(sec, para))).removedParaMeta;',
+        ].join('\n'),
+      },
+      {
+        find: '    this.removedParaMeta = JSON.parse(wasm.mergeParagraph(sec, para + 1)).removedParaMeta;',
+        replace: [
+          '    const next = { ...this.position, paragraphIndex: para + 1 };',
+          '    this.removedParaMeta = JSON.parse(keepingLastLook(wasm, this.position, next, () =>',
+          '      wasm.mergeParagraph(sec, para + 1))).removedParaMeta;',
+        ].join('\n'),
+      },
+    ],
+  },
+  // The caret is drawn where a format moved the text to
+  'studio-format-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    find: [
+      '            this.cursor.moveTo(newPos);',
+      '            this.cursor.resetPreferredX();',
+      '          }',
+      '          // [#4162] 삽입으로 캐럿이 전진한 것은',
+    ].join('\n'),
+    replace: [
+      '            this.cursor.moveTo(newPos);',
+      '            this.cursor.resetPreferredX();',
+      '          } else {',
+      '            // ieum: the text under the caret moved, though the caret did not move in it',
+      '            this.cursor.refreshPlace();',
+      '          }',
+      '          // [#4162] 삽입으로 캐럿이 전진한 것은',
+    ].join('\n'),
+  },
+  'studio-format-caret-place': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]cursor\.ts$/,
+    find: '  /** preferredX 초기화 (수평 이동/클릭/편집 시) */\n',
+    replace: [
+      '  /** ieum: where the caret is drawn after a format change; its position and block stay. */',
+      '  refreshPlace(): void {',
+      '    // the place a click gave is from before the change',
+      '    const { cursorRect: _hitRect, ...position } = this.position;',
+      '    this.position = position;',
+      '    this.preferredX = null;',
+      '    this.updateRect();',
+      '  }',
+      '',
+      '  /** preferredX 초기화 (수평 이동/클릭/편집 시) */',
+      '',
+    ].join('\n'),
   },
   // Undoing a format given to a cell block brings the block back, as Hangul does
   'studio-cell-block-format-undo': {
@@ -4821,6 +5048,7 @@ const PATCHES = {
 /** The patches the studio build applies, in order; the SDK's own is applied by the renderer builds. */
 export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-scheme',
+  'studio-frame-elements',
   'studio-mobile-unload-guard',
   'studio-mobile-section-selection',
   'studio-mobile-font-probe-cache',
@@ -4853,6 +5081,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-composed-enter',
   'studio-ios-input-text',
   'studio-ios-input-keys',
   'studio-ios-input-caret',
@@ -4869,6 +5098,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-cell-block-range',
   'studio-context-menu',
   'studio-table-context-menu',
+  'studio-table-grid-finger',
   'studio-memo-command',
   'studio-memo-view-commands',
   'studio-memo-markers',
@@ -4882,6 +5112,9 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-cell-block-empty',
   'studio-cell-edits',
   'studio-cell-block-format-undo',
+  'studio-emptied-look',
+  'studio-format-caret',
+  'studio-format-caret-place',
   'studio-note-text',
   'studio-note-typing',
   'studio-submode-symbols',

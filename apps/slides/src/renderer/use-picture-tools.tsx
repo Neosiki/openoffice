@@ -67,7 +67,8 @@ export interface PictureRibbon {
   crop: (cmd: CropCommand) => void
   pickTransparent: () => void
   compress?: () => void
-  altText: () => void
+  /** of the picture picked, or of another object that is a picture to the deck */
+  altText: (sourceId?: string) => void
   setSize: (size: { w: number; h: number }) => void
   replaceFromClipboard: () => void
 }
@@ -238,9 +239,8 @@ export function usePictureTools({
     ctx.setStatus(t('appStatusPicturesCompressed', { n: String(r.changed), size }))
   }
 
-  const openAltText = async () => {
-    if (!picture?.single) return
-    const { sourceId } = picture
+  const openAltText = async (sourceId = picture?.single ? picture.sourceId : undefined) => {
+    if (!sourceId) return
     setAltText({
       sourceId,
       text: await window.slidesApi.getAltText({ slideIndex: getCtx().current, sourceId }),
@@ -291,7 +291,7 @@ export function usePictureTools({
       getCtx().setStatus(t('appStatusTransparentPick'))
     },
     ...(hasDoc ? { compress: () => setCompressing(true) } : {}),
-    altText: () => void openAltText(),
+    altText: (sourceId) => void openAltText(sourceId),
     setSize: (size) => picture && onTransform(picture.sourceId, { ...picture.box, ...size }),
     replaceFromClipboard: () => void replacePictureFromClipboard(getCtx()),
   }

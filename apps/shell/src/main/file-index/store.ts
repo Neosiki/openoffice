@@ -24,7 +24,7 @@ const TOKENIZER_VERSION = 2
  * which search excerpts would quote. 2: pptx comments join the extracted body.
  * 3: Word marks, workbook hiding names and Hangul hiding memos are honoured too.
  */
-const EXTRACT_VERSION = 3
+export const EXTRACT_VERSION = 3
 
 /**
  * `cloud`: indexed by name only because the file is not on this PC and lies in

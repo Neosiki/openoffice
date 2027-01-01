@@ -33,14 +33,20 @@ export const NO_NOTICES: DiagramNotices = {
 
 const REMOTE = /^(?:https?:)?\/\//i
 
+function xmlCharRef(entity: string, code: number): string {
+  return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+    ? String.fromCodePoint(code)
+    : entity
+}
+
 function decodeXmlAttr(value: string): string {
   return value
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&#(\d+);/g, (entity, code: string) => xmlCharRef(entity, Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (entity, code: string) => xmlCharRef(entity, parseInt(code, 16)))
     .replace(/&amp;/g, '&')
 }
 

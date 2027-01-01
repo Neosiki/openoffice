@@ -3,7 +3,7 @@ import type { en } from './en'
 export const it = {
   title: 'Punti modificati in {name}',
   titleCount: 'Punti modificati in {name}: {count}',
-  lead: 'L’app ha conservato una copia di prima di ogni uniformazione, così puoi tornare indietro anche dopo aver chiuso il documento. “Controllo finito” elimina le copie. Dopo 30 giorni vengono eliminate comunque.',
+  lead: 'L’app ha conservato una copia di prima di ogni modifica, così puoi tornare indietro anche dopo aver chiuso il documento. “Controllo finito” elimina le copie. Dopo 30 giorni vengono eliminate comunque.',
   reading: 'Lettura dei punti modificati…',
   none: 'Non ci sono punti modificati da controllare.',
   changedTo: 'è diventato',
@@ -16,14 +16,14 @@ export const it = {
   revert: 'Torna indietro',
   ask: 'Andrà perso anche ciò che è stato modificato dopo.',
   askNo: 'Annulla',
-  reverted: 'Il documento è tornato a prima dell’uniformazione.',
+  reverted: 'Il documento è tornato com’era prima della modifica.',
   revertedAt: 'Tornato indietro: {when}.',
-  undo: 'Ripristina l’uniformazione',
-  undone: 'Il documento è di nuovo uniformato.',
+  undo: 'Ripristina le modifiche',
+  undone: 'Le modifiche sono di nuovo nel documento.',
   stuck:
     'Il file è modificato, ma la scheda aperta mostra ancora il testo vecchio. Chiudila e riapri il documento.',
 
-  gone: 'File non trovato. Forse è stato rinominato. Puoi salvare la copia di prima dell’ultima uniformazione.',
+  gone: 'File non trovato. Forse è stato rinominato. Puoi salvare la copia di prima dell’ultima modifica.',
   exportCopy: 'Salva la copia con nome…',
   exportFailed:
     'Impossibile salvare lì. Scegli un altro nome, diverso da quello di un file aperto.',

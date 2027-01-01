@@ -22,6 +22,7 @@ import { translateMobile } from '../i18n'
 import blankHwpUrl from '../../../../hwp/src/renderer/assets/blank.hwp?url'
 import { registerMobileKoreanFonts } from '../assets/fonts'
 import { resolveMobileTheme, useNativeSystemDark } from '../theme'
+import type { FlowPicture } from './flowEditing'
 import { isPluginRead } from './hwpPluginReads'
 import { createInputGate, type ClosedInput } from './inputGate'
 import { attachPinchZoom, focusScrollShift, type PinchFocus } from './pinchZoom'
@@ -64,8 +65,6 @@ export type HwpQuickAction =
   | 'lineSpacingNarrower'
   | 'bulletList'
   | 'numberedList'
-  | 'insertTable'
-  | 'insertImage'
 
 /** rhwp-studio command for each mobile action. */
 const HWP_ACTION_COMMANDS: Record<HwpQuickAction, string> = {
@@ -85,13 +84,14 @@ const HWP_ACTION_COMMANDS: Record<HwpQuickAction, string> = {
   lineSpacingNarrower: 'format:line-spacing-decrease',
   bulletList: 'format:toggle-bullet',
   numberedList: 'format:toggle-numbering',
-  insertTable: 'table:create',
-  insertImage: 'insert:image',
 }
 
 export interface HwpMobileEditorHandle {
   readonly getSavePort: () => MobileHwpEditorPort
-  readonly runAction: (action: HwpQuickAction) => void
+  /** Resolves when the page editor is done with it; false when it did not run. */
+  readonly runAction: (action: HwpQuickAction) => Promise<boolean>
+  /** Puts a picture into the text at the caret; false where none can go. */
+  readonly insertPicture: (picture: FlowPicture) => Promise<boolean>
   readonly fitToWidth: () => void
   /** Takes the focus out of the document, so the on-screen keyboard goes down and stays down. */
   readonly hideKeyboard: () => void
@@ -721,6 +721,7 @@ const STUDIO_LAYERS = [
   '.find-dialog',
   '.cp-overlay',
   '.context-menu',
+  '.ieum-table-grid',
 ]
 
 /** Cancels every dialog and menu of the studio, the topmost first. Never confirms one. */
@@ -1055,7 +1056,8 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         }
         onDocumentEditedRef.current?.()
         return ed.commands.execute(HWP_ACTION_COMMANDS[action]).then(
-          () => {
+          (result) => {
+            if (result?.ok === false) return false
             onDirtyRef.current()
             return true
           },
@@ -1063,6 +1065,22 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         )
       },
       [inputGate],
+    )
+    const insertPicture = useCallback(
+      async ({ bytes, extension, widthPx, heightPx }: FlowPicture): Promise<boolean> => {
+        if (!interactiveEditRef.current || loadRef.current?.lost) return false
+        const done = (await callPlugin('insertMobilePicture', {
+          bytes,
+          extension,
+          widthPx,
+          heightPx,
+        })) as { ok?: boolean } | null
+        if (done?.ok !== true) return false
+        reportDirty()
+        onDocumentEditedRef.current?.()
+        return true
+      },
+      [callPlugin, reportDirty],
     )
     const pasteAtCaret = useCallback(
       async (text: string): Promise<boolean> => {
@@ -1576,9 +1594,8 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
             },
           }
         },
-        runAction(action) {
-          void runQuickAction(action)
-        },
+        runAction: runQuickAction,
+        insertPicture,
         fitToWidth,
         hideKeyboard,
         startEditAtTap: () => {
@@ -1630,6 +1647,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         readTableState,
         reportDirty,
         runQuickAction,
+        insertPicture,
         runTableAction,
         settleDirty,
         startClean,

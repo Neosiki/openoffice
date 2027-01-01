@@ -1165,7 +1165,7 @@ fn try_incremental_rotate(
 }
 
 /// Rotates landscape pages 90 degrees clockwise (`/Rotate` + 90 mod 360) based
-/// on the visible box (`CropBox` falling back to `MediaBox`, matching pdf-lib).
+/// on the visible box (`CropBox ∩ MediaBox`, falling back to `MediaBox`).
 /// Uses a lossless incremental update when possible so untouched objects and
 /// exact floating-point `/MediaBox` values stay byte-identical.
 /// Returns `(None, 0)` when no page is landscape.
@@ -1175,12 +1175,26 @@ pub fn rotate_landscape_faces(pdf_bytes: &[u8]) -> Result<(Option<Vec<u8>>, u32)
     let mut updates: Vec<(ObjectId, i32)> = Vec::new();
 
     for (_num, page_id) in pages {
-        let box_rect = resolve_inherited(&doc, page_id, b"CropBox")
+        let media = resolve_inherited(&doc, page_id, b"MediaBox")
             .and_then(|o| parse_box(&doc, o))
-            .or_else(|| {
-                resolve_inherited(&doc, page_id, b"MediaBox").and_then(|o| parse_box(&doc, o))
-            })
             .ok_or_else(|| "page is missing /MediaBox".to_string())?;
+        let crop = resolve_inherited(&doc, page_id, b"CropBox")
+            .and_then(|o| parse_box(&doc, o))
+            .unwrap_or(media);
+        let left = media.left.max(crop.left);
+        let bottom = media.bottom.max(crop.bottom);
+        let right = media.right.min(crop.right);
+        let top = media.top.min(crop.top);
+        let box_rect = if right > left && top > bottom {
+            PdfBox {
+                left,
+                bottom,
+                right,
+                top,
+            }
+        } else {
+            media
+        };
         let angle = resolve_inherited(&doc, page_id, b"Rotate")
             .and_then(|o| as_f64(&doc, o))
             .map(normalize_rotation)

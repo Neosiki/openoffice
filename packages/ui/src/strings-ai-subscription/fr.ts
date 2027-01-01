@@ -67,6 +67,9 @@ export const fr = {
     'Le programme {provider} a démarré avec ses propres outils activés ; l’exécution a été arrêtée par sécurité.',
   errMeteredNotAccepted:
     'La connexion {provider} est facturée à l’usage et vous ne l’avez pas encore autorisée. Choisissez « Utiliser quand même » dans les paramètres de connexion pour l’utiliser.',
+  errSafetyNotConfirmed:
+    'Les paramètres de sécurité de {provider} n’ont pas pu être confirmés ; il n’a donc pas été lancé.',
+  errReasonLabel: 'Raison :',
   errNeedsUpdate:
     'Le programme {provider} est trop ancien pour cette fonction. Mettez-le à jour puis réessayez.',
   errHeadlessLimit: 'La limite horaire des requêtes automatiques est atteinte.',
@@ -232,7 +235,7 @@ export const fr = {
   errSolarShared:
     "L'utilisation gratuite est limitée sur ce réseau car elle a eu lieu aujourd'hui depuis plusieurs réseaux. Elle reste possible sur les réseaux déjà utilisés aujourd'hui.",
   errSolarTooNew:
-    "L'utilisation gratuite est limitée pour un moment. Réessayez dans quelques heures.",
+    "L'utilisation gratuite est limitée pour le moment. Cela peut durer jusqu'à un jour après le premier démarrage. Si vous supprimez puis réinstallez l'application, l'attente repart de zéro.",
   errSolarRevoked:
     "Le droit d'utilisation gratuite a été retiré. Réactivez Solar Free dans Paramètres → IA.",
   errSolarRegion:

@@ -32,6 +32,7 @@ import {
   parseSheetElements,
   type SheetEditPlan,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { decodeXmlText } from '@genoffice/xlsx-gateway/gateway/xlsx-escapes'
 import type { StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import type { DefinedNameEntry } from '@genoffice/xlsx-gateway/gateway/xlsx-defined-names'
 import type { SheetNote } from '@genoffice/xlsx-gateway/gateway/xlsx-notes'
@@ -51,7 +52,7 @@ import { loadUserZip } from './gated-zip'
 import type { PathContext } from '../fs'
 import { classifyOpError } from '../op-errors'
 import { CliError, EXIT, type ErrorHints, type ErrorReason } from '../result'
-import { didYouMean, sheetNotFoundHints } from '../suggest'
+import { didYouMean, resolveSheetName, sheetNotFoundHints } from '../suggest'
 import { computedValues } from './xlsx'
 
 const OP_REJECTED: ErrorHints = {
@@ -205,7 +206,9 @@ export async function runWorkbookDsl(
   }
   const idByName = new Map(Object.entries(imported.sheetNamesById).map(([id, name]) => [name, id]))
   const names = [...idByName.keys()]
-  if (defaultSheet !== undefined && !idByName.has(defaultSheet)) {
+  const resolvedDefault =
+    defaultSheet === undefined ? undefined : resolveSheetName(defaultSheet, names)
+  if (defaultSheet !== undefined && resolvedDefault === undefined) {
     throw new CliError(
       EXIT.usage,
       `sheet not found: ${defaultSheet}`,
@@ -215,7 +218,7 @@ export async function runWorkbookDsl(
   }
   const active =
     meta.activeSheet !== null && idByName.has(meta.activeSheet) ? meta.activeSheet : null
-  const fallback = defaultSheet ?? active ?? snapshot.sheets[0]?.name
+  const fallback = resolvedDefault ?? active ?? snapshot.sheets[0]?.name
   const convertWarnings: string[] = []
   const frozen = new Map<string, unknown>()
   // A chart over formula results: the editable model keeps formulas valueless
@@ -237,7 +240,7 @@ export async function runWorkbookDsl(
             ? op.sheetId
             : fallback
       if (wanted === undefined) continue
-      const name = idByName.has(wanted) ? wanted : (imported.sheetNamesById[wanted] ?? undefined)
+      const name = resolveSheetName(wanted, names) ?? imported.sheetNamesById[wanted] ?? undefined
       const sheetState =
         name === undefined ? undefined : snapshot.sheets.find((s) => s.name === name)
       if (sheetState === undefined) continue
@@ -806,8 +809,10 @@ function normalizeOp(
     delete op.value
   }
   const resolve = (wanted: string): string => {
+    const named = resolveSheetName(wanted, [...idByName.keys()])
     const id =
-      idByName.get(wanted) ?? ([...idByName.values()].includes(wanted) ? wanted : undefined)
+      (named !== undefined ? idByName.get(named) : undefined) ??
+      ([...idByName.values()].includes(wanted) ? wanted : undefined)
     if (!id) {
       throw new CliError(
         EXIT.usage,
@@ -883,7 +888,7 @@ async function readWorkbookMeta(source: Buffer): Promise<WorkbookMeta> {
   for (const path of Object.keys(zip.files).filter((f) => /^xl\/tables\/[^/]+\.xml$/.test(f))) {
     const xml = await zip.file(path)!.async('string')
     const name = /<table\b[^>]*\b(?:displayName|name)="([^"]+)"/.exec(xml)?.[1]
-    if (name) tableNames.push(unescapeXml(name))
+    if (name) tableNames.push(decodeXmlText(name))
   }
   return {
     activeSheet: sheets[active]?.name ?? sheets[0]?.name ?? null,
@@ -912,7 +917,7 @@ async function readPivots(
     if (!xml) continue
     const name = /<pivotTableDefinition\b[^>]*\bname="([^"]*)"/.exec(xml)?.[1]
     const ref = /<location\b[^>]*\bref="([^"]+)"/.exec(xml)?.[1]
-    if (name && ref) out.push({ name: unescapeXml(name), range: parseRange(ref) })
+    if (name && ref) out.push({ name: decodeXmlText(name), range: parseRange(ref) })
   }
   return out
 }
@@ -941,12 +946,12 @@ function readDefinedNames(workbookXml: string): DefinedNameEntry[] {
   const out: DefinedNameEntry[] = []
   for (const m of workbookXml.matchAll(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g)) {
     const attrs = m[1]!
-    const name = unescapeXml(/\bname="([^"]*)"/.exec(attrs)?.[1] ?? '')
+    const name = decodeXmlText(/\bname="([^"]*)"/.exec(attrs)?.[1] ?? '')
     if (!name || name.startsWith('_xlnm') || /\bhidden="(?:1|true)"/.test(attrs)) continue
     const local = /\blocalSheetId="(\d+)"/.exec(attrs)?.[1]
     out.push({
       name,
-      formula: unescapeXml(m[2]!),
+      formula: decodeXmlText(m[2]!),
       ...(local === undefined ? {} : { sheetIndex: Number(local) }),
     })
   }
@@ -960,15 +965,6 @@ function normalizePath(path: string): string {
     else if (seg !== '.' && seg !== '') parts.push(seg)
   }
   return parts.join('/')
-}
-
-function unescapeXml(text: string): string {
-  return text
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&amp;', '&')
 }
 
 /** Relationship targets come absolute ("/xl/…"), package-relative ("xl/…") or relative to xl/. */

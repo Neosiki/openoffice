@@ -15,6 +15,7 @@ import {
   showDataAsNeedsBaseItem,
   type PivotShowDataAs,
 } from '../domain/pivot-value-modes'
+import { decodeXmlText } from './xlsx-escapes'
 
 export class PivotParseError extends Error {}
 
@@ -105,15 +106,6 @@ function attr(element: string, name: string): string | null {
   return found?.[1] ?? null
 }
 
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
-}
-
 /// All <tag …>…</tag> or <tag …/> occurrences at any depth (regex-scoped —
 /// fine for pivot parts, which never nest a tag inside itself). The self-closing
 /// branch is matched first on its own: otherwise, when <tag …/> is followed by a
@@ -136,12 +128,12 @@ function parseSharedItems(cacheFieldXml: string): PivotSharedItem[] {
   for (const match of container.matchAll(pattern)) {
     const kind = match[1]
     const value = attr(match[0], 'v')
-    if (kind === 's') items.push(decodeEntities(value ?? ''))
+    if (kind === 's') items.push(decodeXmlText(value ?? ''))
     else if (kind === 'n') items.push(Number(value ?? '0'))
     else if (kind === 'b') items.push(value === '1' || value === 'true')
-    else if (kind === 'd') items.push(decodeEntities(value ?? ''))
+    else if (kind === 'd') items.push(decodeXmlText(value ?? ''))
     else if (kind === 'm') items.push(null)
-    else items.push(decodeEntities(value ?? '#ERROR'))
+    else items.push(decodeXmlText(value ?? '#ERROR'))
   }
   return items
 }
@@ -210,7 +202,7 @@ export function parsePivotDefinition(
   if (!worksheetSource) {
     unsupported.push('the data source is not a worksheet range (external/consolidated source)')
   }
-  const sourceSheet = decodeEntities(attr(worksheetSource ?? '', 'sheet') ?? '')
+  const sourceSheet = decodeXmlText(attr(worksheetSource ?? '', 'sheet') ?? '')
   const sourceRef = attr(worksheetSource ?? '', 'ref') ?? ''
   if (worksheetSource && (!sourceSheet || !sourceRef)) {
     unsupported.push('the data source uses a defined name, recompute not supported yet')
@@ -222,7 +214,7 @@ export function parsePivotDefinition(
   const groupingExt = /<(?:\w+:)?aioPivotGroupings\b[^>]*\bv="([^"]*)"/.exec(pivotTableXml)
   if (groupingExt) {
     try {
-      const entries = JSON.parse(decodeEntities(groupingExt[1] ?? '')) as unknown
+      const entries = JSON.parse(decodeXmlText(groupingExt[1] ?? '')) as unknown
       if (!Array.isArray(entries)) throw new Error('not an array')
       for (const entry of entries) {
         const { fieldIndex, ...grouping } = entry as { fieldIndex?: unknown }
@@ -243,10 +235,10 @@ export function parsePivotDefinition(
   const formulaByField = new Map<number, string>()
   cacheFields.forEach((fieldXml, index) => {
     const formula = attr(fieldXml, 'formula')
-    if (formula !== null) formulaByField.set(index, decodeEntities(formula).replace(/^\s*=/, ''))
+    if (formula !== null) formulaByField.set(index, decodeXmlText(formula).replace(/^\s*=/, ''))
   })
   const fields: PivotCacheField[] = cacheFields.map((fieldXml, index) => ({
-    name: decodeEntities(attr(fieldXml, 'name') ?? ''),
+    name: decodeXmlText(attr(fieldXml, 'name') ?? ''),
     sharedItems: parseSharedItems(fieldXml),
     ...(groupingByField.has(index) ? { grouping: groupingByField.get(index)! } : {}),
     ...(formulaByField.has(index) ? { formula: formulaByField.get(index)! } : {}),
@@ -320,7 +312,7 @@ export function parsePivotDefinition(
       unsupported.push(`"show values as" mode "${ooxmlMode}" does not support recompute`)
     }
     const field = Number(attr(fieldXml, 'fld') ?? '0')
-    const dataFieldName = decodeEntities(attr(fieldXml, 'name') ?? '')
+    const dataFieldName = decodeXmlText(attr(fieldXml, 'name') ?? '')
     // Base-field modes: the base field must be a row/column axis field and the
     // base item a concrete member of it — Excel's "(previous)"/"(next)" special
     // values and anything out of range fail closed.
@@ -430,7 +422,7 @@ export function parsePivotDefinition(
         kind: 'label',
         field,
         op: labelOp,
-        value: decodeEntities(attr(filterXml, 'stringValue1') ?? ''),
+        value: decodeXmlText(attr(filterXml, 'stringValue1') ?? ''),
       })
     } else if (type === 'count') {
       const top10 = firstElement(filterXml, 'top10')

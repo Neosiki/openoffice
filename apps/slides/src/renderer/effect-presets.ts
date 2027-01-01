@@ -1,5 +1,5 @@
 /**
- * Shape Effects and Picture Effects: what each gallery pick writes.
+ * Shape Effects, Picture Effects and Text Effects: what each gallery pick writes.
  * Document data, so the values stay literal and never follow the UI theme.
  */
 import type { SetEffectsPatch } from '../shared/ipc'
@@ -239,6 +239,26 @@ export const REFLECTION_PRESETS: readonly ReflectionPreset[] = [
   refl('full', 8, 0.5, 0.92, 0.00295),
 ]
 
+// what PowerPoint calls 4 and 8 points on text sits this far below it (EMU)
+const TEXT_OFFSET = { 0: 0, 4: 29997, 8: 60007 } as const
+const textRefl = (offsetPt: 0 | 4 | 8): ReflectionPreset[] => {
+  const at = (r: ReflectionPreset): ReflectionPreset => ({
+    ...r,
+    reflection: { ...r.reflection, dist: TEXT_OFFSET[offsetPt] },
+  })
+  return [
+    at(offsetPt ? refl('tight', offsetPt, 0.5, 0.5) : refl('tight', 0, 0.55, 0.455)),
+    at(refl('half', offsetPt, 0.6, offsetPt ? 0.6 : 0.58, 0.009)),
+    at(refl('full', offsetPt, 0.55, 0.85, 0.0005)),
+  ]
+}
+/** The same nine on text, which has numbers of its own */
+export const TEXT_REFLECTION_PRESETS: readonly ReflectionPreset[] = [
+  ...textRefl(0),
+  ...textRefl(4),
+  ...textRefl(8),
+]
+
 /** The variation a reflection is, by its values: 'none', a preset key, or '' for no preset */
 export function reflectionPresetKey(
   r: Pick<Reflection, 'startA' | 'endPos' | 'dist'> | null | undefined,
@@ -255,7 +275,7 @@ export function reflectionPresetKey(
   )
 }
 
-const REFLECTION_SECTION: EffectSection = {
+const reflectionSection = (presets: readonly ReflectionPreset[]): EffectSection => ({
   id: 'reflection',
   title: 'paneEffReflection',
   groups: [
@@ -266,7 +286,7 @@ const REFLECTION_SECTION: EffectSection = {
     {
       title: 'ribbonFxReflVariations',
       cols: 3,
-      items: REFLECTION_PRESETS.map((p): EffectItem => ({
+      items: presets.map((p): EffectItem => ({
         key: `refl-${p.key}`,
         label: REFLECTION_KIND_LABELS[p.kind],
         suffix: p.offsetPt
@@ -277,7 +297,8 @@ const REFLECTION_SECTION: EffectSection = {
     },
   ],
   options: { label: 'ribbonFxReflOptions', pane: 'reflection' },
-}
+})
+const REFLECTION_SECTION = reflectionSection(REFLECTION_PRESETS)
 
 export const GLOW_SIZES_PT = [5, 8, 11, 18] as const
 
@@ -353,7 +374,11 @@ export const BEVELS: ReadonlyArray<
   ['artDeco', 'ribbonFxBevelArtDeco', 114300, 76200],
 ]
 
-const BEVEL_SECTION: EffectSection = {
+/** Depth PowerPoint gives text along with a bevel */
+export const TEXT_BEVEL_EXTRUSION = 57150
+
+/** Bevels on text are half the size of the shape ones, on a body with a little depth */
+const bevelSection = (text: boolean): EffectSection => ({
   id: 'bevel',
   title: 'ribbonFxBevel',
   groups: [
@@ -363,7 +388,7 @@ const BEVEL_SECTION: EffectSection = {
         {
           key: 'bevel-none',
           label: 'paneEffNone',
-          effects: { bevel: null },
+          effects: { bevel: null, ...(text ? { extrusion: null } : {}) },
         },
       ],
     },
@@ -373,12 +398,15 @@ const BEVEL_SECTION: EffectSection = {
       items: BEVELS.map(([prst, label, w, h]): EffectItem => ({
         key: `bevel-${prst}`,
         label,
-        effects: { bevel: { prst, w, h } },
+        effects: text
+          ? { bevel: { prst, w: w / 2, h: h / 2 }, extrusion: TEXT_BEVEL_EXTRUSION }
+          : { bevel: { prst, w, h } },
       })),
     },
   ],
   options: { label: 'ribbonFx3dOptions', pane: 'bevel' },
-}
+})
+const BEVEL_SECTION = bevelSection(false)
 
 type Camera = readonly [prst: string, label: StringKey]
 /** The 25 rotations in gallery order: ST_PresetCameraType by PowerPoint's name for it */
@@ -660,6 +688,96 @@ export const TABLE_EFFECT_SECTIONS: EffectSection[] = [
 
 /** Picture Effects: the same seven, all of which the canvas draws on a picture */
 export const pictureEffectSections = shapeEffectSections
+
+type Warp = readonly [prst: string, label: StringKey]
+/** Transform picks in PowerPoint's gallery order: under Warp the four path names come again, as the filled (pour) kinds */
+export const WARP_GROUPS: ReadonlyArray<{ title: StringKey; warps: readonly Warp[] }> = [
+  {
+    title: 'ribbonFxFollowPath',
+    warps: [
+      ['textArchUp', 'ribbonFxWarpArch'],
+      ['textArchDown', 'ribbonFxWarpArchDown'],
+      ['textCircle', 'ribbonFxWarpCircle'],
+      ['textButton', 'ribbonFxWarpButton'],
+    ],
+  },
+  {
+    title: 'ribbonFxWarp',
+    warps: [
+      ['textPlain', 'ribbonFxWarpSquare'],
+      ['textStop', 'ribbonFxWarpStop'],
+      ['textTriangle', 'ribbonFxWarpTriangleUp'],
+      ['textTriangleInverted', 'ribbonFxWarpTriangleDown'],
+      ['textChevron', 'ribbonFxWarpChevronUp'],
+      ['textChevronInverted', 'ribbonFxWarpChevronDown'],
+      ['textRingInside', 'ribbonFxWarpRingInside'],
+      ['textRingOutside', 'ribbonFxWarpRingOutside'],
+      ['textArchUpPour', 'ribbonFxWarpArch'],
+      ['textArchDownPour', 'ribbonFxWarpArchDown'],
+      ['textCirclePour', 'ribbonFxWarpCircle'],
+      ['textButtonPour', 'ribbonFxWarpButton'],
+      ['textCurveUp', 'ribbonFxWarpCurveUp'],
+      ['textCurveDown', 'ribbonFxWarpCurveDown'],
+      ['textCanUp', 'ribbonFxWarpCanUp'],
+      ['textCanDown', 'ribbonFxWarpCanDown'],
+      ['textWave1', 'ribbonFxWarpWaveDown'],
+      ['textWave2', 'ribbonFxWarpWaveUp'],
+      ['textDoubleWave1', 'ribbonFxWarpDoubleWaveDownUp'],
+      ['textWave4', 'ribbonFxWarpDoubleWaveUpDown'],
+      ['textInflate', 'ribbonFxWarpInflate'],
+      ['textDeflate', 'ribbonFxWarpDeflate'],
+      ['textInflateBottom', 'ribbonFxWarpInflateBottom'],
+      ['textDeflateBottom', 'ribbonFxWarpDeflateBottom'],
+      ['textInflateTop', 'ribbonFxWarpInflateTop'],
+      ['textDeflateTop', 'ribbonFxWarpDeflateTop'],
+      ['textDeflateInflate', 'ribbonFxWarpDeflateInflate'],
+      ['textDeflateInflateDeflate', 'ribbonFxWarpDeflateInflateDeflate'],
+      ['textFadeRight', 'ribbonFxWarpFadeRight'],
+      ['textFadeLeft', 'ribbonFxWarpFadeLeft'],
+      ['textFadeUp', 'ribbonFxWarpFadeUp'],
+      ['textFadeDown', 'ribbonFxWarpFadeDown'],
+      ['textSlantUp', 'ribbonFxWarpSlantUp'],
+      ['textSlantDown', 'ribbonFxWarpSlantDown'],
+      ['textCascadeUp', 'ribbonFxWarpCascadeUp'],
+      ['textCascadeDown', 'ribbonFxWarpCascadeDown'],
+    ],
+  },
+]
+
+const TRANSFORM_SECTION: EffectSection = {
+  id: 'transform',
+  title: 'ribbonFxTransform',
+  groups: [
+    {
+      title: 'ribbonFxNoTransform',
+      items: [{ key: 'warp-none', label: 'ribbonFxNoTransform', effects: { warp: null } }],
+    },
+    ...WARP_GROUPS.map((g): EffectGroup => ({
+      title: g.title,
+      cols: 4,
+      items: g.warps.map(([prst, label]): EffectItem => ({
+        key: `warp-${prst}`,
+        label,
+        effects: { warp: { prst } },
+      })),
+    })),
+  ],
+}
+
+// the format pane has the numbers of a shape's effects, not those of its text
+const picksOnly = ({ options: _pane, ...section }: EffectSection): EffectSection => section
+
+/** Text Effects: PowerPoint's six categories, in its order */
+export const textEffectSections = (accents: readonly string[]): EffectSection[] => [
+  ...[
+    SHADOW_SECTION,
+    reflectionSection(TEXT_REFLECTION_PRESETS),
+    glowSection(accents),
+    bevelSection(true),
+    ROTATION_SECTION,
+  ].map(picksOnly),
+  TRANSFORM_SECTION,
+]
 
 export function effectItemLabel(
   item: EffectItem,

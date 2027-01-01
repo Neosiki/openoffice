@@ -34,9 +34,6 @@ export const cs = {
   openSettings: 'Otevřít nastavení',
   tryAgain: 'Zkusit znovu',
   language: 'Jazyk řeči',
-  languageAuto: 'Rozpoznat automaticky',
-  languageUnknown:
-    'Řeč v jazyce aplikace ({name}) nelze přepsat. Přesto ji můžete nahrát a jiné jazyky se přepíšou.',
   noEngineHere: 'Tento počítač neumí přepisovat řeč. Nahrávání, poslech a zápisky fungují dál.',
   startRecording: 'Spustit nahrávání',
   starting: 'Spouštění',

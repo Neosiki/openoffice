@@ -85,8 +85,9 @@ export const BlockStartEscapedParagraph = ImageParagraph.extend({
 
 /** CommonMark code span; travels with the text because marks render through a placeholder */
 export function fenceCodeSpan(text: string): string {
-  const runs = text.match(/`+/g) ?? []
-  const fence = '`'.repeat(Math.max(1, ...runs.map((run) => run.length + 1)))
+  let width = 1
+  for (const run of text.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1)
+  const fence = '`'.repeat(width)
   const pad = /^`|`$/.test(text) || (/^ .* $/s.test(text) && text.trim() !== '') ? ' ' : ''
   return `${fence}${pad}${text}${pad}${fence}`
 }

@@ -16,7 +16,7 @@
 - 다이어그램 명령: `diagram read`·`diagram apply`(`src/commands/diagram.ts`, MCP `diagram_read`·`diagram_apply`), `create --type drawio`(MCP `create_drawio`), `convert <다이어그램> --to pdf|png|svg`, `guide diagram`. 판단은 `src/formats/diagram.ts`, 앱 띄우기는 `src/formats/diagram-app.ts`다.
 - 마인드맵 명령: `map read`·`map apply`·`map create --outline`(`src/commands/map.ts`, MCP `map_read`·`map_apply`·`map_create`), `guide map`. 판단은 `src/formats/map.ts`다. 모두 `@genoffice/xmind-engine`으로 이 프로세스에서 돈다(결정 0150).
 - 화이트보드 명령: `whiteboard read`·`whiteboard apply`(`src/commands/whiteboard.ts`, MCP `whiteboard_read`·`whiteboard_apply`), `create --type whiteboard`(MCP `create_whiteboard`), `convert <파일.whiteboard> --to md|pdf|png|svg`, `guide whiteboard`. `.whiteboard` 읽기·고치기·마크다운 개요(`--to md`)·생성은 `@genoffice/whiteboard-engine/node`(Rust WASM)로 이 프로세스에서 돌고, `pdf|png|svg` 변환은 `--headless-export`를 쓴다. `.excalidraw*`는 종료 코드 2(`unsupported`)로 거절한다.
-- PC에 등록하는 이름(`src/names.ts`)과 등록 작업: PATH 연결(`src/install.ts`), 에이전트 MCP 설정에 항목 쓰기(`src/agent-mcp.ts`), 스킬 설치(`src/agent-skills.ts`), MCP 클라이언트가 실행할 명령 조립(`src/mcp-launch.ts`).
+- PC에 등록하는 이름(`src/names.ts`)과 등록 작업: PATH 연결(`src/install.ts`), 에이전트 MCP 설정에 항목 쓰기(`src/agent-mcp.ts`), 스킬 설치(`src/agent-skills.ts`), MCP 클라이언트가 실행할 명령 조립(`src/mcp-launch.ts`). MCP 등록 표에는 스킬 표의 도구에 더해 Claude 데스크톱(`claude-desktop`)과 VS Code(`vscode`)가 있다(결정 0311). 두 줄은 스킬 폴더가 없어 자기 이름과 설정 폴더를 표 안에 갖는다(`own`).
 - 실행 중인 앱과의 연결: 제어 채널(`src/control.ts`, `src/control-protocol.ts`), 열려 있는 문서 확인(`src/gui.ts`), 앱 실행 파일과 번들 자원 찾기(`src/resources.ts`).
 - 경로 정책과 감사 기록(`src/fs.ts`, `src/audit.ts`), 번들 빌드(`build.mjs`, `collect-deps.mjs`), 실행기(`bin/ieumoffice`, `bin/ieumoffice.cmd`).
 
@@ -81,6 +81,7 @@
   - 앱과 달리 묻지 않고 쓴다. 잃은 것은 항목마다 `hwp_dropped`·`hwp_changed` 경고와 `detail.hwp_report`(패키지의 `Loss` 그대로)다. 경고 글의 이름 표 `FEATURE_LABEL`은 `LossFeature`마다 하나라 패키지가 기능을 더하면 형 검사가 실패한다. 식별자 목록은 `docs/contracts.md`가 밖에 약속하고, `tests/convert-docx-hwp.test.ts`가 그 목록과 이름 표를 맞춘다.
   - 마크다운 → 한글(`convert <md> --to hwp|hwpx`, 결정 0135)은 `markdownToDocx`의 워드 바이트를 같은 `docxToHangul`에 `look: 'hangul'`로 넘긴다. 그 워드 문서에는 지킬 모양이 없어서 표가 한글 문서의 모양을 받는다(패키지의 `look.ts`). `.docx`를 바꿀 때는 넘기지 않는다(`'word'`). 시험은 `tests/convert-markdown-hwp.test.ts`다.
   - 이 파일에서 `CliError`로 바꾸는 것은 `hwp-readback`(`--to hwpx` 안내)과 `not-docx` 둘이다. 엔진이 WebAssembly 메모리를 만들지 못한 실패는 잡지 않고 `runCli`에 넘긴다(`src/wasm.ts`).
+- `src/agent-mcp.ts`는 앱의 설정 → 연동이 직접 import한다(`@genoffice/cli/agent-mcp`). 그래서 문서 엔진을 끌어오는 `fs.ts`·`limits.ts`를 import하지 않는다. 안전 쓰기 도우미 `realizedPath`·`writeOutput`은 `src/config-write.ts`에 두고 `fs.ts`가 다시 내보낸다.
 - 이 패키지는 `@genoffice/i18n`과 `@genoffice/electron-utils`를 import하지만 `package.json`의 `dependencies`에는 적혀 있지 않다(workspace 호이스팅에 기대는 기존 구조다).
 
 ## 테스트

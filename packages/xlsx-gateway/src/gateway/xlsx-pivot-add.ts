@@ -1,4 +1,4 @@
-import { isTrueBooleanCell } from './xlsx-escapes'
+import { decodeXmlText, isTrueBooleanCell } from './xlsx-escapes'
 import { ensureRelationshipNamespace } from './xlsx-namespace'
 import { columnLabel } from '../domain/cell-address'
 import { shortDateNumFmtId } from '../shared/short-date'
@@ -314,18 +314,9 @@ async function readPivotSharedStrings(pkg: MutablePackage): Promise<readonly str
   const xml = await pkg.readText('xl/sharedStrings.xml')
   return [...xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map((m) =>
     [...(m[1] ?? '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
-      .map((tm) => decodePivotXmlEntities(tm[1] ?? ''))
+      .map((tm) => decodeXmlText(tm[1] ?? ''))
       .join(''),
   )
-}
-
-function decodePivotXmlEntities(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
 }
 
 /// Resolve the worksheet path for a source sheet name. Attribute order and
@@ -401,7 +392,7 @@ function cellValue(tag: string, body: string, sharedStrings: readonly string[]):
   const type = /\bt="([^"]+)"/.exec(tag)?.[1]
 
   if (type === 'inlineStr') {
-    return decodePivotXmlEntities(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
+    return decodeXmlText(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body)?.[1] ?? '')
   }
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return null
@@ -409,10 +400,10 @@ function cellValue(tag: string, body: string, sharedStrings: readonly string[]):
     const idx = Number(rawValue)
     return sharedStrings[idx] ?? null
   }
-  if (type === 'str') return decodePivotXmlEntities(rawValue)
+  if (type === 'str') return decodeXmlText(rawValue)
   if (type === 'b') return isTrueBooleanCell(rawValue) ? 1 : 0
   const n = Number(rawValue)
-  return Number.isFinite(n) ? n : decodePivotXmlEntities(rawValue)
+  return Number.isFinite(n) ? n : decodeXmlText(rawValue)
 }
 
 // ─── Cache records XML builder ───────────────────────────────────────────────

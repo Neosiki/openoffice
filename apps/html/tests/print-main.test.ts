@@ -108,6 +108,9 @@ vi.mock('electron', async () => {
           return Buffer.from(pdfOf(typeof ranges === 'string' ? pick(all, ranges) : all))
         }),
       }
+      show = vi.fn()
+      focus = vi.fn()
+      once = vi.fn()
       isDestroyed = () => this.record.destroyed
       destroy = vi.fn(() => {
         this.record.destroyed = true

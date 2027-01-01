@@ -80,7 +80,9 @@ export const tr = {
   appStatusVideoInserted: "Video eklendi (.pptx dosyasına gömüldü; PowerPoint'te oynatılır)",
   appStatusAudioInserted: 'Ses eklendi (.pptx dosyasına gömüldü)',
   appStatusModel3dInserted:
-    '3B model gömüldü (tuval bir yer tutucu gösterir; model dosyası .pptx içinde saklanır)',
+    '3B model eklendi: döndürmek için seçin (PowerPoint de 3B olarak gösterir)',
+  appStatusModel3dNoPreview: '3B model burada çizilemedi; resmi değişmedi',
+  appStatusModel3dUnreadable: 'Bu dosyadan 3B model okunamadı',
   appStatusRecordingEmpty: 'Kayıt boş; hiçbir şey eklenmedi',
   appStatusRecordingInserted: 'Geçerli slayta ekran kaydı eklendi (webm gömüldü)',
   appStatusRecording: 'Kayıt sürüyor… durdurup eklemek için "Ekran Kaydı"na yeniden tıklayın',

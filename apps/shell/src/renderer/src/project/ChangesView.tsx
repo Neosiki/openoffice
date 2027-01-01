@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { projectFullTime } from '@genoffice/ui'
 import type {
   BundleDone,
   ChangeList,
-  ChangeRun,
   DocumentRefusal,
+  LeftText,
   RevertResult,
+  TakeLeftResult,
 } from '@genoffice/project-store/bundle-api'
 import { useAiFeaturesOn } from '../ai-features'
 import { useProjectTabText } from '../i18n/project-tab'
 import type { ProjectTabKeys } from '../i18n/project-tab/types'
 import { useI18n } from '../locale'
+import { leftRow, Run } from './ChangeRun'
 import { nameOf } from './document-path'
 import { doneText } from './done-text'
 import { useOpenDocument } from './open-document'
-import { ChangeText, PlainPlace } from './PlaceLine'
 import { REFUSALS } from './refusal'
 import { RefusalStep } from './RefusalStep'
 import { useAnswer, useShown } from './use-answer'
@@ -22,6 +23,8 @@ import { useNextFocus } from './use-next-focus'
 import { MessageLine, useMessage } from './view-message'
 import { ViewHead } from './ViewHead'
 import type { BundleViewProps } from './views'
+import { cannotText } from './work/stop-text'
+import { useEditText, useWorkText } from './work/work-text'
 import './align.css'
 
 export interface ChangesViewProps extends BundleViewProps {
@@ -53,6 +56,8 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
   const tx = useProjectTabText('changes')
   const texts = useProjectTabText('documents')
   const shell = useProjectTabText('shell')
+  const edit = useEditText()
+  const workTx = useWorkText()
   const { lang } = useI18n()
   const aiOn = useAiFeaturesOn()
   const name = nameOf(path)
@@ -73,6 +78,9 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
 
   const runs = answer?.runs ?? []
   const count = runs.reduce((sum, run) => sum + run.places.length, 0)
+  const leftCount = runs.reduce((sum, { byAi }) => sum + (byAi?.left.length ?? 0), 0)
+  // one with nothing but left places changed nothing that could be taken back
+  const newest = runs.find(({ places }) => places.length > 0)
 
   const once = async (action: () => Promise<void>): Promise<void> => {
     if (busy.current) return
@@ -130,6 +138,61 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
       await load()
     })
 
+  /** Puts one text of the AI in where the person's own stayed, while that still reads as shown */
+  const take = (run: string, left: LeftText): Promise<void> =>
+    once(async () => {
+      const done: TakeLeftResult | undefined = await window.projectBundleApi?.takeLeft({
+        ...{ projectId, path, run, left: left.id },
+      })
+      if (!isShown.current) return
+      drop()
+      if (done?.status === 'ok') {
+        const rows = runs.flatMap(
+          ({ byAi, id }) => byAi?.left.map((one) => leftRow(id, one.id)) ?? [],
+        )
+        const at = rows.indexOf(leftRow(run, left.id))
+        focusNext([...rows.slice(at + 1), ...rows.slice(0, at).reverse(), WAYS.revert.row])
+        const isStuck = done.reopen === 'stuck'
+        const text = isStuck ? tx('stuck') : edit(left.wanted ? 'taken' : 'takenRemove')
+        tell({ text, quiet: !isStuck })
+      } else if (done?.status === 'refused') notTaken(run, left, done.why)
+      else if (done?.status === 'nothing') tell({ text: edit('nothingToTake') })
+      else tell({ text: doneText(shell, done?.status) })
+      await load()
+    })
+
+  const notTaken = (
+    run: string,
+    left: LeftText,
+    why: Extract<TakeLeftResult, { status: 'refused' }>['why'],
+  ): void => {
+    if (why === 'changed-since') return tell({ text: edit('readsAnew') })
+    if (why === 'tracked' || why === 'hides') {
+      return tell({ text: `${edit('notTaken')} ${cannotText(workTx, why)}` })
+    }
+    const reason = why === 'no-copy' ? tx('whyNoCopy') : texts(REFUSALS[why].why)
+    tell({
+      text: `${edit('notTaken')} ${reason}`,
+      step: (
+        <RefusalStep
+          why={why}
+          name={name}
+          onOpen={() => open(path)}
+          onAgain={() => void take(run, left)}
+        />
+      ),
+    })
+  }
+
+  const copy = async (text: string): Promise<void> => {
+    clear()
+    const isCopied = await navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    )
+    tell({ text: edit(isCopied ? 'copied' : 'notCopied') })
+  }
+
   const act = (
     call: () => Promise<BundleDone> | undefined,
     onDone: () => void,
@@ -168,15 +231,16 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
     />
   )
 
+  const title = ((): string => {
+    if (count > 0) return tx('titleCount', { name, count })
+    return leftCount > 0 ? edit('leftTitle', { name, count: leftCount }) : tx('title', { name })
+  })()
   const exists = answer?.exists ?? false
   const openNote = answer?.open ? ` ${tx(aiOn ? 'openNote' : 'openNoteNoAi')}` : ''
   return (
     <div ref={box} className="project-view">
       <div>
-        <ViewHead
-          title={count > 0 ? tx('titleCount', { name, count }) : tx('title', { name })}
-          onBack={onBack}
-        />
+        <ViewHead title={title} onBack={onBack} />
         {count > 0 && exists && <p className="project-lead">{tx('lead')}</p>}
       </div>
       <MessageLine message={said.message} />
@@ -197,7 +261,7 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
       {answer && !answer.exists && (
         <div className="project-notice">
           <p>{tx('gone')}</p>
-          {runs.length > 0 && (
+          {newest && (
             <button type="button" className="project-button" onClick={() => void exportCopy()}>
               {tx('exportCopy')}
             </button>
@@ -212,9 +276,16 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
           )}
         </div>
       )}
-      {runs.map((run, index) => (
-        <Run key={run.id} run={run}>
-          {index === 0 && exists && wayLine('revert', tx('revertNote') + openNote)}
+      {runs.map((run) => (
+        <Run
+          key={run.id}
+          {...{ run, exists, openNote }}
+          onTake={(left) => void take(run.id, left)}
+          onCopy={(text) => void copy(text)}
+        >
+          {run === newest &&
+            exists &&
+            wayLine('revert', (run.byAi ? edit('revertNote') : tx('revertNote')) + openNote)}
         </Run>
       ))}
       {(runs.length > 0 || (answer?.undo && exists)) && (
@@ -237,35 +308,6 @@ export function ChangesView(props: ChangesViewProps): ReactElement {
         </div>
       )}
     </div>
-  )
-}
-
-/** One alignment of the document: when, what, and each place before and after */
-function Run({ run, children }: { run: ChangeRun; children: ReactNode }): ReactElement {
-  const tx = useProjectTabText('changes')
-  const align = useProjectTabText('align')
-  const { lang } = useI18n()
-  const what = run.shared.map(({ name }) => name).join(', ')
-  return (
-    <section className="project-frame" aria-labelledby={`run-${run.id}`}>
-      <div className="align-document-head">
-        <h3 id={`run-${run.id}`}>
-          <bdi>{what}</bdi>{' '}
-          <time className="project-faint" dateTime={run.at}>
-            {projectFullTime(run.at, lang)}
-          </time>
-        </h3>
-        <span className="align-count">{align('places', { count: run.places.length })}</span>
-      </div>
-      <ul className="project-rows align-changes">
-        {run.places.map((place, index) => (
-          <PlainPlace key={index} where={place.where}>
-            <ChangeText {...place} becomes={tx('changedTo')} />
-          </PlainPlace>
-        ))}
-      </ul>
-      {children}
-    </section>
   )
 }
 

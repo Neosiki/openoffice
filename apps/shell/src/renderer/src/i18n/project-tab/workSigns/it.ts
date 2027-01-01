@@ -6,5 +6,5 @@ export const it = {
   homeAsking: '{count, plural, one {# domanda} other {# domande}}',
   homeStopped: '{count, plural, one {# interrotto} other {# interrotti}}',
   homeMade: '{count, plural, one {# nuovo documento} other {# nuovi documenti}}',
-  homeWriting: '{count} in scrittura',
+  homeWriting: '{count} in lavorazione',
 } satisfies Record<keyof typeof en, string>

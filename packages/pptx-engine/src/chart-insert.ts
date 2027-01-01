@@ -202,11 +202,17 @@ export interface ChartPlotSpec {
   markers?: boolean
 }
 
+export type ChartBlanksAs = 'gap' | 'zero' | 'span'
+
 export interface NewChartOptions extends ChartStyleOptions {
   kind: NewChartKind
   title?: string
   categories: string[]
-  series: Array<{ name: string; values: number[] }>
+  /** A null value is an empty cell: the point is left out of the chart, never written as 0 */
+  series: Array<{ name: string; values: Array<number | null> }>
+  /** What the chart does at an empty cell (c:dispBlanksAs), a gap by default; null leaves the
+   *  element out, as the file being edited did */
+  blanksAs?: ChartBlanksAs | null
   offset: EmuRect
   /** Bar direction (bar = horizontal bar chart; no insert entry point, used to preserve the direction when rebuilding an externally created chart during edits) */
   barDir?: 'col' | 'bar'
@@ -225,6 +231,11 @@ export interface NewChartOptions extends ChartStyleOptions {
   /** Several chart types over one set of categories, as a file had them: a rebuild keeps
    *  each series in its type. Takes the place of what `kind` would write */
   plots?: ChartPlotSpec[]
+  /**
+   * Number format of the data labels alone (c:dLbls/c:numFmt, e.g. "#,##0"), over `numberFormat`.
+   * Only written when data labels are on; unset, the labels follow `numberFormat` as before.
+   */
+  dataLabelFormat?: string
 }
 
 const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
@@ -374,11 +385,21 @@ function surfaceBandFmtsXml(wireframe: boolean): string {
   return out
 }
 
-function scatterXValues(categories: string[]): number[] {
+function scatterXValues(categories: string[]): Array<number | null> {
+  // an empty x between numbers is an empty cell; with no number at all the points are counted
+  const numbered = categories.some((c) => c.trim() !== '' && Number.isFinite(Number(c)))
   return categories.map((c, i) => {
+    if (c.trim() === '') return numbered ? null : i + 1
     const v = Number(c)
-    return c.trim() !== '' && Number.isFinite(v) ? v : i + 1
+    return Number.isFinite(v) ? v : i + 1
   })
+}
+
+/** A data-label format code worth writing: non-empty, at most 64 characters, not "General". */
+function dataLabelFormatCode(code: string | undefined): string | undefined {
+  const trimmed = code?.trim()
+  if (!trimmed || trimmed.length > 64 || trimmed.toLowerCase() === 'general') return undefined
+  return trimmed
 }
 
 /**
@@ -407,8 +428,12 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
   const numFmt = opts.numberFormat
     ? `<c:numFmt formatCode="${escapeXmlAttr(opts.numberFormat)}" sourceLinked="0"/>`
     : ''
+  const labelCode = dataLabelFormatCode(opts.dataLabelFormat)
+  const labelFmt = labelCode
+    ? `<c:numFmt formatCode="${escapeXmlAttr(labelCode)}" sourceLinked="0"/>`
+    : numFmt
   const labelFlags = (s: ChartLabelSpec | null): string =>
-    (s ? numFmt : '') +
+    (s ? labelFmt : '') +
     (s && posOk ? `<c:dLblPos val="${s.pos}"/>` : '') +
     `<c:showLegendKey val="0"/><c:showVal val="${s?.value ? 1 : 0}"/>` +
     `<c:showCatName val="${s?.categoryName ? 1 : 0}"/><c:showSerName val="${s?.seriesName ? 1 : 0}"/>` +
@@ -483,7 +508,7 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
   // Single-series fragment (idx/order use global ordinals so colors stay in order when a combo chart splits into two plots)
   // `before` is the series format (spPr, marker…) and `after` what follows the values
   const serXml = (
-    ser: { name: string; values: number[] },
+    ser: { name: string; values: Array<number | null> },
     i: number,
     before = '',
     after = '',
@@ -520,7 +545,11 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
     `<a:ln w="9525"><a:solidFill>${clr(i)}</a:solidFill></a:ln><a:effectLst/></c:spPr></c:marker>`
   const fillSpPr = (i: number): string =>
     `<c:spPr><a:solidFill>${clr(i)}</a:solidFill><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>`
-  const lineSer = (ser: { name: string; values: number[] }, i: number, markers: boolean) =>
+  const lineSer = (
+    ser: { name: string; values: Array<number | null> },
+    i: number,
+    markers: boolean,
+  ) =>
     serXml(
       ser,
       i,
@@ -529,7 +558,7 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
     )
   const lineShape = capturedLine(opts.kind)
   // a 3-D series as PowerPoint writes it: its accent as a fill, no line, an empty a:sp3d
-  const solidSer = (ser: { name: string; values: number[] }, i: number) =>
+  const solidSer = (ser: { name: string; values: Array<number | null> }, i: number) =>
     serXml(
       ser,
       i,
@@ -556,7 +585,11 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
   if (mixed) {
     const horizontal = opts.barDir === 'bar'
     const secondary = mixed.some((p) => p.secondary) && mixed.some((p) => !p.secondary)
-    const solid = (ser: { name: string; values: number[] }, i: number, p: ChartPlotSpec) =>
+    const solid = (
+      ser: { name: string; values: Array<number | null> },
+      i: number,
+      p: ChartPlotSpec,
+    ) =>
       serXml(
         ser,
         i,
@@ -971,6 +1004,7 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
                 : ''
 
   // PowerPoint gives a new scatter chart no legend
+  const blanksAs = opts.blanksAs === undefined ? 'gap' : opts.blanksAs
   const legendPos = opts.legendPos ?? (capturedScatter(opts.kind) ? 'none' : 'b')
   const legend =
     legendPos === 'none'
@@ -981,7 +1015,7 @@ export function buildChartSpaceXml(opts: NewChartOptions, externalDataRId?: stri
     `<c:chartSpace xmlns:c="${C_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">` +
     `<c:chart>${title}${view3D}<c:plotArea><c:layout/>${plot}</c:plotArea>` +
     legend +
-    '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
+    `<c:plotVisOnly val="1"/>${blanksAs ? `<c:dispBlanksAs val="${blanksAs}"/>` : ''}</c:chart>` +
     (opts.textColor || opts.textSizePt
       ? `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr${opts.textSizePt ? ` sz="${Math.round(opts.textSizePt * 100)}"` : ''}>` +
         (opts.textColor

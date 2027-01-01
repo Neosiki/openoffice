@@ -1742,6 +1742,17 @@ export function IconScreenRec(props: IconProps) {
   )
 }
 
+/** Screenshot: the corners of what is taken, and the lens */
+export function IconScreenshot(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M 4.7 8.6 V 6 A 1.3 1.3 0 0 1 6 4.7 h 2.6 M 15.4 4.7 H 18 A 1.3 1.3 0 0 1 19.3 6 v 2.6 M 19.3 15.4 V 18 a 1.3 1.3 0 0 1 -1.3 1.3 h -2.6 M 8.6 19.3 H 6 A 1.3 1.3 0 0 1 4.7 18 v -2.6" />
+      <path d="M 8.2 10 h 1.6 l 0.9 -1.3 h 2.6 l 0.9 1.3 h 1.6 v 5.2 H 8.2 z" />
+      <circle cx="12" cy="12.5" r="1.4" />
+    </Svg>
+  )
+}
+
 /** 3D model: cube */
 export function Icon3d(props: IconProps) {
   return (

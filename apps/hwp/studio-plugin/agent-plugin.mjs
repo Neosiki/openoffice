@@ -33,6 +33,7 @@ import { installDialogTheme } from './dialog-theme.mjs'
 import { installToolbarTheme } from './toolbar-theme.mjs'
 import { createMenuReserve, installMenuReserveStyle } from './menu-reserve.mjs'
 import { installTextCursor } from './text-cursor.mjs'
+import { insertMobilePicture } from './mobile-picture.mjs'
 import { createMobileTextSelection } from './mobile-text-selection.mjs'
 import {
   MOBILE_TABLE_STATE_EVENT,
@@ -293,6 +294,7 @@ const FILE_MENU = [
 const SELECTION_COMMAND = 'ext:ieum-selection'
 const MOBILE_TEXT_SELECTION_COMMAND = 'ext:ieum-mobile-text-selection'
 const MOBILE_TABLE_STRUCTURE_COMMAND = 'ext:ieum-mobile-table-structure'
+const MOBILE_PICTURE_COMMAND = 'ext:ieum-mobile-picture'
 /** The command that counts the document's characters for the status bar (char-count.mjs). */
 const COUNT_COMMAND = 'ext:ieum-count-characters'
 /**
@@ -9666,6 +9668,18 @@ export const agentPlugin = {
     } catch {
       // The host may not offer automation commands.
     }
+    let mobilePictureResult = null
+    try {
+      host.automation.registerCommand({
+        id: MOBILE_PICTURE_COMMAND,
+        label: 'Mobile picture',
+        execute: (services, request) => {
+          mobilePictureResult = insertMobilePicture(services, request)
+        },
+      })
+    } catch {
+      // The host may not offer automation commands.
+    }
     let mobileTableStructureResult = null
     const runMobileTableStructure = createMobileTableStructure()
     let lastMobileTableKey = null
@@ -14523,6 +14537,13 @@ export const agentPlugin = {
         mobileTextSelectionResult = null
         host.automation.execute(MOBILE_TEXT_SELECTION_COMMAND, request)
         return mobileTextSelectionResult
+      }),
+
+      /** Puts a picture in at the caret: { bytes, extension, widthPx, heightPx }. */
+      insertMobilePicture: guarded((request) => {
+        mobilePictureResult = null
+        host.automation.execute(MOBILE_PICTURE_COMMAND, request)
+        return mobilePictureResult
       }),
 
       readMobileSelectionFonts: guarded(() => {

@@ -335,17 +335,27 @@ export function planSplitParts(
   }
 }
 
+/** Cut `text` to `maxLen` UTF-16 units without splitting a surrogate pair. */
+function clipUtf16(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text
+  let end = maxLen
+  const last = text.charCodeAt(end - 1)
+  if (last >= 0xd800 && last <= 0xdbff) end--
+  return text.slice(0, end)
+}
+
 /** Sanitize a string for safe cross-platform file or folder stem usage */
 export function sanitizeSplitName(raw: string, fallback: string, maxLen = 60): string {
   // Strip filesystem-forbidden characters and control bytes
-  const cleaned = raw
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f/\\:*?"<>|]/g, '_')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/g, '')
-    .slice(0, maxLen)
-    .replace(/[. ]+$/g, '')
+  const cleaned = clipUtf16(
+    raw
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f/\\:*?"<>|]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/[. ]+$/g, ''),
+    maxLen,
+  ).replace(/[. ]+$/g, '')
   if (!cleaned || WINDOWS_RESERVED_RE.test(cleaned)) return fallback
   return cleaned
 }

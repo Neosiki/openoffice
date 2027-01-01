@@ -115,6 +115,7 @@ export const cs = {
   saveStateDirty: 'Neuloženo',
   saveStateSaving: 'Ukládání…',
   saveStateFailed: 'Uložení se nezdařilo',
+  doneSaveCancelled: 'Ukládání zrušeno. Změny ještě nejsou uloženy v souboru.',
   readonlyShareNotice: 'Dočasné sdílené soubory nelze přepsat. Použijte Uložit jako.',
   hwpTrackingDroppedNotice: 'Otevřen aktuální text; historie revizí se při uložení nezachová.',
   hwpProtectedSaveError: 'Heslem chráněné nebo distribuční dokumenty HWP nelze uložit.',

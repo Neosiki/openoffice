@@ -59,5 +59,6 @@ export const zhTW = {
   errBlockHeightOverflow: '上方或選取範圍內的列高大於儲存值，請選取整個表格。',
   errNoRoom: '儲存格文字無法容納在均分列高中，未進行變更。',
   errNestedRefused: '巢狀表格不支援此操作。',
+  errNoTablePlace: '此處無法插入表格。請先點一下內文，然後再試一次。',
   errGeneric: '無法更新表格結構。',
 } as const satisfies Record<keyof typeof zh, string>

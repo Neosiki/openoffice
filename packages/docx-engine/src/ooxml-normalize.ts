@@ -179,7 +179,7 @@ function mapUriValue(value: string): string {
 
 const XMLNS_DECL_RE = /xmlns(?::([A-Za-z_][\w.-]*))?\s*=\s*(["'])([^"']*)\2/g
 
-const W_UNIVERSAL_MEASURE_RE = /\sw:[A-Za-z]+="-?\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|pi)"/
+const W_UNIVERSAL_MEASURE_RE = /\sw:[A-Za-z]+=(["'])-?\d+(?:\.\d+)?(?:mm|cm|in|pt|pc|pi)\1/
 
 export function hasUniversalMeasures(xml: string): boolean {
   return W_UNIVERSAL_MEASURE_RE.test(xml)

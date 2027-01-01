@@ -4,6 +4,7 @@ import type { CreateWriter, DocumentWriter, MadeFile, MakeDeps } from '../types'
 import {
   answers,
   CommandFailed,
+  listed,
   listOf,
   safeBytes,
   recordOf,
@@ -108,18 +109,6 @@ interface Kept {
   /** As the model sent it: a draft is read again like a new call */
   raw: unknown
   sheet: WorkbookSheet
-}
-
-const SHOWN_PROBLEMS = 20
-
-function listed(problems: readonly string[]): string {
-  const more = problems.length - SHOWN_PROBLEMS
-  return (
-    problems
-      .slice(0, SHOWN_PROBLEMS)
-      .map((problem) => `- ${problem}`)
-      .join('\n') + (more > 0 ? `\n- and ${more} more` : '')
-  )
 }
 
 export const createWorkbookWriter: CreateWriter = (deps, draft): DocumentWriter => {

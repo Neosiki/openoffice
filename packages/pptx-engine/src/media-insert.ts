@@ -13,13 +13,13 @@
 import { deflateSync } from 'node:zlib'
 import { crc32 } from './crc32'
 import { glbBounds } from './glb-bounds'
+import { GLB_CONTENT_TYPE, MODEL3D_REL_TYPE, model3dXml, type Model3dRotation } from './model3d'
 import {
-  GLB_CONTENT_TYPE,
-  MODEL3D_REL_TYPE,
-  model3dXml,
-  setModel3dRotationXml,
-  type Model3dRotation,
-} from './model3d'
+  readModel3dView,
+  setModel3dViewXml,
+  type Model3dCamera,
+  type Model3dView,
+} from './model3d-view'
 import {
   INKML_CONTENT_TYPE,
   INK_REL_TYPE,
@@ -29,7 +29,7 @@ import {
   type InkStrokeInput,
 } from './ink'
 import { addContentTypeOverride } from './part-registry'
-import type { EmuRect, Slide } from './types'
+import type { EmuRect, Slide, SlideElement } from './types'
 import { creationIdXml, escapeXmlAttr, hasDefaultFor, maxRelationshipIdNumber } from './xml-utils'
 import { relsPathFor } from './zip'
 import { appendRawElements, replacePictureBytes, type OpenedPptx } from './index'
@@ -235,6 +235,8 @@ export interface NewModel3dOptions {
   offset: EmuRect
   name?: string
   rot?: Model3dRotation
+  /** The square its field of view spans, in EMUs (model3d-view.ts) */
+  viewport?: number
 }
 
 /** Insert a 3D model as PowerPoint stores it (model3d.ts). Only .glb is embedded, as PowerPoint does. */
@@ -270,6 +272,7 @@ export function addModel3d(
     posterRId,
     bounds: glbBounds(opts.bytes),
     ...(opts.rot ? { rot: opts.rot } : {}),
+    ...(opts.viewport ? { viewport: opts.viewport } : {}),
   })
   const r = appendRawElements(opened, slideIndex, [xml])
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
@@ -315,15 +318,30 @@ export function addInk(
   return r ? { slide: r.slide, elementId: r.elementIds[r.elementIds.length - 1]! } : null
 }
 
+/** The view of a 3D model with the frame it has now, or null when `el` is not a model. */
+export function model3dViewOf(el: SlideElement | undefined): Model3dView | null {
+  return el?.type === 'picture' && el.model3d
+    ? readModel3dView(el.anchor.originalXml, el.transform.offset)
+    : null
+}
+
 /**
- * Turns a 3D model to `rot` and, with `poster`, replaces its rendering (the Fallback picture
- * and am3d:raster): the editor renders the model, the engine only stores what it drew.
+ * Turns a 3D model to `rot`, looks at it through `camera` and, with `poster`, replaces its rendering
+ * (the Fallback picture and am3d:raster): the editor renders the model, the engine only stores what
+ * it drew. `frame` is where the model then lies on the slide.
  */
 export function setModel3dView(
   opened: OpenedPptx,
   slide: Slide,
   elementId: string,
-  view: { rot: Model3dRotation; poster?: { bytes: Uint8Array; ext: string } },
+  view: {
+    rot: Model3dRotation
+    camera?: Model3dCamera
+    /** null: the field of view spans the frame, as after Pan & Zoom */
+    viewport?: number | null
+    frame?: EmuRect
+    poster?: { bytes: Uint8Array; ext: string }
+  },
 ): boolean {
   const el = slide.elements.find((e) => e.id === elementId)
   if (el?.type !== 'picture' || !el.model3d) return false
@@ -333,7 +351,18 @@ export function setModel3dView(
   ) {
     return false
   }
-  el.anchor.originalXml = setModel3dRotationXml(el.anchor.originalXml, view.rot)
+  // the extent the XML has is the one its viewport belongs to: both move on together
+  const { viewport } = readModel3dView(el.anchor.originalXml, el.transform.offset)
+  if (view.frame) {
+    el.transform.offset = { ...view.frame }
+    el.dirtyTransform = true
+  }
+  el.anchor.originalXml = setModel3dViewXml(el.anchor.originalXml, {
+    rot: view.rot,
+    ...(view.camera ? { camera: view.camera } : {}),
+    viewport: view.viewport === undefined ? viewport : view.viewport,
+    frame: el.transform.offset,
+  })
   el.model3d.rot = { ...view.rot }
   slide.structureDirty = true
   return true

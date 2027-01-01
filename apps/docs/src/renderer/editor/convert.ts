@@ -1708,6 +1708,11 @@ export function pmTableToModel(table: PmNode): TableModel {
     ...(table.attrs?.cellSpacingTwips
       ? { cellSpacingTwips: Number(table.attrs.cellSpacingTwips) }
       : {}),
+    // a table made here (a pasted web table) has no tblPr of its own to keep: without
+    // this the save draws the default grid instead of the lines on screen
+    ...(isNew && table.attrs?.borders
+      ? { borders: table.attrs.borders as NonNullable<TableModel['borders']> }
+      : {}),
     ...(table.attrs?.tblFill ? { fill: String(table.attrs.tblFill) } : {}),
     ...(rowHeightsTwips.some((h) => h !== null) ? { rowHeightsTwips, rowHeightRules } : {}),
     ...(repeatHeaderRows.some((value) => value !== null) ? { repeatHeaderRows } : {}),
