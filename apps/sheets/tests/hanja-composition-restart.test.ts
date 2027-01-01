@@ -58,7 +58,6 @@ function stubBrowser(): void {
     unobserve(): void {}
     disconnect(): void {}
   }
-  g.requestIdleCallback = (callback: () => void) => setTimeout(callback, 0)
 }
 
 let univer: Univer
