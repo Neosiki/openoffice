@@ -29,7 +29,7 @@
    - 통과하지 못하면 "쓸 수 없음"이다. 백신이 격리했거나, 그 운영체제판에 넣지 못했거나, 파일이 깨진 경우다. 이때는 결정 0233의 대체 스킬이 돌아온다.
    - `IEUM_BUNDLED_PYTHON_OFF=1`이면 점검 없이 "쓸 수 없음"이다. 시험용이다.
 7. **에이전트 창에서는 내장 Python이 먼저다**(주인 선택). 점검을 통과했으면 Claude·Codex·Antigravity 세션의 PATH 맨 앞에 Python 폴더를 둔다. 그래서 `python`·`python3`이 내장 Python을 가리킨다. Windows에는 `python3.exe` 사본을, macOS·Linux에는 `python`·`python3` 링크를 둔다. Windows의 `py` 실행기는 PATH를 따르지 않으므로 바꾸지 않는다. PC에 따로 설치한 Python의 꾸러미는 에이전트 창에서 보이지 않아도 된다(주인이 받아들임). 보안 쪽 규칙은 `docs/security.md`의 "에이전트 모드"에 있다.
-8. **Windows 설치본은 Python 없이 만들지 않는다.** 준비가 실패하면 패키징이 멈춘다. `IEUM_ALLOW_NO_PYTHON=1`을 주면 경고와 함께 Python 없이 만든다. macOS·Linux는 준비가 실패하면 경고를 내고 Python 없이 만든다(주인 선택). 그 판은 대체 동작으로 돈다.
+8. **Windows와 macOS 설치본은 Python 없이 만들지 않는다.** 연결이 끊긴 것이면 다섯 번까지 시도하고, 그래도 준비가 실패하면 패키징이 멈춘다. `IEUM_ALLOW_NO_PYTHON=1`을 주면 경고와 함께 Python 없이 만든다. Linux는 준비가 실패하면 경고를 내고 Python 없이 만든다(주인 선택). 그 판은 대체 동작으로 돈다. macOS도 처음에는 Linux와 같았는데, 경고를 놓치면 기능이 빠진 설치 파일이 나가므로 2027-01-01에 주인이 바꿨다.
 9. **macOS에서는 서명을 확인한다.** 패키징의 서명 단계가 Python의 모든 Mach-O 파일에 서명한다. 서명 뒤 검사가 파일마다 서명(배포판은 Developer ID와 강화 런타임)을 확인하고, 하나라도 빠지면 빌드가 실패한다. Mac 빌드 워크플로는 Python의 CPU 종류도 확인한다.
 10. **고지.** `NOTICE`의 "Bundled Python runtime"에 Python과 넣은 꾸러미의 라이선스를 모두 적는다.
 

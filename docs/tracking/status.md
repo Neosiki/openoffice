@@ -469,7 +469,7 @@ Windows에서 Rust `xlsx-engine` 458개, 엔진 10개(`docx-engine`·`doc2docx`�
 36. **한글 고수 기본 스킬과 내장 Python(결정 0232, 0233, 0234)의 사람 확인.** 코드·단위 시험·E2E(가짜 AI)·문서는 됐다. E2E는 `e2e/hwp-build-document.spec.ts` 하나로, 가짜 AI가 `build_document`를 불러 빈 탭에 넣기, 다시 만들 때 새 탭·바꿔 넣기, 저장 전 상태와 닫을 때 저장 묻기를 본다. 설계서의 경로 거절, Python을 쓸 수 없거나 한글 고수를 끈·숨긴 때 예전 네 스킬이 돌아오는 것, 그 스킬들에 저장해 둔 상태를 무시하는 것은 단위 시험(`apps/shell/tests/gosu-build.test.ts`, `apps/shell/tests/user-skills-gosu-builtin.test.ts`, `packages/ai-provider/tests/user-skills-builtin-manifest.test.ts`)이 맡는다.
     - 실제 구독 확인은 끝났다(2026-12-08, Claude Sonnet). 일반 AI 창에서 기안문·형성평가지·굵은 띠형 보고서, 에이전트 창에서 검토 보고서를 만들었고, 넷 다 한글 고수로 만들었다. 결과 파일은 한컴오피스에서 열어 확인했다.
     - 남은 것:
-      - Mac CI에서 내장 Python이 든 판의 서명·공증이 통과하는지 본다(Developer ID 배포판). Python을 넣지 못한 판은 경고와 함께 Python 없이 나간다.
+      - Mac CI에서 내장 Python이 든 판의 서명·공증이 통과하는지 본다(Developer ID 배포판). Python을 넣지 못하면 Mac 빌드가 실패한다.
       - Mac·Linux에서 내장 Python 자체 점검, 한글 고수 목록, `build_document`, 에이전트 창의 `python`이 실제로 도는지는 사용자 보고로 확인한다. macOS 12에서는 pypdfium2(pdfplumber가 씀)의 휠이 없어 그 import가 실패할 수 있다. 자체 점검 목록에는 없어 한글 고수는 돌고, `pdf` 스킬의 일부 단계만 실패한다.
       - 에이전트 창을 Codex와 Antigravity로도 한 번씩 돌려 한글 고수 보고서가 만들어지는지 본다(Claude로만 확인했다).
       - Windows: SmartScreen·백신이 설치본 안의 `python.exe`를 막거나 격리하는지 본다. 격리되면 자체 점검이 실패해 대체 스킬로 돈다.

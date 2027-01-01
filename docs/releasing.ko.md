@@ -258,7 +258,7 @@ https://github.com/pblsketch/ieumoffice/releases/latest/download/latest.yml
 
 ## 11. Mac 설치 파일
 
-Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명해 Apple의 공증까지 받습니다(결정 0196, 0065, 0167). 저장소 비밀값 `MAC_CSC_LINK`·`MAC_CSC_KEY_PASSWORD`(인증서)와 `APP_STORE_CONNECT_*`(공증 키)가 있어야 합니다. `MAC_CSC_LINK`가 없으면 빌드는 ad hoc 서명으로 끝나고 경고를 남깁니다. 공증 때문에 빌드가 몇 분 더 걸립니다. `npm ci`나 공증 중에 연결이 잠깐 끊기면 빌드가 알아서 다시 시도합니다. 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
+Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명해 Apple의 공증까지 받습니다(결정 0196, 0065, 0167). 저장소 비밀값 `MAC_CSC_LINK`·`MAC_CSC_KEY_PASSWORD`(인증서)와 `APP_STORE_CONNECT_*`(공증 키)가 있어야 합니다. `MAC_CSC_LINK`가 없으면 빌드는 ad hoc 서명으로 끝나고 경고를 남깁니다. 공증 때문에 빌드가 몇 분 더 걸립니다. `npm ci`, 앱에 넣을 Python 준비, 공증 중에 연결이 잠깐 끊기면 빌드가 알아서 다시 시도합니다. 그래도 Python을 넣지 못하면 빌드가 실패합니다. 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
 
 **자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. **runner**는 기본값 `macos-15-intel`(Intel 실행기)을 그대로 둡니다(아래). 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
 
