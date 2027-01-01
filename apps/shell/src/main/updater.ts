@@ -31,7 +31,14 @@ import {
 } from './update-restart'
 import type { UpdateInfo } from 'electron-updater'
 import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
-import { GITHUB_LATEST_RELEASE_URL, githubReleaseTagUrl } from '@genoffice/electron-utils'
+import {
+  GITHUB_LATEST_RELEASE_URL,
+  GITHUB_REPO_NAME,
+  GITHUB_REPO_OWNER,
+  PRODUCT_MIRROR_UPDATE_URL,
+  PRODUCT_WEBSITE_DOWNLOAD_URL,
+  githubReleaseTagUrl,
+} from '@genoffice/electron-utils'
 import type {
   UpdateChannel,
   UpdatePhase,
@@ -735,13 +742,13 @@ const RECHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 // code-signing identity (Apple Team ID) change, which Squirrel.Mac rejects
 // on every retry while the error looks like a download failure to the user.
 const MANUAL_FALLBACK_AFTER = 2
-// Where a manual install starts: the repository's own release pages, never a
-// URL taken from remotely fetched update metadata. "Latest" is GitHub's newest
+// Where a manual install starts: the repository's own release pages (or the
+// product website when the updater fell back to the mirror), never a URL
+// taken from remotely fetched update metadata. "Latest" is GitHub's newest
 // full release, so a pre-release (beta channel) gets its own page instead.
 function manualDownloadUrlFor(version: string | null): string {
-  return version !== null && version.includes('-')
-    ? githubReleaseTagUrl(version)
-    : GITHUB_LATEST_RELEASE_URL
+  if (version !== null && version.includes('-')) return githubReleaseTagUrl(version)
+  return activeFeed === 'mirror' ? PRODUCT_WEBSITE_DOWNLOAD_URL : GITHUB_LATEST_RELEASE_URL
 }
 
 // electron-updater error codes that mean "the repository has nothing to offer
@@ -784,6 +791,9 @@ const CHANNEL_FEED: Record<UpdateChannel, string> = { stable: 'latest', beta: 'b
 // true once the packaged-run updater is configured; channel switches before
 // that (or in dev runs) must not touch electron-updater
 let updaterActive = false
+let currentChannel: UpdateChannel = 'stable'
+type UpdateFeedSource = 'github' | 'mirror'
+let activeFeed: UpdateFeedSource = 'github'
 
 // the update record in the data folder, once the packaged updater is set up
 let updateLog: UpdateLogger | null = null
@@ -841,6 +851,7 @@ function initialState(
 }
 
 function selectChannel(channel: UpdateChannel): void {
+  currentChannel = channel
   autoUpdater.channel = CHANNEL_FEED[channel]
   // the channel setter unconditionally flips allowDowngrade to true; force it
   // back off since a beta user switching to stable must not downgrade
@@ -852,12 +863,58 @@ function selectChannel(channel: UpdateChannel): void {
   autoUpdater.allowPrerelease = channel === 'beta'
 }
 
+function canSwitchFeed(): boolean {
+  return typeof (autoUpdater as unknown as { setFeedURL?: unknown }).setFeedURL === 'function'
+}
+
+function setUpdaterFeed(source: UpdateFeedSource): boolean {
+  if (activeFeed === source) return true
+  if (!canSwitchFeed()) return false
+  activeFeed = source
+  if (source === 'mirror') {
+    autoUpdater.setFeedURL({ provider: 'generic', url: PRODUCT_MIRROR_UPDATE_URL })
+  } else {
+    autoUpdater.setFeedURL({
+      provider: 'github',
+      owner: GITHUB_REPO_OWNER,
+      repo: GITHUB_REPO_NAME,
+    })
+  }
+  selectChannel(currentChannel)
+  return true
+}
+
+/** Check GitHub first; when GitHub is unreachable on the stable channel (e.g.
+ *  institutional networks blocking github.com), fall back to the R2 mirror on
+ *  the product website. Beta pre-releases stay GitHub-only. */
+async function checkForUpdatesWithFallback() {
+  if (currentChannel === 'beta') {
+    setUpdaterFeed('github')
+    return autoUpdater.checkForUpdates()
+  }
+  setUpdaterFeed('github')
+  try {
+    return await autoUpdater.checkForUpdates()
+  } catch (err) {
+    if (isNoReleaseError(err) || !canSwitchFeed()) throw err
+    log('GitHub update check failed; retrying via mirror:', (err as Error)?.message ?? String(err))
+    setUpdaterFeed('mirror')
+    try {
+      return await autoUpdater.checkForUpdates()
+    } catch (mirrorErr) {
+      setUpdaterFeed('github')
+      throw mirrorErr
+    }
+  }
+}
+
 export function applyUpdateChannel(channel: UpdateChannel): void {
   if (!updaterActive) return
   resetDownloadFlow?.()
+  setUpdaterFeed('github')
   selectChannel(channel)
   log('channel switched:', channel)
-  autoUpdater.checkForUpdates().catch((err) => log('check failed:', err?.message ?? err))
+  checkForUpdatesWithFallback().catch((err) => log('check failed:', err?.message ?? err))
 }
 
 /** User-triggered check (☰ > Check for Updates…, Help on macOS, or the About
@@ -909,7 +966,7 @@ export async function checkForUpdatesNow(): Promise<void> {
     dismissedVersion = null
     let result
     try {
-      result = await autoUpdater.checkForUpdates()
+      result = await checkForUpdatesWithFallback()
       if (result === null) throw new Error('Update check was skipped')
     } catch (err) {
       log('manual check failed:', (err as Error)?.message ?? err)
@@ -1044,6 +1101,7 @@ export function initAutoUpdater(
   // can cancel the request and its late rejection cannot fail the next one
   let downloadToken: CancellationToken | null = null
   let downloadGen = 0
+  let mirrorDownloadAttempted = false
 
   // An installer start that left the app at the old version is reported and
   // gets one more try; a second one that failed goes to the download page
@@ -1175,6 +1233,7 @@ export function initAutoUpdater(
     macStaged = null
     failedAttempts = 0
     downloadInFlight = false
+    mirrorDownloadAttempted = false
     phase = 'available'
     percent = 0
     clearUpdateState()
@@ -1191,8 +1250,40 @@ export function initAutoUpdater(
       setPhase({ phase: 'downloading', percent: 0 })
       const gen = ++downloadGen
       downloadToken = new CancellationToken()
-      autoUpdater.downloadUpdate(downloadToken).catch((err) => {
+      autoUpdater.downloadUpdate(downloadToken).catch(async (err) => {
         if (gen !== downloadGen) return
+        if (
+          activeFeed === 'github' &&
+          currentChannel === 'stable' &&
+          !mirrorDownloadAttempted &&
+          canSwitchFeed()
+        ) {
+          mirrorDownloadAttempted = true
+          log('GitHub download failed; retrying via mirror:', err?.message ?? err)
+          // undo an earlier 'error' event that may have already bumped failedAttempts
+          if (!downloadInFlight) {
+            failedAttempts = Math.max(0, failedAttempts - 1)
+            downloadInFlight = true
+            setPhase({ phase: 'downloading', percent: 0 })
+          }
+          try {
+            setUpdaterFeed('mirror')
+            const retryCheck = await autoUpdater.checkForUpdates()
+            if (gen !== downloadGen) return
+            if (!retryCheck?.isUpdateAvailable) {
+              throw new Error('Mirror feed has no newer update')
+            }
+            downloadToken = new CancellationToken()
+            await autoUpdater.downloadUpdate(downloadToken)
+            return
+          } catch (mirrorErr) {
+            if (gen !== downloadGen) return
+            setUpdaterFeed('github')
+            log('mirror download failed:', (mirrorErr as Error)?.message ?? mirrorErr)
+            failDownload()
+            return
+          }
+        }
         log('download failed:', err?.message ?? err)
         failDownload()
       })
@@ -1241,6 +1332,7 @@ export function initAutoUpdater(
     }
     if (!sameVersionRecheck) {
       failedAttempts = 0
+      mirrorDownloadAttempted = false
       // a Mac swap that did not take is not retried: nothing about it would
       // change on a second try (the install-failed wording is the Windows
       // installer's)
@@ -1293,7 +1385,7 @@ export function initAutoUpdater(
   const check = (): void => {
     // turned off: only an explicit check (Help › Check for Updates…, a channel switch) asks the feed
     if (!autoCheckEnabled()) return
-    autoUpdater.checkForUpdates().catch((err) => log('check failed:', err?.message ?? err))
+    checkForUpdatesWithFallback().catch((err) => log('check failed:', err?.message ?? err))
   }
   setTimeout(check, FIRST_CHECK_DELAY_MS)
   setInterval(check, RECHECK_INTERVAL_MS)
