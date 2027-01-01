@@ -9,6 +9,11 @@ export interface RespellKickOptions {
   log?: (line: string) => void
 }
 
+interface Internals {
+  domObserver: DomObserver
+  docView: { markDirty(from: number, to: number): void }
+}
+
 interface DomObserver {
   stop(): void
   start(): void
@@ -34,8 +39,10 @@ function restoreText(node: CharacterData, before: string): void {
 
 /** Watches one native edit of `root` and can take exactly that edit back. */
 function recordEdit(root: Node) {
-  const watcher = new MutationObserver(noop)
   let edits: MutationRecord[] = []
+  // Any listener that runs before ours (React's are on the root) gets the records
+  // delivered here, and takeRecords() then finds none
+  const watcher = new MutationObserver((records) => void edits.push(...records))
   let texts: Array<{ node: CharacterData; before: string; after: string }> = []
   return {
     begin: () =>
@@ -55,18 +62,22 @@ function recordEdit(root: Node) {
       }
       texts = [...first].map(([node, before]) => ({ node, before, after: node.data }))
     },
-    undo() {
+    /** false: nothing was recorded, or a text has changed since */
+    undo(): boolean {
+      let whole = edits.length > 0
       for (const { type, target, addedNodes, removedNodes, nextSibling } of edits.reverse()) {
         if (type !== 'childList') continue
         for (const node of addedNodes) if (node.parentNode === target) target.removeChild(node)
         const next = nextSibling?.parentNode === target ? nextSibling : null
         for (const node of removedNodes) if (!node.isConnected) target.insertBefore(node, next)
       }
-      // a node rewritten since then already shows the document again
-      for (const { node, before, after } of texts)
+      for (const { node, before, after } of texts) {
         if (node.data === after) restoreText(node, before)
+        else if (node.data !== before) whole = false
+      }
       edits = []
       texts = []
+      return whole
     },
   }
 }
@@ -83,7 +94,8 @@ export async function runRespellKick(
   { send, scroller, log = noop }: RespellKickOptions,
 ): Promise<boolean> {
   const dom = view.dom
-  const observer = (view as unknown as { domObserver: DomObserver }).domObserver
+  const internals = view as unknown as Internals
+  const observer = internals.domObserver
   log('kick start')
   const sub = getActiveSubEditor()
   const prev = document.activeElement as HTMLElement | null
@@ -151,8 +163,16 @@ export async function runRespellKick(
     for (const name of Object.keys(hold)) delete (observer as Partial<DomObserver>)[name as 'stop']
     delete (view as Partial<EditorView>).updateState
     if (!landed) edit.end()
-    edit.undo()
-    if (!view.isDestroyed) observer.start()
+    const undone = edit.undo()
+    if (!view.isDestroyed) {
+      // Not sure the space is gone: draw what differs anew from the document. That may
+      // cost squiggles, but what stays on screen would be typed in by the next key
+      if (sawKick && !undone) {
+        internals.docView.markDirty(0, view.state.doc.content.size)
+        view.updateState(view.state)
+      }
+      observer.start()
+    }
     if (!sawKick) swallowLateKick()
   }
 
@@ -212,6 +232,9 @@ export async function runRespellKick(
     if (!sawKick || landed) return
     landed = true
     edit.end()
+    // the caret moved with the space: ProseMirror's 20ms timer must know this one too,
+    // or it selects the word again and Blink drops the check it has pending
+    observer.setCurSelection()
   }
   const onUser = (e: Event) => {
     if (e.type === 'beforeinput' && sawKick && !landed) return // the kick's own

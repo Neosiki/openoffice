@@ -46,6 +46,16 @@ const ENTRY = `
     range.setEnd(node, node.data.indexOf(word) + word.length)
     return range
   })
+  // The app always has listeners above the editor (React's, on the root), and each
+  // one lets pending mutation records out before the editor's own listener runs
+  for (const type of ['keydown', 'keypress', 'beforeinput', 'input', 'selectionchange'])
+    window.addEventListener(type, () => {}, true)
+  // a range selected again while the space is in cancels the check Blink has pending
+  let reselected = 0
+  document.addEventListener('selectionchange', () => {
+    const line = editor.view.dom.querySelector('p').textContent
+    if (!getSelection().isCollapsed && line !== editor.state.doc.firstChild.textContent) reselected++
+  })
   const text = (e) => e.state.doc.textBetween(0, e.state.doc.content.size, '|')
   Object.assign(window, {
     editor,
@@ -58,6 +68,7 @@ const ENTRY = `
       box.commands.setTextSelection(4)
       setActiveSubEditor(box)
     },
+    reselected: () => reselected,
     kick: () => runRespellKick(editor.view, { send: () => window.send() }),
     outcome: () => ({
       doc: text(editor),
@@ -84,6 +95,10 @@ interface Case {
   after?: Act
   /** the kick gave up waiting before its space came */
   late?: boolean
+  /** the space comes before ProseMirror has settled the selection */
+  early?: boolean
+  /** the kick starts with the focus on the button that asked for it, as Review > Spelling does */
+  button?: boolean
   box?: boolean
 }
 
@@ -110,6 +125,9 @@ const END: [number, number] = [38, 38]
 
 const CASES: Record<string, Case> = {
   'nothing else happens': {},
+  'the caret is at the end of a paragraph': { at: END },
+  'Spelling is turned on again from its button': { at: END, button: true, early: true },
+  'the space comes at once': { early: true },
   'the caret is in an empty paragraph': { at: [62, 62] },
   'the caret is at the end of a link': { at: [77, 77] },
   'the user clicks before the space comes': { before: clickSecondLine },
@@ -144,7 +162,8 @@ test.beforeAll(async () => {
 })
 test.afterAll(() => browser?.close())
 
-async function play({ at = [24, 28], before, after, late, box }: Case, kick: boolean) {
+async function play(steps: Case, kick: boolean) {
+  const { at = [24, 28], before, after, late, early, button, box } = steps
   const page = await browser.newPage()
   try {
     const cdp = await page.context().newCDPSession(page)
@@ -164,18 +183,20 @@ async function play({ at = [24, 28], before, after, late, box }: Case, kick: boo
       const w = window as unknown as { select(from: number, to: number): void }
       w.select(from!, to!)
     }, at)
-    // the press on a menu item takes the focus, and the menu goes away with it
     await page.locator('#menu').click()
-    await page.evaluate((box) => {
-      const w = window as unknown as { editor: { view: { focus(): void } }; useBox(): void }
-      document.getElementById('menu')!.remove()
-      if (box) w.useBox()
-    }, box ?? false)
+    await page.evaluate(
+      ([button, box]) => {
+        // a menu goes away with the focus its item took
+        if (!button) document.getElementById('menu')!.remove()
+        if (box) (window as unknown as { useBox(): void }).useBox()
+      },
+      [button ?? false, box ?? false],
+    )
     if (kick) {
       let sentAt = 0
       await page.exposeFunction('send', async () => {
         // ProseMirror settles the selection 20ms after it gets the focus
-        await page.waitForTimeout(50)
+        if (!early) await page.waitForTimeout(50)
         sentAt = Date.now() / 1000
         await before?.(page, cdp)
         if (late) return
@@ -194,7 +215,16 @@ async function play({ at = [24, 28], before, after, late, box }: Case, kick: boo
       await after?.(page, cdp)
     }
     await page.waitForTimeout(50)
-    return await page.evaluate(() => (window as unknown as { outcome(): object }).outcome())
+    const outcome = () =>
+      page.evaluate(() => (window as unknown as { outcome(): object }).outcome())
+    const first = await outcome()
+    // a space left on the screen gets into the document with the next key
+    await page.keyboard.press('X')
+    await page.waitForTimeout(50)
+    const reselected = await page.evaluate(() =>
+      (window as unknown as { reselected(): number }).reselected(),
+    )
+    return { first, next: await outcome(), reselected }
   } finally {
     await page.close()
   }
