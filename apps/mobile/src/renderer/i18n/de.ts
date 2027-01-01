@@ -119,6 +119,8 @@ export const de = {
   saveStateDirty: 'Nicht gespeichert',
   saveStateSaving: 'Wird gespeichert…',
   saveStateFailed: 'Speichern fehlgeschlagen',
+  doneSaveCancelled:
+    'Speichern abgebrochen. Ihre Änderungen sind noch in keiner Datei gespeichert.',
   readonlyShareNotice:
     'Temporär geteilte Dateien können nicht überschrieben werden. Nutzen Sie Speichern unter.',
   hwpTrackingDroppedNotice:

@@ -113,6 +113,7 @@ export const zh = {
   saveStateDirty: '未保存',
   saveStateSaving: '正在保存…',
   saveStateFailed: '保存失败',
+  doneSaveCancelled: '已取消保存。更改尚未保存到文件中。',
   readonlyShareNotice: '外部共享的临时文件无法覆盖保存，请使用“另存为”。',
   hwpTrackingDroppedNotice: '已按当前正文打开修订记录文档，保存时不会保留修订痕迹。',
   hwpProtectedSaveError: '受密码保护或分发版 HWP 文档无法保存。',

@@ -50,7 +50,9 @@ vi.mock('../src/renderer/editors/rhwpEngine', () => ({
 }))
 
 import { MobileApp } from '../src/renderer/App'
+import { getHomeRuntime } from '../src/renderer/home/homeRuntime'
 import { resetIncomingForTest } from '../src/renderer/home/incoming'
+import { translateMobile } from '../src/renderer/i18n'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
@@ -76,9 +78,18 @@ const systemBack = async () => {
 const asking = () => byId('unsaved-switch-modal')
 const mode = () => div.querySelector('.mobile-shell')!.getAttribute('data-mode')
 
-async function start() {
+/** Where the document comes from: a file, [New], or another app. */
+type Origin = 'file' | 'new' | 'received'
+
+async function start(origin: Origin = 'file') {
   const device = {
     files: { session: 'DISK', other: 'OTHER' } as Record<string, string>,
+    /** The recovery copies, by document. */
+    copies: {} as Record<string, string>,
+    /** How the system save dialog ends, if not with a file. */
+    saveAsFails: null as { code: string; messageKey: string } | null,
+    /** What was written with the system save dialog. */
+    savedAs: [] as string[],
     saves: [] as string[],
     /** Holds back writing a file. */
     hold: null as Promise<void> | null,
@@ -138,8 +149,19 @@ async function start() {
           return answer(session(args.id === 'r2' ? 'other' : 'session'))
         case 'mobile_read_file_bytes':
           return answer({ bytesBase64: btoa(device.files[id]) })
+        case 'mobile_create_untitled_session':
+          return answer({ ...session('new'), writable: false, uriHint: undefined })
+        case 'mobile_recovery_write':
+          device.copies[String(args.docKey)] = atob(args.bytesBase64 as string)
+          return answer({ ok: true })
+        case 'mobile_recovery_discard':
+          delete device.copies[String(args.docKey)]
+          return answer({ ok: true })
         case 'mobile_save_as_file_bytes':
           await device.hold
+          // as the native side rejects: a plain object
+          if (device.saveAsFails) throw device.saveAsFails
+          device.savedAs.push(atob(args.bytesBase64 as string))
           return answer(session('copy'))
         case 'mobile_save_file_bytes':
           if (id === 'other') {
@@ -160,8 +182,18 @@ async function start() {
   }
   await act(async () => root.render(<MobileApp client={createMobileClient(transport)} />))
   await settle()
-  await press('home-file-row-open-recent:r')
-  await press('editor-mode-toggle')
+  if (origin === 'file') {
+    await press('home-file-row-open-recent:r')
+  } else if (origin === 'new') {
+    await act(async () => void (await getHomeRuntime()!.createNew('hwpx')))
+    await settle()
+  } else {
+    device.incoming = { ...session('session'), writable: false, ephemeral: true }
+    act(() => void window.dispatchEvent(new Event('ieum:incoming-document')))
+    await settle()
+  }
+  // a new document opens in edit mode
+  if (origin !== 'new') await press('editor-mode-toggle')
   expect(mode()).toBe('edit')
   return {
     device,
@@ -196,6 +228,8 @@ const tooLate = () =>
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  // the blank document a new one starts from
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('BLANK'))
   Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true, writable: true })
   div = document.createElement('div')
   document.body.appendChild(div)
@@ -389,3 +423,114 @@ describe('Done while its save is written', () => {
     expect(mode()).toBe('view')
   })
 })
+
+describe.each(['new', 'received'] as const)(
+  'Done in a %s document, which is in no file',
+  (origin) => {
+    const docKey = origin === 'new' ? 'key-new' : 'key-session'
+    const CANCELLED = { code: 'USER_CANCELLED', messageKey: 'mobile.fs.cancelled' }
+    const NO_ROOM = { code: 'INTERNAL_ERROR', messageKey: 'mobile.fs.write' }
+    const saveState = () => byId('editor-save-btn')?.getAttribute('data-state')
+    const toast = () => byId('mobile-toast')
+    /** The system save dialog covers the app, which writes its recovery copy then. */
+    const cover = async () => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      await settle()
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    }
+    /** Types, presses [Done], and lets the save dialog end that way. */
+    const done = async (device: Awaited<ReturnType<typeof start>>['device'], text: string) => {
+      type(text)
+      const end = device.holdWriting()
+      await press('editor-mode-toggle')
+      expect(saveState()).toBe('saving')
+      await cover()
+      await end()
+    }
+
+    it('ends editing when the save dialog is closed, and keeps what is unsaved', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = CANCELLED
+      await done(device, 'TYPED')
+      expect(mode()).toBe('view')
+      expect(saveState()).toBe('dirty')
+      expect(toast()!.textContent).toBe(translateMobile('en', 'doneSaveCancelled'))
+      expect(toast()!.getAttribute('role')).toBe('status')
+      expect(device.savedAs).toEqual([])
+      expect(device.copies).toEqual({ [docKey]: 'TYPED' })
+      // and goes on writing it while the document is only read
+      await cover()
+      expect(device.copies).toEqual({ [docKey]: 'TYPED' })
+    })
+
+    it('goes on editing after that, and saves with the next Done', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = CANCELLED
+      await done(device, 'TYPED')
+      await press('editor-mode-toggle')
+      expect(mode()).toBe('edit')
+      // closed once more, with nothing typed since
+      await press('editor-mode-toggle')
+      expect(mode()).toBe('view')
+      expect(saveState()).toBe('dirty')
+      await press('editor-mode-toggle')
+      device.saveAsFails = null
+      await done(device, 'TYPED MORE')
+      expect(mode()).toBe('view')
+      expect(saveState()).not.toBe('dirty')
+      expect(device.savedAs).toEqual(['TYPED MORE'])
+      expect(device.copies).toEqual({})
+    })
+
+    it('is left from there with [Discard]', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = CANCELLED
+      await done(device, 'TYPED')
+      await press('editor-back-btn')
+      expect(asking()).not.toBeNull()
+      await answerWith('discard')
+      expect(byId('editor-header')).toBeNull()
+      expect(device.copies).toEqual({})
+    })
+
+    it('stays in edit mode and says so when the file cannot be written', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = NO_ROOM
+      await done(device, 'TYPED')
+      expect(mode()).toBe('edit')
+      expect(saveState()).toBe('dirty')
+      expect(toast()!.textContent).toBe(translateMobile('en', 'saveStateFailed'))
+      expect(toast()!.getAttribute('role')).toBe('alert')
+      expect(device.copies).toEqual({ [docKey]: 'TYPED' })
+    })
+
+    it('does not take a failed write for the closed dialog before it', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = CANCELLED
+      await done(device, 'TYPED')
+      await press('editor-mode-toggle')
+      device.saveAsFails = NO_ROOM
+      await done(device, 'TYPED MORE')
+      expect(mode()).toBe('edit')
+      expect(toast()!.textContent).toBe(translateMobile('en', 'saveStateFailed'))
+      expect(device.copies).toEqual({ [docKey]: 'TYPED MORE' })
+    })
+
+    it('says nothing of a dialog closed after the document was left', async () => {
+      const { device } = await start(origin)
+      device.saveAsFails = CANCELLED
+      type('TYPED')
+      const end = device.holdWriting()
+      await press('editor-mode-toggle')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await press('editor-back-btn')
+      for (let i = 0; i < 200 && !asking(); i++) await tooLate()
+      await answerWith('discard')
+      for (let i = 0; i < 200 && byId('editor-header'); i++) await tooLate()
+      expect(byId('editor-header')).toBeNull()
+      await end()
+      expect(toast()?.textContent ?? '').not.toBe(translateMobile('en', 'doneSaveCancelled'))
+    })
+  },
+)

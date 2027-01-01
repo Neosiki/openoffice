@@ -115,6 +115,7 @@ export const zhTW = {
   saveStateDirty: '未儲存',
   saveStateSaving: '正在儲存…',
   saveStateFailed: '儲存失敗',
+  doneSaveCancelled: '已取消儲存。變更尚未儲存到檔案中。',
   readonlyShareNotice: '外部共享的暫存檔無法覆寫，請使用「另存新檔」。',
   hwpTrackingDroppedNotice: '已依目前內文開啟修訂文件，儲存時不保留修訂紀錄。',
   hwpProtectedSaveError: '受密碼保護或分發版 HWP 文件無法儲存。',

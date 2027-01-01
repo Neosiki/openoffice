@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MobileCommandError,
   createMobileClient,
@@ -110,6 +110,54 @@ describe('createMobileHwpApi save verification, backup gate, protected guard, an
       })
     },
   )
+
+  it.each([
+    ['USER_CANCELLED', 'cancelled'],
+    ['INTERNAL_ERROR', 'write'],
+    ['PASSWORD_PROTECTED', 'protected'],
+  ] as const)('tells what ended a Save As (%s: %s)', async (code, reason) => {
+    const calls: string[] = []
+    const transport: MobileTransport = {
+      async invoke<T>(command: string): Promise<T> {
+        calls.push(command)
+        if (command === 'mobile_hwp_new_tabs') return [] as T
+        // as the native side rejects: a plain object
+        if (command === 'mobile_save_as_file_bytes') throw { code, messageKey: 'test' }
+        return { ok: true } as T
+      },
+      async listen() {
+        return () => {}
+      },
+    }
+    const notifySaved = vi.fn(async () => {})
+    const editor: MobileHwpEditorPort = {
+      isPasswordProtected: async () => false,
+      exportHwp: async () => new Uint8Array([1]),
+      exportHwpx: async () => new Uint8Array([1]),
+      exportHwpVerify: async () => ({ pageCountBefore: 1, pageCountAfter: 1, recovered: true }),
+      measureTabs: async () => [],
+      getPlainText: async () => '',
+      replaceText: async () => false,
+      notifySaved,
+    }
+    const session = makeHwpSession({
+      name: 'new.hwpx',
+      ext: 'hwpx',
+      format: 'hwpx',
+      writable: false,
+    })
+    const outcome = await createMobileHwpApi(createMobileClient(transport)).saveAsDocument(
+      session,
+      session.name,
+      'hwpx',
+      editor,
+      { encrypted: false, distribution: false },
+    )
+    expect(outcome).toMatchObject({ kind: 'failed', reason })
+    // the changes are in no file: their recovery copy stays
+    expect(calls).not.toContain('mobile_recovery_discard')
+    expect(notifySaved).not.toHaveBeenCalled()
+  })
 
   it('runs exportHwpVerify -> hwpNewTabs -> measureTabs -> saveFileBytes and surfaces trackingDropped', async () => {
     const calls: string[] = []

@@ -117,6 +117,7 @@ export const en = {
   saveStateDirty: 'Not saved',
   saveStateSaving: 'Saving…',
   saveStateFailed: 'Could not save',
+  doneSaveCancelled: 'Save canceled. Your changes are not in a file yet.',
   readonlyShareNotice: 'Temporary shared files cannot be overwritten in place. Choose Save As.',
   hwpTrackingDroppedNotice:
     'Opened tracked-changes document as current text. Tracked history will not be preserved on save.',

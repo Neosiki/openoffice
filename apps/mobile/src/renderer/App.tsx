@@ -374,17 +374,35 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     [saveDocumentInternal],
   )
 
-  /** [완료]: write the original only when there are changes, then go back to view mode. */
+  /**
+   * [완료]: write the original only when there are changes, then go back to view mode. Closing the
+   * save dialog ends editing too: the changes stay unsaved, with their recovery copy. A save that
+   * failed stays in edit mode.
+   */
   const handleDone = useCallback(async () => {
     const doc = activeDocRef.current
     const opening = openSeqRef.current
+    const lease = openedDocRef.current?.lease
     if (doc?.dirty) {
       // pressed again while its save is written: not another save
       if (doneRef.current === opening) return
       doneRef.current = opening
+      if (lease) lease.saveCancelled = false
       try {
         const ok = await runSave(doc, false)
-        if (!ok) return
+        if (!ok) {
+          if (!lease?.saveCancelled) return
+          if (!lease.ended) showToast(translateMobile(langRef.current, 'doneSaveCancelled'))
+        }
+      } catch (err) {
+        console.error('[done] the save failed', err)
+        if (!lease?.ended) {
+          showToast({
+            message: translateMobile(langRef.current, 'saveStateFailed'),
+            tone: 'error',
+          })
+        }
+        return
       } finally {
         if (doneRef.current === opening) doneRef.current = null
       }
@@ -392,7 +410,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     // the save may have ended after another document was opened
     if (openSeqRef.current !== opening) return
     setMode('view')
-  }, [runSave])
+  }, [runSave, showToast])
 
   const saveDocumentRef = useRef(saveDocumentInternal)
   saveDocumentRef.current = saveDocumentInternal

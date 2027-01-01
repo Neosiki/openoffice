@@ -1,4 +1,8 @@
-import { MobileCommandError, type MobileClient } from '@genoffice/mobile-bridge/transport'
+import {
+  MobileCommandError,
+  parseMobileCommandError,
+  type MobileClient,
+} from '@genoffice/mobile-bridge/transport'
 
 /** Save As: the native side takes the new file for the open document when it ends. */
 const SAVE_AS = new Set(['mobile_save_as_file_bytes', 'mobile_sheets_save_as'])
@@ -7,6 +11,8 @@ const SAVE_AS = new Set(['mobile_save_as_file_bytes', 'mobile_sheets_save_as'])
 export interface DocumentLease {
   /** The document was closed or replaced. */
   ended: boolean
+  /** The last Save As ended with its system dialog closed: no file, and nothing went wrong. */
+  saveCancelled?: boolean
 }
 
 /**
@@ -27,9 +33,18 @@ export function documentClient(
       detail: 'the document was closed',
     })
   }
+  const noteCancel = async <T>(run: () => Promise<T>): Promise<T> => {
+    lease.saveCancelled = false
+    try {
+      return await run()
+    } catch (err) {
+      lease.saveCancelled = parseMobileCommandError(err).code === 'USER_CANCELLED'
+      throw err
+    }
+  }
   const saveAs = async <T>(run: () => Promise<T>): Promise<T> => {
     checkOpen()
-    const work = run()
+    const work = noteCancel(run)
     running.add(work)
     const done = () => void running.delete(work)
     work.then(done, done)
