@@ -71083,29 +71083,29 @@
   },
   {
     "date": "2026-12-31",
-    "totalDownloads": 169657,
+    "totalDownloads": 171167,
     "installs": {
-      "windows": 111319,
-      "msStore": 987,
-      "macos": 43867,
-      "linux": 6353,
-      "ios": 4556,
-      "android": 3562
+      "windows": 111676,
+      "msStore": 1071,
+      "macos": 44091,
+      "linux": 6389,
+      "ios": 4876,
+      "android": 4135
     },
-    "updateChecks": 426211,
+    "updateChecks": 428391,
     "releaseCount": 30,
-    "stars": 1314,
-    "forks": 219,
+    "stars": 1318,
+    "forks": 220,
     "releases": [
       {
         "tag": "v0.14.5",
         "publishedAt": "2026-12-30T14:13:11Z",
-        "downloads": 2637
+        "downloads": 3164
       },
       {
         "tag": "v0.14.4",
         "publishedAt": "2026-12-23T03:18:25Z",
-        "downloads": 11275
+        "downloads": 11280
       },
       {
         "tag": "video-music-1",
@@ -71115,7 +71115,7 @@
       {
         "tag": "v0.14.3",
         "publishedAt": "2026-12-17T04:00:51Z",
-        "downloads": 9071
+        "downloads": 9072
       },
       {
         "tag": "v0.14.2",
@@ -71252,57 +71252,57 @@
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-arm64-mac.zip",
-        "downloads": 820
+        "downloads": 940
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-arm64.dmg",
-        "downloads": 221
+        "downloads": 294
       },
       {
         "release": "v0.14.5",
         "asset": "IeumOffice-0.14.5-mac.zip",
-        "downloads": 89
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "IeumOffice-0.14.5-x64.dmg",
-        "downloads": 53
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "IeumOffice-0.14.5.AppImage",
-        "downloads": 51
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "ieumoffice-0.14.5.x86_64.rpm",
-        "downloads": 28
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "IeumOffice-Setup-0.14.5.exe",
-        "downloads": 1352
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "ieumoffice_0.14.5_amd64.deb",
-        "downloads": 23
-      },
-      {
-        "release": "v0.14.5",
-        "asset": "latest-linux.yml",
         "downloads": 99
       },
       {
         "release": "v0.14.5",
+        "asset": "IeumOffice-0.14.5-x64.dmg",
+        "downloads": 72
+      },
+      {
+        "release": "v0.14.5",
+        "asset": "IeumOffice-0.14.5.AppImage",
+        "downloads": 66
+      },
+      {
+        "release": "v0.14.5",
+        "asset": "ieumoffice-0.14.5.x86_64.rpm",
+        "downloads": 36
+      },
+      {
+        "release": "v0.14.5",
+        "asset": "IeumOffice-Setup-0.14.5.exe",
+        "downloads": 1622
+      },
+      {
+        "release": "v0.14.5",
+        "asset": "ieumoffice_0.14.5_amd64.deb",
+        "downloads": 35
+      },
+      {
+        "release": "v0.14.5",
+        "asset": "latest-linux.yml",
+        "downloads": 131
+      },
+      {
+        "release": "v0.14.5",
         "asset": "latest-mac.yml",
-        "downloads": 3494
+        "downloads": 4830
       },
       {
         "release": "v0.14.5",
         "asset": "latest.yml",
-        "downloads": 2518
+        "downloads": 3330
       },
       {
         "release": "v0.14.4",
@@ -71312,7 +71312,7 @@
       {
         "release": "v0.14.4",
         "asset": "IeumOffice-0.14.4-arm64.dmg",
-        "downloads": 1472
+        "downloads": 1474
       },
       {
         "release": "v0.14.4",
@@ -71337,12 +71337,12 @@
       {
         "release": "v0.14.4",
         "asset": "IeumOffice-Setup-0.14.4.exe",
-        "downloads": 6799
+        "downloads": 6801
       },
       {
         "release": "v0.14.4",
         "asset": "ieumoffice_0.14.4_amd64.deb",
-        "downloads": 178
+        "downloads": 179
       },
       {
         "release": "v0.14.4",
@@ -71392,7 +71392,7 @@
       {
         "release": "v0.14.3",
         "asset": "IeumOffice-Setup-0.14.3.exe",
-        "downloads": 5634
+        "downloads": 5635
       },
       {
         "release": "v0.14.3",

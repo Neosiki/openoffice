@@ -565,6 +565,8 @@ test('the app ends in the middle, twice', async () => {
     await press(world.tab, '시작')
     await until(world.tab, first, 'done')
     await expect.poll(() => ai.underWay()).toEqual([second])
+    // its line follows the record of the work, and is shown once it is in the chat's file
+    await expect(chatLine(world.tab, `${first}를 만들었습니다.`)).toBeVisible()
 
     await test.step('killed: they are stopped after the start, and nothing begins', async () => {
       await hardKill(launched)

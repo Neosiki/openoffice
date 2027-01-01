@@ -14,6 +14,7 @@ import {
   type WorkbookCommandBatch,
 } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { CellState, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { settledSorts, sortedRows, type SortedRows } from './batch-reads'
 
 /// Builds an AI change preview against a live (imported) workbook: "before"
 /// states come from the current on-screen cells, and the same reader is used
@@ -22,6 +23,32 @@ import type { CellState, ChangePlan } from '@genoffice/xlsx-gateway/domain/workb
 /// the sheet-name lookup are both sheet-addressed.
 
 export type CellReader = (address: string, sheetId: string) => CellState
+
+/** The sorts among the cell changes of a plan, by the index of the first of theirs. */
+const plannedSorts = new WeakMap<ChangePlan, ReadonlyMap<number, SortedRows>>()
+export const sortAt = (plan: ChangePlan, index: number): SortedRows | undefined =>
+  plannedSorts.get(plan)?.get(index)
+
+const WRITES_CELL: ReadonlySet<string> = new Set(['set_cell', 'set_formula', 'clear_cell'])
+
+function sortsIn(
+  { operations }: WorkbookCommandBatch,
+  readCell: CellReader,
+  maxRangeCells?: number,
+): Map<number, SortedRows> {
+  const sorts = new Map<number, SortedRows>()
+  if (!operations.some((op) => op.op === 'sort_range' || settledSorts.has(op))) return sorts
+  let index = 0
+  for (const op of operations) {
+    const expanded = expandToPrimitiveOps([op], readCell, maxRangeCells)
+    const writes = expanded.filter((one) => WRITES_CELL.has(one.op)).length
+    const sorted =
+      op.op === 'sort_range' && writes > 0 ? sortedRows(op, readCell, writes) : settledSorts.get(op)
+    if (sorted) sorts.set(index, sorted)
+    index += writes
+  }
+  return sorts
+}
 
 export function buildLazyChangePlan(
   batch: WorkbookCommandBatch,
@@ -90,7 +117,7 @@ export function buildLazyChangePlan(
       })
     }
   }
-  return {
+  const plan: ChangePlan = {
     transactionId: batch.transactionId,
     baseRevision: batch.baseRevision,
     cellChanges,
@@ -99,6 +126,8 @@ export function buildLazyChangePlan(
     formatChanges,
     warnings: [],
   }
+  plannedSorts.set(plan, sortsIn(batch, readCell, maxRangeCells))
+  return plan
 }
 
 /// True when every planned cell still holds its previewed "before" content.

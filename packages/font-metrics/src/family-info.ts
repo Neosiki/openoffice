@@ -6,6 +6,7 @@
  */
 import { closeSync, openSync } from 'node:fs'
 
+import { weightFaces, weightsOf, type FontWeight, type WeightFace } from './face-weights'
 import {
   faceOffsets,
   fontDirsGeneration,
@@ -30,6 +31,8 @@ export interface FamilyInfo {
    * (`Paperlogy`, or `Paperlogy 7`), and a file that names the group opens there in another font.
    */
   officeNames?: string[]
+  /** its weights beside bold, light to heavy, when it has more than one */
+  weights?: FontWeight[]
 }
 
 const KOREAN_LANG_ID = 0x0412
@@ -193,6 +196,7 @@ function mergeFaces(
 export function resolveFamilyInfo(
   families: readonly string[],
   faces: readonly FaceFamily[],
+  weighted: readonly WeightFace[] = [],
 ): Array<[string, FamilyInfo]> {
   const exact = new Map<string, FaceFamily[]>()
   for (const f of faces) {
@@ -214,11 +218,21 @@ export function resolveFamilyInfo(
     const names = new Set(hits.map((f) => f.office ?? f.name))
     return { ...info, officeNames: [...names].sort((a, b) => a.localeCompare(b)) }
   }
+  const enumerated = new Set(families.map(norm))
   const out = new Map<string, FamilyInfo>()
   for (const family of families) {
-    const info = infoOf(family)
-    if (info) out.set(family, info)
-    for (const name of info?.officeNames ?? []) {
+    const weights = weightsOf(family, weighted, enumerated)
+    const read = infoOf(family)
+    if (!read && weights.length === 0) continue
+    const info: FamilyInfo = read ?? { hangul: false }
+    out.set(family, weights.length > 0 ? { ...info, weights } : info)
+    // a weight is for the scripts its family is for; an instance has no name table to ask
+    const { hangul, ea, cs } = info
+    for (const { name } of weights) {
+      if (name === family) continue
+      out.set(name, infoOf(name) ?? { hangul, ...(ea === undefined ? {} : { ea, cs }) })
+    }
+    for (const name of info.officeNames ?? []) {
       const own = infoOf(name)
       if (own) out.set(name, own)
     }
@@ -226,7 +240,12 @@ export function resolveFamilyInfo(
   return [...out]
 }
 
-function scanFile(path: string, faces: FaceFamily[], seen: Set<string>): void {
+interface InstalledFaces {
+  faces: FaceFamily[]
+  weighted: WeightFace[]
+}
+
+function scanFile(path: string, { faces, weighted }: InstalledFaces, seen: Set<string>): void {
   let fd: number
   try {
     fd = openSync(path, 'r')
@@ -241,6 +260,7 @@ function scanFile(path: string, faces: FaceFamily[], seen: Set<string>): void {
       if (!name) continue
       const os2 = readTable(fd, tables, 'OS/2', 512)
       const scripts = declaredScripts(os2)
+      weighted.push(...weightFaces(name, os2, readTable(fd, tables, 'fvar', 1 << 16)))
       for (const f of faceFamilies(parseFamilyNames(name), declaresHangul(os2), scripts)) {
         // the faces of one family repeat the same spellings
         const key = JSON.stringify(f)
@@ -256,26 +276,26 @@ function scanFile(path: string, faces: FaceFamily[], seen: Set<string>): void {
   }
 }
 
-let scan: Promise<FaceFamily[]> | null = null
+let scan: Promise<InstalledFaces> | null = null
 let scanGeneration = -1
 
 /** Scanned once per process (fonts installed later show up after a restart), yielding
  * between batches: the whole scan is ~0.5s of small reads, too long for one main-process turn.
  * Naming the app's own font folders (configureExtraFontDirs) starts it over. */
-function installedFaces(): Promise<FaceFamily[]> {
+function installedFaces(): Promise<InstalledFaces> {
   if (scanGeneration !== fontDirsGeneration()) {
     scan = null
     scanGeneration = fontDirsGeneration()
   }
   scan ??= (async () => {
-    const faces: FaceFamily[] = []
+    const installed: InstalledFaces = { faces: [], weighted: [] }
     const seen = new Set<string>()
     let n = 0
     for (const path of scannedFontFiles()) {
-      scanFile(path, faces, seen)
+      scanFile(path, installed, seen)
       if (++n % 16 === 0) await new Promise<void>((r) => setImmediate(r))
     }
-    return faces
+    return installed
   })()
   return scan
 }
@@ -289,5 +309,6 @@ export async function familyInfoFor(families: unknown): Promise<Array<[string, F
   const names = families
     .filter((f): f is string => typeof f === 'string' && f.length <= MAX_FAMILY_CHARS)
     .slice(0, MAX_FAMILIES)
-  return resolveFamilyInfo(names, await installedFaces())
+  const { faces, weighted } = await installedFaces()
+  return resolveFamilyInfo(names, faces, weighted)
 }

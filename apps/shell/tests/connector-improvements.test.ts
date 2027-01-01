@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { acceptFirstListing } from '../src/main/mcp-client/listing'
-import { MCP_PRESETS, isPresetToolActiveByDefault } from '../src/main/mcp-client/presets'
+import {
+  MCP_PRESETS,
+  isPresetToolActiveByDefault,
+  matchPresetOfServer,
+} from '../src/main/mcp-client/presets'
 import { newMcpServerConfig } from '../src/main/mcp-client/store'
 import { formatPickerSubtitle } from '../src/renderer/src/connector-picker/ConnectorPickerWindow'
 
@@ -46,6 +50,72 @@ describe('Connector preset improvements', () => {
   it('provides model-facing workflow guidance on kordoc and canva presets', () => {
     expect(MCP_PRESETS.kordoc.presetInstructions).toContain('open_generated_hwp')
     expect(MCP_PRESETS.canva.presetInstructions).toContain('create-design')
+  })
+
+  it('starts the paperwork server with its text tools on and everything that touches a file asking', () => {
+    const spec = MCP_PRESETS['korean-report-hwpx']
+    expect([spec.command, ...spec.args]).toEqual(['uvx', 'korean-report-hwpx'])
+    expect(spec.keepResultsInside).toBe(true)
+    const listed = acceptFirstListing(
+      newMcpServerConfig({
+        name: 'korean-report-hwpx',
+        kind: 'local',
+        presetId: 'korean-report-hwpx',
+        command: spec.command,
+        args: [...spec.args],
+      }),
+      {
+        instructions: null,
+        // the package marks no tool as read-only
+        tools: [
+          'get_writing_guide',
+          'check_structure',
+          'build_document',
+          'build_from_structure',
+          'read_hwpx',
+          'edit_hwpx',
+          'a_tool_of_a_later_version',
+        ].map((name) => ({ name })),
+      },
+    )
+    expect(
+      Object.fromEntries(Object.entries(listed.tools).map(([n, t]) => [n, t?.permission])),
+    ).toEqual({
+      get_writing_guide: 'always',
+      check_structure: 'always',
+      build_document: 'ask',
+      build_from_structure: 'off',
+      read_hwpx: 'ask',
+      edit_hwpx: 'ask',
+      a_tool_of_a_later_version: 'ask',
+    })
+  })
+
+  it('a tool of the same name on another server gets no head start', () => {
+    const listed = acceptFirstListing(
+      newMcpServerConfig({ name: 'other', kind: 'local', command: 'uvx', args: ['other-server'] }),
+      { instructions: null, tools: [{ name: 'get_writing_guide' }] },
+    )
+    expect(listed.tools.get_writing_guide?.permission).toBe('ask')
+  })
+
+  it.each([
+    ['uvx', ['korean-report-hwpx'], true],
+    ['uvx', ['korean-report-hwpx@0.13.9'], true],
+    ['uvx', ['--from', 'korean-report-hwpx==0.13.9', 'korean-report-hwpx'], true],
+    ['uv', ['tool', 'run', 'korean-report-hwpx'], true],
+    ['uvx', ['korean-report-hwpx-fork'], false],
+    ['npx', ['-y', 'korean-report-hwpx'], false],
+  ] as const)('knows the paperwork server by its command: %s %j', (command, args, known) => {
+    expect(matchPresetOfServer({ kind: 'local', url: '', command, args })).toBe(
+      known ? 'korean-report-hwpx' : null,
+    )
+  })
+
+  it('narrows the server’s own word that it makes every Hangul document', () => {
+    const text = MCP_PRESETS['korean-report-hwpx'].presetInstructions
+    expect(text).toContain('not every Hangul document')
+    expect(text).toContain('open_generated_hwp')
   })
 
   it('formats ISO timestamps into readable local dates in the connector picker', () => {

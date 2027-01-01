@@ -536,10 +536,14 @@ Google LLC의 상표입니다. 그 밖에 이 글에 나오는 제품 이름도 
 
 ### 공식 배포처와 다시 배포할 때
 
-이음오피스는 무료입니다. 공식 배포처는
-[GitHub 릴리스](https://github.com/pblsketch/ieumoffice/releases)와
-[ieumoffice.com](https://ieumoffice.com) 두 곳뿐이고, 돈을 받고 파는 곳이
+이음오피스는 무료입니다. 공식 배포처는 다음 다섯 곳뿐이고, 돈을 받고 파는 곳이
 있다면 공식 배포가 아닙니다.
+
+- [ieumoffice.com](https://ieumoffice.com)
+- [GitHub 릴리스](https://github.com/pblsketch/ieumoffice/releases)
+- [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH)(Windows)
+- [Google Play](https://play.google.com/store/apps/details?id=com.ieumoffice.mobile)(Android)
+- [App Store](https://apps.apple.com/kr/app/id6840882729)(iPhone·iPad)
 
 Apache License 2.0은 누구나 고쳐서 다시 배포하는 것을 허락합니다. 다만 다시
 배포할 때는 [LICENSE](LICENSE)와 [NOTICE](NOTICE)를 함께 넣고, 고친 파일에는

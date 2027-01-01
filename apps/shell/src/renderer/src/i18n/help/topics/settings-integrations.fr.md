@@ -69,7 +69,7 @@ Les paramètres peuvent enregistrer GenOffice comme gestionnaire de .docx / .xls
 
 Sous **Configurer à la main ▸ Serveur HTTP local**, l’application peut lancer le serveur elle-même — un interrupteur d’activation et un port —, et **Avancé** ajoute l’URL du test de santé et le fichier journal. Elle n’écoute que sur localhost.
 
-En haut de **Paramètres ▸ Intégrations**, **Services connectés** regroupe Google Drive, Notion, Canva, Coffre Obsidian, Korean Law MCP, kordoc MCP et les serveurs MCP personnalisés que vous ajoutez. Là, l’IA de GenOffice utilise des outils extérieurs ; sous **Utiliser GenOffice depuis d’autres programmes d’IA**, c’est l’inverse.
+En haut de **Paramètres ▸ Intégrations**, **Services connectés** regroupe Google Drive, Notion, Canva, Coffre Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP et les serveurs MCP personnalisés que vous ajoutez. Là, l’IA de GenOffice utilise des outils extérieurs ; sous **Utiliser GenOffice depuis d’autres programmes d’IA**, c’est l’inverse.
 
 ## Aide-mémoire de la ligne de commande
 

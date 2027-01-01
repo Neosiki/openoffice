@@ -69,7 +69,7 @@ Le impostazioni possono registrare GenOffice come gestore dei file .docx / .xlsx
 
 Sotto **Configura a mano ▸ Server HTTP locale** l'app può anche eseguire il server per conto proprio — un interruttore di attivazione e una porta — e **Avanzato** aggiunge l'URL di controllo integrità e il file di registro. Ascolta solo su localhost.
 
-In cima a **Impostazioni ▸ Integrazioni**, **Servizi connessi** raggruppa Google Drive, Notion, Canva, Vault Obsidian, Korean Law MCP, kordoc MCP e i server MCP personalizzati che aggiungi. Lì l'IA di GenOffice usa strumenti esterni; in **Usare GenOffice da altri programmi di IA** è il contrario.
+In cima a **Impostazioni ▸ Integrazioni**, **Servizi connessi** raggruppa Google Drive, Notion, Canva, Vault Obsidian, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP e i server MCP personalizzati che aggiungi. Lì l'IA di GenOffice usa strumenti esterni; in **Usare GenOffice da altri programmi di IA** è il contrario.
 
 ## Riepilogo rapido dei comandi
 

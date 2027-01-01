@@ -36,6 +36,7 @@ import {
   installWrapMeasureLifecycle,
   noteSidecarCrash,
 } from './univer-sync'
+import { shiftLinks, sortLinks } from './moved-links'
 import { installEditorScrollFollow } from './editor-scroll-follow'
 import { installFocusHold } from './focus-hold'
 import { installGridGrowth } from './grid-growth'
@@ -280,6 +281,7 @@ import {
   type CrossHighlightHandle,
 } from './cross-highlight'
 import { installOutlineGutter, type OutlineGutterHandle } from './outline-gutter'
+import { noteFontsInUse } from './system-fonts'
 import { refreshTemplateFontLayout } from './template-font-layout'
 import {
   installTemplateFontRefresh,
@@ -4132,6 +4134,8 @@ export function App({
             const bands = relayTables(runtime, state, params.subUnitId, params.range, {
               sourceOf: (row) => from[row - startRow] ?? row,
             })
+            // Univer's own sort moves the cells but not their links.
+            sortLinks(state, params.subUnitId, params.range, from)
             journalRangeSnapshot(
               runtime,
               state,
@@ -4204,6 +4208,7 @@ export function App({
             structuralSheetName,
             restoring.active,
           )
+          shiftLinks(state, structuralSheetId, structuralOp, undoneRemoval)
           state.live?.linesChanged(structuralSheetId, structuralOp)
           state.partial?.linesChanged()
           if (state.flags.preloadComplete) relayTables(runtime, state, structuralSheetId)
@@ -5510,6 +5515,7 @@ export function App({
       pivotContext,
       queueChartDataSync,
       wideEdits: wideEditsRef.current,
+      sortsLinks: true,
     }
   }
 
@@ -6155,6 +6161,7 @@ export function App({
     // a cell still waiting from an earlier reopen goes along with this one
     if (opts?.continueChat) await commitOrKeepOpenCell()
     else if (!(await commitActiveEditor())) return false
+    noteFontsInUse(workbookFontFamilies(opened))
     // the bundled faces this workbook names, before its first skeleton measures
     // (the Normal font's digit width sizes every column); bounded like boot fonts
     await Promise.all([

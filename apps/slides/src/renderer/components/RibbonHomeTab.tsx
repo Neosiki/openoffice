@@ -4,12 +4,16 @@ import { platformShortcuts } from '@genoffice/i18n'
 import {
   AiMark,
   ColorPicker,
+  FontWeightToggle,
   aiSubscriptionText,
+  familiesAndWeights,
   familyForTypedName,
   isSymbolFontFamily,
-  matchesFontQuery,
+  officeFamilyName,
   splitHangulFamilies,
+  useFontRows,
   useScrollWindow,
+  type FontRow,
 } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { returnToText, saveEditSelection } from '../TextEditOverlay'
@@ -260,8 +264,12 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     systemFontFamilies,
     koFontInfo,
   )
-  // anywhere in the name, or in its Korean name
-  const matchesFontFilter = (f: string) => matchesFontQuery(fontFilter, f, fontInfo)
+  const listedFamilies = [...fontFamilies, ...systemFontFamilies]
+  const fontNames = [...listedFamilies, ...familiesAndWeights(listedFamilies, fontInfo)]
+  const fontRowList = useFontRows(listedFamilies, fontInfo, {
+    current: curFontFamily,
+    korean: lang === 'ko',
+  })
   const fontMenuWindow = useScrollWindow(fontOpen)
   const shownSize = curFontSizePt != null ? `${curFontSizePt}${curFontSizeMixed ? '+' : ''}` : ''
   // Enter takes what a field says, as Tab does once it is `changed`; they and Escape give the focus
@@ -278,21 +286,35 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
   let fontRow = 0
   const previewAt = (f: string) =>
     fontMenuWindow.inWindow(fontRow++) ? fontPreviewFamily(f) : undefined
-  const fontOption = (f: string) => (
-    <button
-      key={f}
-      className={f === curFontFamily ? 'on' : ''}
-      style={{ fontFamily: previewAt(f) }}
-      onMouseDown={(e) => {
-        e.preventDefault()
-        onFontFamily(f)
-        setFontOpen(false)
-      }}
-    >
-      {f}
-      {koFontInfo?.get(f)?.ko && <span className="rb-font-ko">{koFontInfo.get(f)?.ko}</span>}
-    </button>
+  const fontOption = (row: FontRow) => (
+    <div key={row.key} className="gs-font-row">
+      <button
+        className={`${
+          row.name === curFontFamily || (!row.nested && row.label === curFontFamily) ? 'on' : ''
+        }${row.nested ? ' nested' : ''}`}
+        aria-label={row.nested ? row.name : undefined}
+        style={{ fontFamily: previewAt(row.name) }}
+        onMouseDown={(e) => {
+          e.preventDefault()
+          onFontFamily(row.name)
+          setFontOpen(false)
+        }}
+      >
+        {row.label}
+        {row.ko && <span className="rb-font-ko">{row.ko}</span>}
+      </button>
+      {row.open !== undefined && (
+        <FontWeightToggle
+          family={row.label}
+          open={row.open}
+          lang={lang}
+          onToggle={() => fontRowList.toggle(row.family)}
+        />
+      )}
+    </div>
   )
+  const hangulRows = fontRowList.rowsOf(hangulFontFamilies, fontFilter)
+  const otherRows = fontRowList.rowsOf(otherFontFamilies, fontFilter)
   return (
     <>
       {aiOn && (
@@ -661,11 +683,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     commitFontDraft(
                       name.trim() === curFontFamily
                         ? name
-                        : familyForTypedName(
-                            name,
-                            [...fontFamilies, ...systemFontFamilies],
-                            fontInfo,
-                          ),
+                        : officeFamilyName(familyForTypedName(name, fontNames, fontInfo), fontInfo),
                     ),
                   )}
                 />
@@ -701,24 +719,24 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   onScroll={fontMenuWindow.onScroll}
                   onMouseDown={(e) => e.stopPropagation()}
                 >
-                  {(curFontFamily &&
-                  !fontFamilies.includes(curFontFamily) &&
-                  !systemFontFamilies.includes(curFontFamily)
-                    ? [curFontFamily, ...fontFamilies]
-                    : fontFamilies
-                  )
-                    .filter(matchesFontFilter)
+                  {fontRowList
+                    .rowsOf(
+                      curFontFamily && !fontNames.includes(curFontFamily)
+                        ? [curFontFamily, ...fontFamilies]
+                        : fontFamilies,
+                      fontFilter,
+                    )
                     .map(fontOption)}
-                  {hangulFontFamilies.some(matchesFontFilter) && (
+                  {hangulRows.length > 0 && (
                     <>
                       <div className="rb-menu-group-label">{t('ribbonFontsHangul')}</div>
-                      {hangulFontFamilies.filter(matchesFontFilter).map(fontOption)}
+                      {hangulRows.map(fontOption)}
                     </>
                   )}
-                  {otherFontFamilies.some(matchesFontFilter) && (
+                  {otherRows.length > 0 && (
                     <>
                       <div className="rb-menu-group-label">{t('ribbonFontsSystem')}</div>
-                      {otherFontFamilies.filter(matchesFontFilter).map(fontOption)}
+                      {otherRows.map(fontOption)}
                     </>
                   )}
                   <button
