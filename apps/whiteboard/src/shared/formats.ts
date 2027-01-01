@@ -30,6 +30,8 @@ export function safeFileNameBase(raw: string): string {
     .replace(/[. ]+$/, '')
     .trim()
     .slice(0, 120)
+    // not half of a character the cut went through, which no file name can hold
+    .replace(/[\ud800-\udbff]$/, '')
   // Windows reserves these device names whatever follows the dot: CON.png cannot be made
   return /^(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3])$/i.test(
     base.split('.')[0]!.trimEnd(),

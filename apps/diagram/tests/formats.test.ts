@@ -102,6 +102,12 @@ describe('save names', () => {
   it('makes a name safe for every file system', () => {
     expect(safeFileNameBase('a/b:c*?"<>|')).toBe('a_b_c______')
   })
+
+  it('never cuts a character in half at the length limit', () => {
+    // the cut at 80 falls between the two halves of the emoji
+    expect(safeFileNameBase(`${'a'.repeat(79)}😀 plan`)).toBe('a'.repeat(79))
+    expect(safeFileNameBase('흐름 😀')).toBe('흐름 😀')
+  })
 })
 
 describe('picture export file names (spec 5, 9.3)', () => {
