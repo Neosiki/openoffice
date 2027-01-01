@@ -18,11 +18,11 @@ O que você diz é transformado em texto neste computador. Sua voz não é envia
 - Clique no **microfone** ao lado do botão de enviar e fale. As palavras aparecem na caixa de entrada enquanto você fala; as mais claras ainda podem mudar.
 - **✓** ou Enter escreve as últimas palavras e encerra o ditado. Nada é enviado sozinho: leia, corrija e depois envie.
 - **×** remove só o que você acabou de dizer. Se você digitar ou clicar na caixa de entrada, o ditado termina e as palavras visíveis ficam.
-- Na primeira vez, o aplicativo pergunta se pode baixar um arquivo que transforma fala em texto (386 MB). Se você já transcreveu gravações em uma nota de voz, não há mais nada para baixar.
-- Ele escuta no idioma em que o aplicativo é exibido; clique com o botão direito no microfone para escolher outro. Entende português, inglês, coreano, japonês, chinês, francês, alemão, italiano, espanhol, grego, holandês, polonês, vietnamita e árabe.
+- Na primeira vez, o aplicativo pergunta se pode baixar um arquivo que transforma fala em texto (cerca de 40 MB por idioma). Se você já transcreveu gravações no mesmo idioma em uma nota de voz, não há mais nada para baixar.
+- Ele escuta no idioma em que o aplicativo é exibido; clique com o botão direito no microfone para escolher outro. Entende todos os 22 idiomas do aplicativo.
 - O ditado termina sozinho após 60 segundos sem fala ou quando a janela fica oculta. Não é possível ditar durante uma gravação.
 - Se o microfone não puder ser usado, permita-o nas configurações do sistema: no Windows, em Privacidade e segurança ▸ Microfone, também para aplicativos da área de trabalho; no Mac, em Privacidade e Segurança ▸ Microfone.
-- Não há botão de microfone no modo agente, ao lado de uma nota de voz nem em computadores Windows com processador ARM.
+- Não há botão de microfone no modo agente nem ao lado de uma nota de voz.
 
 ## Que IA responde
 

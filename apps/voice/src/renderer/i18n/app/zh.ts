@@ -31,8 +31,6 @@ export const zh = {
   openSettings: '打开设置',
   tryAgain: '重试',
   language: '说话的语言',
-  languageAuto: '自动识别',
-  languageUnknown: '界面语言{name}的讲话无法转成文字。仍然可以录音，其他语言的讲话会转成文字。',
   noEngineHere: '这台电脑无法把讲话转成文字。录音、播放和备忘照常可用。',
   startRecording: '开始录音',
   starting: '正在开始',

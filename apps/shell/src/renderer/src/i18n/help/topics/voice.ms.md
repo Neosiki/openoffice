@@ -26,8 +26,8 @@ Nota suara merakam mesyuarat, temu bual atau kuliah dan menukarkannya kepada tek
 
 ## Menukarkannya kepada teks
 
-- Pada kali pertama, anda ditanya sama ada hendak memuat turun model pertuturan, kira-kira 500 MB. Selepas itu ia berfungsi tanpa internet.
-- Sebanyak 14 bahasa difahami, antaranya Inggeris, Korea, Jepun dan Cina, dan sehingga 8 penutur dibezakan.
+- Pada kali pertama, anda ditanya sama ada hendak memuat turun model pertuturan, kira-kira 150 MB. Selepas itu ia berfungsi tanpa internet. Bahasa baharu memerlukan modelnya sendiri, kira-kira 40 MB, sekali sahaja.
+- Kesemua 22 bahasa paparan aplikasi difahami, dan sehingga 8 penutur dibezakan. Pilih bahasa pertuturan pada skrin mula; pada mulanya bahasa aplikasi digunakan.
 - Tempoh yang diperlukan bergantung pada komputer anda. Sementara itu anda boleh terus bekerja dan membetulkan teks yang sudah ada.
 - Komputer yang disambungkan ke bekalan kuasa dan mempunyai memori lebihan (jumlah 16 GB atau lebih) sudah bermula semasa anda merakam. Jadi, teks rakaman yang panjang pun muncul tidak lama selepas tamat.
 - Teksnya tidak sempurna. Nama, nombor dan bahagian apabila beberapa orang bercakap serentak sering salah. Tekan masa di sebelah perenggan untuk mendengar dari situ.

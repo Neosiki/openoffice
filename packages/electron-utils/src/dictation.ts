@@ -21,9 +21,9 @@ export const DICTATION_CHANNELS = {
 export interface DictationState {
   /** false: this computer has no engine, or the app does not offer dictation yet */
   available: boolean
-  /** the bytes still to be fetched before the first use; 0 when the model is there */
+  /** the bytes still to be fetched for the language asked about; 0 when its model is there */
   missingBytes: number
-  /** the languages the model knows, as codes */
+  /** the languages it can be spoken in, as codes */
   languages: readonly string[]
 }
 
@@ -49,11 +49,12 @@ export type DictationEvent =
   | { kind: 'ended'; reason?: DictationFailure }
 
 export interface DictationBridge {
-  state(): Promise<DictationState>
+  /** `language` is one of the codes, here and below */
+  state(language: string): Promise<DictationState>
   /** `onProgress` hears 0 to 1 */
-  getModel(onProgress: (done: number) => void): Promise<DictationResult>
+  getModel(language: string, onProgress: (done: number) => void): Promise<DictationResult>
   cancelModel(): void
-  /** lets this page open the microphone; `language` is a code or 'auto' */
+  /** lets this page open the microphone */
   start(language: string, onEvent: (event: DictationEvent) => void): Promise<DictationResult>
   /** 16 kHz, one channel */
   sound(samples: Int16Array): void

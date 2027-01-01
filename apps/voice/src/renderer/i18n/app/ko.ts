@@ -34,9 +34,6 @@ export const ko = {
   openSettings: '설정 열기',
   tryAgain: '다시 시도',
   language: '말하는 언어',
-  languageAuto: '자동으로 알아내기',
-  languageUnknown:
-    '화면 언어인 {name}는 글로 옮길 수 없는 언어입니다. 녹음은 할 수 있고, 다른 언어로 말하면 글로 옮깁니다.',
   noEngineHere: '이 PC에서는 글로 옮길 수 없습니다. 녹음, 듣기, 메모는 할 수 있습니다.',
   startRecording: '녹음 시작',
   starting: '시작하는 중',

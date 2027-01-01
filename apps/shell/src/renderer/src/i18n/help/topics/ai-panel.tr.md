@@ -18,11 +18,11 @@ Söyledikleriniz bu bilgisayarda metne çevrilir. Sesiniz hiçbir yere gönderil
 - Gönder düğmesinin yanındaki **mikrofona** basıp konuşun. Siz konuştukça sözcükler giriş alanında belirir; soluk olanlar hâlâ değişebilir.
 - **✓** veya Enter son sözcükleri yazar ve dikteyi bitirir. Hiçbir şey kendiliğinden gönderilmez: okuyun, düzeltin, sonra gönderin.
 - **×** yalnızca az önce söylediklerinizi siler. Yazmaya başlar veya giriş alanına tıklarsanız dikte biter ve gördüğünüz sözcükler kalır.
-- İlk seferde konuşmayı metne çeviren dosyanın (386 MB) indirilip indirilmeyeceği sorulur. Bir sesli notta kayıtları daha önce metne çevirdiyseniz indirilecek başka bir şey yoktur.
-- Türkçe henüz desteklenmiyor; bu yüzden ilk seferde hangi dilde konuşacağınız sorulur. Dili sonradan mikrofona sağ tıklayarak değiştirebilirsiniz. İngilizce, Korece, Japonca, Çince, Fransızca, Almanca, İtalyanca, İspanyolca, Portekizce, Yunanca, Felemenkçe, Lehçe, Vietnamca ve Arapça desteklenir.
+- İlk seferde konuşmayı metne çeviren dosyanın (her dil için yaklaşık 40 MB) indirilip indirilmeyeceği sorulur. Bir sesli notta aynı dildeki kayıtları daha önce metne çevirdiyseniz indirilecek başka bir şey yoktur.
+- Uygulamanın gösterildiği dilde dinler; başka bir dil seçmek için mikrofona sağ tıklayın. Uygulamanın 22 dilinin hepsi desteklenir.
 - 60 saniye konuşulmazsa veya pencere gizlenirse dikte kendiliğinden biter. Kayıt yapılırken dikte edemezsiniz.
 - Mikrofon kullanılamıyorsa sistem ayarlarından izin verin: Windows'ta Gizlilik ve güvenlik ▸ Mikrofon bölümünde, masaüstü uygulamaları dahil; Mac'te Gizlilik ve Güvenlik ▸ Mikrofon bölümünde.
-- Ajan modunda, sesli notun yanında ve ARM işlemcili Windows bilgisayarlarda mikrofon düğmesi yoktur.
+- Ajan modunda ve sesli notun yanında mikrofon düğmesi yoktur.
 
 ## Hangi AI yanıtlıyor
 

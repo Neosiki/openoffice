@@ -18,11 +18,11 @@ Quello che dici viene trasformato in testo su questo computer. La tua voce non v
 - Premi il **microfono** accanto al pulsante di invio e parla. Le parole compaiono nella casella mentre parli; quelle più chiare possono ancora cambiare.
 - **✓** o Invio scrive le ultime parole e termina la dettatura. Nulla viene inviato da solo: rileggi, correggi e poi invia.
 - **×** toglie solo quello che hai appena detto. Se scrivi o fai clic nella casella, la dettatura termina e le parole visibili restano.
-- La prima volta ti viene chiesto se scaricare un file per trasformare la voce in testo (386 MB). Se hai già trascritto registrazioni in una nota vocale, non c’è altro da scaricare.
-- Ascolta nella lingua in cui è mostrata l’app; fai clic destro sul microfono per sceglierne un’altra. Conosce italiano, inglese, coreano, giapponese, cinese, francese, tedesco, spagnolo, portoghese, greco, olandese, polacco, vietnamita e arabo.
+- La prima volta ti viene chiesto se scaricare un file per trasformare la voce in testo (circa 40 MB per ogni lingua). Se hai già trascritto registrazioni nella stessa lingua in una nota vocale, non c’è altro da scaricare.
+- Ascolta nella lingua in cui è mostrata l’app; fai clic destro sul microfono per sceglierne un’altra. Conosce tutte le 22 lingue dell’app.
 - La dettatura termina da sola dopo 60 secondi senza parlato o quando la finestra è nascosta. Non puoi dettare mentre è in corso una registrazione.
 - Se il microfono non può essere usato, consentilo nelle impostazioni di sistema: su Windows in Privacy e sicurezza ▸ Microfono, anche per le app desktop; su Mac in Privacy e sicurezza ▸ Microfono.
-- Il pulsante del microfono non c’è in modalità agente, accanto a una nota vocale e sui computer Windows con processore ARM.
+- Il pulsante del microfono non c’è in modalità agente e accanto a una nota vocale.
 
 ## Quale IA risponde
 

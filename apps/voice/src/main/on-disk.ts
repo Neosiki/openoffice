@@ -11,10 +11,13 @@ import {
 import {
   DIARIZE_MODEL,
   SpeechError,
-  TRANSCRIBE_MODEL,
+  speechLanguage,
+  transcribeModel,
   type Speech,
   type SpeechErrorCode,
+  type SpeechModel,
 } from '@genoffice/speech'
+import { getUiLang } from '@genoffice/i18n'
 import {
   contentsOf,
   FileBytes,
@@ -63,16 +66,29 @@ export const soundTool = (folders: WorkFolders, tool: VoiceTool): SoundTool => (
   isHeld,
 })
 
+/** What is spoken, for the engine. A note that does not say so was most likely made by the person here. */
+export const spokenIn = (language: string): string =>
+  speechLanguage(language) ?? speechLanguage(getUiLang()) ?? 'en'
+
+/** What it takes to write down a note in this language. */
+export const modelsFor = (language: string): readonly SpeechModel[] => [
+  DIARIZE_MODEL,
+  transcribeModel(spokenIn(language)),
+]
+
 export const hearer = (speech: SpeechForNotes, tool: VoiceTool): Hearer<SpeechErrorCode> => ({
-  async cannot() {
+  async cannot(language) {
     if (!speech.available()) return 'no-engine'
-    const missing = await speech.models.missing([DIARIZE_MODEL, TRANSCRIBE_MODEL])
+    const missing = await speech.models.missing(modelsFor(language))
     return missing.length > 0 ? 'no-models' : null
   },
   hear: ({ folder, file, ...note }, told) =>
     // A recording may have been heard while it went on (`ahead.ts`); its name is that of its folder.
     speech.hearNote(
-      { ...note, tool: tool.program, ...(file === 'heard.json' && { recording: folder }) },
+      {
+        ...{ ...note, language: spokenIn(note.language), tool: tool.program },
+        ...(file === 'heard.json' && { recording: folder }),
+      },
       told,
     ),
   whatFailed(error) {

@@ -95,13 +95,13 @@ The author's own account, in Korean, is at
   stops. Correct the text and the speakers' names, check them by listening, and
   make a Hangul, Word, Markdown, text or subtitle file of it. Speakers who sound like
   one person are asked about, never merged by themselves. The models that write
-  it down (about 500 MB) are downloaded when you agree, the first time. Voice
+  it down (about 150 MB) are downloaded when you agree, the first time. Voice
   note files (`.voicenote`) are the same as in the mobile app.
 - **Dictation**: press the microphone in the AI panel and speak, and the words
   appear in the input. Read them over, correct them, then send. Your voice is
   written down on your PC and is not kept. The first time, the speech-to-text
-  model (386 MB) is downloaded; if you got it for voice notes, there is nothing
-  more to download.
+  model of your language (about 40 MB) is downloaded; if you got it for voice
+  notes, there is nothing more to download.
 - **New documents from your documents**: start "Make a new document" from a
   starred group on the home screen, from files you picked, or from an
   editor's File menu, and the material is turned into a PowerPoint deck, an

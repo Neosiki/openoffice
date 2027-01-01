@@ -26,8 +26,8 @@ Catatan suara merekam rapat, wawancara, atau kuliah dan mengubahnya menjadi teks
 
 ## Mengubahnya menjadi teks
 
-- Pada kali pertama, Anda ditanya apakah model ucapan akan diunduh, sekitar 500 MB. Setelah itu fitur ini berfungsi tanpa internet.
-- Ada 14 bahasa yang dipahami, di antaranya Inggris, Korea, Jepang, dan Mandarin, dan hingga 8 pembicara dibedakan.
+- Pada kali pertama, Anda ditanya apakah model ucapan akan diunduh, sekitar 150 MB. Setelah itu fitur ini berfungsi tanpa internet. Bahasa baru memerlukan modelnya sendiri, sekitar 40 MB, satu kali saja.
+- Semua 22 bahasa tampilan aplikasi dipahami, dan hingga 8 pembicara dibedakan. Pilih bahasa yang diucapkan di layar awal; mula-mula bahasa aplikasi yang dipakai.
 - Lamanya bergantung pada komputer Anda. Sementara itu Anda bisa terus bekerja dan memperbaiki teks yang sudah ada.
 - Komputer yang tersambung ke listrik dan memorinya masih longgar (total 16 GB atau lebih) sudah mulai selagi Anda merekam. Jadi, teks rekaman yang panjang pun muncul tak lama setelah selesai.
 - Teksnya tidak sempurna. Nama, angka, dan bagian saat beberapa orang berbicara bersamaan sering salah. Tekan waktu di samping paragraf untuk mendengarkan dari sana.

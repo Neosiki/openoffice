@@ -34,9 +34,6 @@ export const ja = {
   openSettings: '設定を開く',
   tryAgain: 'もう一度試す',
   language: '話す言語',
-  languageAuto: '自動で判別',
-  languageUnknown:
-    '画面の言語（{name}）の話し声は文字にできません。録音はでき、ほかの言語の話し声は文字にします。',
   noEngineHere: 'このコンピューターでは文字起こしができません。録音、再生、メモは使えます。',
   startRecording: '録音を開始',
   starting: '開始しています',

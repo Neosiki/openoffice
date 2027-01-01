@@ -1,5 +1,5 @@
-//! Writing down a sound a piece at a time, by the rules of
-//! `packages/speech/host/pieces.mjs`.
+//! Writing down a sound a piece at a time. A computer does it by voices, with another
+//! engine (`packages/speech/host/pieces.mjs`, decision 0315).
 //!
 //! Where a piece ends depends only on where it begins and on its sound, and a
 //! piece is heard on its own. So whoever goes on at the end of a finished piece

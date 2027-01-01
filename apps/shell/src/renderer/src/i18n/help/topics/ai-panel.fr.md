@@ -18,11 +18,11 @@ Ce que vous dites est transcrit sur cet ordinateur. Votre voix n’est envoyée 
 - Cliquez sur le **microphone** à côté du bouton d’envoi et parlez. Les mots apparaissent dans la zone de saisie à mesure que vous parlez ; ceux qui sont pâles peuvent encore changer.
 - **✓** ou Entrée écrit les derniers mots et termine la dictée. Rien n’est envoyé tout seul : relisez, corrigez, puis envoyez.
 - **×** retire seulement ce que vous venez de dire. Si vous tapez ou cliquez dans la zone de saisie, la dictée se termine et les mots visibles restent.
-- La première fois, l’app demande si elle peut télécharger un fichier de reconnaissance vocale (386 Mo). Si vous avez déjà transcrit des enregistrements dans une note vocale, il n’y a rien de plus à télécharger.
-- La dictée écoute la langue d’affichage de l’app ; faites un clic droit sur le microphone pour en choisir une autre. Elle connaît le français, l’anglais, le coréen, le japonais, le chinois, l’allemand, l’italien, l’espagnol, le portugais, le grec, le néerlandais, le polonais, le vietnamien et l’arabe.
+- La première fois, l’app demande si elle peut télécharger un fichier de reconnaissance vocale (environ 40 Mo par langue). Si vous avez déjà transcrit des enregistrements dans la même langue dans une note vocale, il n’y a rien de plus à télécharger.
+- La dictée écoute la langue d’affichage de l’app ; faites un clic droit sur le microphone pour en choisir une autre. Elle connaît les 22 langues de l’app.
 - La dictée s’arrête d’elle-même après 60 secondes sans parole ou quand la fenêtre est masquée. Elle n’est pas possible pendant un enregistrement.
 - Si le microphone ne peut pas être utilisé, autorisez-le dans les réglages du système : sous Windows, Confidentialité et sécurité ▸ Microphone, y compris pour les applications de bureau ; sur Mac, Confidentialité et sécurité ▸ Microphone.
-- Il n’y a pas de bouton microphone en mode agent, à côté d’une note vocale, ni sur les PC Windows à processeur ARM.
+- Il n’y a pas de bouton microphone en mode agent ni à côté d’une note vocale.
 
 ## Quelle IA répond
 

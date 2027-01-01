@@ -34,9 +34,6 @@ export const tr = {
   openSettings: 'Ayarları aç',
   tryAgain: 'Yeniden dene',
   language: 'Konuşulan dil',
-  languageAuto: 'Otomatik algıla',
-  languageUnknown:
-    'Uygulamanın dili olan {name} dilindeki konuşma yazıya dökülemiyor. Yine de kaydedebilirsiniz; diğer diller yazıya dökülür.',
   noEngineHere:
     'Bu bilgisayar konuşmayı yazıya dökemiyor. Kayıt, dinleme ve kısa notlar yine çalışır.',
   startRecording: 'Ses kaydını başlat',

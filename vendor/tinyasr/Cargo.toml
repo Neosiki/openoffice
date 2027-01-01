@@ -1,0 +1,23 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Lightweight speech recognition. A copy of https://github.com/dkaraush/tinyasr, see README.md"
+repository = "https://github.com/dkaraush/tinyasr"
+publish = false
+
+[features]
+default = ["std"]
+std = []
+# Named by the source; what belonged to it is left out of this copy.
+c-api = []
+
+[dependencies]
+
+# Belongs to no workspace: the desktop's programs and the phones' plugin build it.
+[workspace]
+
+# Kept as it came: what it does not use is no news here.
+[lints.rust]
+dead_code = "allow"

@@ -86,7 +86,7 @@ import { Ahead } from './ahead'
 import { makeDocument, pickDocumentPlace, type DocumentPlace, type HwpConverter } from './documents'
 import { tm, type MainText } from './i18n-main'
 import { NoteDoc, type DocHost } from './note-doc'
-import { areFiles } from './on-disk'
+import { areFiles, modelsFor } from './on-disk'
 import { samePath, writeCopyFile } from './note-file'
 import { diskFullMessage, lostMessage, maySleepMessage, messageOf } from './notices'
 import {
@@ -1072,10 +1072,8 @@ async function withModels(
     if (view.models === stop) view.models = null
   }
   // Every note that waited for them, whichever tab asked.
-  if ((await voice().speech.models.missing(SPEECH_MODELS)).length === 0) {
-    for (const { doc } of views.values()) {
-      if (doc?.hearing.state.kind === 'no-models') void doc.goOnHearing()
-    }
+  for (const { doc } of views.values()) {
+    if (doc?.hearing.state.kind === 'no-models') void doc.goOnHearing()
   }
   return { ok: true }
 }
@@ -1083,7 +1081,7 @@ async function withModels(
 async function pickModel(view: View): Promise<ModelsResult> {
   const picked = await showOpenDialogWithMemory(dialog, windowOf(view), {
     title: tm('dlgPickModel'),
-    filters: [{ name: tm('modelFiles'), extensions: ['gguf'] }],
+    filters: [{ name: tm('modelFiles'), extensions: ['gguf', 'gz'] }],
     properties: ['openFile', 'multiSelections'],
   })
   if (picked.canceled) return { ok: false, code: 'canceled' }
@@ -1266,11 +1264,13 @@ export async function voiceReadText(contents: WebContents): Promise<string> {
 
 /**
  * Call once the app is ready: finds a recording that outlived the last app, and
- * has its tab opened. Also tidies what the last run left half deleted.
+ * has its tab opened. Also tidies what the last run left half deleted, and the speech
+ * model that only earlier versions used.
  */
 export function startVoice(): Promise<void> {
   registerVoiceIpc()
-  const { desk, folders, tool } = voice()
+  const { desk, folders, tool, speech } = voice()
+  void speech.models.removeFormer()
   // Without the recorder there can be no recording to find.
   if (tool.program === '') return started
   started = folders
@@ -1406,7 +1406,7 @@ export async function deleteUnsavedAfterAsking(
   if (done === 'held') await tell(window, tm('deleteRefusedMsg'))
 }
 
-/** The bytes both models take, for the settings. */
+/** The bytes the models take, for the settings. */
 export async function speechModelsSize(): Promise<number> {
   const { models } = voice().speech
   const sizes = await Promise.all(SPEECH_MODELS.map((model) => models.sizeOnDisk(model)))
@@ -1574,9 +1574,10 @@ export function registerVoiceIpc(): void {
   handle(VOICE_CHANNELS.hearStop, (view) => docOf(view).stopHearing())
   handle(VOICE_CHANNELS.hearAgain, (view, language: string) => docOf(view).hearAgain(language))
 
-  handle(VOICE_CHANNELS.models, async () => {
+  const needed = ({ doc }: View) => modelsFor(doc?.spoken ?? 'auto')
+  handle(VOICE_CHANNELS.models, async (view) => {
     const { speech } = voice()
-    const missing = await speech.models.missing(SPEECH_MODELS)
+    const missing = await speech.models.missing(needed(view))
     return {
       available: speech.available(),
       languages: SPEECH_LANGUAGES,
@@ -1584,7 +1585,7 @@ export function registerVoiceIpc(): void {
     }
   })
   handle(VOICE_CHANNELS.modelsGet, (view) =>
-    withModels(view, (options) => voice().speech.models.get(SPEECH_MODELS, options)),
+    withModels(view, (options) => voice().speech.models.get(needed(view), options)),
   )
   handle(VOICE_CHANNELS.modelsPick, pickModel)
   on(VOICE_CHANNELS.modelsCancel, ({ models }) => models?.abort())

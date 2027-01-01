@@ -26,26 +26,25 @@ export interface Task {
   kit: string
   model: string
   threads: number
-  /** How many pieces the step `words` hears at once. */
-  atOnce: number
   tool: string
+  /** The program that writes down speech, and what stands before its arguments. */
+  ear: readonly string[]
   sounds: Sound[]
   durationMs: number
   fromMs: number
   gaps: number[]
-  /**
-   * More sound is still to come. The step `words` then hears only pieces that none of it
-   * can change, and `voices` keeps what it has for the next task it is sent.
-   */
+  /** More sound is still to come: `voices` keeps what it has for the next task it is sent. */
   grows?: boolean
-  /** Null: the engine finds out. */
-  language: string | null
+  /** One the model knows. The steps that tell voices apart do not ask. */
+  language: string
+  /** For the step `words`: who speaks when. Left out, the sound is heard as one voice. */
+  stretches?: readonly Stretch[]
   /** For the step `alike`: pairs of voices, and the clips of each voice, put together from parts. */
   alike?: { pairs: [number, number][]; clips: Record<number, Span[][]>; pauseMs: number }
 }
 
 /** What is to be done; `Hosts` adds how much of the computer it may take when it starts. */
-export type Work = Omit<Task, 'threads' | 'atOnce'>
+export type Work = Omit<Task, 'threads'>
 
 /**
  * Two voices that were heard side by side: how many milliseconds went to each
@@ -62,7 +61,7 @@ export interface Comparison {
 /** What somebody is saying, as far as it was heard. It takes the place of the last one. */
 export interface Saying {
   kind: 'saying'
-  /** Heard the same way twice in a row: it hardly changes any more. */
+  /** Heard once more in full: it hardly changes any more. */
   settled: string
   loose: string
 }

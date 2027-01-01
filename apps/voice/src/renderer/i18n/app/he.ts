@@ -34,9 +34,6 @@ export const he = {
   openSettings: 'פתיחת ההגדרות',
   tryAgain: 'ניסיון חוזר',
   language: 'שפת הדיבור',
-  languageAuto: 'זיהוי אוטומטי',
-  languageUnknown:
-    'לא ניתן לתמלל דיבור בשפת האפליקציה ({name}). עדיין אפשר להקליט אותו, ושפות אחרות מתומללות.',
   noEngineHere: 'המחשב הזה לא יכול לתמלל דיבור. ההקלטה, ההאזנה והתזכורות פועלות כרגיל.',
   startRecording: 'התחלת הקלטה',
   starting: 'מתחיל',

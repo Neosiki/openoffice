@@ -34,7 +34,8 @@ import {
   appSpeech,
   SPEECH_LANGUAGES,
   SpeechError,
-  TRANSCRIBE_MODEL,
+  speechLanguage,
+  transcribeModel,
   type Dictating,
 } from '@genoffice/speech'
 
@@ -48,6 +49,12 @@ interface Session {
 }
 
 const speech = () => appSpeech({ app, net, utilityProcess })
+
+/** Null: nobody can be heard in that language. */
+function modelFor(code: unknown) {
+  const language = typeof code === 'string' ? speechLanguage(code) : null
+  return language === null ? null : transcribeModel(language)
+}
 
 const REASONS: Partial<Record<SpeechError['code'], DictationFailure>> = {
   busy: 'busy',
@@ -82,23 +89,24 @@ export function registerDictationIpc(): void {
   const sessionOf = (event: IpcMainEvent): Session | null =>
     current?.page === event.sender ? current : null
 
-  ipcMain.handle(DICTATION_CHANNELS.state, async (): Promise<DictationState> => {
-    const available = speech().available()
-    const missing = available ? await speech().models.missing([TRANSCRIBE_MODEL]) : []
-    const missingBytes = missing.reduce((sum, { bytes }) => sum + bytes, 0)
-    return { available, missingBytes, languages: SPEECH_LANGUAGES }
+  ipcMain.handle(DICTATION_CHANNELS.state, async (_event, code): Promise<DictationState> => {
+    const available = speech().canWrite()
+    const model = modelFor(code)
+    const isMissing = available && model && (await speech().models.find(model)) === null
+    return { available, missingBytes: isMissing ? model.bytes : 0, languages: SPEECH_LANGUAGES }
   })
 
-  ipcMain.handle(DICTATION_CHANNELS.getModel, async (event): Promise<DictationResult> => {
+  ipcMain.handle(DICTATION_CHANNELS.getModel, async (event, code): Promise<DictationResult> => {
     const { sender } = event
-    if (!isPage(event)) return { ok: false, reason: 'failed' }
+    const model = modelFor(code)
+    if (!isPage(event) || !model) return { ok: false, reason: 'failed' }
     const stop = new AbortController()
     downloads.get(sender.id)?.abort()
     downloads.set(sender.id, stop)
     const gone = () => stop.abort()
     sender.once('destroyed', gone)
     try {
-      await speech().models.get([TRANSCRIBE_MODEL], {
+      await speech().models.get([model], {
         signal: stop.signal,
         onProgress: (done) => {
           if (!sender.isDestroyed()) sender.send(DICTATION_CHANNELS.modelProgress, done)
@@ -116,13 +124,12 @@ export function registerDictationIpc(): void {
 
   ipcMain.handle(
     DICTATION_CHANNELS.start,
-    async (event, language: unknown): Promise<DictationResult> => {
+    async (event, code: unknown): Promise<DictationResult> => {
       const page = event.sender
-      if (!isPage(event) || typeof language !== 'string') {
-        return { ok: false, reason: 'failed' }
-      }
+      const model = modelFor(code)
+      if (!isPage(event) || !model) return { ok: false, reason: 'failed' }
       if (isMicrophoneLent((id) => id !== current?.page.id)) return { ok: false, reason: 'busy' }
-      if ((await speech().models.find(TRANSCRIBE_MODEL)) === null) {
+      if ((await speech().models.find(model)) === null) {
         return { ok: false, reason: 'no-model' }
       }
       if (!(await mayUseMicrophone())) return { ok: false, reason: 'denied' }
@@ -130,7 +137,7 @@ export function registerDictationIpc(): void {
       const stop = new AbortController()
       let dictating: Dictating
       try {
-        dictating = speech().dictate(language, {
+        dictating = speech().dictate(String(code), {
           signal: stop.signal,
           onSaying: ({ settled, loose }) => tell(page, { kind: 'saying', settled, loose }),
           onSaid: ({ text }) => tell(page, { kind: 'said', text }),

@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NoteItem } from '@genoffice/voice-note'
-import { SPEECH_LANGUAGES } from '../../../packages/speech/src/models'
 import { partOf, sizeText } from '../src/renderer/editors/voice/format'
 import { RecordingDesk } from '../src/renderer/editors/voice/host/recorder'
 import { into } from '../src/renderer/editors/voice/speakers/people'
@@ -9,7 +10,10 @@ import { barsOf } from '../src/renderer/editors/voice/start/StartScreen'
 
 describe('the small parts of the voice screens', () => {
   it('offers the languages that the model knows', () => {
-    expect([...VOICE_LANGUAGES].sort()).toEqual([...SPEECH_LANGUAGES].sort())
+    const models = 'src-tauri/plugins/tauri-plugin-ieum-mobile/hear/src/models.rs'
+    const engine = readFileSync(resolve(__dirname, '..', models), 'utf8')
+    const known = /const LANGUAGES[^=]*= \[([^\]]*)\]/.exec(engine)![1]!
+    expect([...known.matchAll(/"([^"]+)"/g)].map(([, code]) => code)).toEqual([...VOICE_LANGUAGES])
   })
 
   it('never divides by a size that is not known yet', () => {

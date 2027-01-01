@@ -7,7 +7,7 @@ export {
   SPEECH_LANGUAGES,
   SPEECH_MODELS,
   speechLanguage,
-  TRANSCRIBE_MODEL,
+  transcribeModel,
   type SpeechModel,
 } from './models'
 export type { Said, Saying, Sound } from './messages'

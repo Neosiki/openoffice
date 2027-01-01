@@ -18,11 +18,11 @@ Lo que dice se pasa a texto en este equipo. Su voz no se envía a ningún sitio 
 - Pulse el **micrófono** junto al botón de enviar y hable. Las palabras aparecen en el cuadro de entrada mientras habla; las de color tenue aún pueden cambiar.
 - **✓** o Intro escribe las últimas palabras y termina el dictado. Nada se envía solo: léalo, corríjalo y envíelo.
 - **×** quita solo lo que acaba de decir. Si escribe o hace clic en el cuadro de entrada, el dictado termina y las palabras que ve se quedan.
-- La primera vez se le pregunta si quiere descargar un archivo para pasar la voz a texto (386 MB). Si ya ha pasado grabaciones a texto en una nota de voz, no hay nada más que descargar.
-- Escucha en el idioma en que se muestra la aplicación; haga clic derecho en el micrófono para elegir otro. Entiende español, inglés, coreano, japonés, chino, francés, alemán, italiano, portugués, griego, neerlandés, polaco, vietnamita y árabe.
+- La primera vez se le pregunta si quiere descargar un archivo para pasar la voz a texto (unos 40 MB por idioma). Si ya ha pasado a texto grabaciones en ese mismo idioma en una nota de voz, no hay nada más que descargar.
+- Escucha en el idioma en que se muestra la aplicación; haga clic derecho en el micrófono para elegir otro. Entiende los 22 idiomas de la aplicación.
 - El dictado termina solo tras 60 segundos sin hablar o cuando la ventana queda oculta. No se puede dictar mientras se está grabando.
 - Si no se puede usar el micrófono, permítalo en la configuración del sistema: en Windows, en Privacidad y seguridad ▸ Micrófono, también para las aplicaciones de escritorio; en un Mac, en Privacidad y seguridad ▸ Micrófono.
-- No hay botón de micrófono en el modo agente, junto a una nota de voz ni en equipos Windows con procesador ARM.
+- No hay botón de micrófono en el modo agente ni junto a una nota de voz.
 
 ## Qué IA responde
 

@@ -34,7 +34,7 @@ export interface Dictation {
   seconds: number
   notice: DictationNotice | null
   missingBytes: number
-  /** what the model knows, and what the person speaks: a code or 'auto' */
+  /** what can be spoken, and what the person speaks, as codes */
   languages: readonly string[]
   language: string
   setLanguage(code: string): void
@@ -51,7 +51,8 @@ export interface Dictation {
   cancelModel(): void
 }
 
-const base = (code: string) => code.toLowerCase().split(/[-_]/)[0]!
+/** The code of the language of the app. */
+const ownLanguage = (lang: Lang) => (lang === 'zh-TW' ? 'zh-Hant' : lang.split('-')[0]!)
 
 function storedLanguage(): string | null {
   try {
@@ -113,16 +114,16 @@ export function useDictation({
     text: string
   } | null>(null)
 
+  const languages = state?.languages ?? []
+  // An earlier version could be told to find out the language itself ('auto').
+  const language = chosen !== null && languages.includes(chosen) ? chosen : ownLanguage(lang)
+
   const look = useCallback(async () => {
-    const now = (await bridge?.state().catch(() => null)) ?? null
+    const now = (await bridge?.state(language).catch(() => null)) ?? null
     setState(now)
     return now
-  }, [bridge])
+  }, [bridge, language])
   useEffect(() => void look(), [look])
-
-  const languages = state?.languages ?? []
-  const own = languages.includes(base(lang)) ? base(lang) : null
-  const language = chosen !== null && [...languages, 'auto'].includes(chosen) ? chosen : own
 
   /** Puts words into the box where the cursor was, so that one undo takes them out again. */
   const insert = useCallback(
@@ -188,7 +189,7 @@ export function useDictation({
     setNotice(null)
     const now = await look()
     if (!now?.available || run.current) return
-    if (language === null) return setNotice({ kind: 'language' })
+    if (!now.languages.includes(language)) return setNotice({ kind: 'language' })
     if (now.missingBytes > 0) return setNotice({ kind: 'model' })
 
     const box = textareaRef.current
@@ -292,7 +293,7 @@ export function useDictation({
     notice,
     missingBytes: state.missingBytes,
     languages,
-    language: language ?? 'auto',
+    language,
     setLanguage: (code) => {
       setChosen(code)
       setNotice(null)
@@ -311,7 +312,9 @@ export function useDictation({
     getModel: () => {
       setNotice({ kind: 'getting', done: 0 })
       void bridge
-        .getModel((done) => setNotice((now) => (now?.kind === 'getting' ? { ...now, done } : now)))
+        .getModel(language, (done) =>
+          setNotice((now) => (now?.kind === 'getting' ? { ...now, done } : now)),
+        )
         .then(async (result) => {
           await look()
           if (result.ok) setNotice({ kind: 'ready' })

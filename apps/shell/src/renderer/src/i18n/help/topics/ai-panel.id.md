@@ -18,11 +18,11 @@ Ucapan Anda diubah menjadi teks di komputer ini. Suara Anda tidak dikirim ke man
 - Tekan **mikrofon** di samping tombol kirim, lalu bicaralah. Kata-kata muncul di kotak masukan selagi Anda berbicara; yang pudar masih bisa berubah.
 - **✓** atau Enter menuliskan kata-kata terakhir dan mengakhiri dikte. Tidak ada yang terkirim sendiri: baca lagi, perbaiki, lalu kirim.
 - **×** hanya menghapus yang baru saja Anda ucapkan. Jika Anda mengetik atau mengeklik kotak masukan, dikte berakhir dan kata-kata yang terlihat tetap ada.
-- Pertama kali, Anda ditanya apakah ingin mengunduh berkas pengubah suara menjadi teks (386 MB). Jika Anda sudah pernah mengubah rekaman menjadi teks di catatan suara, tidak ada lagi yang perlu diunduh.
-- Bahasa Indonesia belum didukung, jadi pertama kali Anda ditanya bahasa apa yang akan Anda ucapkan; nanti bisa diganti dengan mengeklik kanan mikrofon. Yang didukung: Inggris, Korea, Jepang, Tionghoa, Prancis, Jerman, Italia, Spanyol, Portugis, Yunani, Belanda, Polandia, Vietnam, dan Arab.
+- Pertama kali, Anda ditanya apakah ingin mengunduh berkas pengubah suara menjadi teks (sekitar 40 MB untuk tiap bahasa). Jika Anda sudah pernah mengubah rekaman dalam bahasa yang sama menjadi teks di catatan suara, tidak ada lagi yang perlu diunduh.
+- Yang didengarkan adalah bahasa tampilan aplikasi; klik kanan mikrofon untuk memilih bahasa lain. Semua 22 bahasa aplikasi didukung.
 - Dikte berakhir sendiri setelah 60 detik tanpa ucapan atau saat jendela tersembunyi. Anda tidak bisa mendikte selagi ada perekaman.
 - Jika mikrofon tidak dapat digunakan, izinkan di pengaturan sistem: di Windows pada Privasi & keamanan ▸ Mikrofon, termasuk untuk aplikasi desktop; di Mac pada Privasi & Keamanan ▸ Mikrofon.
-- Tombol mikrofon tidak ada di mode agen, di samping catatan suara, dan di komputer Windows dengan prosesor ARM.
+- Tombol mikrofon tidak ada di mode agen dan di samping catatan suara.
 
 ## AI mana yang menjawab
 

@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactElement } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import type { ModelsState, OpenSoundResult, StartResult } from '../../shared/ipc'
 import { Button } from '../components/controls'
-import { languageName, percentText } from '../format'
+import { percentText } from '../format'
 import { useI18n, type StringKey } from '../i18n/locale'
-import { LanguageChoice } from './LanguageChoice'
+import { LanguageChoice, ownLanguage } from './LanguageChoice'
 import { useMeter, type Meter } from './use-meter'
 import { MICROPHONE_KEY, WHY_NOT, WHY_NOT_OPENED } from './why-not'
 
@@ -116,7 +116,11 @@ function Choices({
 }): ReactElement {
   const { lang, t } = useI18n()
   const [microphone, setMicrophone] = useState(() => localStorage.getItem(MICROPHONE_KEY) ?? SYSTEM)
-  const [language, setLanguage] = useState(() => localStorage.getItem(LANGUAGE_KEY) ?? 'auto')
+  const [language, setLanguage] = useState(() => {
+    const last = localStorage.getItem(LANGUAGE_KEY)
+    // an earlier version could be told to find it out
+    return last && last !== 'auto' ? last : ownLanguage(lang)
+  })
   const [engine, setEngine] = useState<ModelsState | null>(null)
   const [starting, setStarting] = useState(false)
   const meter = useMeter(microphone || null)
@@ -150,7 +154,6 @@ function Choices({
   const known = meter.microphones.some(({ id }) => id === microphone)
   const bars = barsOf(meter.level)
   const languages = engine?.languages ?? []
-  const uiLanguage = lang.split('-')[0]!
   const { power } = meter
 
   return (
@@ -204,9 +207,6 @@ function Choices({
           onPick={(value) => pick(LANGUAGE_KEY, value, setLanguage)}
         />
         {engine && !engine.available && <p className="vn-cap">{t('noEngineHere')}</p>}
-        {engine?.available && !languages.includes(uiLanguage) && (
-          <p className="vn-cap">{t('languageUnknown', { name: languageName(lang, lang) })}</p>
-        )}
       </div>
       <div className="vn-group">
         <div className="vn-row">

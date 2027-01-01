@@ -1,6 +1,5 @@
-//! Where somebody speaks, from what the speech detector found. The values are
-//! those of `packages/speech/host/detect.mjs`: it errs on the side of hearing too
-//! much, because what it leaves out is never written down.
+//! Where somebody speaks, from what the speech detector found. It errs on the side
+//! of hearing too much, because what it leaves out is never written down.
 
 use crate::pieces::Span;
 use crate::sound::RATE;

@@ -4,7 +4,7 @@ import { languageName } from '../format'
 /** The engine finds out by itself. */
 export const AUTO = 'auto'
 
-/** What the transcription model knows (`SPEECH_LANGUAGES` in `packages/speech/src/models.ts`). */
+/** What the transcription model knows (`LANGUAGES` in the plugin's `hear/src/models.rs`). */
 export const VOICE_LANGUAGES: readonly string[] = [
   'en',
   'fr',

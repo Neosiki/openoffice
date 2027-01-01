@@ -34,9 +34,6 @@ export const pl = {
   openSettings: 'Otwórz ustawienia',
   tryAgain: 'Spróbuj ponownie',
   language: 'Język mowy',
-  languageAuto: 'Wykryj automatycznie',
-  languageUnknown:
-    'Mowy w języku aplikacji ({name}) nie można zamienić na tekst. Nadal możesz ją nagrać, a inne języki są zamieniane na tekst.',
   noEngineHere:
     'Ten komputer nie może zamieniać mowy na tekst. Nagrywanie, odsłuchiwanie i zapiski działają normalnie.',
   startRecording: 'Rozpocznij nagrywanie',

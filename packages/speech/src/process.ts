@@ -1,7 +1,7 @@
 /** Runs the steps of a job in processes of their own (host/run.mjs) and passes on what they say. */
 import { constants, setPriority } from 'node:os'
 import { SpeechError } from './error'
-import { effortOf } from './effort'
+import { threadsFor } from './effort'
 import type { Input, Message, Task, Work } from './messages'
 
 /** The part of a child process that is needed, the same for Electron's and Node's. */
@@ -99,7 +99,7 @@ export class Hosts {
         ended.catch(() => {})
         try {
           if (!isGone)
-            host.send({ ...work, ...effortOf(this.recording || work.step === 'dictate') })
+            host.send({ ...work, threads: threadsFor(this.recording || work.step === 'dictate') })
           await ended
         } finally {
           signal.removeEventListener('abort', stop)

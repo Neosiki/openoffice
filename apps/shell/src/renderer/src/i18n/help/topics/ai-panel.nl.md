@@ -18,11 +18,11 @@ Wat u zegt, wordt op deze computer omgezet in tekst. Uw stem wordt nergens naart
 - Klik op de **microfoon** naast de verzendknop en spreek. De woorden verschijnen in het invoerveld terwijl u spreekt; lichte woorden kunnen nog veranderen.
 - **✓** of Enter schrijft de laatste woorden op en beëindigt het dicteren. Er wordt niets vanzelf verzonden: lees het na, verbeter het en verstuur het dan.
 - **×** haalt alleen weg wat u zojuist zei. Als u typt of in het invoerveld klikt, stopt het dicteren en blijven de zichtbare woorden staan.
-- De eerste keer wordt gevraagd of een bestand dat spraak omzet in tekst (386 MB) mag worden gedownload. Hebt u al opnamen in een spraaknotitie in tekst omgezet, dan hoeft er niets meer te worden gedownload.
-- Er wordt geluisterd naar de weergavetaal van de app; klik met de rechtermuisknop op de microfoon om een andere te kiezen. Mogelijk zijn Nederlands, Engels, Koreaans, Japans, Chinees, Frans, Duits, Italiaans, Spaans, Portugees, Grieks, Pools, Vietnamees en Arabisch.
+- De eerste keer wordt gevraagd of een bestand dat spraak omzet in tekst (ongeveer 40 MB per taal) mag worden gedownload. Hebt u al opnamen in dezelfde taal in een spraaknotitie in tekst omgezet, dan hoeft er niets meer te worden gedownload.
+- Er wordt geluisterd naar de weergavetaal van de app; klik met de rechtermuisknop op de microfoon om een andere te kiezen. Alle 22 talen van de app zijn mogelijk.
 - Het dicteren stopt vanzelf na 60 seconden zonder spraak of wanneer het venster verborgen is. Tijdens een opname kunt u niet dicteren.
 - Als de microfoon niet kan worden gebruikt, sta dat dan toe in de systeeminstellingen: in Windows bij Privacy en beveiliging ▸ Microfoon, ook voor bureaublad-apps; op een Mac bij Privacy en beveiliging ▸ Microfoon.
-- Er is geen microfoonknop in de agentmodus, naast een spraaknotitie en op Windows-computers met een ARM-processor.
+- Er is geen microfoonknop in de agentmodus en naast een spraaknotitie.
 
 ## Welke AI antwoordt
 

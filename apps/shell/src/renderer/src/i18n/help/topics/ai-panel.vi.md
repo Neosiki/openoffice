@@ -18,11 +18,11 @@ Lời bạn nói được chuyển thành chữ ngay trên máy tính này. Gi�
 - Nhấn **micrô** cạnh nút gửi rồi nói. Chữ hiện dần trong ô nhập khi bạn nói; chữ mờ vẫn có thể thay đổi.
 - **✓** hoặc Enter ghi nốt những lời cuối rồi kết thúc. Không có gì tự gửi đi: hãy đọc lại, sửa rồi mới gửi.
 - **×** chỉ xóa những gì bạn vừa nói. Nếu bạn gõ hoặc nhấp vào ô nhập, việc đọc chính tả kết thúc và những chữ đang thấy được giữ lại.
-- Lần đầu, ứng dụng hỏi bạn có muốn tải tệp chuyển giọng nói thành văn bản (386 MB) không. Nếu bạn đã chuyển bản ghi thành chữ trong ghi chú giọng nói thì không cần tải thêm.
-- Ứng dụng nghe theo ngôn ngữ hiển thị; nhấp chuột phải vào micrô để chọn ngôn ngữ khác. Hỗ trợ tiếng Việt, Anh, Hàn, Nhật, Trung, Pháp, Đức, Ý, Tây Ban Nha, Bồ Đào Nha, Hy Lạp, Hà Lan, Ba Lan và Ả Rập.
+- Lần đầu, ứng dụng hỏi bạn có muốn tải tệp chuyển giọng nói thành văn bản (khoảng 40 MB cho mỗi ngôn ngữ) không. Nếu bạn đã chuyển bản ghi cùng ngôn ngữ thành chữ trong ghi chú giọng nói thì không cần tải thêm.
+- Ứng dụng nghe theo ngôn ngữ hiển thị; nhấp chuột phải vào micrô để chọn ngôn ngữ khác. Hỗ trợ cả 22 ngôn ngữ của ứng dụng.
 - Việc đọc chính tả tự kết thúc sau 60 giây không có tiếng nói hoặc khi cửa sổ bị ẩn. Không thể đọc chính tả trong khi đang ghi âm.
 - Nếu không dùng được micrô, hãy cho phép trong cài đặt hệ thống: trên Windows ở Quyền riêng tư và bảo mật ▸ Micrô, kể cả cho ứng dụng máy tính; trên Mac ở Quyền riêng tư và bảo mật ▸ Micrô.
-- Không có nút micrô trong chế độ tác tử, bên cạnh ghi chú giọng nói và trên máy tính Windows dùng bộ xử lý ARM.
+- Không có nút micrô trong chế độ tác tử và bên cạnh ghi chú giọng nói.
 
 ## AI nào trả lời
 

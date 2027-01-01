@@ -237,7 +237,7 @@ export interface HearingOrder {
    * is not shown before all of it is there and then taken over in one step.
    */
   alike?: 'first' | 'only'
-  /** For `alike`: the voices an earlier run found. */
+  /** The voices an earlier run found, when they are `known`. */
   stretches?: readonly Stretch[]
 }
 
@@ -271,8 +271,8 @@ export interface HearingTold {
 
 /** The speech engine, with one line for the whole app. */
 export interface Hearer<Code extends string = string> {
-  /** Why nothing can be heard now, or null. */
-  cannot(): Promise<'no-engine' | 'no-models' | null>
+  /** Why nothing can be heard in this language now, or null. */
+  cannot(language: string): Promise<'no-engine' | 'no-models' | null>
   /** It does not know the orders with `alike`: they are not given then. */
   cannotCompare?: true
   hear(order: HearingOrder, told: HearingTold): Promise<void>

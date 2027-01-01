@@ -1,20 +1,18 @@
 /**
- * Writes down a recording while it goes on, so that little is left to do when it
+ * Hears who speaks in a recording while it goes on, so that little is left to do when it
  * ends. Nobody asked for it and nobody is told: it is only done where nobody
  * feels it, and makes way for everything else.
  *
- * What is said lies where it would lie afterwards, in the `heard.json` of the
- * recording: its start and pieces. Who said it can only be told of the whole sound;
- * the engine remembers what it heard of it by the name of the recording. Whoever
- * opens the note goes on from both (`NoteDoc`), to the same text as without this: no
- * piece is heard whose end later sound could move. Nothing is heard while the person
- * is asked whether to discard what followed a break, so nothing that is discarded was
- * ever written down.
+ * It can only be told of the whole sound; the engine remembers what it heard by the name of
+ * the recording, whose `heard.json` has nothing yet but its start. Whoever opens the note
+ * goes on from there (`NoteDoc`), to the same text as without this. The words are written
+ * down then: they need the voices and take little time. Nothing is heard while the person
+ * is asked whether to discard what followed a break.
  */
 import { SpeechError, type NoteToHear } from '@genoffice/speech'
 import type { FinishedSession } from '@genoffice/voice-note'
 import type { LiveRecording } from '../shared/ipc'
-import { hearer, type SpeechForNotes } from './on-disk'
+import { hearer, spokenIn, type SpeechForNotes } from './on-disk'
 import type { VoiceTool } from './voice-tool'
 import type { WorkFolders } from './work-folders'
 
@@ -48,6 +46,8 @@ export class Ahead {
   private session: string | null = null
   /** How long the recording is when it is looked at again. */
   private dueMs = 0
+  /** So much of it was heard. */
+  private heardMs = 0
   private run: AbortController | null = null
   private isOver = false
 
@@ -62,6 +62,7 @@ export class Ahead {
     if (this.session !== (live?.session ?? null)) {
       this.session = live?.session ?? null
       this.dueMs = WORTH_MS
+      this.heardMs = 0
       this.run?.abort()
     }
     if (!live || !isCalm(live)) return this.run?.abort()
@@ -92,11 +93,11 @@ export class Ahead {
   /** Resolves with the length at which there is enough to hear again. */
   private async hear(session: string, signal: AbortSignal): Promise<number> {
     const { folders, tool, speech } = this.host
-    if (await hearer(speech, tool).cannot()) return 0
     const note = await folders.readNote(session)
+    if (!note || (await hearer(speech, tool).cannot(note.language))) return 0
     const heard = await folders.readHeard(session, 'heard.json')
     const written = await folders.readSession(session)
-    if (!note || written === null) return 0
+    if (written === null) return 0
     const { audio, gaps } = JSON.parse(written) as FinishedSession
     // Every time is one of the note, as after the end.
     const beginsMs = note.base?.appendFromMs ?? 0
@@ -110,28 +111,28 @@ export class Ahead {
     // The recorder also counts what is not in the file yet.
     const [lengthMs = 0] = await tool.measure([last])
     const endMs = last.startMs + lengthMs - TAIL_MS
-    let nextMs = heard?.nextMs ?? beginsMs
-    if (endMs - nextMs >= WORTH_MS) {
+    const heardTo = beginsMs + this.heardMs
+    if (endMs - heardTo >= WORTH_MS) {
+      const durationMs = Math.min(endMs, heardTo + MOST_MS)
       const order: NoteToHear = {
         recording: session,
         sounds,
         tool: tool.program,
-        durationMs: Math.min(endMs, nextMs + MOST_MS),
+        durationMs,
         gaps: gaps.map(({ atMs }) => beginsMs + atMs),
-        language: note.language,
-        fromMs: nextMs,
+        language: spokenIn(note.language),
+        fromMs: heard?.nextMs ?? beginsMs,
         known: heard ? 'start' : 'nothing',
         grows: true,
       }
       await speech.hearNote(order, {
         signal,
         onRecord: async (record) => {
-          if (signal.aborted) return
-          await folders.addHeard(session, 'heard.json', record)
-          if (record.kind === 'piece') nextMs = record.endMs
+          if (!signal.aborted) await folders.addHeard(session, 'heard.json', record)
         },
       })
+      if (this.session === session) this.heardMs = durationMs - beginsMs
     }
-    return nextMs - beginsMs + WORTH_MS + TAIL_MS
+    return this.heardMs + WORTH_MS + TAIL_MS
   }
 }
