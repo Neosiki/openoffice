@@ -16,9 +16,10 @@
 //! - enforces the OpenRouter free-only rule on the request body;
 //! - for Solar Free (`upstage-free`, no API key): takes the install token out of a
 //!   `POST <base>/v1/installs` answer, seals it and hands the webview the placeholder
-//!   instead; swaps the placeholder (header values only) for the sealed token of the
-//!   same base URL; forwards `x-collect-log-payload` on this route only
-//!   (`crate::ai::free_partner`);
+//!   instead (refused before it is sent while the device key store does not answer, as
+//!   the token could not be kept); swaps the placeholder (header values only) for the
+//!   sealed token of the same base URL; forwards `x-collect-log-payload` on this route
+//!   only (`crate::ai::free_partner`);
 //! - never follows a redirect;
 //! - streams the response back as events: `head` (status and response
 //!   headers, never the request headers), `chunk` (base64 body pieces in
@@ -612,6 +613,11 @@ impl MobileAiRelay {
         } else {
             None
         };
+        // `read` skips the key store while there is no token, so a first install would
+        // meet a failing one only after the service had issued a token nobody can keep.
+        if free_install_base.is_some() {
+            self.settings.free_partner_tokens().ensure_sealable()?;
+        }
 
         Ok(PlannedRelayRequest {
             provider,

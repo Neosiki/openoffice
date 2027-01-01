@@ -123,6 +123,8 @@ export const tr = {
     'Cihazın güvenlik anahtarı değiştiği için kayıtlı yapay zekâ bağlantı bilgileri silindi. Lütfen yeniden bağlanın.',
   aiKeyStoreUnavailable: 'Şu anda denetlenemiyor. Lütfen yeniden deneyin.',
   aiKeyStoreSaveBlocked: 'Şu anda kaydedilemiyor. Lütfen birazdan yeniden deneyin.',
+  aiFreeSolarKeyStore:
+    'Cihazın güvenli depolama alanı şu anda kullanılamadığı için Solar Free başlatılamadı. Cihazın kilidini açıp birazdan yeniden deneyin. Sorun sürerse cihazı yeniden başlatın.',
   aiPlaceholderAsk: 'Belge hakkında sor',
   aiNewChat: 'Yeni sohbet',
   aiNewChatTitle: 'Yeni sohbet başlatılsın mı?',

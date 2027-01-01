@@ -223,7 +223,8 @@ export const en = {
   errSolarMonth: "This month's Solar Free allowance is used up. You can use it again next month.",
   errSolarShared:
     'Free use is limited on this network because it was used from several networks today. It still works on the networks you used earlier today.',
-  errSolarTooNew: 'Free use is limited for a while. Try again in a few hours.',
+  errSolarTooNew:
+    'Free use is limited for now. This can last up to a day after you first start it. Removing and reinstalling the app starts the wait again.',
   errSolarRevoked: 'Free use was withdrawn. Try turning Solar Free on again in Settings → AI.',
   errSolarRegion: 'Solar Free cannot be started from outside Korea right now. Try again later.',
   errSolarNetwork: 'Solar Free cannot be used on this network (cloud or hosting).',

@@ -233,7 +233,7 @@ export const nl = {
   errSolarShared:
     'Het gratis gebruik is op dit netwerk beperkt omdat het vandaag vanaf meerdere netwerken is gebruikt. Op de netwerken die je vandaag al gebruikte, werkt het nog.',
   errSolarTooNew:
-    'Het gratis gebruik is een tijdje beperkt. Probeer het over een paar uur opnieuw.',
+    'Het gratis gebruik is voorlopig beperkt. Dit kan tot een dag na de eerste start duren. Als je de app verwijdert en opnieuw installeert, begint de wachttijd opnieuw.',
   errSolarRevoked:
     'De toestemming voor gratis gebruik is ingetrokken. Zet Solar Free opnieuw aan via Instellingen → AI.',
   errSolarRegion:

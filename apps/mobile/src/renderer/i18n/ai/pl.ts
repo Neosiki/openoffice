@@ -122,6 +122,8 @@ export const pl = {
     'Klucz bezpieczeństwa urządzenia się zmienił, więc zapisane dane połączenia z AI zostały usunięte. Połącz się ponownie.',
   aiKeyStoreUnavailable: 'Nie można teraz sprawdzić. Spróbuj ponownie.',
   aiKeyStoreSaveBlocked: 'Nie można teraz zapisać. Spróbuj ponownie za chwilę.',
+  aiFreeSolarKeyStore:
+    'Nie udało się uruchomić Solar Free, ponieważ bezpieczna pamięć urządzenia jest teraz niedostępna. Odblokuj urządzenie i spróbuj ponownie za chwilę. Jeśli problem się powtarza, uruchom urządzenie ponownie.',
   aiPlaceholderAsk: 'Zadaj pytanie',
   aiNewChat: 'Nowy czat',
   aiNewChatTitle: 'Rozpocząć nowy czat?',

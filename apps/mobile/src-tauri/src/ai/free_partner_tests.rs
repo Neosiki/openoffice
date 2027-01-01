@@ -307,6 +307,42 @@ async fn key_store_failure_is_an_error_not_a_missing_token() {
     assert!(tokens.is_present(&base).unwrap());
 }
 
+/// The first install on a fresh device: no token file yet, so nothing but the install
+/// request itself asks the key store.
+#[tokio::test]
+async fn first_install_is_not_sent_while_the_key_store_fails() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bridge = Arc::new(FlakyBridge {
+        down: Mutex::new(true),
+    });
+    let vault = Arc::new(SealedVault::new(tmp.path().to_path_buf(), bridge.clone()));
+    let tokens = FreePartnerTokenStore::new(vault.clone());
+    let store = Arc::new(MobileAiSettingsStore::new(tmp.path().to_path_buf(), vault));
+    let relay = MobileAiRelay::new(store);
+    let server = spawn_mock(200, &format!(r#"{{"token":"{TOKEN}"}}"#)).await;
+    relay.allow_test_route("upstage-free", &server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
+    let install = request(&format!("{base}/v1/installs"), "POST", &[], Some("{}"));
+
+    assert!(!tokens.is_present(&base).unwrap());
+    // pressed again and again, the service still hears nothing
+    for _ in 0..3 {
+        let (res, events) = run(&relay, install.clone()).await;
+        let err = res.unwrap_err();
+        assert_eq!(err.message_key, "mobile.vault.keystoreUnavailable");
+        assert_eq!(err.code, MobileErrorCode::InternalError);
+        assert!(events.is_empty());
+    }
+    assert!(server.requests.lock().unwrap().is_empty());
+
+    // once the key store answers, one request gets and keeps the token
+    *bridge.down.lock().unwrap() = false;
+    let (res, _) = run(&relay, install).await;
+    res.unwrap();
+    assert_eq!(server.requests.lock().unwrap().len(), 1);
+    assert_eq!(tokens.read(&base).unwrap().as_deref(), Some(TOKEN));
+}
+
 #[test]
 fn vault_check_covers_the_token_slot() {
     let tmp = tempfile::tempdir().unwrap();

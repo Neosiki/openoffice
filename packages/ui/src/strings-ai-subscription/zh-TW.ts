@@ -200,7 +200,8 @@ export const zhTW = {
   errSolarMonth: '本月Solar Free 額度已用完，下個月可再次使用。',
   errSolarShared:
     '今天在多個網路中使用，此網路的免費使用受到限制。在今天用過的網路中仍可繼續使用。',
-  errSolarTooNew: '免費使用暫時受限，請幾小時後再試。',
+  errSolarTooNew:
+    '免費使用暫時受限。新開始使用後，最長一天內可能受到限制。刪除並重新安裝應用程式會讓等待時間重新開始計算。',
   errSolarRevoked: '免費使用權限已被撤銷。請在 設定 → AI 中重新開啟Solar Free。',
   errSolarRegion: '目前無法在海外新開始使用Solar Free，請稍後再試。',
   errSolarNetwork: '目前的網路（雲端或代管）無法使用Solar Free。',

@@ -235,7 +235,7 @@ export const fr = {
   errSolarShared:
     "L'utilisation gratuite est limitée sur ce réseau car elle a eu lieu aujourd'hui depuis plusieurs réseaux. Elle reste possible sur les réseaux déjà utilisés aujourd'hui.",
   errSolarTooNew:
-    "L'utilisation gratuite est limitée pour un moment. Réessayez dans quelques heures.",
+    "L'utilisation gratuite est limitée pour le moment. Cela peut durer jusqu'à un jour après le premier démarrage. Si vous supprimez puis réinstallez l'application, l'attente repart de zéro.",
   errSolarRevoked:
     "Le droit d'utilisation gratuite a été retiré. Réactivez Solar Free dans Paramètres → IA.",
   errSolarRegion:

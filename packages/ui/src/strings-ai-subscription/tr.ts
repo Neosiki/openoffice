@@ -225,7 +225,8 @@ export const tr = {
   errSolarMonth: 'Bu ayın Solar Free kotası bitti. Gelecek ay yeniden kullanabilirsiniz.',
   errSolarShared:
     'Bugün birden fazla ağdan kullanıldığı için ücretsiz kullanım bu ağda sınırlandı. Bugün daha önce kullandığınız ağlarda çalışmaya devam eder.',
-  errSolarTooNew: 'Ücretsiz kullanım bir süre sınırlandı. Birkaç saat sonra yeniden deneyin.',
+  errSolarTooNew:
+    'Ücretsiz kullanım şimdilik sınırlı. Bu, ilk başlatmadan sonra en fazla bir gün sürebilir. Uygulamayı kaldırıp yeniden yüklerseniz bekleme süresi baştan başlar.',
   errSolarRevoked:
     "Ücretsiz kullanım izni geri alındı. Ayarlar → Yapay Zekâ bölümünden Solar Free'yi yeniden açın.",
   errSolarRegion:

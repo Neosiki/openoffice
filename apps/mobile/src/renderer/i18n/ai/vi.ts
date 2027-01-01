@@ -121,6 +121,8 @@ export const vi = {
     'Khóa bảo mật của thiết bị đã thay đổi nên thông tin kết nối AI đã lưu đã bị xóa. Vui lòng kết nối lại.',
   aiKeyStoreUnavailable: 'Hiện không kiểm tra được. Vui lòng thử lại.',
   aiKeyStoreSaveBlocked: 'Hiện không lưu được. Vui lòng thử lại sau giây lát.',
+  aiFreeSolarKeyStore:
+    'Không thể bắt đầu Solar Free vì bộ nhớ bảo mật của thiết bị hiện không dùng được. Hãy mở khóa thiết bị rồi thử lại sau giây lát. Nếu vẫn tiếp diễn, hãy khởi động lại thiết bị.',
   aiPlaceholderAsk: 'Hỏi về tài liệu',
   aiNewChat: 'Trò chuyện mới',
   aiNewChatTitle: 'Bắt đầu cuộc trò chuyện mới?',

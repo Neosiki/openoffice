@@ -236,7 +236,7 @@ export const de = {
   errSolarShared:
     'Die kostenlose Nutzung ist in diesem Netzwerk eingeschränkt, weil sie heute in mehreren Netzwerken verwendet wurde. In den heute bereits verwendeten Netzwerken funktioniert sie weiter.',
   errSolarTooNew:
-    'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Versuchen Sie es in einigen Stunden erneut.',
+    'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Nach dem ersten Start kann das bis zu einem Tag dauern. Wenn Sie die App löschen und neu installieren, beginnt die Wartezeit von vorn.',
   errSolarRevoked:
     'Die kostenlose Nutzung wurde widerrufen. Schalten Sie Solar Free unter Einstellungen → KI erneut ein.',
   errSolarRegion:

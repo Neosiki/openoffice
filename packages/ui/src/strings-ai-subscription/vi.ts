@@ -227,7 +227,8 @@ export const vi = {
   errSolarMonth: 'Hạn mức Solar Free của tháng này đã hết. Bạn có thể dùng lại vào tháng sau.',
   errSolarShared:
     'Việc dùng miễn phí bị giới hạn trên mạng này vì hôm nay đã dùng từ nhiều mạng. Bạn vẫn dùng được trên các mạng đã dùng hôm nay.',
-  errSolarTooNew: 'Việc dùng miễn phí tạm thời bị giới hạn. Hãy thử lại sau vài giờ.',
+  errSolarTooNew:
+    'Việc dùng miễn phí tạm thời bị giới hạn. Giới hạn này có thể kéo dài tối đa một ngày sau khi bắt đầu dùng. Nếu bạn gỡ rồi cài lại ứng dụng, thời gian chờ sẽ tính lại từ đầu.',
   errSolarRevoked: 'Quyền dùng miễn phí đã bị thu hồi. Hãy bật lại Solar Free trong Cài đặt → AI.',
   errSolarRegion: 'Hiện không thể bắt đầu dùng Solar Free từ nước ngoài. Hãy thử lại sau.',
   errSolarNetwork: 'Không thể dùng Solar Free trên mạng này (đám mây hoặc lưu trữ).',
