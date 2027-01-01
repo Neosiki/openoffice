@@ -118,6 +118,7 @@ export const pt = {
   saveStateDirty: 'Não salvo',
   saveStateSaving: 'Salvando…',
   saveStateFailed: 'Não foi possível salvar',
+  doneSaveCancelled: 'Salvamento cancelado. As alterações ainda não estão em um arquivo.',
   readonlyShareNotice:
     'Arquivos compartilhados temporários não podem ser sobrescritos. Use Salvar como.',
   hwpTrackingDroppedNotice:

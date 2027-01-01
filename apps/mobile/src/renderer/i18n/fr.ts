@@ -119,6 +119,7 @@ export const fr = {
   saveStateDirty: 'Non enregistré',
   saveStateSaving: 'Enregistrement…',
   saveStateFailed: 'Échec de l’enregistrement',
+  doneSaveCancelled: 'Enregistrement annulé. Vos modifications ne sont encore dans aucun fichier.',
   readonlyShareNotice:
     'Les fichiers partagés temporaires ne peuvent pas être écrasés. Utilisez Enregistrer sous.',
   hwpTrackingDroppedNotice:

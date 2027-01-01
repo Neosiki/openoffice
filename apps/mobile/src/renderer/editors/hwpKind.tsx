@@ -711,6 +711,8 @@ function startHwpDocument(
     } else if (outcome.reason === 'read-only') {
       setNoticeBanner(tNow('readonlyShareNotice'))
       if (!forceSaveAs) return saveDocumentInternal(doc, true)
+    } else if (outcome.reason === 'write') {
+      showToast({ message: tNow('saveStateFailed'), tone: 'error' })
     }
     return false
   }

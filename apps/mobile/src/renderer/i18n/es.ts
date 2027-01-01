@@ -118,6 +118,7 @@ export const es = {
   saveStateDirty: 'Sin guardar',
   saveStateSaving: 'Guardando…',
   saveStateFailed: 'No se pudo guardar',
+  doneSaveCancelled: 'Guardado cancelado. Los cambios aún no están en ningún archivo.',
   readonlyShareNotice:
     'Los archivos compartidos temporales no se pueden sobrescribir. Usa Guardar como.',
   hwpTrackingDroppedNotice:

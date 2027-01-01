@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createMobileClient, invokeMobileCommand } from '@genoffice/mobile-bridge/transport'
-import { documentClient } from '../src/renderer/documentClient'
+import { documentClient, type DocumentLease } from '../src/renderer/documentClient'
 
 function setUp() {
-  const ends: Array<(fail?: boolean) => void> = []
+  const ends: Array<(fail?: unknown) => void> = []
   const invoke = vi.fn(
     (_command: string) =>
       new Promise<never>((resolve, reject) => {
-        ends.push((fail) => (fail ? reject(new Error('no')) : resolve({} as never)))
+        ends.push((fail) =>
+          fail ? reject(fail === true ? new Error('no') : fail) : resolve({} as never),
+        )
       }),
   )
-  const lease = { ended: false }
+  const lease: DocumentLease = { ended: false }
   const running = new Set<Promise<unknown>>()
   const client = documentClient(
     createMobileClient({ invoke: invoke as never, listen: async () => () => {} }),
@@ -50,6 +52,23 @@ describe.each(['the text and page editors', 'the spreadsheet editor'] as const)(
       app.lease.ended = true
       app.ends[0]()
       await expect(saving).rejects.toMatchObject({ code: 'USER_CANCELLED' })
+    })
+
+    it('tells a closed save dialog from a write that failed', async () => {
+      const app = setUp()
+      const end = async (how: unknown) => {
+        const saving = Promise.resolve(app.ways[who]()).catch(() => {})
+        app.ends.at(-1)!(how)
+        await saving
+        return app.lease.saveCancelled
+      }
+      // as the native side rejects: a plain object
+      expect(await end({ code: 'USER_CANCELLED', messageKey: 'mobile.fs.cancelled' })).toBe(true)
+      expect(await end({ code: 'INTERNAL_ERROR', messageKey: 'mobile.fs.write' })).toBe(false)
+      expect(await end({ code: 'USER_CANCELLED', messageKey: 'mobile.fs.cancelled' })).toBe(true)
+      expect(await end(true)).toBe(false)
+      expect(await end({ code: 'USER_CANCELLED', messageKey: 'mobile.fs.cancelled' })).toBe(true)
+      expect(await end(undefined)).toBe(false)
     })
 
     it('does not begin for a document that was left', async () => {

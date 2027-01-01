@@ -115,6 +115,7 @@ export const ar = {
   saveStateDirty: 'غير محفوظ',
   saveStateSaving: 'جارٍ الحفظ…',
   saveStateFailed: 'تعذّر الحفظ',
+  doneSaveCancelled: 'أُلغي الحفظ. لم تُحفظ تغييراتك في ملف بعد.',
   readonlyShareNotice: 'لا يمكن الكتابة فوق الملفات المشتركة المؤقتة. استخدم «حفظ باسم».',
   hwpTrackingDroppedNotice: 'تم فتح المستند بالنص الحالي ولن يُحتفظ بسجل التغييرات عند الحفظ.',
   hwpProtectedSaveError: 'لا يمكن حفظ مستندات HWP المحمية بكلمة مرور أو المخصصة للتوزيع.',
