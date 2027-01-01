@@ -7,6 +7,7 @@ The PDF editor has five ribbon tabs: **Home / Annotate / Edit / Page / View**. I
 - Left sidebar: **thumbnails** (click to jump, visible range highlighted) or **outline** (bookmarks, when present).
 - Zoom: the ratio control bottom-right; ctrl+wheel steps the zoom.
 - Opening zoom: **On open** on the View tab sets the view a newly opened PDF starts in: fit width, fit page, or a zoom from 50% to 200%. A PDF whose zoom you changed yourself reopens at that zoom.
+- Paper color: **Paper color** on the View tab offers **White**, **Cream** and **Dark**. The choice carries over to the PDFs you open next. It changes only what you see on screen, not the saved file or the printout.
 - Moving the view: turn on the **Hand tool** (Home and View tabs) and drag to move the page up, down and sideways. While it is on, dragging selects no text and a plain click still follows a link. Dragging with the middle button (wheel) held down moves the view without the tool. Esc or picking another tool turns it off. With no text selected, press H to turn it on or off. A single middle click starts autoscroll.
 - Rotation: per-page or all pages from the Page menu; rotations are written back on save.
 - Search: ctrl+F full-text with all hits highlighted.

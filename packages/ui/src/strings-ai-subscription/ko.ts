@@ -62,6 +62,8 @@ export const ko = {
     '{provider} 프로그램이 자체 도구를 켠 채로 시작되어, 안전을 위해 실행을 멈췄습니다.',
   errMeteredNotAccepted:
     '{provider} 연결은 쓴 만큼 요금이 나가는 로그인인데 아직 허용하지 않았습니다. 연결 설정에서 "그래도 사용"을 눌러야 쓸 수 있습니다.',
+  errSafetyNotConfirmed: '{provider}의 안전 설정을 확인하지 못해 시작하지 않았습니다.',
+  errReasonLabel: '이유:',
   errNeedsUpdate:
     '{provider} 프로그램 버전이 낮아 이 기능을 쓸 수 없습니다. 업데이트한 뒤 다시 시도하세요.',
   errHeadlessLimit: '자동 호출의 시간당 한도에 도달했습니다.',

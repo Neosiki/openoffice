@@ -44,8 +44,9 @@ import {
 } from './edit-journal'
 import { cachedFallbackValue } from './formula-cached-fallback'
 import { indexedFormulaText } from './formula-view'
-import { buildLazyChangePlan } from './lazy-plan'
+import { buildLazyChangePlan, sortAt } from './lazy-plan'
 import { t } from './i18n/locale'
+import { linksIn } from './moved-links'
 import type { PivotActionContext } from './pivot-actions'
 import { refreshPivotTables } from './pivot-actions'
 import {
@@ -120,6 +121,7 @@ import { removeSessionTable } from './table-design-actions'
 import { watchTables } from './table-undo'
 import { SORT_RANGE_COMMAND } from './app-constants'
 import { createCellTiler, linesOf, type TileSource } from './cell-tiles'
+import type { SortedRows } from './batch-reads'
 import type { CellSpan } from './formula-runs'
 import { cellsIn, WIDE_CELLS, type WideEdits } from './wide-edits'
 import { writeCells } from './wide-grid'
@@ -150,6 +152,8 @@ export interface OpExecutorContext {
   queueChartDataSync: (sheetId: string, bounds: CellBounds) => void
   /** Changes of many cells as one, once the grid has all of them (wide-edits.ts). */
   wideEdits?: WideEdits | null
+  /** Links go with the cells a sort moves (moved-links.ts); the phone does not have it yet. */
+  sortsLinks?: boolean
 }
 
 /** Per-batch scratch shared by the op executors. */
@@ -511,7 +515,13 @@ async function applyChangePlanNow(
         )
       }
     }
-    for (const change of plan.cellChanges) {
+    for (let at = 0; at < plan.cellChanges.length; at += 1) {
+      const sorted = sortAt(plan, at)
+      if (sorted && moveSortedRows(run, sorted)) {
+        at += sorted.writes - 1
+        continue
+      }
+      const change = plan.cellChanges[at]!
       const range = sheetById(change.sheetId).getRange(change.address)
       if (change.after.formula) range.setFormula(change.after.formula)
       else if (change.after.value === null) range.clearContent()
@@ -625,6 +635,33 @@ function writeWide(
   )
   if (written) markApplied()
   return written ?? false
+}
+
+/**
+ * Sorts rows that have links as a user's own sort does: whole cells move, and
+ * their links with them (moved-links.ts). Written one by one, the values would
+ * leave the links where they were. False when it is not one for that.
+ */
+function moveSortedRows(
+  { ctx, workbook, sheetById, markApplied }: OpRun,
+  { sheetId, area, from }: Pick<SortedRows, 'sheetId' | 'area' | 'from'>,
+): boolean {
+  const { runtime, state } = ctx
+  if (!ctx.sortsLinks || !state.flags.preloadComplete || !gridHasFormulas(state)) return false
+  if (!isOpenToEdits(state, sheetId) || linksIn(state, sheetId, [area]).length === 0) return false
+  const isMerged = sheetById(sheetId)
+    .getSheet()
+    .getMergeData()
+    .some((merge) => merge.startRow <= area.endRow && merge.endRow >= area.startRow)
+  if (isMerged) return false
+  const moved = runtime.univerAPI.syncExecuteCommand('sheet.command.reorder-range', {
+    unitId: workbook.getId(),
+    subUnitId: sheetId,
+    range: area,
+    order: Object.fromEntries(from.map((row, at) => [area.startRow + at, row])),
+  })
+  if (moved) markApplied()
+  return moved === true
 }
 
 /** One structural / layout / range-level op against the live workbook. */
@@ -1656,7 +1693,13 @@ async function executeOp(op: PlannedOp, run: OpRun): Promise<void> {
     const movedRows = order
       .map((sourceIndex, target) => ({ sourceIndex, target }))
       .filter((entry) => entry.sourceIndex !== entry.target)
-    if (movedRows.length > 0) {
+    const firstRow = bounds.startRow + headerRows
+    const sorted = {
+      sheetId: op.sheetId,
+      area: { ...bounds, startRow: firstRow },
+      from: order.map((row) => firstRow + row),
+    }
+    if (movedRows.length > 0 && !moveSortedRows(run, sorted)) {
       await applyRangeInLoadedChunks(
         runtime,
         lazyWorkbookRef,

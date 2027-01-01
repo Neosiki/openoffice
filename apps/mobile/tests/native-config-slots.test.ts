@@ -169,6 +169,33 @@ describe('per-track slots in the open-with declarations', () => {
     expectIosSlots(IOS_FRAGMENT)
   })
 
+  it('every iOS document type says what the app does with it, and leaves other apps theirs', () => {
+    const types = topArrayBody(IOS_FRAGMENT, 'CFBundleDocumentTypes').match(
+      /<dict>[\s\S]*?<\/dict>/g,
+    )!
+    const roles = types.map((type) => [
+      arrayStringsAfterKey(type, 'LSItemContentTypes')[0],
+      stringsAfterKey(type, 'CFBundleTypeRole').join(),
+      stringsAfterKey(type, 'LSHandlerRank').join(),
+    ])
+    expect(roles).toEqual([
+      ['com.hancom.hwp', 'Editor', 'Alternate'],
+      ['com.hancom.hwpx', 'Editor', 'Alternate'],
+      ['net.daringfireball.markdown', 'Editor', 'Alternate'],
+      ['org.openxmlformats.spreadsheetml.sheet', 'Editor', 'Alternate'],
+      ['org.openxmlformats.spreadsheetml.sheet.macroenabled', 'Editor', 'Alternate'],
+      // opened as a converted copy: what is changed is saved as a new .xlsx
+      ['com.microsoft.excel.xls', 'Viewer', 'Alternate'],
+      ['public.comma-separated-values-text', 'Editor', 'Alternate'],
+      ['com.adobe.pdf', 'Editor', 'Alternate'],
+      ['public.html', 'Editor', 'Alternate'],
+      ['org.idpf.epub-container', 'Viewer', 'Alternate'],
+      ['org.openxmlformats.presentationml.presentation', 'Viewer', 'Alternate'],
+      ['org.openxmlformats.wordprocessingml.document', 'Viewer', 'Alternate'],
+      ['org.xmind.openformat.xmind', 'Editor', 'Alternate'],
+    ])
+  })
+
   it('the plugin manifest carries the scan marker inside its root element', () => {
     expect(count(PLUGIN_MANIFEST, ANDROID_SCAN_MARKER)).toBe(1)
     const root = /<manifest\b[^>]*[^/]>([\s\S]*)<\/manifest>/.exec(PLUGIN_MANIFEST)

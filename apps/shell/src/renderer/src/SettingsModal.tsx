@@ -2615,6 +2615,7 @@ export function SettingsModal({
                       <div className="set-field-desc">{t('setBasedOn')}</div>
                       <div className="set-field-desc">{t('setHwpNotice')}</div>
                       <div className="set-field-desc">{t('setTrademarks')}</div>
+                      <div className="set-field-desc">{t('setNameUse')}</div>
                       <div className="set-field-desc">{t('setDisclaimer')}</div>
                     </div>
                   </div>

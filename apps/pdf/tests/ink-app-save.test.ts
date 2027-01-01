@@ -24,6 +24,13 @@ import { openPdfApp, scrollTo, type PdfApp } from './helpers/pdf-app'
 
 vi.mock('../src/renderer/ai/AiPanel', () => ({ AiPanel: () => null }))
 
+// The pages here have no text, so each load, the one after a save too, would recognize them as
+// scans, and its progress is a notice like the ones checked for here
+vi.mock('../src/renderer/ocr-layer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/renderer/ocr-layer')>()),
+  runAutoOcr: async () => ({ stop: 'complete', done: 0, total: 0, remaining: 0 }),
+}))
+
 // one bundled font for every face, so the save writes text boxes on any machine
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:fs')>()

@@ -268,6 +268,7 @@ function buildMessage(
     const skills = skillChipsOf(args.skills)
     if (skills.length > 0) message.skills = skills
   }
+  if (args.role === 'assistant' && args.ai === 'solar') message.ai = 'solar'
   return message
 }
 

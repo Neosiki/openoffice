@@ -103,7 +103,14 @@ class JobWindow {
       throw new Error('the job window never prints')
     },
   }
+  show() {}
+  focus() {}
+  once() {}
+  isDestroyed() {
+    return this.destroyed
+  }
   destroy() {
+    if (this.destroyed) throw new TypeError('Object has been destroyed')
     this.destroyed = true
   }
 }
@@ -125,6 +132,7 @@ class FacesWindow implements PrintLayoutWindow {
   }
   show() {}
   focus() {}
+  once() {}
   isDestroyed() {
     return false
   }
@@ -374,6 +382,39 @@ describe('the Hangul print layout channels', () => {
     })
     await printJobToPrinter(job, () => sent as unknown as PrintWindow)
     expect(sent.html).not.toContain('<line ')
+  })
+
+  it('open the system dialog from a shown window on native Wayland only', async () => {
+    const job: PrintJob = { mode: 'print', pages: [JOB.pages[0]!], images: [PNG] }
+    const windowOf = (answers: boolean) => {
+      const calls: string[] = []
+      const win = Object.assign(new JobWindow(), {
+        calls,
+        onClosed: undefined as (() => void) | undefined,
+        show: () => calls.push('show'),
+        focus: () => calls.push('focus'),
+        once: (_event: 'closed', listener: () => void) => (win.onClosed = listener),
+      })
+      Object.assign(win.webContents, {
+        print: (_options: unknown, done: (ok: boolean, reason: string) => void) => {
+          calls.push('print')
+          if (answers) done(true, '')
+        },
+      })
+      return win
+    }
+    const hidden = windowOf(true)
+    expect(await printJobToPrinter(job, () => hidden as unknown as PrintWindow, false)).toBe(true)
+    expect(hidden.calls).toEqual(['print'])
+    expect(hidden.onClosed).toBeUndefined()
+
+    // closed under its dialog, where print() never answers: a cancel
+    const shown = windowOf(false)
+    const printed = printJobToPrinter(job, () => shown as unknown as PrintWindow, true)
+    await vi.waitFor(() => expect(shown.calls).toEqual(['show', 'focus', 'print']))
+    shown.destroyed = true
+    shown.onClosed!()
+    expect(await printed).toBe(false)
   })
 
   it('refuse a request whose pages are not a print job', async () => {

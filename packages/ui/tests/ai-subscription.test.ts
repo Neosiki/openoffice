@@ -833,6 +833,36 @@ describe('aiRunErrorText', () => {
     }
   })
 
+  it('says that the safety settings of Codex were not confirmed, and what is known about it', () => {
+    const cause = { kind: 'unsafe-tools', provider: 'codex' } as const
+    const program = {
+      version: '0.175.0',
+      path: '/opt/homebrew/bin/codex',
+      reason: 'profiles are disabled by {policy} $& GenOffice',
+    }
+    expect(aiRunErrorText('ko', { ...cause, program })).toBe(
+      [
+        'Codex 0.175.0의 안전 설정을 확인하지 못해 시작하지 않았습니다.',
+        '이 앱이 실행하는 파일: /opt/homebrew/bin/codex',
+        '이유: profiles are disabled by {policy} $& GenOffice',
+      ].join('\n'),
+    )
+    expect(aiRunErrorText('ko', cause)).toBe(
+      'Codex의 안전 설정을 확인하지 못해 시작하지 않았습니다.',
+    )
+    for (const lang of LANGS) {
+      const text = aiRunErrorText(lang, { ...cause, program })!
+      expect(text.split('\n'), lang).toHaveLength(3)
+      for (const fact of ['Codex 0.175.0', program.path, program.reason])
+        expect(text, lang).toContain(fact)
+      // the version is fine: neither sentence sends the user to an update
+      expect(text, lang).not.toContain(aiRunErrorText(lang, { ...cause, kind: 'needs-update' })!)
+      if (lang !== 'en') {
+        expect(aiRunErrorText(lang, cause), lang).not.toBe(aiRunErrorText('en', cause))
+      }
+    }
+  })
+
   it('does not call a ChatGPT limit the whole plan, nor give it a reset time', () => {
     // OpenAI: the code may come from a limit set for this app alone
     const text = aiRunErrorText('en', { kind: 'rate-limit', provider: 'chatgpt', resetsAt }, now)

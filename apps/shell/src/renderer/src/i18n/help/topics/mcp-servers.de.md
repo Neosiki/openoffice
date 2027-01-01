@@ -4,12 +4,13 @@ Ein MCP-Server ist ein Dienst, der der KI Werkzeuge von außerhalb der App zur V
 
 ## Empfohlene verbundene Dienste
 
-Ganz oben unter **Einstellungen ▸ Integrationen** bündelt GenOffice Google Drive und fünf vorkonfigurierte Dienste über den eigenen MCP-Servern:
+Ganz oben unter **Einstellungen ▸ Integrationen** bündelt GenOffice Google Drive und sechs vorkonfigurierte Dienste über den eigenen MCP-Servern:
 
 - **Notion** und **Canva**: Verbindung per einmaliger Browser-Anmeldung. Bis zu 20 Notion-Seiten lassen sich zudem direkt über das **+**-Anhangmenü der Editoren anhängen (temporäre Kopien werden nach 7 Tagen bereinigt).
 - **Obsidian-Vault**: Direkt in GenOffice integriert, ohne Obsidian-App oder externen Prozess. Lokale `.md`-Ordner lassen sich durchsuchen, lesen und bearbeiten (Löschen nur in den Papierkorb, keine zusätzlichen Dateien im Vault, auch bei deaktivierten Internet-Tools nutzbar) sowie über **+** anhängen.
 - **Korean Law MCP**: Durchsucht koreanische Gesetze und Urteile nach Eingabe Ihrer `LAW_OC`-Kennung und Freigabe des Befehls.
 - **kordoc MCP**: Liest und konvertiert lokale HWP-/HWPX-Dateien direkt auf der Festplatte nach Befehlsfreigabe. Editor-Schwärzungen gelten nicht für Dateien, die kordoc direkt liest.
+- **Korean Report HWPX MCP**: Erstellt Genehmigungsvorlagen, Berichte, Pläne, Protokolle und Pressemitteilungen der Ministerien in koreanischen Behördenformaten (HWPX). Nach Freigabe des Befehls läuft auf diesem PC ein von Upstage veröffentlichtes Open-Source-Paket. Dateien werden in `korean-report-hwpx` in Ihrem Benutzerordner gespeichert. Editor-Schwärzungen gelten nicht für Dateien, die es direkt liest.
 - **Schaltfläche Verbundene Dienste**: Immer neben dem KI-Eingabefeld sichtbar, um Google Drive (in Editoren), einzelne Obsidian-Vaults oder MCP-Server für diesen Chat umzuschalten oder **Einstellungen ▸ Integrationen** zu öffnen.
 
 ## Server hinzufügen

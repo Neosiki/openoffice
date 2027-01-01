@@ -3,7 +3,7 @@ import type { ChangeEvent, ReactNode } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import { formatNumber, type CustomNumberingLevel, type StyleInfo } from '@genoffice/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
-import { fontFamiliesFor } from '../font-list'
+import { familiesAndWeights, fontFamiliesFor } from '../font-list'
 import { useSystemFontFamilies } from '../system-fonts'
 import { useModalKeys } from './modal-keys'
 import { LengthInput } from './LengthInput'
@@ -114,15 +114,15 @@ function MarkerFontFields({
   onChange: (patch: Partial<CustomNumberingLevel>) => void
 }) {
   const { t, lang } = useI18n()
-  const { families: systemFamilies, load } = useSystemFontFamilies()
+  const { families: systemFamilies, info, load } = useSystemFontFamilies()
   const fontOptions = useMemo(() => {
-    const names = new Set<string>([...fontFamiliesFor(lang), ...systemFamilies])
+    const names = new Set(familiesAndWeights([...fontFamiliesFor(lang), ...systemFamilies], info))
     if (level.font) names.add(level.font)
     return [
       { value: '', label: t('ribbonAuto') },
       ...[...names].map((f) => ({ value: f, label: f })),
     ]
-  }, [lang, systemFamilies, level.font, t])
+  }, [lang, systemFamilies, info, level.font, t])
   return (
     <div className="list-dialog-font" onMouseEnter={load}>
       <label className="fld">

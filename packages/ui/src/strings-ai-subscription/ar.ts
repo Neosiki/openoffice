@@ -60,6 +60,8 @@ export const ar = {
     'بدأ برنامج {provider} وأدواته الخاصة مفعَّلة، لذلك أُوقف التشغيل حفاظًا على الأمان.',
   errMeteredNotAccepted:
     'اتصال {provider} تُحتسب رسومه حسب الاستخدام ولم تسمح به بعد. اختر «استخدام على أي حال» في إعدادات الاتصال لاستخدامه.',
+  errSafetyNotConfirmed: 'تعذّر التأكد من إعدادات الأمان في {provider}، لذلك لم يُشغَّل.',
+  errReasonLabel: 'السبب:',
   errNeedsUpdate: 'برنامج {provider} قديم جدًا لهذه الميزة. حدّثه ثم حاول مرة أخرى.',
   errHeadlessLimit: 'تم بلوغ الحد الأقصى للطلبات التلقائية في الساعة.',
   errHeadlessLimitReset:

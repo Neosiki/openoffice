@@ -7,6 +7,7 @@ L'editor PDF ha cinque schede nella barra multifunzione: **Home / Annota / Modif
 - Barra laterale sinistra: ** miniature** (fai clic per saltare, con l'intervallo visibile evidenziato) oppure **struttura** (segnalibri, quando presenti).
 - Zoom: il controllo del rapporto in basso a destra; ctrl+rotellina cambia lo zoom a scatti.
 - Zoom all’apertura: **All’apertura**, nella scheda Visualizza, sceglie la vista iniziale di un PDF appena aperto: adatta alla larghezza, adatta alla pagina oppure uno zoom dal 50% al 200%. Un PDF di cui hai cambiato lo zoom si riapre con quello zoom.
+- Colore della carta: **Colore della carta**, nella scheda Visualizza, offre **Bianco**, **Crema** e **Scuro**. La scelta vale anche per i PDF aperti in seguito. Cambia solo ciò che vedi sullo schermo, non il file salvato né la stampa.
 - Spostare la vista: attiva lo **Strumento Mano** (schede Home e Visualizza) e trascina per spostare la pagina in ogni direzione. Finché è attivo, il trascinamento non seleziona testo e un semplice clic apre comunque i link. Trascinare tenendo premuto il tasto centrale (rotellina) sposta la vista anche senza lo strumento. Esc o un altro strumento lo disattiva. Senza testo selezionato, H lo attiva o lo disattiva. Un solo clic con il tasto centrale avvia lo scorrimento automatico.
 - Rotazione: per singola pagina o per tutte dal menu Pagine; le rotazioni vengono riscritte al salvataggio.
 - Ricerca: ctrl+F a testo completo con tutte le occorrenze evidenziate.

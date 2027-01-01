@@ -78,6 +78,9 @@ import {
   windowMcpUsableServers,
   type MindMapTreeNode,
   toolStepLabel,
+  answerMark,
+  keptAnswer,
+  type AnswerMark,
 } from '@genoffice/agent-core'
 import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
@@ -351,6 +354,8 @@ interface ChatEntry {
 interface StoredEntry {
   role: 'user' | 'assistant'
   text: string
+  /** whose answer it is, where that is known (ChatMessage.ai) */
+  ai?: 'solar'
   tools?: readonly {
     name: string
     summary: string
@@ -1126,7 +1131,7 @@ function AiPanelInner({
     // a reopened conversation starts with no MCP choices of another chat (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     // restore model context: follow-ups after reopening a file continue the previous conversation (only when the loop is idle with no history)
-    loopRef.current?.restore(msgs.map((m) => ({ role: m.role, text: m.text })))
+    loopRef.current?.restore(msgs.map(keptAnswer))
   }
 
   /** This document's own conversation; nothing while a project chat shows. */
@@ -1194,6 +1199,7 @@ function AiPanelInner({
     attachments?: AttachmentMeta[],
     scope?: AiScopeQuoteData,
     skillChips?: SkillChipRef[],
+    mark: AnswerMark = {},
   ) => {
     const record = {
       role,
@@ -1211,6 +1217,7 @@ function AiPanelInner({
         : {}),
       ...(scope ? { scope } : {}),
       ...(skillChips && skillChips.length > 0 ? { skills: skillChips } : {}),
+      ...mark,
     }
     // a chosen project (or this document's earlier chat) records it; otherwise as before
     if (projectRef.current?.chat.persist(record)) return
@@ -1350,6 +1357,7 @@ function AiPanelInner({
       ordered: findNumId(blocksRef.current, 'ordered') ?? numIdFallbackRef.current?.ordered ?? null,
     })
     loopRef.current = new AgentLoop<ProseMirrorNode>({
+      tracksAnswers: true,
       transport: transportRef.current,
       sentWithDocument: true,
       systemSuffix: aiLangDirective,
@@ -1520,7 +1528,15 @@ function AiPanelInner({
           // persist outside the updater (a double-invoked updater would write history twice); tools stores the whole run's full activity.
           // Edits-only runs (tools ran, no text) persist too, or the whole turn vanishes from the restored transcript
           if (!cancelled && (finalText || runToolsRef.current.length > 0)) {
-            persistMessage('assistant', finalText, runToolsRef.current)
+            persistMessage(
+              'assistant',
+              finalText,
+              runToolsRef.current,
+              undefined,
+              undefined,
+              undefined,
+              answerMark(loopRef.current),
+            )
           }
           projectRef.current?.finishSend()
           // a handed-over run that ended well: the copy goes into the project

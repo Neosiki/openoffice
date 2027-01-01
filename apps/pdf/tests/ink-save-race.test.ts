@@ -74,7 +74,9 @@ const square: DrawingInput = {
 
 const fileWith = async (...drawings: DrawingInput[]): Promise<Uint8Array> => {
   const doc = await PDFDocument.create()
-  doc.addPage([600, 800])
+  // a page without text counts as a scan: recognizing it starts after every load, and its
+  // progress is a notice like the ones checked for here
+  doc.addPage([600, 800]).drawText('a page with text', { x: 20, y: 20 })
   const request = { path: '', markups: [], drawings, formValues: [], stamps: [] }
   return (await applySaveRequest(await doc.save(), request as unknown as SavePdfRequest)).bytes
 }

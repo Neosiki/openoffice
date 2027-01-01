@@ -2,7 +2,7 @@ import { createI18n, defineStrings, type Lang, type Params } from '@genoffice/i1
 
 /**
  * Settings → Integrations: curated connector cards (Notion, Canva, Obsidian
- * Vaults, Korean Law MCP, kordoc MCP). All 22 UI languages; `zh` defines the
+ * Vaults, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP). All 22 UI languages; `zh` defines the
  * canonical key set.
  */
 export const connectorsUiStrings = defineStrings({
@@ -43,6 +43,8 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: '在本机直接读写和转换 HWP / HWPX 文档。',
     kordocNotice:
       '此服务通过本机上的第三方开源包直接读写磁盘文件。编辑器中的遮盖（隐私隐藏）不会应用于 kordoc 直接读取的文件。',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc: '按韩国政府格式制作签呈（기안문）、报告、计划书、会议记录和中央部委新闻稿。',
   },
   en: {
     sectionTitle: 'Connected services',
@@ -87,6 +89,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Read, edit, and convert local HWP / HWPX files directly on this PC.',
     kordocNotice:
       'Runs a third-party open-source package that reads and writes files directly on disk. Editor redaction does not apply to files read directly by kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Makes Korean government paperwork: approval drafts (기안문), reports, plans, minutes, and ministry press releases.',
   },
   ko: {
     sectionTitle: '연결한 서비스',
@@ -130,6 +135,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: '이 PC의 HWP / HWPX 문서를 직접 읽고 변환·편집합니다.',
     kordocNotice:
       '제3자 오픈소스 패키지가 디스크의 파일을 직접 읽고 씁니다. 편집기에서 지정한 가리기(민감 정보 숨김)는 kordoc이 직접 읽는 파일에는 적용되지 않습니다.',
+    koreanReportName: '공문서 MCP',
+    koreanReportDesc:
+      '기안문, 정부 양식의 보고서·계획서, 회의록, 민원 회신문, 중앙부처 보도자료를 한글 파일로 만듭니다.',
   },
   ja: {
     sectionTitle: '連携サービス',
@@ -173,6 +181,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'この PC 上の HWP / HWPX ファイルを直接読み書き・変換します。',
     kordocNotice:
       'サードパーティ製パッケージがディスクのファイルを直接読み書きします。エディターの墨消し（マスキング）は kordoc 経由の読み取りには適用されません。',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      '韓国政府の書式で起案文・報告書・計画書・会議録・中央省庁の報道資料を作成します。',
   },
   fr: {
     sectionTitle: 'Services connectés',
@@ -216,6 +227,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Lire, modifier et convertir directement les fichiers HWP / HWPX locaux.',
     kordocNotice:
       'Un paquet tiers lit et écrit directement sur le disque. Le masquage de l’éditeur ne s’applique pas aux fichiers lus par kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Crée des documents administratifs coréens : notes d’approbation, rapports, plans, comptes rendus et communiqués ministériels.',
   },
   de: {
     sectionTitle: 'Verbundene Dienste',
@@ -261,6 +275,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Lokale HWP-/HWPX-Dateien direkt auf diesem PC lesen, bearbeiten und konvertieren.',
     kordocNotice:
       'Ein Drittanbieter-Paket liest und schreibt Dateien direkt auf der Festplatte. Editor-Schwärzungen gelten nicht für Dateien, die kordoc direkt liest.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Erstellt koreanische Behördendokumente: Genehmigungsvorlagen, Berichte, Pläne, Protokolle und Pressemitteilungen der Ministerien.',
   },
   es: {
     sectionTitle: 'Servicios conectados',
@@ -304,6 +321,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Lee, edita y convierte archivos HWP / HWPX locales directamente en este PC.',
     kordocNotice:
       'Un paquete de terceros lee y escribe archivos directamente en el disco. El ocultado del editor no se aplica a los archivos que lee kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Crea documentos de la administración coreana: propuestas de aprobación, informes, planes, actas y comunicados ministeriales.',
   },
   th: {
     sectionTitle: 'บริการที่เชื่อมต่อ',
@@ -346,6 +366,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'อ่าน แก้ไข และแปลงไฟล์ HWP / HWPX ในเครื่องโดยตรง',
     kordocNotice:
       'แพ็กเกจของบุคคลที่สามจะอ่านและเขียนไฟล์บนดิสก์โดยตรง การปกปิดข้อมูลในตัวแก้ไขจะไม่ถูกใช้กับไฟล์ที่ kordoc อ่านโดยตรง',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'สร้างเอกสารราชการเกาหลี เช่น หนังสือขออนุมัติ รายงาน แผนงาน บันทึกการประชุม และข่าวแจกของกระทรวง',
   },
   id: {
     sectionTitle: 'Layanan terhubung',
@@ -390,6 +413,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Baca, edit, dan konversi file HWP / HWPX lokal langsung di PC ini.',
     kordocNotice:
       'Paket pihak ketiga membaca dan menulis file langsung di disk. Penyembunyian teks editor tidak berlaku pada file yang dibaca langsung oleh kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Membuat dokumen pemerintah Korea: draf persetujuan, laporan, rencana, notulen, dan siaran pers kementerian.',
   },
   ru: {
     sectionTitle: 'Подключённые сервисы',
@@ -433,6 +459,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Чтение, редактирование и конвертация локальных файлов HWP / HWPX на этом ПК.',
     kordocNotice:
       'Сторонний пакет читает и записывает файлы напрямую на диске. Скрытие данных в редакторе не применяется к файлам, читаемым kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Создаёт корейские служебные документы: проекты на согласование, отчёты, планы, протоколы и пресс-релизы министерств.',
   },
   ar: {
     sectionTitle: 'الخدمات المتصلة',
@@ -474,6 +503,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'قراءة وتعديل وتحويل ملفات HWP / HWPX المحلية مباشرة على هذا الحاسوب.',
     kordocNotice:
       'تقرأ حزمة الطرف الثالث الملفات وتكتبها مباشرة على القرص. لا ينطبق إخفاء البيانات في المحرر على الملفات التي يقرؤها kordoc مباشرة.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'ينشئ وثائق حكومية كورية: مسودات الاعتماد والتقارير والخطط ومحاضر الاجتماعات والبيانات الصحفية للوزارات.',
   },
   pt: {
     sectionTitle: 'Serviços conectados',
@@ -517,6 +549,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Leia, edite e converta arquivos HWP / HWPX locais diretamente neste PC.',
     kordocNotice:
       'Um pacote de terceiros lê e grava arquivos diretamente no disco. A ocultação do editor não se aplica aos arquivos lidos diretamente pelo kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Cria documentos do governo coreano: minutas de aprovação, relatórios, planos, atas e comunicados de ministérios.',
   },
   it: {
     sectionTitle: 'Servizi connessi',
@@ -561,6 +596,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Leggi, modifica e converti direttamente file HWP / HWPX locali su questo PC.',
     kordocNotice:
       'Un pacchetto di terze parti legge e scrive direttamente su disco. L’oscuramento dell’editor non si applica ai file letti da kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Crea documenti della pubblica amministrazione coreana: bozze di approvazione, relazioni, piani, verbali e comunicati ministeriali.',
   },
   pl: {
     sectionTitle: 'Połączone usługi',
@@ -606,6 +644,9 @@ export const connectorsUiStrings = defineStrings({
       'Czytaj, edytuj i konwertuj lokalne pliki HWP / HWPX bezpośrednio na tym komputerze.',
     kordocNotice:
       'Zewnętrzny pakiet czyta i zapisuje pliki bezpośrednio na dysku. Maskowanie w edytorze nie obejmuje plików czytanych bezpośrednio przez kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Tworzy koreańskie dokumenty urzędowe: projekty do zatwierdzenia, raporty, plany, protokoły i komunikaty prasowe ministerstw.',
   },
   cs: {
     sectionTitle: 'Připojené služby',
@@ -648,6 +689,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Čtěte, upravujte a převádějte místní soubory HWP / HWPX přímo v tomto počítači.',
     kordocNotice:
       'Balíček třetí strany čte a zapisuje soubory přímo na disk. Skrývání údajů v editoru se nevztahuje na soubory čtené přímo nástrojem kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Vytváří korejské úřední dokumenty: návrhy ke schválení, zprávy, plány, zápisy a tiskové zprávy ministerstev.',
   },
   nl: {
     sectionTitle: 'Verbonden services',
@@ -691,6 +735,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Lees, bewerk en converteer lokale HWP- / HWPX-bestanden direct op deze pc.',
     kordocNotice:
       'Een pakket van derden leest en schrijft bestanden direct op schijf. Redactie in de editor geldt niet voor bestanden die kordoc rechtstreeks leest.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Maakt Koreaanse overheidsdocumenten: goedkeuringsvoorstellen, rapporten, plannen, notulen en persberichten van ministeries.',
   },
   ms: {
     sectionTitle: 'Perkhidmatan bersambung',
@@ -733,6 +780,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Baca, sunting dan tukar fail HWP / HWPX tempatan terus pada PC ini.',
     kordocNotice:
       'Pakej pihak ketiga membaca dan menulis fail terus pada cakera. Penyuntingan perlindungan editor tidak terpakai pada fail yang dibaca terus oleh kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Membuat dokumen kerajaan Korea: draf kelulusan, laporan, pelan, minit mesyuarat dan siaran akhbar kementerian.',
   },
   he: {
     sectionTitle: 'שירותים מחוברים',
@@ -774,6 +824,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'קריאה, עריכה והמרה של קובצי HWP / HWPX מקומיים ישירות במחשב זה.',
     kordocNotice:
       'חבילת צד שלישי קוראת וכותבת קבצים ישירות מהדיסק. השחרת מידע בעורך אינה חלה על קבצים שנקראים ישירות על ידי kordoc.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'יוצר מסמכים ממשלתיים קוריאניים: טיוטות לאישור, דוחות, תוכניות, פרוטוקולים והודעות לעיתונות של משרדי ממשלה.',
   },
   hi: {
     sectionTitle: 'कनेक्टेड सेवाएँ',
@@ -818,6 +871,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'इस PC पर स्थानीय HWP / HWPX फ़ाइलें सीधे पढ़ें, संपादित करें और रूपांतरित करें।',
     kordocNotice:
       'तृतीय-पक्ष पैकेज सीधे डिस्क पर फ़ाइलें पढ़ता और लिखता है। एडिटर की गोपनीयता छुपाने की सुविधा kordoc द्वारा सीधे पढ़ी गई फ़ाइलों पर लागू नहीं होती।',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'कोरियाई सरकारी दस्तावेज़ बनाता है: अनुमोदन मसौदे, रिपोर्ट, योजनाएँ, बैठक के कार्यवृत्त और मंत्रालयों की प्रेस विज्ञप्तियाँ।',
   },
   'zh-TW': {
     sectionTitle: '已連線的服務',
@@ -856,6 +912,8 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: '在本機直接讀寫與轉換 HWP / HWPX 檔案。',
     kordocNotice:
       '第三方套件會直接讀寫磁碟上的檔案。編輯器中的遮蔽（隱私隱藏）不會套用於 kordoc 直接讀取的檔案。',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc: '依韓國政府格式製作簽呈（기안문）、報告、計畫書、會議紀錄與中央部會新聞稿。',
   },
   vi: {
     sectionTitle: 'Dịch vụ đã kết nối',
@@ -899,6 +957,9 @@ export const connectorsUiStrings = defineStrings({
     kordocDesc: 'Đọc, chỉnh sửa và chuyển đổi trực tiếp tệp HWP / HWPX cục bộ trên máy này.',
     kordocNotice:
       'Gói bên thứ ba đọc và ghi tệp trực tiếp trên ổ đĩa. Tính năng che thông tin trong trình soạn thảo không áp dụng cho tệp kordoc đọc trực tiếp.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Tạo văn bản hành chính Hàn Quốc: tờ trình phê duyệt, báo cáo, kế hoạch, biên bản họp và thông cáo báo chí của các bộ.',
   },
   tr: {
     sectionTitle: 'Bağlı hizmetler',
@@ -943,6 +1004,9 @@ export const connectorsUiStrings = defineStrings({
       'Bu bilgisayardaki HWP / HWPX dosyalarını doğrudan okuyun, düzenleyin ve dönüştürün.',
     kordocNotice:
       'Üçüncü taraf paket dosyaları doğrudan diskte okur ve yazar. Düzenleyici gizleme (redaksiyon) kordoc tarafından doğrudan okunan dosyalara uygulanmaz.',
+    koreanReportName: 'Korean Report HWPX MCP',
+    koreanReportDesc:
+      'Kore resmî belgeleri hazırlar: onay taslakları, raporlar, planlar, toplantı tutanakları ve bakanlık basın bültenleri.',
   },
 })
 

@@ -2,7 +2,12 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { PRINT_READY_SCRIPT, printHtmlDocument, type PrintDialogWindow } from '../src/print-window'
+import {
+  PRINT_READY_SCRIPT,
+  isNativeWayland,
+  printHtmlDocument,
+  type PrintDialogWindow,
+} from '../src/print-window'
 
 /** Records the call order, so the assertions can pin sequencing and not just
  * end state: the readiness probe has to happen BEFORE print(), and show() has
@@ -20,6 +25,9 @@ class TestPrintWindow implements PrintDialogWindow {
   readyScripts: string[] = []
   readyHangs = false
   readyRejects = false
+  /** the dialog stays open: print() does not answer */
+  dialogStays = false
+  onClosed: (() => void) | undefined
 
   async loadFile(path: string): Promise<void> {
     this.calls.push('loadFile')
@@ -41,6 +49,7 @@ class TestPrintWindow implements PrintDialogWindow {
       callback: (success: boolean, reason: string) => void,
     ): void => {
       this.calls.push('print')
+      if (this.dialogStays) return
       callback(this.printResult.success, this.printResult.reason)
     },
   }
@@ -55,6 +64,10 @@ class TestPrintWindow implements PrintDialogWindow {
     this.focused = true
   }
 
+  once(_event: 'closed', listener: () => void): void {
+    this.onClosed = listener
+  }
+
   isDestroyed(): boolean {
     return this.destroyed
   }
@@ -66,13 +79,14 @@ class TestPrintWindow implements PrintDialogWindow {
   }
 }
 
-const run = (win: TestPrintWindow, platform?: string) =>
+const run = (win: TestPrintWindow, platform?: string, nativeWayland?: boolean) =>
   printHtmlDocument({
     html: '<html><body>doc</body></html>',
     window: win,
     fileName: 'print.html',
     dirPrefix: 'genoffice-html-print-',
     platform: platform as NodeJS.Platform,
+    nativeWayland,
   })
 
 describe('HTML print window', () => {
@@ -104,6 +118,44 @@ describe('HTML print window', () => {
       'print',
       'destroy',
     ])
+  })
+
+  it('shows the window on native Wayland, or the compositor ends the app', async () => {
+    // The GTK dialog asks for a handle of the printed window's surface; a window never shown
+    // has none to give ("exported surface had an invalid role").
+    const win = new TestPrintWindow()
+    expect(await run(win, 'linux', true)).toEqual({ ok: true })
+    expect(win.calls).toEqual([
+      'loadFile',
+      'executeJavaScript',
+      'show',
+      'focus',
+      'print',
+      'destroy',
+    ])
+  })
+
+  it('keeps the window hidden on X11', async () => {
+    const win = new TestPrintWindow()
+    expect(await run(win, 'linux', false)).toEqual({ ok: true })
+    expect(win.calls).not.toContain('show')
+  })
+
+  it('counts a shown window closed under its dialog as a cancel', async () => {
+    const win = new TestPrintWindow()
+    win.dialogStays = true
+    const printed = run(win, 'linux', true)
+    await expect.poll(() => win.calls).toContain('print')
+    win.destroyed = true
+    win.onClosed!()
+    expect(await printed).toEqual({ ok: true, canceled: true })
+    expect(win.calls).not.toContain('destroy')
+  })
+
+  it.each(['win32', 'darwin', 'linux'])('leaves the closing to print() on %s', async (platform) => {
+    const win = new TestPrintWindow()
+    await run(win, platform, false)
+    expect(win.onClosed).toBeUndefined()
   })
 
   it('keeps the window hidden on the platforms that show a sheet', async () => {
@@ -175,5 +227,28 @@ describe('HTML print window', () => {
     }
     // Teardown must not turn a print failure into an unhandled rejection.
     await expect(run(win, 'win32')).rejects.toThrow('window already gone')
+  })
+})
+
+describe('isNativeWayland', () => {
+  const wayland = { XDG_SESSION_TYPE: 'wayland' }
+  it.each([
+    ['a Wayland session', 'linux', wayland, [], true],
+    ['an X11 session', 'linux', { XDG_SESSION_TYPE: 'x11' }, [], false],
+    ['a session of no known type', 'linux', {}, [], false],
+    ['XWayland asked for', 'linux', wayland, ['--ozone-platform=x11'], false],
+    ['Wayland asked for', 'linux', {}, ['--ozone-platform=wayland'], true],
+    [
+      'the last of two switches',
+      'linux',
+      {},
+      ['--ozone-platform=wayland', '--ozone-platform=x11'],
+      false,
+    ],
+    ['a file named like the switch', 'linux', {}, ['/tmp/--ozone-platform=wayland'], false],
+    ['Windows', 'win32', wayland, [], false],
+    ['macOS', 'darwin', wayland, [], false],
+  ] as const)('%s', (_name, platform, env, args, expected) => {
+    expect(isNativeWayland(platform, env, ['ieumoffice', ...args])).toBe(expected)
   })
 })

@@ -6,6 +6,7 @@ import type { Lang } from '@genoffice/i18n'
  */
 export {
   BUILTIN_FONT_FAMILIES,
+  familiesAndWeights,
   familyForTypedName,
   findFontMatch,
   fontFamiliesFor,

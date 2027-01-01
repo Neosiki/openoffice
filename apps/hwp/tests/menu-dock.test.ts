@@ -28,6 +28,7 @@ let frame: HTMLIFrameElement
 let seen: MenuDock[] = []
 
 beforeEach(() => {
+  delete document.documentElement.dataset.aiPanelSide
   container = document.createElement('div')
   document.body.appendChild(container)
   frame = document.createElement('iframe')
@@ -105,6 +106,40 @@ describe('HWP app buttons on the menu row', () => {
       )
     })
     expect(seen.at(-1)).toEqual({ mode: 'row' })
+  })
+
+  it('follows the editor frame when the AI panel moves to the right side without resizing', async () => {
+    // switching sides reorders the dock: the frame keeps its 240px width but its right
+    // edge moves in by the 360px dock, so a size observer alone never fires
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const right =
+        this === frame && document.documentElement.dataset.aiPanelSide === 'right' ? 640 : 1000
+      return {
+        left: right - 240,
+        right,
+        top: 0,
+        bottom: 600,
+        width: 240,
+        height: 600,
+        x: right - 240,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect
+    })
+    await mount(async () => docked(32))
+    expect(seen.at(-1)).toEqual({ mode: 'docked', top: 0, right: 32, height: 28 })
+    await act(async () => {
+      document.documentElement.dataset.aiPanelSide = 'right'
+      await Promise.resolve()
+    })
+    expect(seen.at(-1)).toEqual({ mode: 'docked', top: 0, right: 392, height: 28 })
+    await act(async () => {
+      document.documentElement.dataset.aiPanelSide = 'left'
+      await Promise.resolve()
+    })
+    expect(seen.at(-1)).toEqual({ mode: 'docked', top: 0, right: 32, height: 28 })
   })
 
   it('keeps a row of their own when the plugin cannot be asked', async () => {

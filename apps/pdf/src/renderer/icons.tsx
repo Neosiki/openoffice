@@ -296,9 +296,11 @@ export const IconEditImage = () => (
     <path d="M14.2 18.9 L19.7 13.4 A1.06 1.06 0 0 0 18.2 11.9 L12.7 17.4 L12.2 19.4 Z" />
   </Icon>
 )
-export const IconNight = () => (
+export const IconPaperColor = () => (
   <Icon>
-    <path d="M19.5 13.48 A 7.58 7.58 0 0 1 10.52 4.5 A 7.58 7.58 0 1 0 19.5 13.48 Z" />
+    <rect x="5.5" y="4" width="13" height="16" rx="1" />
+    <circle cx="12" cy="12" r="3.4" />
+    <path d="M12 8.6 A3.4 3.4 0 0 1 12 15.4 Z" fill="currentColor" />
   </Icon>
 )
 export const IconSpread = () => (

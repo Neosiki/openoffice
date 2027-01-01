@@ -63,6 +63,9 @@ export const cs = {
     'Program {provider} se spustil se zapnutými vlastními nástroji, proto byl běh z bezpečnostních důvodů zastaven.',
   errMeteredNotAccepted:
     'Připojení {provider} se účtuje podle spotřeby a zatím jste ho nepovolili. Chcete-li ho používat, zvolte v nastavení připojení „Přesto použít“.',
+  errSafetyNotConfirmed:
+    'Bezpečnostní nastavení {provider} se nepodařilo ověřit, proto nebyl spuštěn.',
+  errReasonLabel: 'Důvod:',
   errNeedsUpdate:
     'Program {provider} je pro tuto funkci příliš starý. Aktualizujte ho a zkuste to znovu.',
   errHeadlessLimit: 'Byl dosažen hodinový limit automatických požadavků.',

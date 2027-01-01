@@ -21,9 +21,10 @@
  *   more after a growing pause.
  * - The token is never logged, never put in an error message and never
  *   handed to a renderer: `status()` has no token.
- * - A request that carries the token carries `X-Data-Collection: allow` only
- *   while the person has ticked both consent boxes (`setDataConsent`), read
- *   at the moment it is sent; otherwise no such header at all.
+ * - A chat request carries `X-Collect-Log-Payload: true` only while the person
+ *   has ticked both consent boxes (`setDataConsent`), read at the moment it is
+ *   sent, and only when its caller says that every AI answer in it is Solar's;
+ *   otherwise no such header at all.
  */
 import { aiFetch, type AiFetchWatch } from '../fetch'
 import {
@@ -343,10 +344,11 @@ export class FreePartnerClient {
 
   /**
    * A chat request's headers with the token, and the consent header only when
-   * both boxes are ticked. Only chat requests carry it: the quota check never does.
+   * both boxes are ticked and every AI answer in the request is Solar's. Only
+   * chat requests carry it: the quota check never does.
    */
-  private authorized(init: RequestInit, token: string): RequestInit {
-    return withBearer(init, token, freePartnerDataAllowed(this.dataConsent))
+  private authorized(init: RequestInit, token: string, solarOnly: boolean): RequestInit {
+    return withBearer(init, token, solarOnly && freePartnerDataAllowed(this.dataConsent))
   }
 
   /**
@@ -552,8 +554,15 @@ export class FreePartnerClient {
    * and every answer code handled as the API says. Resolves with a
    * successful response for the protocol to read; throws `AiRunError`
    * ('free-ai') for a stop, and a busy error once the waits are spent.
+   *
+   * `solarOnly`: the caller knows that no other AI's answer, nor one of unknown
+   * origin, is in the request. Left out, the request is not to be kept.
    */
-  async chat(init: RequestInit, onWait?: (ms: number) => void): Promise<Response> {
+  async chat(
+    init: RequestInit,
+    onWait?: (ms: number) => void,
+    solarOnly = false,
+  ): Promise<Response> {
     const signal = (init.signal ?? undefined) as AbortSignal | undefined
     if (!this.enabled) throw new AiRunError('not-connected', 'The free AI is turned off.')
     const hold = this.activeHold(this.chatHold)
@@ -572,7 +581,7 @@ export class FreePartnerClient {
     let reissued = false
     let backoff = 0
     for (;;) {
-      const response = await this.fetch(url, this.authorized(init, token), watch)
+      const response = await this.fetch(url, this.authorized(init, token, solarOnly), watch)
       if (response.ok) {
         this.reissuedSinceSuccess = false
         this.noteQuota(freePartnerQuotaFromHeaders(response.headers))

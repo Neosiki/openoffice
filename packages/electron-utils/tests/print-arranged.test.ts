@@ -64,6 +64,9 @@ class FakeWindow implements PrintLayoutWindow {
   printResult = { success: true, reason: '' }
   failLoad = false
   destroyed = false
+  /** the system dialog stays open: print() does not answer */
+  dialogStays = false
+  onClosed: (() => void) | undefined
 
   async loadFile(path: string): Promise<void> {
     this.calls.push('loadFile')
@@ -87,6 +90,7 @@ class FakeWindow implements PrintLayoutWindow {
     ) => {
       this.calls.push('print')
       this.printOptions = options
+      if (this.dialogStays) return
       callback(this.printResult.success, this.printResult.reason)
     },
   }
@@ -96,6 +100,9 @@ class FakeWindow implements PrintLayoutWindow {
   }
   focus() {
     this.calls.push('focus')
+  }
+  once(_event: 'closed', listener: () => void) {
+    this.onClosed = listener
   }
   isDestroyed() {
     return this.destroyed
@@ -170,6 +177,24 @@ describe('printing arranged faces', () => {
     expect(win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print', 'destroy'])
     expect(existsSync(win.dir)).toBe(false)
     expect(leftovers(dirPrefix)).toEqual([])
+  })
+
+  it('shows the window for the dialog on native Wayland, and ends when it is closed there', async () => {
+    vi.stubEnv('XDG_SESSION_TYPE', 'wayland')
+    const win = new FakeWindow()
+    win.dialogStays = true
+    const printed = print(win, { platform: 'linux' })
+    await expect.poll(() => win.calls, { timeout: 10_000 }).toContain('print')
+    expect(win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print'])
+    win.destroyed = true
+    win.onClosed!()
+    expect((await printed).outcome).toEqual({ ok: true, canceled: true })
+    // a job for a chosen printer opens no dialog, so its window stays hidden
+    const silent = new FakeWindow()
+    await print(silent, { platform: 'linux', job: { deviceName: 'Office' } })
+    expect(silent.calls).toEqual(['loadFile', 'ready', 'print', 'destroy'])
+    expect(silent.onClosed).toBeUndefined()
+    vi.unstubAllEnvs()
   })
 
   it('turns landscape faces only, and leaves portrait faces as they are', async () => {

@@ -231,6 +231,36 @@ export const saveSidebarOpen = (open: boolean, storage: FlagStorage = localStora
   }
 }
 
+// ── Paper color the pages are looked at in: one choice for every PDF, never written into a file ──
+export const PAPER_COLOR_KEY = 'genoffice-pdf-paper-color'
+
+export const PAPER_COLORS = ['white', 'cream', 'dark'] as const
+
+export type PaperColor = (typeof PAPER_COLORS)[number]
+
+export const parsePaperColor = (raw: string | null): PaperColor =>
+  PAPER_COLORS.find((color) => color === raw) ?? 'white'
+
+export const loadPaperColor = (storage: FlagStorage = localStorage): PaperColor => {
+  try {
+    return parsePaperColor(storage.getItem(PAPER_COLOR_KEY))
+  } catch {
+    return 'white'
+  }
+}
+
+export const savePaperColor = (color: PaperColor, storage: FlagStorage = localStorage): void => {
+  try {
+    storage.setItem(PAPER_COLOR_KEY, color)
+  } catch {
+    // storage unavailable: the choice still holds for this session
+  }
+}
+
+/** Class of a container of pages (styles.css, page-grid.css); white paper needs none */
+export const paperClass = (color: PaperColor): string =>
+  color === 'dark' ? ' pdf-night' : color === 'cream' ? ' pdf-cream' : ''
+
 export const SEPARATE_COVER_KEY = 'genoffice-pdf-separate-cover'
 
 export const loadSeparateCover = (storage: FlagStorage = localStorage): boolean => {

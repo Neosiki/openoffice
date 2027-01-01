@@ -69,7 +69,7 @@ Unter **Integrationen** verbinden sich andere KI-Programme mit GenOffice, und da
 
 Unter **Von Hand einrichten ▸ Lokaler HTTP-Server** kann die App den Server auch selbst betreiben — ein Schalter zum Aktivieren und ein Port —, und **Erweitert** fügt die Zustandsprüfung-URL und die Protokolldatei hinzu. Er lauscht nur auf localhost.
 
-Oben unter **Einstellungen ▸ Integrationen** fasst **Verbundene Dienste** Google Drive, Notion, Canva, Obsidian-Vault, Korean Law MCP, kordoc MCP und selbst hinzugefügte MCP-Server zusammen. Dort nutzt die KI von GenOffice fremde Werkzeuge; unter **GenOffice in anderen KI-Programmen nutzen** ist es umgekehrt.
+Oben unter **Einstellungen ▸ Integrationen** fasst **Verbundene Dienste** Google Drive, Notion, Canva, Obsidian-Vault, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP und selbst hinzugefügte MCP-Server zusammen. Dort nutzt die KI von GenOffice fremde Werkzeuge; unter **GenOffice in anderen KI-Programmen nutzen** ist es umgekehrt.
 
 ## Spickzettel für die Kommandozeile
 

@@ -52,7 +52,8 @@ jobs:
     # only the Intel app is launched. Started by hand with runner macos-15 it
     # builds on Apple Silicon and launches both, the Intel one under Rosetta
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 90
+    # builds that came through took 44 to 85 minutes (December 2026); on a slow Mac 90 was not enough
+    timeout-minutes: 150
     env:
       # package the Intel dmg/zip beside the arm64 ones (decision 0065)
       GENOFFICE_MAC_X64: '1'

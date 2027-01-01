@@ -837,7 +837,7 @@ AI의 `server`는 고른 때의 서버 주소와 종류(`local`인지)의 해시
       "id": "…", // made by the app; never shown as a name
       "name": "korean-law",
       "kind": "remote", // "remote" | "local" | "vault"
-      "presetId": null, // "notion" | "canva" | "korean-law" | "kordoc" | null
+      "presetId": null, // "notion" | "canva" | "korean-law" | "kordoc" | "korean-report-hwpx" | null
       "enabled": true,
       "keepResultsInside": true,
       // vault only (kind === "vault", built-in Obsidian vault connector)

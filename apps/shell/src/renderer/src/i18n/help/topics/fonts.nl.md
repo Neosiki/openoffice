@@ -8,6 +8,8 @@ De lettertypekiezer van elke editor voegt samen: lokaal geïnstalleerde letterty
 
 Elk lettertype in de lijst is op deze pc geïnstalleerd of wordt met de app meegeleverd. Er wordt niets gedownload.
 
+In Docs, Sheets en Slides staat bij een lettertype met meerdere gewichten een pijl rechts van de naam. Klik erop om de gewichten eronder te tonen, zoals Light, Medium of Black, en kies er een voor de tekst. U kunt de naam ook in het lettertypevak typen, bijvoorbeeld "Noto Sans KR Light". Word, Excel en PowerPoint gebruiken dezelfde namen voor de gewichten, dus op een pc met het lettertype opent het bestand in hetzelfde gewicht. De gewone Bold kan in de lijst ontbreken: gebruik daarvoor de knop **Vet**.
+
 ## Een lettertypebestand installeren (Slides)
 
 - Onderaan de lettertypenlijst van Slides voegt **Lettertypebestand installeren…** lettertypebestanden toe die je al hebt: .ttf, .otf, .ttc of .otc.

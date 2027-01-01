@@ -69,7 +69,7 @@ Met de instellingen kun je GenOffice registreren als verwerker van .docx / .xlsx
 
 Onder **Handmatig instellen ▸ Lokale HTTP-server** kan de app de server ook zelf draaien — een inschakelschakelaar en een poort —, en **Geavanceerd** voegt de URL voor de statuscontrole en het logbestand toe. Hij luistert alleen op localhost.
 
-Bovenaan **Instellingen ▸ Integraties** groepeert **Verbonden services** Google Drive, Notion, Canva, Obsidian-kluis, Korean Law MCP, kordoc MCP en eigen MCP-servers die je toevoegt. Daar gebruikt de AI van GenOffice tools van buiten; onder **GenOffice gebruiken vanuit andere AI-programma’s** is het andersom.
+Bovenaan **Instellingen ▸ Integraties** groepeert **Verbonden services** Google Drive, Notion, Canva, Obsidian-kluis, Korean Law MCP, kordoc MCP, Korean Report HWPX MCP en eigen MCP-servers die je toevoegt. Daar gebruikt de AI van GenOffice tools van buiten; onder **GenOffice gebruiken vanuit andere AI-programma’s** is het andersom.
 
 ## Commandoregel in één oogopslag
 
