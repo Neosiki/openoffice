@@ -8,6 +8,12 @@
  * heard whole, and of the one who asks, far from the microphone, seven times
  * as many letters.
  *
+ * The diarizer misses some speech: a few seconds where six take part, and much
+ * more where there are more than the eight voices it can tell apart. So what it
+ * gave to nobody is heard as well, when it is as loud as speech here. On a talk
+ * of more than eight people (2027-01-01) 6% of the letters were wrong with it and
+ * 10% without, and the interviews stayed as they were.
+ *
  * Where a piece ends depends only on where it begins, on the voices and on the
  * sound, and a piece is heard on its own. So whoever goes on at the end of a
  * finished piece gets the very pieces an uninterrupted run would have given.
@@ -23,10 +29,17 @@ const LEAST_PIECE_MS = 30_000
 const HUSH = 0.3
 /** A voice that comes back so soon, with nobody else between, goes on. */
 const PAUSE_MS = 1500
+/** A voice found for less than this while another speaks is a mistake of the diarizer. */
+const FLASH_MS = 100
 /** Left around a voice: words begin and end more softly than they are told apart. */
 const EDGE_MS = 150
 /** There is no word in less. */
 const LEAST_MS = 100
+/** What nobody was given is heard when it is this long, and so loud against the voices. */
+const LEFT_MS = 1000
+const LEFT_LOUD = 0.3
+/** That much of it has to be as loud as is said of it. */
+const LEFT_LOUD_MS = 500
 
 /** @typedef {import('./ear.mjs').Token} Token */
 /** @typedef {import('@genoffice/voice-note').Stretch} Stretch */
@@ -34,19 +47,15 @@ const LEAST_MS = 100
 /** @typedef {(pcm: Float32Array) => Promise<Token[]>} Hear */
 
 /**
- * Where to end a piece: the middle of the quietest moment of its last seconds.
+ * The middle of the quietest moment from `first` on.
  * @param {Float32Array} samples
+ * @param {number} first
  */
-export function quietEnd(samples, { rate = RATE, look = LOOK, hush = HUSH } = {}) {
-  const size = Math.round(hush * rate)
-  const step = Math.round(size / 3)
+function quietest(samples, first) {
+  const size = HUSH * RATE
   let best = samples.length
   let least = Infinity
-  for (
-    let at = Math.ceil(samples.length - Math.min(look * rate, samples.length / 3));
-    at + size <= samples.length;
-    at += step
-  ) {
+  for (let at = first; at + size <= samples.length; at += size / 3) {
     let sum = 0
     for (let i = at; i < at + size; i++) {
       sum += samples[i] * samples[i]
@@ -59,11 +68,20 @@ export function quietEnd(samples, { rate = RATE, look = LOOK, hush = HUSH } = {}
   return best
 }
 
+/** Where to end a piece that has no better place: in its last seconds. @param {Float32Array} samples */
+export const quietEnd = (samples) =>
+  quietest(samples, Math.ceil(samples.length - Math.min(LOOK * RATE, samples.length / 3)))
+
 /** The voices as they are heard, each going on over its short pauses. @param {readonly Stretch[]} stretches */
 export function turnsOf(stretches) {
+  // Joined over the pauses, a few flashes would be a turn, and what was said in it would be heard twice.
+  const isFlash = (/** @type {Stretch} */ one) =>
+    one.endMs - one.startMs < FLASH_MS &&
+    stretches.some((s) => s.voice !== one.voice && s.startMs <= one.startMs && s.endMs >= one.endMs)
   /** @type {Stretch[]} */
   const turns = []
-  for (const one of [...stretches].sort((a, b) => a.startMs - b.startMs)) {
+  const voices = stretches.filter((one) => !isFlash(one))
+  for (const one of voices.sort((a, b) => a.startMs - b.startMs)) {
     const last = turns.at(-1)
     if (last && last.voice === one.voice && one.startMs - last.endMs < PAUSE_MS) {
       turns[turns.length - 1] = { ...last, endMs: Math.max(last.endMs, one.endMs) }
@@ -73,7 +91,7 @@ export function turnsOf(stretches) {
 }
 
 /**
- * The last moment before `toMs` at which nobody speaks, or one has just ended and
+ * The last time before `toMs` in which nobody speaks, or one has just ended and
  * the other not begun. Null: somebody speaks all the time.
  * @param {readonly Part[]} turns by their beginning
  * @param {number} fromMs
@@ -81,13 +99,13 @@ export function turnsOf(stretches) {
  */
 function betweenTurns(turns, fromMs, toMs) {
   let spokenTo = 0
-  /** @type {number | null} */
+  /** @type {{ from: number, to: number } | null} */
   let found = null
   for (const { startMs, endMs } of [...turns, { startMs: Infinity, endMs: Infinity }]) {
     if (startMs >= spokenTo) {
       const from = Math.max(spokenTo, fromMs)
       const to = Math.min(startMs, toMs)
-      if (from <= to) found = Math.floor((from + to) / 2)
+      if (from <= to) found = { from, to }
     }
     if (startMs > toMs) break
     spokenTo = Math.max(spokenTo, endMs)
@@ -100,23 +118,49 @@ const LOUD = 0.08
 const MOST_GAIN = 30
 const FRAME = RATE / 50
 
-/**
- * A voice as loud as the others, however far from the microphone. The loudness that
- * nine of ten of its moments stay below counts, so that a knock does not.
- * @param {Float32Array} pcm
- */
-export function evened(pcm) {
+/** How loud each moment is, the quietest first. @param {Float32Array} pcm */
+function momentsOf(pcm) {
   const moments = []
   for (let at = 0; at + FRAME <= pcm.length; at += FRAME) {
     let sum = 0
     for (let i = at; i < at + FRAME; i++) sum += pcm[i] * pcm[i]
     moments.push(Math.sqrt(sum / FRAME))
   }
-  if (moments.length === 0) return pcm
-  moments.sort((a, b) => a - b)
-  const loud = moments[Math.floor(0.9 * (moments.length - 1))]
+  return moments.sort((a, b) => a - b)
+}
+
+/** What nine of ten moments of a voice stay below, so that a knock does not count. @param {Float32Array} pcm */
+function loudnessOf(pcm) {
+  const moments = momentsOf(pcm)
+  return moments[Math.floor(0.9 * (moments.length - 1))] ?? 0
+}
+
+/** The same for sound in which somebody may have spoken only for a moment. @param {Float32Array} pcm */
+const loudestOf = (pcm) => momentsOf(pcm).at(-1 - Math.round((LEFT_LOUD_MS * PER_MS) / FRAME)) ?? 0
+
+/**
+ * A voice as loud as the others, however far from the microphone.
+ * @param {Float32Array} pcm
+ */
+export function evened(pcm, loud = loudnessOf(pcm)) {
   const gain = Math.min(MOST_GAIN, LOUD / Math.max(loud, 1e-6))
   return gain <= 1 ? pcm : pcm.map((x) => Math.max(-1, Math.min(1, x * gain)))
+}
+
+/**
+ * The sound between the parts of a piece that are heard.
+ * @param {readonly { from: number, to: number }[]} parts by their beginning
+ * @param {number} startMs
+ * @param {number} endMs
+ */
+function leftBetween(parts, startMs, endMs) {
+  const left = []
+  let at = startMs
+  for (const { from, to } of [...parts, { from: endMs, to: endMs }]) {
+    if (from - at >= LEFT_MS) left.push({ from: at, to: from })
+    at = Math.max(at, to)
+  }
+  return left
 }
 
 const UNSPACED =
@@ -139,6 +183,9 @@ export function wordsOf(tokens) {
   }
   return words
 }
+
+/** The turn that began last before this time, or else the first. @param {readonly Stretch[]} turns @param {number} ms */
+const nearestTo = (turns, ms) => turns.filter(({ startMs }) => startMs <= ms).at(-1) ?? turns[0]
 
 /**
  * Writes down the note from `fromMs` to its end.
@@ -171,9 +218,18 @@ export async function* hearNote({
     let endMs = stop
     if (at + pieceMs < stop) {
       const between = turns && betweenTurns(turns, at + leastMs, at + pieceMs)
-      endMs = between ?? at + Math.max(1, Math.floor(quietEnd(whole) / PER_MS))
+      if (!between) endMs = at + Math.max(1, Math.floor(quietEnd(whole) / PER_MS))
+      else if (between.to - between.from < LEFT_MS) {
+        endMs = Math.floor((between.from + between.to) / 2)
+      } else {
+        // Somebody may speak there whom the diarizer missed.
+        const nobody = whole.subarray((between.from - at) * PER_MS, (between.to - at) * PER_MS)
+        endMs = between.from + Math.floor(quietest(nobody, 0) / PER_MS)
+      }
     }
     const startMs = at
+    const soundOf = (/** @type {{ from: number, to: number }} */ { from, to }) =>
+      whole.subarray((from - startMs) * PER_MS, (to - startMs) * PER_MS)
     const parts = (turns ?? [{ startMs, endMs }]).flatMap((turn) => {
       if (turn.endMs <= startMs || turn.startMs >= endMs) return []
       const from = Math.max(startMs, turn.startMs - EDGE_MS)
@@ -182,13 +238,31 @@ export async function* hearNote({
     })
     /** @type {Token[]} */
     const words = []
-    for (const { from, to } of parts) {
-      const pcm = whole.subarray((from - startMs) * PER_MS, (to - startMs) * PER_MS)
-      for (const [text, a, b, joined] of wordsOf(await hear(evened(pcm)))) {
+    const write = async (
+      /** @type {{ from: number, to: number }} */ { from, to },
+      /** @type {number} */ loud,
+    ) => {
+      for (const [text, a, b, joined] of wordsOf(await hear(evened(soundOf({ from, to }), loud)))) {
         words.push([text, from + a, Math.min(to, from + b), joined])
       }
     }
-    // Two may speak at once.
+    const louds = []
+    for (const part of parts) {
+      const loud = loudnessOf(soundOf(part))
+      louds.push(loud)
+      await write(part, loud)
+    }
+    const left = turns?.length ? leftBetween(parts, startMs, endMs) : []
+    if (left.length > 0 && louds.length === 0) {
+      const near = nearestTo(/** @type {Stretch[]} */ (turns), startMs)
+      louds.push(loudnessOf(await read(near.startMs, Math.min(near.endMs, near.startMs + pieceMs))))
+    }
+    const voices = louds.sort((a, b) => a - b)[louds.length >> 1] ?? 0
+    for (const part of left) {
+      const loud = loudestOf(soundOf(part))
+      if (loud >= LEFT_LOUD * voices) await write(part, loud)
+    }
+    // Two may speak at once, and what nobody was given was heard last.
     words.sort((a, b) => a[1] - b[1])
     yield {
       kind: 'piece',

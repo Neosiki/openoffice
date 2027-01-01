@@ -57,17 +57,24 @@ describe('where a piece ends', () => {
   })
 
   it('is between two turns when people take them, the latest there is', async () => {
-    const stretches = talk([1, 0, 40_000], [2, 41_000, 70_000], [1, 72_000, 200_000])
+    const stretches = talk([1, 0, 40_000], [2, 41_000, 70_000], [1, 70_800, 200_000])
     const { pieces } = await run(sound(200), { stretches })
-    expect(pieces[0]!.endMs).toBe(71_000)
+    expect(pieces[0]!.endMs).toBe(70_400)
     // The one turn that is left is longer than a piece.
     expect(pieces[1]!.endMs).toBeGreaterThan(130_000)
   })
 
   it('is not in a turn that another one only interrupts', async () => {
-    const stretches = talk([1, 0, 80_000], [2, 50_000, 51_000], [2, 84_000, 100_000])
+    const stretches = talk([1, 0, 80_000], [2, 50_000, 51_000], [2, 80_600, 100_000])
     const { pieces } = await run(sound(100), { stretches })
-    expect(pieces[0]!.endMs).toBe(82_000)
+    expect(pieces[0]!.endMs).toBe(80_300)
+  })
+
+  it('is where it is quiet between two turns, as somebody may speak there', async () => {
+    const stretches = talk([1, 0, 70_000], [2, 80_000, 200_000])
+    const { pieces } = await run(sound(200, [[71, 71.5]]), { stretches })
+    expect(pieces[0]!.endMs).toBeGreaterThan(71_000)
+    expect(pieces[0]!.endMs).toBeLessThan(71_500)
   })
 
   it('is at a gap of the recording, and what goes on there gets the same pieces', async () => {
@@ -83,9 +90,9 @@ describe('where a piece ends', () => {
 describe('what is heard', () => {
   it('is every voice by itself, with a little around it, and nothing where nobody speaks', async () => {
     const stretches = talk([1, 1000, 3000], [2, 3500, 5000], [1, 9000, 9500])
-    const { pieces, lengths } = await run(sound(20), { stretches })
-    expect(lengths).toEqual([2.3, 1.8, 0.8])
-    expect(pieces).toMatchObject([{ startMs: 0, endMs: 20_000, text: '1 2 3' }])
+    const { pieces, lengths } = await run(sound(20, [[5, 9]]), { stretches, durationMs: 9500 })
+    expect(lengths).toEqual([2.3, 1.8, 0.65])
+    expect(pieces).toMatchObject([{ startMs: 0, endMs: 9500, text: '1 2 3' }])
     expect(pieces[0]!.words.map(({ startMs }) => startMs)).toEqual([850, 3350, 8850])
   })
 
@@ -102,6 +109,15 @@ describe('what is heard', () => {
     )
   })
 
+  it('is not one voice twice where another is found for a few flashes', async () => {
+    const flashes = Array.from({ length: 9 }, (_, i) => [2, 1000 + i * 400, 1060 + i * 400])
+    const turns = talk([1, 0, 5000], ...(flashes as [number, number, number][]))
+    expect(turnsOf(turns)).toEqual(talk([1, 0, 5000]))
+    expect((await run(sound(5), { stretches: turns })).lengths).toEqual([5])
+    // A short word alone is one.
+    expect(turnsOf(talk([1, 0, 1000], [2, 1500, 1580]))).toHaveLength(2)
+  })
+
   it('is told in the order it was said when two speak at once', async () => {
     const stretches = talk([1, 0, 9000], [2, 2000, 3000])
     const hear = async (part: Float32Array): Promise<Token[]> =>
@@ -113,6 +129,34 @@ describe('what is heard', () => {
         : [['b', 200, 300, false]]
     const { pieces } = await run(sound(10), { stretches, hear })
     expect(pieces[0]!.text).toBe('a b c')
+  })
+
+  it('is also what nobody was given, as loud as speech and long enough', async () => {
+    const stretches = talk([1, 0, 3000], [2, 9000, 12_000])
+    const quiet: [number, number][] = [
+      [3, 5],
+      [7, 9],
+    ]
+    const { pieces, lengths } = await run(sound(12, quiet), { stretches })
+    expect(lengths).toEqual([3.15, 3.15, 5.7])
+    expect(pieces[0]!.text).toBe('1 3 2')
+    // Softly, somebody else is meant; for a moment, it is no speech.
+    const soft = sound(12, quiet).map((x, i) => (i > 4 * RATE && i < 8 * RATE ? x / 5 : x))
+    expect((await run(soft, { stretches })).lengths).toHaveLength(2)
+    const short = sound(12, [
+      [3, 5],
+      [5.3, 9],
+    ])
+    expect((await run(short, { stretches })).lengths).toHaveLength(2)
+    expect((await run(sound(5), { stretches: talk([1, 0, 4000]) })).lengths).toEqual([4.15])
+  })
+
+  it('goes by the turn before where a piece has none', async () => {
+    const stretches = talk([1, 0, 40_000])
+    const far = sound(200).map((x) => x / 100)
+    expect((await run(far, { stretches, fromMs: 60_000 })).lengths.length).toBeGreaterThan(1)
+    const hum = sound(200).map((x, i) => (i < 40 * RATE ? x : x / 100))
+    expect((await run(hum, { stretches, fromMs: 60_000 })).lengths).toEqual([])
   })
 
   it('is all of it when nobody asked who speaks, and nothing when nobody does', async () => {
