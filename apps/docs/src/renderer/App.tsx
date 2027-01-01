@@ -283,6 +283,7 @@ import {
 } from './line-metrics'
 import { saveUntilPersisted } from './save-until-persisted'
 import { SPELLCHECK_KEY, spellcheckEnabled } from './spellcheck-pref'
+import { runRespellKick } from './editor/respell-kick'
 import { cachedByDoc } from './doc-cache'
 import { useShallowStable, useStableCallbacks } from './use-stable'
 import { useDrawnDocCss } from './table-style-use'
@@ -1743,6 +1744,7 @@ export function App() {
     const respellRequested = respellNonce !== respellNonceSeen.current
     if (spellcheckActive && (!spellcheckWasOn.current || respellRequested)) {
       let attempts = 0
+      let wasCut = false
       // cancel a pending retry/rAF if the effect re-runs (another off/on) or the
       // component unmounts — two overlapping kick chains would each pause the DOM
       // observer and install the key shield, swallowing keystrokes twice
@@ -1764,145 +1766,33 @@ export function App() {
         // kick used to make the re-enable return silently, so existing typos
         // were never re-marked (one "the toggle worked only once" path).
         // Retry for a few seconds instead of dropping the kick.
-        if (view.composing || respellKickBusy.current) {
+        // A kick the user cut short must not pull the focus back from where they went.
+        const away =
+          wasCut &&
+          (!document.hasFocus() ||
+            document.activeElement !== dom ||
+            document.querySelector('.ctx-menu') !== null)
+        if (view.composing || respellKickBusy.current || away) {
           spellDiag(
-            `kick deferred composing=${view.composing} busy=${respellKickBusy.current} attempt=${attempts}`,
+            `kick deferred composing=${view.composing} busy=${respellKickBusy.current} away=${away} attempt=${attempts}`,
           )
           if (attempts++ < 8) retryTimer = setTimeout(runKick, 600)
           else spellDiag('kick gave up after retries')
           return
         }
         respellKickBusy.current = true
-        spellDiag('kick start')
-        const sub = getActiveSubEditor()
-        const prev = document.activeElement as HTMLElement | null
-        // the caret can sit pages away from the viewport (last edit position);
-        // focusing and typing there scrolls it into view and the toggle
-        // "jumps to another page". Pin the scroller
-        // for the whole round trip: the reset runs inside the scroll event,
-        // before paint, so no jump ever shows.
-        const scroller = scrollContainerRef.current
-        const pinTop = scroller?.scrollTop ?? 0
-        const pinLeft = scroller?.scrollLeft ?? 0
-        const pinScroll = () => {
-          if (!scroller) return
-          if (scroller.scrollTop !== pinTop) scroller.scrollTop = pinTop
-          if (scroller.scrollLeft !== pinLeft) scroller.scrollLeft = pinLeft
-        }
-        scroller?.addEventListener('scroll', pinScroll, true)
-        view.focus() // puts the DOM caret where the state says it is
-        const sel = window.getSelection()
-        // typing over a range would replace it — kick from a caret instead;
-        // view.focus() below restores the real selection from PM state after
-        if (sel && !sel.isCollapsed) sel.collapseToEnd()
-        // the kick inserts exactly one space at the caret; snapshot the caret
-        // text node so the scrub can restore it byte-identically
-        const caretNode = sel?.anchorNode
-        const caretText = caretNode instanceof Text ? caretNode : null
-        const caretData = caretText?.data ?? null
-        let sawKick = false
-        let kickDown = false
-        let kickPress = false
-        // shield: PM's keymap must not see the kick, and the user's own keys
-        // must not mutate the DOM while the observer is paused (the dwell
-        // below makes that window user-noticeable on Windows) — swallow them.
-        // Exactly one space keydown and the keypress it produces pass (the
-        // kick); a later user space would land behind PM's back too
-        const shield = (e: KeyboardEvent) => {
-          let pass = false
-          if (e.key === ' ') {
-            if (e.type === 'keydown' && !kickDown) pass = kickDown = true
-            else if (e.type === 'keypress' && !kickPress) pass = kickPress = true
-          }
-          if (pass && e.type === 'keypress') sawKick = true
-          else if (!pass) e.preventDefault()
-          e.stopPropagation()
-        }
-        document.addEventListener('keydown', shield, true)
-        document.addEventListener('keypress', shield, true)
-        const observer = (
-          view as unknown as { domObserver: { stop: () => void; start: () => void } }
-        ).domObserver
-        observer.stop()
-        const scrub = () => {
-          // caret in a text node: remove exactly the one inserted character.
-          // deleteData keeps the node's other spell markers alive — a whole
-          // `data` reassignment would wipe the paragraph's fresh squiggles.
-          if (caretText && caretData !== null && caretText.data !== caretData) {
-            const now = caretText.data
-            if (now.length === caretData.length + 1) {
-              let i = 0
-              while (i < caretData.length && now[i] === caretData[i]) i++
-              caretText.deleteData(i, 1)
-            }
-            if (caretText.data !== caretData) caretText.data = caretData
-            return
-          }
-          // the space landed elsewhere: Blink canonicalizes the insertion point
-          // (end of a link, mark boundary, empty paragraph) into a sibling or
-          // fresh text node — the caret it left sits right after the space
-          if (!sawKick) return
-          const after = window.getSelection()
-          const node = after?.anchorNode
-          if (!(node instanceof Text) || !after || after.anchorOffset === 0) return
-          if (node === caretText) return
-          const ch = node.data[after.anchorOffset - 1]
-          if (ch === ' ' || ch === '\u00a0') node.deleteData(after.anchorOffset - 1, 1)
-        }
-        void window.desktop
-          .respellKick()
-          .catch(() => undefined)
-          .then(async () => {
-            try {
-              // the IPC can resolve before the input pipeline delivers the
-              // keystroke — wait for the shield to see it (or give up quietly:
-              // a kick that never landed left nothing to scrub)
-              const deadline = Date.now() + 800
-              while (!sawKick && Date.now() < deadline) {
-                await new Promise((r) => setTimeout(r, 30))
-              }
-              // Blink respells from an idle task and drops the answer if the text
-              // changed meanwhile: scrub behind the task and the checker's reply
-              if (sawKick) {
-                await new Promise<void>((r) => {
-                  if (typeof requestIdleCallback === 'function')
-                    requestIdleCallback(() => r(), { timeout: 400 })
-                  else setTimeout(r, 250)
-                })
-                await new Promise((r) => setTimeout(r, /win/i.test(navigator.platform) ? 900 : 150))
-              }
-              scrub()
-            } finally {
-              // a throw anywhere above must not leave the DOM observer stopped,
-              // the capture-phase key shield swallowing the user's keystrokes,
-              // or the busy latch held — any of those outlives the toggle and
-              // reads as "spellcheck died for good, even new typing").
-              observer.start()
-              document.removeEventListener('keydown', shield, true)
-              document.removeEventListener('keypress', shield, true)
-              respellKickBusy.current = false
-              spellDiag(`kick done landed=${sawKick}`)
-              // the kick already focused the main editor and collapsed the
-              // range, so the selection/textbox-routing/focus resync must run
-              // whenever the editor is still live — including a still-mounted
-              // re-toggle (cancelled) — or the user is left typing in the body
-              // with a dropped selection. Only a detached/destroyed view (where
-              // focus would throw) is skipped.
-              if (dom.isConnected) {
-                view.focus() // resync the DOM selection from PM state
-                // ribbon toggle during textbox editing: keep the routing and
-                // hand the keyboard back where it was — typing must not replace
-                // the box
-                if (sub) {
-                  setActiveSubEditor(sub)
-                  if (prev && prev !== dom) prev.focus({ preventScroll: true })
-                }
-                // unpin after the focus resync so its selection scroll is caught too
-                pinScroll()
-              }
-              // always drop the pin listener, even on a torn-down round trip
-              scroller?.removeEventListener('scroll', pinScroll, true)
-            }
+        void runRespellKick(view, {
+          send: () => window.desktop.respellKick(),
+          scroller: scrollContainerRef.current,
+          log: spellDiag,
+        })
+          .catch(() => true)
+          .then((done) => {
+            respellKickBusy.current = false
+            if (done || cancelled) return
+            wasCut = true
+            if (attempts++ < 8) retryTimer = setTimeout(runKick, 600)
+            else spellDiag('kick gave up after retries')
           })
       }
       rafId = requestAnimationFrame(runKick)
