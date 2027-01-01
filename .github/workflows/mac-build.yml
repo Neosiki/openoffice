@@ -32,6 +32,7 @@ on:
       - apps/shell/build/**
       - apps/shell/voice-packaging.cjs
       - tools/prepare-voice.mjs
+      - tools/retry-on-network-error.mjs
       - tools/check-voice-packaged.mjs
       - vendor/speech-kit/**
 
@@ -100,7 +101,7 @@ jobs:
           restore-keys: electron-mac-${{ runner.arch }}-
 
       - name: Install dependencies
-        run: npm ci
+        run: node tools/retry-on-network-error.mjs npm ci
 
       # build:all builds the sheets module, which builds the xlsx sidecar for
       # this host (target/release/xlsx-sidecar, where the mac config reads it)
