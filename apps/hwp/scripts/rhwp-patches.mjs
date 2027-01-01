@@ -61,6 +61,12 @@
  *   block's letters, Enter and F3, and the format keys that act on the whole block)
  *   and the table-object keys (P/T/L/C/Ctrl+E) to the module, on the IME path too.
  *
+ * studio-frame-elements
+ *   The studio tells its own elements by `instanceof Node` and the like, which says no to an
+ *   element whose script object the browser made again as the app page's. Its font menu then
+ *   closed on a press on a font, before the click, and the font did not change (#1367). The
+ *   check is widened once, before anything else runs (studio-plugin/frame-elements.mjs).
+ *
  * studio-split-window
  *   창 나누기 (decision 0228): the View menu splits the editor into two panes of one document.
  *   The studio's own view stays the edited one; studio-plugin/split-window.mjs adds a mirror pane
@@ -383,6 +389,7 @@
 import { CELL_EDITS_MODULE } from '../studio-plugin/cell-edits.mjs'
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
+import { FRAME_ELEMENTS_MODULE } from '../studio-plugin/frame-elements.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
 import { HANGUL_FACES_MODULE } from '../studio-plugin/hangul-faces.mjs'
 import { HEADER_FOOTER_CELLS_MODULE } from '../studio-plugin/header-footer-cells.mjs'
@@ -411,6 +418,9 @@ export const PASSWORD_FLAG = 'passwordProtected'
 
 /** Module specifier the studio-plugin-allow patch imports; build-studio.mjs aliases it. */
 export const AGENT_PLUGIN_MODULE = '@ieum/agent-plugin'
+
+/** Module specifier the studio-frame-elements patch imports; build-studio.mjs aliases it. */
+export { FRAME_ELEMENTS_MODULE }
 
 /** Module specifier the studio-hancom-* patches import; build-studio.mjs aliases it. */
 export { HANCOM_KEYS_MODULE }
@@ -461,6 +471,16 @@ const PATCHES = {
     file: /[\\/]rhwp-studio[\\/]src[\\/]embed[\\/]protocol\.ts$/,
     find: "return protocol === 'http:' || protocol === 'https:';",
     replace: `return protocol === 'http:' || protocol === 'https:' || protocol === '${APP_SCHEME}:' || protocol === '${MOBILE_SCHEME}:';`,
+  },
+  // the call stands among the imports: nothing of the studio runs before it but the modules' own loading
+  'studio-frame-elements': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
+    find: "import { installMemoMarkers } from '@/ui/memo-markers';",
+    replace: [
+      `import { installFrameElements } from '${FRAME_ELEMENTS_MODULE}';`,
+      'installFrameElements();',
+      "import { installMemoMarkers } from '@/ui/memo-markers';",
+    ].join('\n'),
   },
   'studio-mobile-unload-guard': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
@@ -5008,6 +5028,7 @@ const PATCHES = {
 /** The patches the studio build applies, in order; the SDK's own is applied by the renderer builds. */
 export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-scheme',
+  'studio-frame-elements',
   'studio-mobile-unload-guard',
   'studio-mobile-section-selection',
   'studio-mobile-font-probe-cache',

@@ -68,6 +68,25 @@ describe('the sheet grid with the panel on the right', () => {
       'grid-template-columns: minmax(0, 1fr) calc(var(--copilot-width, 360px) * var(--ui-scale, 1));',
     )
   })
+
+  it('keeps the collapsed column only while the collapsed panel is on screen', () => {
+    const style = document.createElement('style')
+    style.textContent = css
+    document.head.append(style)
+    applyAiPanelPrefs({ side: 'right' })
+    const columns = (shell: string, body: string) => {
+      document.body.innerHTML = `<div class="app-shell ${shell}"><div class="sheet-body ${body}"></div></div>`
+      return getComputedStyle(document.querySelector('.sheet-body')!).gridTemplateColumns
+    }
+    try {
+      expect(columns('copilot-collapsed', '')).toBe('minmax(0, 1fr) 34px')
+      expect(columns('copilot-collapsed', 'ai-dock-off')).not.toContain('34px')
+      expect(columns('copilot-collapsed sheet-presenting', '')).not.toContain('34px')
+    } finally {
+      style.remove()
+      document.body.innerHTML = ''
+    }
+  })
 })
 
 describe('AI panel start choice', () => {

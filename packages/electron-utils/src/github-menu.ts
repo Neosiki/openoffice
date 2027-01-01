@@ -1,4 +1,9 @@
-import { PRODUCT_REPO_NAME, PRODUCT_REPO_OWNER, PRODUCT_REPO_SLUG } from '@genoffice/i18n'
+import {
+  PRODUCT_REPO_NAME,
+  PRODUCT_REPO_OWNER,
+  PRODUCT_REPO_SLUG,
+  PRODUCT_WEBSITE,
+} from '@genoffice/i18n'
 
 // Repository coordinates. Owner and repo are defined once, in the product
 // identity module of @genoffice/i18n (which renderers can import too); every
@@ -17,6 +22,10 @@ export const GITHUB_NEW_ISSUE_URL = `${GITHUB_ISSUES_URL}/new`
 /** every published version, and the page a manual download starts from */
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`
 export const GITHUB_LATEST_RELEASE_URL = `${GITHUB_RELEASES_URL}/latest`
+/** fallback electron-updater generic feed mirrored on the product website (R2) */
+export const PRODUCT_MIRROR_UPDATE_URL = `${PRODUCT_WEBSITE}/download`
+/** download section on the product website, used for manual fallback when GitHub is blocked */
+export const PRODUCT_WEBSITE_DOWNLOAD_URL = `${PRODUCT_WEBSITE}/#download`
 
 /** release page of one version; tags are the version with a leading "v" */
 export function githubReleaseTagUrl(version: string): string {

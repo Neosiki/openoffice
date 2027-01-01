@@ -114,6 +114,84 @@ test('sheets: the AI panel fills its column on both sides at every interface sca
   }
 })
 
+// Without a panel on screen the sheet takes the whole body. The class names and the
+// missing panel element are what ExcelShell and AiChatPanel render in each state.
+test('sheets: no blank strip is left on either side when the AI panel is off or presenting', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    await page.setContent(
+      '<div id="shell"><div id="body" style="width:1000px;height:600px;transition:none">' +
+        '<aside>AI chat</aside><div class="sheet-main">Sheet</div></div></div>',
+    )
+    for (const path of [
+      'packages/ui/src/tokens.css',
+      'packages/ui/src/ai-panel-prefs.css',
+      'apps/sheets/src/renderer/styles.css',
+    ]) {
+      await page.addStyleTag({ content: await readFile(join(__dirname, '..', path), 'utf8') })
+    }
+    const states = [
+      { name: 'open', shell: '', body: '', aside: 'copilot', panel: 360 },
+      {
+        name: 'collapsed',
+        shell: 'copilot-collapsed',
+        body: '',
+        aside: 'copilot collapsed',
+        panel: 34,
+      },
+      { name: 'off', shell: 'copilot-collapsed', body: 'ai-dock-off', aside: null, panel: 0 },
+      { name: 'presenting, open', shell: 'sheet-presenting', body: '', aside: 'copilot', panel: 0 },
+      {
+        name: 'presenting, collapsed',
+        shell: 'copilot-collapsed sheet-presenting',
+        body: '',
+        aside: 'copilot collapsed',
+        panel: 0,
+      },
+      {
+        name: 'presenting, off',
+        shell: 'copilot-collapsed sheet-presenting',
+        body: 'ai-dock-off',
+        aside: null,
+        panel: 0,
+      },
+    ]
+    for (const side of ['left', 'right']) {
+      for (const state of states) {
+        const measured = await page.evaluate(
+          ([side, state]) => {
+            document.documentElement.dataset.aiPanelSide = side
+            document.querySelector('#shell')!.className = `app-shell ${state.shell}`
+            const body = document.querySelector('#body')!
+            body.className = `sheet-body ${state.body}`
+            body.querySelector('aside')?.remove()
+            if (state.aside) {
+              const aside = document.createElement('aside')
+              aside.className = state.aside
+              body.prepend(aside)
+            }
+            const main = body.querySelector('.sheet-main')!.getBoundingClientRect()
+            return {
+              panel: Math.round(body.querySelector('aside')?.getBoundingClientRect().width ?? 0),
+              sheet: Math.round(main.width),
+              sheetStart: Math.round(main.left - body.getBoundingClientRect().left),
+            }
+          },
+          [side, state] as const,
+        )
+        expect.soft(measured, `${side}, ${state.name}`).toEqual({
+          panel: state.panel,
+          sheet: 1000 - state.panel,
+          sheetStart: side === 'left' ? state.panel : 0,
+        })
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 // The mind map docks its panels inside a padded stage: the map card, then the
 // theme/format/note panel, then the AI dock (last in the DOM). Only the AI dock
 // follows the setting; with no setting yet it stands on the left like the others.

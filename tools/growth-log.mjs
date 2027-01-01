@@ -37,8 +37,8 @@ function sumDownloads(releases) {
   return { installers, updateChecks, perAsset }
 }
 
-/** Shape one GitHub API response (array of releases) plus optional store totals into a snapshot record. */
-export function buildSnapshot({ releases, stars, forks, date, mobile, msStore }) {
+/** Shape one GitHub API response (array of releases) plus optional store and mirror totals into a snapshot record. */
+export function buildSnapshot({ releases, stars, forks, date, mobile, msStore, mirror }) {
   if (!Array.isArray(releases)) {
     throw new Error('GitHub API returned a non-array payload: ' + JSON.stringify(releases))
   }
@@ -46,26 +46,37 @@ export function buildSnapshot({ releases, stars, forks, date, mobile, msStore })
   const msStoreCount = Math.max(0, Math.trunc(Number(msStore ?? 0) || 0))
   const ios = Math.max(0, Math.trunc(Number(mobile?.ios ?? 0) || 0))
   const android = Math.max(0, Math.trunc(Number(mobile?.android ?? 0) || 0))
+  const mirrorWindows = Math.max(0, Math.trunc(Number(mirror?.windows ?? 0) || 0))
+  const mirrorMacos = Math.max(0, Math.trunc(Number(mirror?.macos ?? 0) || 0))
+  const mirrorLinux = Math.max(0, Math.trunc(Number(mirror?.linux ?? 0) || 0))
+  const mirrorTotal = mirrorWindows + mirrorMacos + mirrorLinux
+  const mirrorUpdateChecks = Math.max(0, Math.trunc(Number(mirror?.updateChecks ?? 0) || 0))
   const windowsGitHub = perAsset
     .filter((a) => a.asset.endsWith('.exe'))
     .reduce((n, a) => n + a.downloads, 0)
   return {
     date,
-    totalDownloads: installers + msStoreCount + ios + android,
+    totalDownloads: installers + msStoreCount + mirrorTotal + ios + android,
     installs: {
-      windows: windowsGitHub + msStoreCount,
+      windows: windowsGitHub + msStoreCount + mirrorWindows,
       msStore: msStoreCount,
       // dmg plus the zip alternate package
-      macos: perAsset
-        .filter((a) => a.asset.endsWith('.dmg') || a.asset.endsWith('.zip'))
-        .reduce((n, a) => n + a.downloads, 0),
-      linux: perAsset
-        .filter((a) => LINUX_INSTALLER_RE.test(a.asset))
-        .reduce((n, a) => n + a.downloads, 0),
+      macos:
+        perAsset
+          .filter((a) => a.asset.endsWith('.dmg') || a.asset.endsWith('.zip'))
+          .reduce((n, a) => n + a.downloads, 0) + mirrorMacos,
+      linux:
+        perAsset
+          .filter((a) => LINUX_INSTALLER_RE.test(a.asset))
+          .reduce((n, a) => n + a.downloads, 0) + mirrorLinux,
+      mirrorWindows,
+      mirrorMacos,
+      mirrorLinux,
+      mirror: mirrorTotal,
       ios,
       android,
     },
-    updateChecks,
+    updateChecks: updateChecks + mirrorUpdateChecks,
     releaseCount: releases.length,
     stars,
     forks,
@@ -82,6 +93,9 @@ export function buildSnapshot({ releases, stars, forks, date, mobile, msStore })
 
 /** Flat shape the README badge reads from growth-latest.json. */
 export function buildSummary(snapshot) {
+  const mirrorWindows = snapshot.installs.mirrorWindows ?? 0
+  const mirrorMacos = snapshot.installs.mirrorMacos ?? 0
+  const mirrorLinux = snapshot.installs.mirrorLinux ?? 0
   return {
     date: snapshot.date,
     totalDownloads: snapshot.totalDownloads,
@@ -89,6 +103,10 @@ export function buildSummary(snapshot) {
     msStoreInstalls: snapshot.installs.msStore ?? 0,
     macosInstalls: snapshot.installs.macos,
     linuxInstalls: snapshot.installs.linux ?? 0,
+    mirrorWindowsInstalls: mirrorWindows,
+    mirrorMacosInstalls: mirrorMacos,
+    mirrorLinuxInstalls: mirrorLinux,
+    mirrorInstalls: snapshot.installs.mirror ?? mirrorWindows + mirrorMacos + mirrorLinux,
     iosInstalls: snapshot.installs.ios ?? 0,
     androidInstalls: snapshot.installs.android ?? 0,
     updateChecks: snapshot.updateChecks,
