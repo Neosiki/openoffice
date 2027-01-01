@@ -129,10 +129,10 @@ function momentsOf(pcm) {
   return moments.sort((a, b) => a - b)
 }
 
-/** What nine of ten moments of a voice stay below, so that a knock does not count. @param {Float32Array} pcm */
+/** What nine of ten moments of a voice stay below, so that a knock does not count. Too little to tell is left as it is. @param {Float32Array} pcm */
 function loudnessOf(pcm) {
   const moments = momentsOf(pcm)
-  return moments[Math.floor(0.9 * (moments.length - 1))] ?? 0
+  return moments[Math.floor(0.9 * (moments.length - 1))] ?? LOUD
 }
 
 /** The same for sound in which somebody may have spoken only for a moment. @param {Float32Array} pcm */
@@ -255,7 +255,8 @@ export async function* hearNote({
     const left = turns?.length ? leftBetween(parts, startMs, endMs) : []
     if (left.length > 0 && louds.length === 0) {
       const near = nearestTo(/** @type {Stretch[]} */ (turns), startMs)
-      louds.push(loudnessOf(await read(near.startMs, Math.min(near.endMs, near.startMs + pieceMs))))
+      const toMs = Math.min(near.endMs, near.startMs + pieceMs, durationMs)
+      louds.push(loudnessOf(await read(near.startMs, toMs)))
     }
     const voices = louds.sort((a, b) => a - b)[louds.length >> 1] ?? 0
     for (const part of left) {
