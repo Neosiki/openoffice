@@ -1633,7 +1633,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     initAutoUpdater(() => null)
     checkForUpdates.mockImplementation(() => Promise.resolve(null))
     await checkForUpdatesNow()
-    expect(lastDialogOpts().type).toBe('warning')
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
     expect(showUpdateWindow).not.toHaveBeenCalled()
     expect(downloadUpdate).not.toHaveBeenCalled()
   })
@@ -1791,7 +1791,7 @@ describe('checkForUpdatesNow (r148 manual check)', () => {
     await checkForUpdatesNow()
 
     expect(showMessageBox).toHaveBeenCalledTimes(1)
-    expect(lastDialogOpts().type).toBe('warning')
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
     expect(showUpdateWindow).not.toHaveBeenCalled()
   })
 
@@ -1847,7 +1847,7 @@ describe('mirror fallback when GitHub is blocked', () => {
 
     expect(setFeedURL).not.toHaveBeenCalled()
     expect(showMessageBox).toHaveBeenCalledTimes(1)
-    expect(lastDialogOpts().type).toBe('warning')
+    expect(showMessageBox).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }))
   })
 
   it('retries a failed GitHub download via the mirror feed automatically', async () => {
