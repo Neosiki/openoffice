@@ -10,10 +10,12 @@ import { languageName, partOf, percentText, sizeText } from '../format'
 import type { VoiceService } from '../host/service'
 import { remember, remembered } from '../remembered'
 import { VoiceFrame } from '../VoiceFrame'
-import { AUTO, languageChoices, VOICE_LANGUAGES } from './languages'
+import { languageChoices, spokenLanguage } from './languages'
 import { useMeter, type Meter } from './useMeter'
 
 const BARS = 20
+/** The system says which microphone. */
+const AUTO = 'auto'
 
 /** Loudness is heard in steps of equal ratio: the bars stand for 48 decibels. */
 export const barsOf = (level: number): number =>
@@ -39,7 +41,7 @@ export function StartScreen({
 }) {
   const { lang, t } = useMobileLocale()
   const [microphone, setMicrophone] = useState(() => remembered('microphone') ?? AUTO)
-  const [language, setLanguage] = useState(() => remembered('language') ?? AUTO)
+  const [language, setLanguage] = useState(() => spokenLanguage(remembered('language') ?? '', lang))
   const [picking, setPicking] = useState<'microphone' | 'language' | null>(null)
   const [starting, setStarting] = useState(false)
   const [failure, setFailure] = useState<MobileStringKey | null>(null)
@@ -54,7 +56,6 @@ export function StartScreen({
   // Without a choice it is the first one of the list.
   const used = known ?? microphones[0]
   const bars = barsOf(meter.level ?? 0)
-  const own = lang.split('-')[0]!
 
   const start = async () => {
     setStarting(true)
@@ -203,7 +204,7 @@ export function StartScreen({
           title={t('voiceLanguage')}
           trailing={
             <span className="voice-value">
-              {language === AUTO ? t('voiceLanguageAuto') : languageName(language, lang)}
+              {languageName(language, lang)}
               {chevron}
             </span>
           }
@@ -214,11 +215,6 @@ export function StartScreen({
       </div>
       {!meter.available && <p className="voice-caption">{t('voiceFailNoRecorder')}</p>}
       {board.known && !engine.available && <p className="voice-caption">{t('voiceNoEngine')}</p>}
-      {engine.available && !VOICE_LANGUAGES.includes(own) && (
-        <p className="voice-caption">
-          {t('voiceLanguageUnknown', { name: languageName(lang, lang) })}
-        </p>
-      )}
       {meter.lowSpace && <p className="voice-caption">{t('voiceSpaceShort')}</p>}
 
       <Sheet
@@ -248,7 +244,7 @@ export function StartScreen({
             activation="manual"
             value={language}
             onChange={(value) => pick('language', value)}
-            options={[{ value: AUTO, label: t('voiceLanguageAuto') }, ...languageChoices(lang)]}
+            options={languageChoices(lang)}
           />
         )}
       </Sheet>

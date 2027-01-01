@@ -18,6 +18,7 @@ import {
   type HearNote,
   type VoiceBridge,
 } from '@genoffice/mobile-bridge/voice'
+import { modelsLeft, spokenLanguage } from '../start/languages'
 
 /** Why it did not come to its end. `stopped`: a person, perhaps from the notification. */
 export type HearingFailure = Exclude<HearEndedWhy, 'done' | 'no-model'> | 'busy'
@@ -34,7 +35,7 @@ const EMPTY: HearingState = {
   current: null,
   waiting: [],
   resting: false,
-  models: { ready: false, bytes: 0, have: 0 },
+  models: { voices: { bytes: 0, have: 0 }, words: [], kept: 0 },
   fetch: null,
   ended: [],
 }
@@ -115,17 +116,18 @@ export class PhoneHearer implements Hearer<HearingFailure> {
 
   constructor(
     private readonly board: HearingBoard,
-    /** the language of the app, for notifications */
+    /** the language of the app: for notifications, and for a note that does not name its own */
     private readonly language: () => string,
     /** Where the app keeps what lies at a place: a note file is read from its copy. */
     private readonly fileOf: (path: string) => string,
   ) {}
 
-  async cannot(): Promise<'no-engine' | 'no-models' | null> {
+  async cannot(language: string): Promise<'no-engine' | 'no-models' | null> {
     await this.board.look()
     const { available, models } = this.board.state
     if (!available) return 'no-engine'
-    return models.ready || this.fetch ? null : 'no-models'
+    const isReady = modelsLeft(models, spokenLanguage(language, this.language())) === 0
+    return isReady || this.fetch ? null : 'no-models'
   }
 
   whatFailed(error: unknown): NoteHearing<HearingFailure> {
@@ -156,6 +158,7 @@ export class PhoneHearer implements Hearer<HearingFailure> {
     const redo = file === 'redo.json'
     const note: HearNote = {
       ...rest,
+      language: spokenLanguage(rest.language, this.language()),
       session,
       redo,
       run: newId(),

@@ -20,9 +20,6 @@ export const id = {
   voiceMicrophoneDenied: 'GenOffice tidak boleh memakai mikrofon. Izinkan di pengaturan ponsel.',
   voiceOpenSettings: 'Buka pengaturan',
   voiceLanguage: 'Bahasa yang diucapkan',
-  voiceLanguageAuto: 'Deteksi otomatis',
-  voiceLanguageUnknown:
-    'Ucapan dalam {name}, bahasa aplikasi ini, tidak dapat ditranskripsikan. Anda tetap bisa merekamnya, dan bahasa lain akan ditranskripsikan.',
   voiceNoEngine:
     'Ponsel ini tidak dapat mentranskripsikan ucapan. Kirim catatan ke komputer untuk ditranskripsikan di sana.',
   voiceStartRecording: 'Mulai merekam',

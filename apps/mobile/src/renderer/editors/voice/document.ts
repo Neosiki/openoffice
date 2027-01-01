@@ -168,8 +168,9 @@ export class VoiceDocument implements NoteBookForAi {
     for (const listener of [...this.shareAsked]) listener()
   }
 
+  /** What is spoken in the note, or `auto` when it does not say. */
   get language(): string {
-    return this.open?.doc.saved.manifest.language ?? 'auto'
+    return this.open?.doc.spoken ?? 'auto'
   }
 
   private show(screen: VoiceScreen): void {

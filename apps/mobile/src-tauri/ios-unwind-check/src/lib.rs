@@ -157,17 +157,16 @@ fn write_down(run: &str) -> String {
     panic!("the note never ended");
 }
 
-/// `model` is the small speech detector. The line of notes looks only at the size of
-/// a model that is in its place, so with zeros behind it, it stands in for the two
-/// large ones: enough for the engine to begin to load it.
+/// `model` is a small one that finds speech. The line of notes looks only at the size
+/// of a model that is in its place, so with zeros behind it, it stands in for the
+/// others: enough for the engine to begin to load it.
 fn models(voice: &Path, model: &Path) {
     let folder = voice.join("models");
     fs::create_dir_all(&folder).expect("make the models' folder");
     // `hear/src/models.rs`
     for (name, bytes) in [
-        ("silero-vad-v6.2-F32.gguf", 1_241_056),
         ("Nemotron-3-Diarization-Q8_0.gguf", 108_664_384),
-        ("cohere-transcribe-2.0-nano-Q8_0.gguf", 527_797_280),
+        ("tinyasr-en-es-it-pt.tzf.gz", 32_201_841),
     ] {
         let path = folder.join(name);
         fs::copy(model, &path).expect("copy the model");

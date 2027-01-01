@@ -21,9 +21,6 @@ export const vi = {
     'GenOffice không được phép dùng micrô. Hãy cho phép trong cài đặt của điện thoại.',
   voiceOpenSettings: 'Mở cài đặt',
   voiceLanguage: 'Ngôn ngữ được nói',
-  voiceLanguageAuto: 'Tự động nhận biết',
-  voiceLanguageUnknown:
-    'Không thể chép lời nói bằng {name}, ngôn ngữ của ứng dụng. Bạn vẫn có thể ghi âm, còn các ngôn ngữ khác sẽ được chép thành chữ.',
   voiceNoEngine:
     'Điện thoại này không thể chép lời nói thành chữ. Hãy gửi ghi chú đến máy tính để chép ở đó.',
   voiceStartRecording: 'Bắt đầu ghi âm',

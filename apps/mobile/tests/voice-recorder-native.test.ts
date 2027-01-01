@@ -449,7 +449,7 @@ describe('the licenses of what writes notes down', () => {
       'ggml',
       'miniz',
       'Silero',
-      'Cohere Labs',
+      'TinyASR',
       'OpenMDW',
       'Nemotron',
       'Xiph.Org, Skype Limited',

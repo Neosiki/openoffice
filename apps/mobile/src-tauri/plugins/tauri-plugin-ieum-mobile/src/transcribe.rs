@@ -50,7 +50,7 @@ pub struct HearNote {
     /// The times at which the recording was interrupted.
     #[serde(default)]
     pub gaps: Vec<u64>,
-    /// `auto`, or a language code. One the model does not know is `auto`.
+    /// The code of a language that a model knows.
     pub language: String,
     /// Where the words begin. A file that is there already is gone on with instead: after more was
     /// recorded, or to hear everything anew, drop it first ([`drop_heard`]).
@@ -118,12 +118,23 @@ pub struct HearEnded {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct HearModels {
-    /// All of them are there.
-    pub ready: bool,
-    /// What they take in all, and how much of it is there, also in part.
+pub struct HearModel {
+    /// What it writes down. The one that tells voices apart has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub languages: Vec<String>,
+    /// What it takes, and how much of it is there, also in part.
     pub bytes: u64,
     pub have: u64,
+}
+
+/// A note needs the one for the voices and the one of its language.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HearModels {
+    pub voices: HearModel,
+    pub words: Vec<HearModel>,
+    /// What all of the files take, also those of earlier versions.
+    pub kept: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

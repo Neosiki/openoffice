@@ -1,7 +1,7 @@
 /**
  * Evens out loudness before the voices are told apart, so that somebody far
- * from the microphone is not taken for the room. Only the diarizer and the
- * speech detector hear it; what is written down is heard as it was recorded.
+ * from the microphone is not taken for the room. Only the diarizer
+ * hears it; what is written down is evened by itself (`pieces.mjs`).
  *
  * Every frame gets the gain that would bring its peak to PEAK. A frame takes
  * the smallest of those around it, so a quiet moment between loud words is not

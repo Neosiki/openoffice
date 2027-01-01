@@ -35,6 +35,7 @@ import { remembered } from '../remembered'
 import { peopleOf } from '../speakers/people'
 import { SpeakersSheet } from '../speakers/SpeakersSheet'
 import { WhoSheet } from '../speakers/WhoSheet'
+import { modelsLeft, spokenLanguage } from '../start/languages'
 import { AgainSheet } from './AgainSheet'
 import { ItemsSheet } from './ItemsSheet'
 import { finishLetters, splitAtCaret } from './letters'
@@ -418,7 +419,7 @@ export function NoteScreen({
       />
       <ModelsSheet
         open={asksForModels}
-        bytes={Math.max(0, models.bytes - models.have)}
+        bytes={modelsLeft(models, spokenLanguage(doc.language, lang))}
         onClose={() => setAsksForModels(false)}
         onGet={(fetch) => {
           setAsksForModels(false)

@@ -20,7 +20,7 @@ import {
   text,
   until,
 } from './helpers/voiceApp'
-import { SAID } from './helpers/voicePhone'
+import { modelsHere, SAID } from './helpers/voicePhone'
 
 // Voice notes in the whole app: from [+] to a saved note, with a phone in memory.
 vi.mock('../src/renderer/editors/voice/released', () => ({ hasVoiceNotes: true }))
@@ -298,12 +298,12 @@ describe('what becomes of a recording', () => {
 
 describe('writing down', () => {
   it('asks before it fetches the models, and begins by itself after that', async () => {
-    phone.models = { ready: false, bytes: 495_000_000, have: 0 }
+    phone.models = modelsHere(false)
     await openApp()
     await recorded()
     await press('voice-settle-later')
     await until(() => byId('voice-models'))
-    expect(byId('voice-models')!.textContent).toContain('495MB')
+    expect(byId('voice-models')!.textContent).toContain('150MB')
     expect(phone.asked.every(({ fetch }) => fetch === null)).toBe(true)
     await press('voice-models-get')
     await until(() => phone.fetch)
@@ -318,7 +318,7 @@ describe('writing down', () => {
     await until(() => byId('voice-hearing')!.textContent!.includes('Wi‑Fi에 연결되면'))
 
     phone.fetch = null
-    phone.models = { ready: true, bytes: 495_000_000, have: 495_000_000 }
+    phone.models = modelsHere(true)
     await act(async () => phone.hear(SAID.slice(0, 1), null))
     await until(() => byId('voice-hearing')!.textContent!.includes('글로 옮기는 중'))
     // Who speaks is known before the words are.
@@ -405,10 +405,10 @@ describe('the settings', () => {
     await press(named('설정'))
     await press('settings-open-storage')
     await until(() => byId('voice-settings-models'))
-    expect(byId('voice-settings-models')!.textContent).toContain('472.1MB')
+    expect(byId('voice-settings-models')!.textContent).toContain('171.7MB')
     const total = () => document.querySelector('.home-set-total-size')?.textContent
     await until(() => total() !== undefined)
-    expect(total()).toContain('472.1MB')
+    expect(total()).toContain('171.7MB')
     await press(byId('voice-settings-models')!.querySelector('button'))
     expect(command('mobile_voice_models_remove')).toEqual([])
     const asked = document.querySelector('[role="alertdialog"]')!

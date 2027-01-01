@@ -10,9 +10,8 @@ workspace = true
 
 [dependencies]
 ieum-voice-core = { path = "../core" }
+ieum-voice-words = { path = "../words" }
 serde_json = "1"
-miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
-tinyasr = { path = "../../../../vendor/tinyasr" }
 
 [dev-dependencies]
 tempfile = "3"

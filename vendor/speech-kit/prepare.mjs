@@ -1,21 +1,19 @@
 /**
- * Build step of whatever hears speech (the video editor, voice notes): puts the
- * engine at packages/speech/out/kit/<platform>-<arch>/, where packages/speech
- * looks for it.
+ * Build step of voice notes: puts the engine that tells voices apart at
+ * packages/speech/out/kit/<platform>-<arch>/, where packages/speech looks for it.
  *
  *   node_modules/      transcribe.cpp (MIT) with its Node binding, and the
  *                      binding's own dependency
- *   <detector>.gguf    the small model that tells speech from other sound
- *   licenses/          of the detector and of the two models the app fetches
+ *   licenses/          of the model the app fetches
  *   .stamp             written last: without it there is no engine here
  *
  * Everything is pinned in kit.json by address and integrity hash. The part that
  * computes on a graphics card is left out: it is three quarters of the size and
- * no faster on the chips ordinary computers have. The two large models are not
- * here: the app fetches them when the person first asks (packages/speech/src/models.ts).
+ * no faster on the chips ordinary computers have. The model is not here:
+ * the app fetches it when the person first asks (packages/speech/src/models.ts).
  *
  * A platform kit.json does not name gets nothing, and the app says that this
- * computer cannot write down speech. Any failure exits non-zero.
+ * computer cannot tell voices apart. Any failure exits non-zero.
  *
  *   node vendor/speech-kit/prepare.mjs [--platform darwin] [--arch arm64]
  *
@@ -54,9 +52,7 @@ async function prepare() {
   const left = config.remove.map(globToRegExp)
   const packages = [...config.common, ...own]
   const fetched = await Promise.all(
-    [...packages, config.detector].map((one) =>
-      ensurePackage(one, { cacheDir: join(DIR, '.cache') }),
-    ),
+    packages.map((one) => ensurePackage(one, { cacheDir: join(DIR, '.cache') })),
   )
   rmSync(out, { recursive: true, force: true })
   let size = 0
@@ -69,7 +65,6 @@ async function prepare() {
       size += bytes.length
     }
   }
-  writeFileSync(join(out, config.detector.file), fetched.at(-1))
   cpSync(LICENSES, join(out, 'licenses'), { recursive: true })
   if (platform === here) {
     // what was left out was not needed: the engine loads

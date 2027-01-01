@@ -15,37 +15,24 @@
 //! Every answer is a line of JSON on stdout; the first is `{"ready":true}`. The
 //! end of stdin ends the program.
 
-use std::fs;
 use std::io::{self, BufReader, Read, Write};
 use std::time::Instant;
 
-use miniz_oxide::inflate::decompress_to_vec_with_limit;
+use ieum_voice_words::tinyasr::{Event, Options, Session, Word};
+use ieum_voice_words::{Token, load};
 use serde_json::{Value, json};
-use tinyasr::{DEFAULT_BEAM, Event, Files, Models, Options, Session, Transcription, Word};
 
 use super::{Answer, Args, Stop};
 
-/// Finds speech in the sound. Packed as the engine's own repository has it.
-static DETECTOR: &[u8] = include_bytes!("../../../../../vendor/tinyasr/models/silero_vad.onnx.gz");
 /// Ten minutes: more than anybody sends at once.
 const MOST_SAMPLES: usize = 16_000 * 600;
-/// A larger file is no model of ours.
-const MOST_MODEL: usize = 100 << 20;
 
 pub fn hear(a: &Args) -> Answer {
     let (Some(path), Some(language)) = (&a.model, a.language.as_deref()) else {
         return Err(Stop::Usage("--model and --language are needed"));
     };
-    let mut models = {
-        let asr = unpacked(&fs::read(path)?).ok_or(Stop::Model)?;
-        let vad = unpacked(DETECTOR).ok_or(Stop::Model)?;
-        let files = Files {
-            asr: &asr,
-            vad: &vad,
-        };
-        Models::load(files).map_err(|_| Stop::Model)?
-    };
-    models.set_threads(a.threads.unwrap_or(1).clamp(1, 64) as usize);
+    let threads = a.threads.unwrap_or(1) as usize;
+    let models = load(path, threads)?.map_err(|_| Stop::Model)?;
 
     let mut from = BufReader::with_capacity(1 << 16, io::stdin().lock());
     let mut said: Option<Session> = None;
@@ -53,11 +40,9 @@ pub fn hear(a: &Args) -> Answer {
     while let Some((what, samples)) = request(&mut from)? {
         match what {
             b'P' => {
-                let mut heard =
-                    Transcription::new(&models, language, DEFAULT_BEAM).map_err(|_| Stop::Model)?;
-                heard.push(&samples);
-                heard.finish();
-                let words: Vec<Value> = heard.flatten().map(|word| timed(&word)).collect();
+                let heard = ieum_voice_words::hear(&models, language, &samples);
+                let heard = heard.map_err(|_| Stop::Model)?;
+                let words: Vec<Value> = heard.iter().map(timed).collect();
                 tell(&json!({ "words": words }))?;
             }
             b'S' => {
@@ -89,22 +74,6 @@ fn timed_by_the_clock() -> Options {
         clock: Some(Box::new(move || began.elapsed().as_secs_f64())),
         ..Options::default()
     }
-}
-
-/// What a gzip file holds. Whoever fetched it has checked its hash, so its own check is left out.
-fn unpacked(file: &[u8]) -> Option<Vec<u8>> {
-    const NAMED: u8 = 8;
-    const KNOWN: u8 = NAMED;
-    let (head, rest) = file.split_first_chunk::<10>()?;
-    if !head.starts_with(&[0x1f, 0x8b, 8]) || head[3] & !KNOWN != 0 {
-        return None;
-    }
-    let packed = if head[3] & NAMED == 0 {
-        rest
-    } else {
-        rest.get(rest.iter().position(|b| *b == 0)? + 1..)?
-    };
-    decompress_to_vec_with_limit(packed, MOST_MODEL).ok()
 }
 
 /// None: nobody asks any more.
@@ -170,7 +139,6 @@ fn text(words: &[Word]) -> String {
     out
 }
 
-fn timed(word: &Word) -> Value {
-    let ms = |seconds: f32| (f64::from(seconds) * 1000.0).round().max(0.0) as u64;
-    json!([word.text, ms(word.start), ms(word.end), word.join])
+fn timed(token: &Token) -> Value {
+    json!([token.text, token.from_ms, token.to_ms, token.joined])
 }

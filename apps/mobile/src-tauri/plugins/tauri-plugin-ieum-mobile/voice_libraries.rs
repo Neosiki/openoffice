@@ -116,7 +116,9 @@ fn ios_version() -> String {
 /// Builds the crate by itself and returns the folder the result lies in.
 fn build_library(library: &Library, plugin: &Path, kind: &str, features: &[&str]) -> PathBuf {
     let folder = plugin.join(library.folder);
-    let core = plugin.join("../../../../../packages/voice-recorder/native/core");
+    let root = plugin.join("../../../../..");
+    let core = root.join("packages/voice-recorder/native/core");
+    let words = root.join("packages/voice-recorder/native/words");
     for watched in [
         folder.join("src"),
         folder.join("build.rs"),
@@ -124,6 +126,9 @@ fn build_library(library: &Library, plugin: &Path, kind: &str, features: &[&str]
         folder.join("Cargo.lock"),
         core.join("src"),
         core.join("Cargo.toml"),
+        words.join("src"),
+        words.join("Cargo.toml"),
+        root.join("vendor/tinyasr"),
         plugin.join("voice_libraries.rs"),
         plugin.join("../../apple_prelink.rs"),
     ] {
